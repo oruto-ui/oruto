@@ -14,7 +14,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
@@ -176,7 +176,7 @@ final class ControlsPage {
                                 paletteDot(ThemePalette::positive), paletteDot(ThemePalette::notice),
                                 paletteDot(ThemePalette::negative));
                 return FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()), dots,
+                        .children(FlexLayoutData.grow(1).applyTo(BoxWidget.create()), dots,
                                 GalleryComponents.badge(() -> GalleryState.appearanceLabel(
                                         state.effectiveAppearance.get(), m), GalleryComponents.Tone.NEUTRAL));
             }
@@ -188,7 +188,7 @@ final class ControlsPage {
                         state.m3Contrast, state.m3Contrast::set);
                 var motion = ToggleSwitchWidget.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
                 return FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                        .children(FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                                 GalleryComponents.fieldLabel(m.m3Variant()), variant,
                                 GalleryComponents.fieldLabel(m.m3Contrast()), contrast, motion);
             }
@@ -222,7 +222,7 @@ final class ControlsPage {
             appearance.semanticName(m.menuTheme());
             accent.semanticName(m.ctColorPicker());
             return FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                    .children(FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                             GalleryComponents.fieldLabel(m.menuTheme()), appearance,
                             GalleryComponents.fieldLabel(m.ctColorPicker()), accent);
         });
@@ -324,7 +324,7 @@ final class ControlsPage {
                         .trailing(GalleryComponents.boundText(() -> Math.round(state.alertThreshold.get())
                                 + "%", 12, 600, true)),
                 FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItemWidget.grow(1).applyTo(GalleryComponents.fieldLabel(m.ctBudget())),
+                        FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(m.ctBudget())),
                         budgetReadout),
                 state.vertical() ? BoxWidget.create().width(100f).child(budgetSlider) : budgetSlider);
 
@@ -340,7 +340,7 @@ final class ControlsPage {
                 .leadingIcon(StandardIcon.CHECK);
 
         var footer = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(resetBtn, FlexItemWidget.grow(1).applyTo(BoxWidget.create()), summaryBtn, applyBtn);
+                .children(resetBtn, FlexLayoutData.grow(1).applyTo(BoxWidget.create()), summaryBtn, applyBtn);
 
         return GalleryComponents.surfaceCard(
                 FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -452,7 +452,7 @@ final class ControlsPage {
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
                 ActionButtonWidget.of("+15%", () -> progress.set(Math.min(1f, progress.peek() + 0.15f)))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.boundText(
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.boundText(
                         () -> Math.round(progress.get() * 100f) + "%", 12.5f, 600, true)),
                 SpinnerWidget.create().fixedSize(20f, 20f));
 
@@ -623,7 +623,7 @@ final class ControlsPage {
         var previewSlot = SwitchWidget.of(Signal.computed(state.loadingPreview::get), loading -> loading
                 ? GalleryComponents.subtlePanel(FlexWidget.create(FlexDirection.INLINE).gap(12f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(SkeletonWidget.circle(36f), FlexItemWidget.grow(1).applyTo(SkeletonWidget.text(3))))
+                        .children(SkeletonWidget.circle(36f), FlexLayoutData.grow(1).applyTo(SkeletonWidget.text(3))))
                 : GalleryComponents.subtlePanel(EmptyStateWidget.of(m.ctEmptyTitle(), m.ctEmptyBody())
                         .icon(StandardIcon.SEARCH)
                         .compact(true)

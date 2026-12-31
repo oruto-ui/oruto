@@ -103,7 +103,7 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     }
 
     /// Sets an automation tag independent of accessible name.
-    public final S tag(String value) {
+    public final S testTag(String value) {
         return withModifiers(modifiers.withTag(value));
     }
 
@@ -150,6 +150,11 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Enables or disables static subtree raster caching.
     public final S cacheStaticRaster(boolean enabled) {
         return withModifiers(modifiers.withCacheStaticRaster(enabled));
+    }
+
+    /// Sets both enter and exit presence transitions.
+    public final S transition(@Nullable PresenceTransition enter, @Nullable PresenceTransition exit) {
+        return withModifiers(modifiers.withEnterTransition(enter).withExitTransition(exit));
     }
 
     /// Sets the enter presence transition.

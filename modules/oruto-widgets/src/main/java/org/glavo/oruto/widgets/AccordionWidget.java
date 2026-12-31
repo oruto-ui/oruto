@@ -92,7 +92,7 @@ public final class AccordionWidget extends Component {
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         for (var item : items) {
             if (!nodes.isEmpty()) nodes.add(DividerWidget.auto());
-            var open = Signal.computed(() -> expanded.get().contains(item.id()));
+            var open = Signal.computedBoolean(() -> expanded.get().contains(item.id()));
             int index = headers.size();
             var button = ActionButtonWidget.of(item.title(), () -> toggle(item.id()))
                     .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY).expansion(open::get)
@@ -102,7 +102,7 @@ public final class AccordionWidget extends Component {
             headers.add(button);
             nodes.add(item.trailing() == null ? button : FlexWidget.create(FlexDirection.INLINE).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItemWidget.grow(1).applyTo(button), new ContentSlotWidget(item.trailing())));
+                    .children(FlexLayoutData.grow(1).applyTo(button), new ContentSlotWidget(item.trailing())));
             nodes.add(keep ? BoxWidget.create().clipContent(true).child(new DisclosureWidget.Retained(item.content().get(), open, () -> {
                         if (!expanded.peek().contains(item.id())) toggle(item.id());
                     }))

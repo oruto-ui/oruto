@@ -37,7 +37,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -550,7 +550,7 @@ public final class OSKKeyboard extends Component {
                         rowIndex,
                         colIndex
                 );
-                keyWidgets.add(FlexItemWidget.grow(spec.widthWeight()).applyTo(keycap));
+                keyWidgets.add(FlexLayoutData.grow(spec.widthWeight()).applyTo(keycap));
             }
             var row = FlexWidget.create(FlexDirection.INLINE).gap(4)
                     .children(keyWidgets.toArray(Widget[]::new));

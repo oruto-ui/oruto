@@ -15,7 +15,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.ControlSize;
@@ -120,7 +120,7 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
         var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(copyItems.toArray(Widget[]::new));
-        headerItems.add(FlexItemWidget.grow(1f).applyTo(textCol));
+        headerItems.add(FlexLayoutData.grow(1f).applyTo(textCol));
         if (headerAccessory != null) {
             headerItems.add(headerAccessory.materialize());
         }

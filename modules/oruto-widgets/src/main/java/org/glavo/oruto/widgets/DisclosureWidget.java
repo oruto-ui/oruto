@@ -6,6 +6,7 @@ import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.theme.*;
+import java.util.Objects;
 import java.util.function.*;
 
 /// Expandable section with optional retained content.
@@ -16,9 +17,9 @@ public final class DisclosureWidget extends Component {
     /// Lazy section content.
     private final Supplier<Widget> content;
     /// Uncontrolled state.
-    private final Signal<Boolean> local = Signal.of(false);
+    private final BooleanSignal local = Signal.ofBoolean(false);
     /// Effective expansion source.
-    private ReadableSignal<Boolean> expanded = local;
+    private ReadableBooleanSignal expanded = local;
     /// Receives requested state changes.
     private Consumer<Boolean> change = local::set;
     /// Whether collapsed content retains its mount.
@@ -33,16 +34,17 @@ public final class DisclosureWidget extends Component {
     /// Creates a section whose body mounts on expansion.
     public static DisclosureWidget of(String title, Supplier<Widget> content) { return new DisclosureWidget(title, content); }
     /// Delegates expansion decisions to the caller.
-    public static DisclosureWidget controlled(String title, ReadableSignal<Boolean> expanded, Consumer<Boolean> onToggle,
-                                        Supplier<Widget> content) {
+    public static DisclosureWidget controlled(ReadableBooleanSignal expanded, Consumer<Boolean> onToggle,
+                                              String title, Supplier<Widget> content) {
         var section = of(title, content);
-        section.expanded = expanded;
-        section.change = onToggle;
+        section.expanded = Objects.requireNonNull(expanded, "expanded");
+        section.change = Objects.requireNonNull(onToggle, "onToggle");
         return section;
     }
     /// Configures the initial uncontrolled state before mounting.
     public DisclosureWidget initiallyExpanded(boolean value) {
-        if (expanded == local && !isMounted()) {
+        checkBeforeMount();
+        if (expanded == local) {
             local.set(value);
         }
         return this;
@@ -69,9 +71,9 @@ public final class DisclosureWidget extends Component {
         /// Retained subtree, excluded from traversal while hidden.
         private final Widget child;
         /// Keeps local state without exposing collapsed controls to keyboard focus.
-        private final ReadableSignal<Boolean> expanded;
+        private final ReadableBooleanSignal expanded;
 
-        Retained(Widget child, ReadableSignal<Boolean> expanded, @Nullable Runnable onExpand) {
+        Retained(Widget child, ReadableBooleanSignal expanded, @Nullable Runnable onExpand) {
             this.expanded = expanded;
             this.child = new ContentSlotWidget(child);
             children(this.child);

@@ -19,7 +19,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -185,7 +185,7 @@ public final class M3TopAppBar extends Component {
             var row = RowWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
             var slots = new ArrayList<Widget>();
             if (navigationIcon != null) slots.add(navigationIcon);
-            FlexItemWidget.grow(1f).applyTo(smallTitle);
+            FlexLayoutData.grow(1f).applyTo(smallTitle);
             slots.add(smallTitle);
             if (!actions.isEmpty()) slots.add(actionsRow);
             row.children(slots.toArray(Widget[]::new));

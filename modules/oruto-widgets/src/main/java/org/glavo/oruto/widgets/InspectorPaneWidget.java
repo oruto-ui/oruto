@@ -83,7 +83,7 @@ public final class InspectorPaneWidget extends ContainerWidget {
 
     /// Chooses the logical edge for docking and compact side drawers.
     public InspectorPaneWidget side(DrawerSide value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (value != DrawerSide.START && value != DrawerSide.END)
             throw new IllegalArgumentException("Expected START or END");
         side = value;
@@ -92,21 +92,21 @@ public final class InspectorPaneWidget extends ContainerWidget {
 
     /// Overrides the inclusive docking threshold.
     public InspectorPaneWidget breakpoint(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         breakpoint = positive(value);
         return this;
     }
 
     /// Overrides the fixed panel and compact drawer width.
     public InspectorPaneWidget inspectorWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         width = positive(value);
         return this;
     }
 
     /// Sets the minimum docked inspector width.
     public InspectorPaneWidget inspectorMinWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (!(value >= 0 && Float.isFinite(value) && value <= max)) throw new IllegalArgumentException("Invalid minimum");
         min = value;
         return this;
@@ -114,7 +114,7 @@ public final class InspectorPaneWidget extends ContainerWidget {
 
     /// Sets the maximum docked inspector width.
     public InspectorPaneWidget inspectorMaxWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (positive(value) < min) throw new IllegalArgumentException("Invalid maximum");
         max = value;
         return this;
@@ -122,7 +122,7 @@ public final class InspectorPaneWidget extends ContainerWidget {
 
     /// Sets the initial inspector fraction of the resizable split.
     public InspectorPaneWidget inspectorRatio(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (!(value > 0 && value < 1)) throw new IllegalArgumentException("Invalid inspector ratio");
         ratio.set(value);
         return this;
@@ -130,42 +130,42 @@ public final class InspectorPaneWidget extends ContainerWidget {
 
     /// Selects an adjustable split or a fixed-width panel.
     public InspectorPaneWidget resizable(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         resizable = value;
         return this;
     }
 
     /// Chooses a compact side drawer or bottom sheet.
     public InspectorPaneWidget compactPresentation(InspectorCompactPresentation value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         presentation = Objects.requireNonNull(value);
         return this;
     }
 
     /// Overrides the compact bottom sheet height.
     public InspectorPaneWidget compactSheetHeight(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         sheetHeight = positive(value);
         return this;
     }
 
     /// Sets the compact panel title.
     public InspectorPaneWidget title(String value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         title = Objects.requireNonNull(value);
         return this;
     }
 
     /// Enables Back dismissal of the compact inspector only.
     public InspectorPaneWidget handleSystemBack(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         handleBack = value;
         return this;
     }
 
     /// Consumes system insets around the layout.
     public InspectorPaneWidget safeArea(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (safe != value) {
             safe = value;
             layouts = switcher();
@@ -213,7 +213,7 @@ public final class InspectorPaneWidget extends ContainerWidget {
                     visible ? split(layout.width()) : primary.get());
         }
         boolean bottom = presentation == InspectorCompactPresentation.BOTTOM_SHEET;
-        var drawer = DrawerWidget.controlled(title, open, change, inspector)
+        var drawer = DrawerWidget.controlled(open, change, title, inspector)
                 .side(bottom ? DrawerSide.BOTTOM : side).useBackStack();
         if (!bottom || sheetHeight > 0) drawer.extent(bottom ? sheetHeight : layout.width());
         return new ContainerWidget().children(primary.get(), drawer);

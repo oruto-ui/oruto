@@ -22,7 +22,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -95,13 +95,13 @@ final class DeclarativeMotionShowcase {
             notes.height(open.peek() ? 78 : 0);
         }));
         explain.bindLabel(() -> (open.get() ? "− " : "+ ") + m.grDeclExplain());
-        var commands = row().children(FlexItemWidget.grow(2).applyTo(toggle), FlexItemWidget.grow(1).applyTo(add),
-                FlexItemWidget.grow(1).applyTo(remove), FlexItemWidget.grow(1).applyTo(explain));
+        var commands = row().children(FlexLayoutData.grow(2).applyTo(toggle), FlexLayoutData.grow(1).applyTo(add),
+                FlexLayoutData.grow(1).applyTo(remove), FlexLayoutData.grow(1).applyTo(explain));
         var reflow = GalleryComponents.subtlePanel(BoxWidget.create().height(176)
                 .child(StackWidget.create().alignment(Alignment.CENTER).children(grid)));
         var shared = GalleryComponents.subtlePanel(column().children(
                 GalleryComponents.sectionHeader(m.grDeclLandscapes(), null, back), BoxWidget.create().height(134).child(stage)));
-        var examples = row().children(FlexItemWidget.grow(1).applyTo(reflow), FlexItemWidget.grow(1).applyTo(shared));
+        var examples = row().children(FlexLayoutData.grow(1).applyTo(reflow), FlexLayoutData.grow(1).applyTo(shared));
         return GalleryComponents.surfaceCard(column().children(
                 GalleryComponents.sectionHeader(m.grDeclTitle(), m.grDeclHelp(), live), commands, examples, notes));
     }

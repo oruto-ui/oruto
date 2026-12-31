@@ -36,7 +36,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.scene.Brush;
@@ -189,7 +189,7 @@ final class FontPicker {
                 filterChip(state, filter, "all", m.tyFilterAll()),
                 filterChip(state, filter, "variable", m.tyFilterVar()),
                 filterChip(state, filter, "custom", m.tyFilterCustom()),
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(() -> state.messages().tyFontCount(matchCount.get()),
                         GalleryComponents.Tone.NEUTRAL));
 
@@ -208,7 +208,7 @@ final class FontPicker {
                     dismiss.run();
                     onLoadFontFile.run();
                 }).size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET),
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                 ActionButtonWidget.of(m.fontReset(), () -> {
                     onSelect.accept(defaultValue(mode));
                     dismiss.run();
@@ -224,7 +224,7 @@ final class FontPicker {
                 FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         header,
                         GalleryComponents.divider(false),
-                        FlexItemWidget.grow(1).applyTo(body),
+                        FlexLayoutData.grow(1).applyTo(body),
                         GalleryComponents.divider(false),
                         footerWrap));
         card.style(s -> s
@@ -373,7 +373,7 @@ final class FontPicker {
 
         var row = BoxWidget.create().child(
                 FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(check, FlexItemWidget.grow(1).applyTo(name), meta));
+                        .children(check, FlexLayoutData.grow(1).applyTo(name), meta));
         row.style(s -> s
                 .rounded(6f).paddingInline(10f).paddingBlock(6f)
                 .bind(StyleKey.BACKGROUND, () -> {

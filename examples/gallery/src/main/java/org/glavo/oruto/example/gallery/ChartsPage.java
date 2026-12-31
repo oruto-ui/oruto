@@ -71,7 +71,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.widgets.ActionButtonWidget;
@@ -204,7 +204,7 @@ final class ChartsPage {
         }, GalleryComponents.Tone.INFORMATIVE);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chTelemetryTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chTelemetryTitle(), 15f, 600, false)),
                 statsBadge, decimationControl);
         return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, BoxWidget.create().height(340f).child(chart)));
@@ -249,11 +249,11 @@ final class ChartsPage {
                 barMode, barMode::set).size(ControlSize.S);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chLinkedTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chLinkedTitle(), 15f, 600, false)),
                 GalleryComponents.text(m.chLinkedHint(), 12f, 400, true), barSwitch);
         var pair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(260f).child(chartA)),
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(260f).child(chartB)));
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create().height(260f).child(chartA)),
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create().height(260f).child(chartB)));
         return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, pair));
     }
@@ -297,7 +297,7 @@ final class ChartsPage {
         var logToggle = ToggleSwitchWidget.controlled(m.chLogScale(), useLog, useLog::set);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chBubbleTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chBubbleTitle(), 15f, 600, false)),
                 logToggle, paletteControl);
         return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, BoxWidget.create().height(300f).child(chart)));
@@ -357,7 +357,7 @@ final class ChartsPage {
                 candleStyle, candleStyle::set).size(ControlSize.S);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chFinanceTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chFinanceTitle(), 15f, 600, false)),
                 styleControl);
         return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, BoxWidget.create().height(540f).child(grid)));
@@ -399,7 +399,7 @@ final class ChartsPage {
         var valToggle = ToggleSwitchWidget.controlled(m.chShowValues(), showValues, showValues::set);
 
         var heatHeader = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chHeatmapTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chHeatmapTitle(), 15f, 600, false)),
                 valToggle, scaleControl);
         var heatCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(heatHeader, BoxWidget.create().height(280f).child(heatChart)));
@@ -433,9 +433,9 @@ final class ChartsPage {
                 .build();
 
         var pair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.surfaceCard(
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.surfaceCard(
                         BoxWidget.create().height(290f).child(CartesianChart.of(histModel).onExportPDF(exportChartPdf)))),
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.surfaceCard(
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.surfaceCard(
                         BoxWidget.create().height(290f).child(CartesianChart.of(boxModel).onExportPDF(exportChartPdf)))));
 
         return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(heatCard, pair);
@@ -539,7 +539,7 @@ final class ChartsPage {
             }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
 
             var header = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                    FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chStreamTitle(), 15f, 600, false)),
+                    FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chStreamTitle(), 15f, 600, false)),
                     GalleryComponents.badge(() -> {
                         series.revision().get();
                         return series.size() + " / " + series.capacity();
@@ -595,7 +595,7 @@ final class ChartsPage {
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chBrushTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chBrushTitle(), 15f, 600, false)),
                 summary, clearBtn);
         return GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, BoxWidget.create().height(290f).child(chart)));
@@ -629,7 +629,7 @@ final class ChartsPage {
         var pieCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chPieTitle(), 15f, 600, false)),
+                                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chPieTitle(), 15f, 600, false)),
                                 ToggleSwitchWidget.controlled(m.chPieDonut(), isDonut, isDonut::set)),
                         BoxWidget.create().height(290f).child(pieChart)));
 
@@ -651,13 +651,13 @@ final class ChartsPage {
         var polarCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chPolarTitle(), 15f, 600, false)),
+                                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chPolarTitle(), 15f, 600, false)),
                                 ToggleSwitchWidget.controlled(m.chPolarCircle(), circleGrid, circleGrid::set)),
                         BoxWidget.create().height(290f).child(polarChart)));
 
         var topPair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItemWidget.grow(1).applyTo(pieCard),
-                FlexItemWidget.grow(1).applyTo(polarCard));
+                FlexLayoutData.grow(1).applyTo(pieCard),
+                FlexLayoutData.grow(1).applyTo(polarCard));
 
         // Waterfall: frame-time budget attribution in milliseconds.
         var wfLabels = CategoryColumn.of("Budget", "Reactive", "Layout", "Scene", "GPU Draw", "Cache Save", "Slack");
@@ -700,7 +700,7 @@ final class ChartsPage {
         });
         var contourChart = CartesianChart.controlled(contourModel).onExportPDF(exportChartPdf);
         var contourControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
                 ToggleSwitchWidget.controlled(m.chContourFilled(), filledContour, filledContour::set),
                 SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of("viridis", "Viridis"),
@@ -751,7 +751,7 @@ final class ChartsPage {
         var treemapCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chTreemapTitle(), 15f, 600, false)),
+                                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chTreemapTitle(), 15f, 600, false)),
                                 ActionButtonWidget.of(m.chTreemapReset(), treemap::resetDrillDown)
                                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)),
                         BoxWidget.create().height(320f).child(treemap)));
@@ -1047,7 +1047,7 @@ final class ChartsPage {
 
         var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 modeSwitch,
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(hoverLabel::get, GalleryComponents.Tone.INFORMATIVE));
 
         return GalleryComponents.surfaceCard(

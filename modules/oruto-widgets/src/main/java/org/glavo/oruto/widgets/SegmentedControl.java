@@ -59,10 +59,18 @@ public final class SegmentedControl<T> extends AbstractWidgetSpec<SegmentedContr
         return new SegmentedControl<>(next, options, initial, source, listener);
     }
 
+    /// Returns a copy attaching a selection change listener.
+    public SegmentedControl<T> onChange(Consumer<T> listener) {
+        return new SegmentedControl<>(modifiers, options, initial, source, Objects.requireNonNull(listener, "listener"));
+    }
+
     @Override
     protected Widget createWidget() {
-        return source != null
-                ? SegmentedControlWidget.controlled(options, source, Objects.requireNonNull(listener))
-                : SegmentedControlWidget.of(options, Objects.requireNonNull(initial));
+        if (source != null) {
+            return SegmentedControlWidget.controlled(options, source, Objects.requireNonNull(listener));
+        }
+        var widget = SegmentedControlWidget.of(options, Objects.requireNonNull(initial));
+        if (listener != null) widget.onChange(listener);
+        return widget;
     }
 }

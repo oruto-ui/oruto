@@ -48,10 +48,18 @@ public final class Checkbox extends AbstractWidgetSpec<Checkbox> {
         return new Checkbox(next, label, initial, source, onChange);
     }
 
+    /// Returns a copy attaching a change listener.
+    public Checkbox onChange(Consumer<CheckState> listener) {
+        return new Checkbox(modifiers, label, initial, source, Objects.requireNonNull(listener, "listener"));
+    }
+
     @Override
     protected Widget createWidget() {
-        return source != null
-                ? CheckboxWidget.controlled(label, source, Objects.requireNonNull(onChange))
-                : CheckboxWidget.of(label, initial);
+        if (source != null) {
+            return CheckboxWidget.controlled(label, source, Objects.requireNonNull(onChange));
+        }
+        var widget = CheckboxWidget.of(label, initial);
+        if (onChange != null) widget.onChange(onChange);
+        return widget;
     }
 }

@@ -85,7 +85,7 @@ public final class ListDetailPaneWidget extends ContainerWidget {
 
     /// Sets the width at which both panes become visible.
     public ListDetailPaneWidget breakpoint(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         threshold = extent(value);
         compact = switcher();
         children(safe ? SafeAreaWidget.of(compact) : compact);
@@ -94,14 +94,14 @@ public final class ListDetailPaneWidget extends ContainerWidget {
 
     /// Sets the fixed list width.
     public ListDetailPaneWidget listWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         width = extent(value);
         return this;
     }
 
     /// Limits list shrinking.
     public ListDetailPaneWidget listMinWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (extent(value) > max) throw new IllegalArgumentException("Minimum exceeds maximum");
         min = value;
         return this;
@@ -109,7 +109,7 @@ public final class ListDetailPaneWidget extends ContainerWidget {
 
     /// Limits list expansion.
     public ListDetailPaneWidget listMaxWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (extent(value) < min) throw new IllegalArgumentException("Maximum below minimum");
         max = value;
         return this;
@@ -117,7 +117,7 @@ public final class ListDetailPaneWidget extends ContainerWidget {
 
     /// Sets the initial adjustable share.
     public ListDetailPaneWidget listRatio(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (!(value > 0 && value < 1)) throw new IllegalArgumentException("Invalid list ratio");
         ratio.set(value);
         return this;
@@ -125,28 +125,28 @@ public final class ListDetailPaneWidget extends ContainerWidget {
 
     /// Uses an accessible divider when enabled.
     public ListDetailPaneWidget resizable(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         resizable = value;
         return this;
     }
 
     /// Sets the wide detail placeholder.
     public ListDetailPaneWidget emptyDetail(Supplier<Widget> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         empty = Objects.requireNonNull(value);
         return this;
     }
 
     /// Participates in nested system navigation.
     public ListDetailPaneWidget handleSystemBack(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         handleBack = value;
         return this;
     }
 
     /// Consumes system insets around the entire pane.
     public ListDetailPaneWidget safeArea(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         if (safe != value) {
             safe = value;
             compact = switcher();

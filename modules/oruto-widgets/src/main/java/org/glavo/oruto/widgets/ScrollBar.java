@@ -2,6 +2,8 @@ package org.glavo.oruto.widgets;
 
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import org.glavo.oruto.base.reactive.ReadableDoubleSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
@@ -39,6 +41,16 @@ public final class ScrollBar extends AbstractWidgetSpec<ScrollBar> {
         this.onChange = Objects.requireNonNull(onChange, "onChange");
     }
 
+    /// Creates a vertical scrollbar description using primitive double signals.
+    public static ScrollBar vertical(
+            ReadableDoubleSignal content,
+            ReadableDoubleSignal viewport,
+            ReadableDoubleSignal offset,
+            DoubleConsumer onChange
+    ) {
+        return vertical(box(content), box(viewport), box(offset), Objects.requireNonNull(onChange)::accept);
+    }
+
     /// Creates a vertical scrollbar description.
     public static ScrollBar vertical(
             ReadableSignal<Double> content,
@@ -49,6 +61,16 @@ public final class ScrollBar extends AbstractWidgetSpec<ScrollBar> {
         return new ScrollBar(WidgetModifiers.EMPTY, true, content, viewport, offset, onChange);
     }
 
+    /// Creates a horizontal scrollbar description using primitive double signals.
+    public static ScrollBar horizontal(
+            ReadableDoubleSignal content,
+            ReadableDoubleSignal viewport,
+            ReadableDoubleSignal offset,
+            DoubleConsumer onChange
+    ) {
+        return horizontal(box(content), box(viewport), box(offset), Objects.requireNonNull(onChange)::accept);
+    }
+
     /// Creates a horizontal scrollbar description.
     public static ScrollBar horizontal(
             ReadableSignal<Double> content,
@@ -57,6 +79,15 @@ public final class ScrollBar extends AbstractWidgetSpec<ScrollBar> {
             Consumer<Double> onChange
     ) {
         return new ScrollBar(WidgetModifiers.EMPTY, false, content, viewport, offset, onChange);
+    }
+
+    /// Adapts a primitive double signal for {@link ScrollBarWidget}.
+    private static ReadableSignal<Double> box(ReadableDoubleSignal signal) {
+        Objects.requireNonNull(signal, "signal");
+        return new ReadableSignal<>() {
+            @Override public Double get() { return signal.get(); }
+            @Override public Double peek() { return signal.peek(); }
+        };
     }
 
     @Override

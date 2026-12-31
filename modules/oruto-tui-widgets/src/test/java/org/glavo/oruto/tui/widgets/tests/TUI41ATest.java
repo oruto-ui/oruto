@@ -12,7 +12,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.ColumnWidget;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.widgets.VirtualListWidget;
@@ -277,7 +277,7 @@ public class TUI41ATest {
                 var toggle = ToggleSwitchWidget.of("Sync", true);
                 var progress = ProgressBarWidget.of(0.5f);
                 var field = TextFieldWidget.of("hello");
-                var list = FlexItemWidget.grow(1).applyTo(VirtualListWidget.of(
+                var list = FlexLayoutData.grow(1).applyTo(VirtualListWidget.of(
                         items, s -> s, (item, idx) -> TextWidget.bind(item::get), TUIMetrics.CELL_HEIGHT_PX));
 
                 var root = ColumnWidget.create()

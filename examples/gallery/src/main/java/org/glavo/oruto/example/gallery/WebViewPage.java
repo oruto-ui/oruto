@@ -98,10 +98,10 @@ final class WebViewPage {
                 new GalleryComponents.FilterChip(nativeMode, m.wvModeNative(), () -> selectMode(true)),
                 new GalleryComponents.FilterChip(Signal.computed(() -> !nativeMode.get()), m.wvModeOsr(),
                         () -> selectMode(false)),
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                 badges);
         var body = FlexWidget.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(modeRow, actionRow(), FlexItemWidget.grow(1).applyTo(horizontal));
+                .children(modeRow, actionRow(), FlexLayoutData.grow(1).applyTo(horizontal));
         var content = BoxWidget.create().child(body).style(s -> s.paddingBlock(10));
         return new LensOverlayStage(content, state.webViewLensVisible);
     }
@@ -151,7 +151,7 @@ final class WebViewPage {
             else state.statusMessage.set("");
         });
         return row().children(action(m.wvResetMd(), state::resetMarkdownSample), context,
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()), lens);
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()), lens);
     }
 
     @NotNullByDefault
@@ -326,7 +326,7 @@ final class WebViewPage {
         }
 
         private Widget buildOverlayPanel() {
-            var title = row().children(FlexItemWidget.grow(1).applyTo(
+            var title = row().children(FlexLayoutData.grow(1).applyTo(
                     GalleryComponents.text(m.wvOsrOverlayTitle(), 14, 700, false)),
                     action("×", () -> overlay.set(false)));
             var panel = BoxWidget.create().child(FlexWidget.create(FlexDirection.BLOCK).gap(8)

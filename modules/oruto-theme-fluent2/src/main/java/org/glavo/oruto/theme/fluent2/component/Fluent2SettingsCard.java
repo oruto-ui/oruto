@@ -17,7 +17,7 @@ import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
@@ -100,7 +100,7 @@ public final class Fluent2SettingsCard extends AbstractWidgetSpec<Fluent2Setting
         var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(textChildren.toArray(Widget[]::new));
-        rowChildren.add(FlexItemWidget.grow(1f).applyTo(textCol));
+        rowChildren.add(FlexLayoutData.grow(1f).applyTo(textCol));
 
         if (trailing != null) {
             rowChildren.add(trailing.materialize());

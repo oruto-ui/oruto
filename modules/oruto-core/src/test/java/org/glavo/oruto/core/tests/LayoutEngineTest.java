@@ -12,7 +12,7 @@ import org.glavo.oruto.core.widgets.Alignment;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
@@ -48,8 +48,8 @@ final class LayoutEngineTest {
     void rowGrowthAndStretch() {
         try (var ui = viewport(100, 40)) {
             var a = BoxWidget.create().size(10, 8);
-            var b = FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(10));
-            var c = new FlexItemWidget(3, 0, CrossAxisAlignment.STRETCH).applyTo(BoxWidget.create());
+            var b = FlexLayoutData.grow(1).applyTo(BoxWidget.create().height(10));
+            var c = new FlexLayoutData(3, 0, CrossAxisAlignment.STRETCH).applyTo(BoxWidget.create());
             var row = RowWidget.create().gap(5).crossAxisAlignment(CrossAxisAlignment.CENTER).children(a, b, c);
             ui.mount(row);
             ui.commitFrame(0);
@@ -57,7 +57,7 @@ final class LayoutEngineTest {
             assertEquals(new Rect(15, 15, 20, 10), bounds(b));
             assertEquals(new Rect(40, 0, 60, 40), bounds(c));
             assertEquals(1, c.measureCount());
-            FlexItemWidget.grow(1).applyTo(c);
+            FlexLayoutData.grow(1).applyTo(c);
             ui.commitFrame(1);
             assertEquals(40, bounds(b).width());
         }
@@ -67,8 +67,8 @@ final class LayoutEngineTest {
     @Test
     void weightedShrink() {
         try (var ui = viewport(100, 40)) {
-            var a = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(80, 10));
-            var b = new FlexItemWidget(0, 3, null).applyTo(BoxWidget.create().size(80, 10));
+            var a = new FlexLayoutData(0, 1, null).applyTo(BoxWidget.create().size(80, 10));
+            var b = new FlexLayoutData(0, 3, null).applyTo(BoxWidget.create().size(80, 10));
             ui.mount(RowWidget.create().children(a, b));
             ui.commitFrame(0);
             assertEquals(65, bounds(a).width());
@@ -86,8 +86,8 @@ final class LayoutEngineTest {
     @Test
     void changedShrinkBasis() {
         try (var ui = viewport(100, 30)) {
-            var a = new FlexItemWidget(0, 1, CrossAxisAlignment.STRETCH).applyTo(BoxWidget.create().width(30));
-            var b = FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(10));
+            var a = new FlexLayoutData(0, 1, CrossAxisAlignment.STRETCH).applyTo(BoxWidget.create().width(30));
+            var b = FlexLayoutData.grow(1).applyTo(BoxWidget.create().height(10));
             var row = RowWidget.create().children(a, b);
             ui.mount(row);
             ui.commitFrame(0);
@@ -105,8 +105,8 @@ final class LayoutEngineTest {
     void shrinkBudget() {
         try (var ui = viewport(100, 30)) {
             ui.layoutEngine().setMaxIntrinsicSteps(0);
-            var a = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(200, 10));
-            var b = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(200, 10));
+            var a = new FlexLayoutData(0, 1, null).applyTo(BoxWidget.create().size(200, 10));
+            var b = new FlexLayoutData(0, 1, null).applyTo(BoxWidget.create().size(200, 10));
             ui.mount(RowWidget.create().children(a, b));
             ui.commitFrame(0);
             assertEquals(50, bounds(a).width());
@@ -205,7 +205,7 @@ final class LayoutEngineTest {
     void invalidSizes() {
         assertThrows(IllegalArgumentException.class, () -> new BoxConstraints(1, 0, 1, 2));
         assertThrows(IllegalArgumentException.class, () -> new BoxConstraints(0, Float.NaN, 0, 1));
-        assertThrows(IllegalArgumentException.class, () -> new FlexItemWidget(-1, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> new FlexLayoutData(-1, 0, null));
         assertThrows(IllegalArgumentException.class, () -> BoxWidget.create().width(Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> RowWidget.create().gap(-1));
         assertThrows(IllegalArgumentException.class, () -> BoxWidget.create().children(BoxWidget.create(), BoxWidget.create()));
@@ -214,7 +214,7 @@ final class LayoutEngineTest {
     /// A wide shrinkable child must never crush a trailing non-flexible sibling to zero.
     @Test
     void flexTrailingNonFlexNotCrushedByWideShrinkableChild() {
-        var wide = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(400, 20));
+        var wide = new FlexLayoutData(0, 1, null).applyTo(BoxWidget.create().size(400, 20));
         var trailing = BoxWidget.create().size(80, 20);
         var row = RowWidget.create().children(wide, trailing);
         try (var ui = new UIRuntime()) {

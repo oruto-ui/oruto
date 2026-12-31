@@ -18,7 +18,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.widgets.VirtualListWidget;
@@ -150,7 +150,7 @@ public final class TUIShowcaseMain {
                 .style(s -> s.paddingInline(8).paddingBlock(8).gap(4))
                 .children(
                         TextWidget.of("Event Log (Scrollable VirtualList):"),
-                        FlexItemWidget.grow(1).applyTo(VirtualListWidget.of(
+                        FlexLayoutData.grow(1).applyTo(VirtualListWidget.of(
                                 logs,
                                 entry -> entry,
                                 (item, idx) -> TextWidget.bind(item::get),
@@ -163,7 +163,7 @@ public final class TUIShowcaseMain {
 
         return ColumnWidget.create()
                 .style(s -> s.bg(theme.palette().canvas()).fontSize(TUIMetrics.CELL_HEIGHT_PX))
-                .children(header, FlexItemWidget.grow(1).applyTo(tabs));
+                .children(header, FlexLayoutData.grow(1).applyTo(tabs));
     }
 
     /// Generates initial log lines for the virtualized log viewer.

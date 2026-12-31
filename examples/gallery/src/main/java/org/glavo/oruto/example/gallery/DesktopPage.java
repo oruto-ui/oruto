@@ -21,7 +21,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -93,7 +93,7 @@ final class DesktopPage {
         selector.disabled(!supported);
 
         var backdropRow = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.fieldLabel(m.dkBackdropLabel())),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(m.dkBackdropLabel())),
                 GalleryComponents.badge(status::get, supported
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL),
                 selector);

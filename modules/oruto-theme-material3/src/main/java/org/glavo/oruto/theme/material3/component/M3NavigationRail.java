@@ -19,7 +19,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -142,7 +142,7 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
             entries.add(tab);
         }
         group.children(entries.toArray(Widget[]::new));
-        FlexItemWidget.grow(1f).applyTo(group);
+        FlexLayoutData.grow(1f).applyTo(group);
 
         var outer = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (header != null) {

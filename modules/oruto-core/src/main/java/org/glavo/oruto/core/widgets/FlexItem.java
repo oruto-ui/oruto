@@ -6,7 +6,7 @@ import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable wrapper attaching {@link FlexItemWidget} factors to a materialized child spec.
+/// Immutable wrapper attaching {@link FlexLayoutData} factors to a materialized child spec.
 @NotNullByDefault
 public final class FlexItem implements WidgetSpec {
     /// Wrapped child description.
@@ -59,7 +59,7 @@ public final class FlexItem implements WidgetSpec {
     @Override
     public Widget materialize() {
         Widget widget = child.materialize();
-        new FlexItemWidget(grow, shrink, alignSelf).applyTo(widget);
+        new FlexLayoutData(grow, shrink, alignSelf).applyTo(widget);
         return widget;
     }
 }

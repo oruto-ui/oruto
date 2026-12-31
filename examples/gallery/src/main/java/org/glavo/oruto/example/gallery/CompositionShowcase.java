@@ -19,7 +19,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.composition.CompositionCurve;
@@ -97,7 +97,7 @@ final class CompositionShowcase extends Component {
     /// Gives both actions and their examples the same width in each writing direction.
     private static Widget row(Widget left, Widget right) {
         return FlexWidget.create(FlexDirection.INLINE).gap(18).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItemWidget.grow(1).applyTo(left), FlexItemWidget.grow(1).applyTo(right));
+                .children(FlexLayoutData.grow(1).applyTo(left), FlexLayoutData.grow(1).applyTo(right));
     }
 
     /// Reserves clearance for position and scale overshoot.

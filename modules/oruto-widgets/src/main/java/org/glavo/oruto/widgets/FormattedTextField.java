@@ -82,11 +82,11 @@ public final class FormattedTextField<T extends @Nullable Object>
                 null, null, null, null, null, null, null, null);
     }
 
-    /// Creates a controlled spec synchronized with an external {@code value} signal.
+    /// Creates a controlled spec synchronized with an external {@code value} signal (state first).
     public static <T extends @Nullable Object> FormattedTextField<T> controlled(
-            TextFormatter<T> formatter,
             ReadableSignal<@Nullable T> value,
-            Consumer<@Nullable T> onValueChange
+            Consumer<@Nullable T> onValueChange,
+            TextFormatter<T> formatter
     ) {
         Objects.requireNonNull(formatter, "formatter");
         Objects.requireNonNull(value, "value");
@@ -111,6 +111,11 @@ public final class FormattedTextField<T extends @Nullable Object>
     public FormattedTextField<T> readOnly(boolean enabled) {
         return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, enabled, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy with static invalid state.
+    public FormattedTextField<T> invalid(boolean value) {
+        return invalid(org.glavo.oruto.base.reactive.Signal.ofBoolean(value));
     }
 
     /// Returns a copy binding reactive invalid state.

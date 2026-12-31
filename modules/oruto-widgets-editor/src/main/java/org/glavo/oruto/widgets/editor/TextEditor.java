@@ -38,6 +38,11 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
         this.placeholder = placeholder;
     }
 
+    /// Creates an empty declarative text editor.
+    public static TextEditor create() {
+        return of("");
+    }
+
     /// Creates a declarative text editor seeded with {@code initialText}.
     public static TextEditor of(String initialText) {
         return new TextEditor(WidgetModifiers.EMPTY, initialText, null, null, null, null);

@@ -45,11 +45,11 @@ public final class DrawerWidget extends Component {
     /// Creates the body on demand.
     public static DrawerWidget of(String title, Supplier<Widget> content) {
         var open = Signal.ofBoolean(false);
-        return controlled(title, open, open::set, content);
+        return controlled(open, open::set, title, content);
     }
-    /// Binds externally controlled visibility.
-    public static DrawerWidget controlled(String title, ReadableBooleanSignal open, Consumer<Boolean> change,
-                                    Supplier<Widget> content) {
+    /// Binds externally controlled visibility (state first).
+    public static DrawerWidget controlled(ReadableBooleanSignal open, Consumer<Boolean> change,
+                                          String title, Supplier<Widget> content) {
         return new DrawerWidget(title, open, change, content);
     }
 
@@ -97,13 +97,13 @@ public final class DrawerWidget extends Component {
             var heading = FormFieldWidget.caption(environment(), () -> title);
             heading.style(s -> s.fontWeight(600).fontSize(15));
             var row = FlexWidget.create(FlexDirection.ROW).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItemWidget.grow(1).applyTo(heading),
+                    .children(FlexLayoutData.grow(1).applyTo(heading),
                             IconButtonWidget.of(StandardIcon.CLOSE, "Close", this::close).size(ControlSize.S));
             children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(8)).child(row));
             children.add(DividerWidget.horizontal());
         }
         var body = BoxWidget.create().style(s -> s.paddingInline(16).paddingBlock(16)).child(new ContentSlotWidget(content.get()));
-        children.add(FlexItemWidget.grow(1).applyTo(ScrollViewWidget.of(body).fitWidth(true)));
+        children.add(FlexLayoutData.grow(1).applyTo(ScrollViewWidget.of(body).fitWidth(true)));
         if (footer != null) {
             children.add(DividerWidget.horizontal());
             children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(10)).child(new ContentSlotWidget(footer)));

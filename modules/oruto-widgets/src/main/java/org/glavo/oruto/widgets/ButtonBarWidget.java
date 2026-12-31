@@ -18,7 +18,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
@@ -172,7 +172,7 @@ public final class ButtonBarWidget extends Component {
             children.add(wrapMinWidth(button));
         }
         if (!partitioned.leading().isEmpty() && !partitioned.trailing().isEmpty()) {
-            children.add(FlexItemWidget.grow(1f).applyTo(BoxWidget.create()));
+            children.add(FlexLayoutData.grow(1f).applyTo(BoxWidget.create()));
         }
         for (var item : partitioned.trailing()) {
             var button = createButton(cx, item);

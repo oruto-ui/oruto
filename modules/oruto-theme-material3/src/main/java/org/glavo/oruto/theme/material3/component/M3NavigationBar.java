@@ -16,7 +16,7 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.material3.Material3Tokens;
@@ -77,7 +77,7 @@ public final class M3NavigationBar extends Component {
             var tab = new M3Destination(item, false, M3NavigationRail.LabelBehavior.ALL,
                     Signal.computed(() -> selectedId.get().equals(item.id())),
                     () -> onSelect.accept(item.id()), delta -> moveFocus(idx, delta));
-            FlexItemWidget.grow(1f).applyTo(tab);
+            FlexLayoutData.grow(1f).applyTo(tab);
             tabs.add(tab);
         }
         row.children(tabs.toArray(Widget[]::new));

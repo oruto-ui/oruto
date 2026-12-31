@@ -43,7 +43,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -448,7 +448,7 @@ public final class M3NavigationDrawer extends Component {
                                 || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                         return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                     }));
-            FlexItemWidget.grow(1f).applyTo(label);
+            FlexLayoutData.grow(1f).applyTo(label);
             var row = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
             var rowSlots = new ArrayList<Widget>();
             if (item.icon() != null) {

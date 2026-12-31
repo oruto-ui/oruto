@@ -135,6 +135,13 @@ public final class Text extends AbstractWidgetSpec<Text> {
                 selectable, textScaleAware, wordSpacing, paragraphFormat);
     }
 
+    /// Returns a copy binding reactive font weight.
+    public Text fontWeight(ReadableFloatSignal signal) {
+        return new Text(modifiers, text, textSignal, fontSize, FloatProp.bind(signal), color,
+                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
+                selectable, textScaleAware, wordSpacing, paragraphFormat);
+    }
+
     /// Returns a copy with constant foreground color.
     public Text color(Color color) {
         return new Text(modifiers, text, textSignal, fontSize, fontWeight,

@@ -9,7 +9,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.scene.Brush;
@@ -71,7 +71,7 @@ final class SyncedInspectorWindow {
                 GalleryComponents.Tone.INFORMATIVE);
         return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.mwTitle(), 18f, 700, false).maxLines(1)),
+                        FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.mwTitle(), 18f, 700, false).maxLines(1)),
                         badge),
                 GalleryComponents.text(m.mwSubtitle(), 12.5f, 400, true).maxLines(2));
     }
@@ -87,7 +87,7 @@ final class SyncedInspectorWindow {
             for (int i = row; i < Math.min(row + 2, names.size()); i++) {
                 int target = i;
                 String label = names.get(i);
-                pair.add(FlexItemWidget.grow(1).applyTo(SwitchWidget.of(
+                pair.add(FlexLayoutData.grow(1).applyTo(SwitchWidget.of(
                         Signal.computed(() -> state.page.get() == target),
                         active -> ActionButtonWidget.of(label, () -> state.page.set(target))
                                 .size(ControlSize.S)
@@ -158,7 +158,7 @@ final class SyncedInspectorWindow {
         return GalleryComponents.surfaceCard(
                 FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItemWidget.grow(1).applyTo(GalleryComponents.fieldLabel(m.mwSelectedEntry())),
+                                FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(m.mwSelectedEntry())),
                                 starredBadge),
                         selectionText,
                         GalleryComponents.divider(false),
@@ -169,7 +169,7 @@ final class SyncedInspectorWindow {
     /// Builds the footer action closing only the secondary inspector window.
     private static Widget footer(ManagedWindow self, StudioMessages m) {
         return RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                 ActionButtonWidget.of(m.mwClose(), self::close)
                         .size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY)

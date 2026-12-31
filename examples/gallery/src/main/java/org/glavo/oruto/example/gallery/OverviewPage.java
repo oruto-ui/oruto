@@ -30,7 +30,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -172,14 +172,14 @@ final class OverviewPage {
                 .bind(StyleKey.BORDER_COLOR, () -> GalleryComponents.toneBorder(Theme.from(iconTile.environment()), tone)));
 
         var top = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(iconTile, FlexItemWidget.grow(1).applyTo(GalleryComponents.text(title, 14.5f, 600, false).maxLines(1)));
+                .children(iconTile, FlexLayoutData.grow(1).applyTo(GalleryComponents.text(title, 14.5f, 600, false).maxLines(1)));
         var desc = GalleryComponents.text(description, 12.5f, 400, true).maxLines(3);
         var content = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (subtleMeta == null) {
             content.children(top, desc);
         } else {
             var metaRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(GalleryComponents.staticBadge(subtleMeta, tone), FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
+                    .children(GalleryComponents.staticBadge(subtleMeta, tone), FlexLayoutData.grow(1).applyTo(BoxWidget.create()));
             content.children(top, desc, metaRow);
         }
 

@@ -43,7 +43,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.MeshWidget;
@@ -188,7 +188,7 @@ final class GraphicsPage {
         return BoxWidget.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
                 FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(GalleryComponents.pageHeader(m.grTitle(), null, null),
-                                FlexItemWidget.grow(1).applyTo(tabs)));
+                                FlexLayoutData.grow(1).applyTo(tabs)));
     }
 
     /// Wraps one graphics tab body in a centered ContentStage inside a scrolling viewport.
@@ -282,13 +282,13 @@ final class GraphicsPage {
         var left = BoxWidget.create().height(34f).style(s -> s.rounded(6f).bg(srgbColor));
         var right = BoxWidget.create().height(34f).style(s -> s.rounded(6f).bg(p3Color));
         var pair = FlexWidget.create(FlexDirection.INLINE).gap(4f).children(
-                FlexItemWidget.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
+                FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                         .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                                 left, GalleryComponents.text(srgbLabel, 10f, 500, true))),
-                FlexItemWidget.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
+                FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                         .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                                 right, GalleryComponents.text(p3Label, 10f, 600, false))));
-        return FlexItemWidget.grow(1).applyTo(pair);
+        return FlexLayoutData.grow(1).applyTo(pair);
     }
 
     /// Creates one extended-linear HDR luminance swatch (`1.0x`–`4.0x` diffuse white).
@@ -301,7 +301,7 @@ final class GraphicsPage {
                 .bg(hdrWhite)
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(swatch.environment()).palette().borderSubtle()));
         String label = multiplier == (int) multiplier ? ((int) multiplier) + ".0x" : multiplier + "x";
-        return FlexItemWidget.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
+        return FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         swatch, GalleryComponents.text(label, 10.5f, 600, true)));
     }
@@ -390,11 +390,11 @@ final class GraphicsPage {
                 glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 22.0f, 1.2f)));
 
         var sliders = FlexWidget.create(FlexDirection.INLINE).gap(16f).children(
-                FlexItemWidget.grow(1).applyTo(sliderField(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
+                FlexLayoutData.grow(1).applyTo(sliderField(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
                         v -> String.format(m.locale(), "%.1f px", v))),
-                FlexItemWidget.grow(1).applyTo(sliderField(m.grRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
+                FlexLayoutData.grow(1).applyTo(sliderField(m.grRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
                         v -> String.format(m.locale(), "%.1f", v))),
-                FlexItemWidget.grow(1).applyTo(sliderField(m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
+                FlexLayoutData.grow(1).applyTo(sliderField(m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
                         v -> String.format(m.locale(), "%.1f", v))));
 
         var headerControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)

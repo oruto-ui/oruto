@@ -37,7 +37,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -447,7 +447,7 @@ public final class CalendarWidget extends Component {
         var titleBtn = new HeaderToggleButton(this);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(prevBtn, FlexItemWidget.grow(1).applyTo(titleBtn), nextBtn);
+                .children(prevBtn, FlexLayoutData.grow(1).applyTo(titleBtn), nextBtn);
 
         var body = SwitchWidget.of(Signal.computed(monthPickerOpen::get), picking -> {
             if (picking) {
@@ -472,7 +472,7 @@ public final class CalendarWidget extends Component {
             }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
             children.add(FlexWidget.create(FlexDirection.INLINE)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()), todayBtn, FlexItemWidget.grow(1).applyTo(BoxWidget.create())));
+                    .children(FlexLayoutData.grow(1).applyTo(BoxWidget.create()), todayBtn, FlexLayoutData.grow(1).applyTo(BoxWidget.create())));
         }
 
         return BoxWidget.create().width(GRID_W).child(

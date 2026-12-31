@@ -79,21 +79,32 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     /// Exposes the inner text input for semantic labeling inside {@link FormFieldWidget}.
     @Override public Widget formInputTarget() { return input; }
     public String text() { return source.peek(); }
-    public TextFieldWidget placeholder(String text) { input.placeholder(text); return this; }
-    public TextFieldWidget size(ControlSize value) { size = value; markDirty(DirtyDomain.LAYOUT); return this; }
-    public TextFieldWidget leadingIcon(@Nullable StandardIcon icon) { leading = icon; return this; }
-    public TextFieldWidget trailingIcon(@Nullable StandardIcon icon) { trailing = icon; return this; }
+    /// Sets placeholder text. May be updated before or after mounting.
+    public TextFieldWidget placeholder(String text) { checkMutation(); input.placeholder(text); return this; }
+    /// Sets control density size. May be updated before or after mounting.
+    public TextFieldWidget size(ControlSize value) { checkMutation(); size = value; markDirty(DirtyDomain.LAYOUT); return this; }
+    /// Sets the leading icon. Must be configured before mounting.
+    public TextFieldWidget leadingIcon(@Nullable StandardIcon icon) { checkBeforeMount(); leading = icon; return this; }
+    /// Sets the trailing icon. Must be configured before mounting.
+    public TextFieldWidget trailingIcon(@Nullable StandardIcon icon) { checkBeforeMount(); trailing = icon; return this; }
+    /// Toggles the clear button. May be updated before or after mounting.
     public TextFieldWidget clearable(boolean enabled) {
+        checkMutation();
         clear.set(enabled);
         return this;
     }
+    /// Toggles read-only editing. May be updated before or after mounting.
     public TextFieldWidget readOnly(boolean enabled) {
+        checkMutation();
         input.readOnly(enabled);
         locked.set(enabled);
         return this;
     }
+    /// Sets static invalid state. May be updated before or after mounting.
     public TextFieldWidget invalid(boolean value) { return invalid(Signal.of(value)); }
+    /// Binds reactive invalid state. May be updated before or after mounting.
     public TextFieldWidget invalid(ReadableSignal<Boolean> signal) {
+        checkMutation();
         invalid = signal;
         markDirty(DirtyDomain.STYLE);
         return this;
@@ -179,7 +190,7 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>();
         if (leading != null) items.add(decoration(leading));
-        items.add(FlexItemWidget.grow(1).applyTo(new ContentSlotWidget(input)));
+        items.add(FlexLayoutData.grow(1).applyTo(new ContentSlotWidget(input)));
         if (trailing != null) items.add(decoration(trailing));
         items.add(SwitchWidget.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
                 show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : BoxWidget.create()));

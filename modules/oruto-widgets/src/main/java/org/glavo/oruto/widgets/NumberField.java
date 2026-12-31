@@ -2,7 +2,11 @@ package org.glavo.oruto.widgets;
 
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableDoubleSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
@@ -15,8 +19,10 @@ import org.jetbrains.annotations.Nullable;
 public final class NumberField extends AbstractWidgetSpec<NumberField> {
     /// Initial value for uncontrolled fields.
     private final double initial;
-    /// Optional external reactive value source.
-    private final @Nullable ReadableSignal<Double> source;
+    /// Optional external unboxed reactive value source.
+    private final @Nullable ReadableDoubleSignal doubleSource;
+    /// Optional external boxed reactive value source.
+    private final @Nullable ReadableSignal<Double> boxedSource;
     /// Change callback.
     private final @Nullable Consumer<Double> onChange;
     /// Optional bounds.
@@ -35,6 +41,8 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     private final @Nullable ControlSize size;
     /// Optional read-only flag.
     private final @Nullable Boolean readOnly;
+    /// Optional invalid state signal.
+    private final @Nullable ReadableBooleanSignal invalid;
     /// Optional wheel focus policy.
     private final @Nullable WheelFocusPolicy wheelFocusPolicy;
 
@@ -42,7 +50,8 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     private NumberField(
             WidgetModifiers modifiers,
             double initial,
-            @Nullable ReadableSignal<Double> source,
+            @Nullable ReadableDoubleSignal doubleSource,
+            @Nullable ReadableSignal<Double> boxedSource,
             @Nullable Consumer<Double> onChange,
             @Nullable Double min,
             @Nullable Double max,
@@ -54,11 +63,13 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
             @Nullable String suffix,
             @Nullable ControlSize size,
             @Nullable Boolean readOnly,
+            @Nullable ReadableBooleanSignal invalid,
             @Nullable WheelFocusPolicy wheelFocusPolicy
     ) {
         super(modifiers);
         this.initial = initial;
-        this.source = source;
+        this.doubleSource = doubleSource;
+        this.boxedSource = boxedSource;
         this.onChange = onChange;
         this.min = min;
         this.max = max;
@@ -70,90 +81,137 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         this.suffix = suffix;
         this.size = size;
         this.readOnly = readOnly;
+        this.invalid = invalid;
         this.wheelFocusPolicy = wheelFocusPolicy;
     }
 
     /// Creates an uncontrolled number field spec.
     public static NumberField of(double initial) {
-        return new NumberField(WidgetModifiers.EMPTY, initial, null, null,
-                null, null, null, null, null, null, null, null, null, null, null);
+        return new NumberField(WidgetModifiers.EMPTY, initial, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    /// Creates a controlled number field spec.
+    /// Creates a controlled number field spec backed by an unboxed {@link ReadableDoubleSignal}.
+    public static NumberField controlled(ReadableDoubleSignal source, DoubleConsumer onChange) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(onChange, "onChange");
+        return new NumberField(WidgetModifiers.EMPTY, 0, source, null, onChange::accept,
+                null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /// Creates a controlled number field spec backed by a boxed {@link ReadableSignal}.
     public static NumberField controlled(ReadableSignal<Double> source, Consumer<Double> onChange) {
-        return new NumberField(WidgetModifiers.EMPTY, 0, Objects.requireNonNull(source, "source"),
+        return new NumberField(WidgetModifiers.EMPTY, 0, null, Objects.requireNonNull(source, "source"),
                 Objects.requireNonNull(onChange, "onChange"), null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     @Override
     protected NumberField withModifiers(WidgetModifiers next) {
-        return new NumberField(next, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+        return new NumberField(next, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, wheelFocusPolicy);
+    }
+
+    /// Returns a copy attaching a primitive change listener.
+    public NumberField onChange(DoubleConsumer listener) {
+        Objects.requireNonNull(listener, "listener");
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, listener::accept,
+                min, max, step, adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix,
+                size, readOnly, invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy restricting values to {@code [min, max]}.
     public NumberField range(double min, double max) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy setting the step increment.
     public NumberField step(double step) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy enabling or disabling adaptive decimal stepping.
     public NumberField adaptiveStep(boolean enabled) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, enabled,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                enabled, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy enabling or disabling safe arithmetic expression evaluation.
     public NumberField evaluateExpressions(boolean enabled) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                enabled, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, enabled, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy setting fraction digit bounds.
     public NumberField fractionDigits(int minDigits, int maxDigits) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy setting the unit suffix.
     public NumberField suffix(String suffix) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, Objects.requireNonNull(suffix, "suffix"),
-                size, readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits,
+                Objects.requireNonNull(suffix, "suffix"), size, readOnly, invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy setting control size.
     public NumberField size(ControlSize size) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, Objects.requireNonNull(size, "size"),
-                readOnly, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix,
+                Objects.requireNonNull(size, "size"), readOnly, invalid, wheelFocusPolicy);
     }
 
     /// Returns a copy toggling read-only mode.
     public NumberField readOnly(boolean enabled) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, enabled, wheelFocusPolicy);
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, enabled,
+                invalid, wheelFocusPolicy);
+    }
+
+    /// Returns a copy setting static invalid state.
+    public NumberField invalid(boolean value) {
+        return invalid(Signal.ofBoolean(value));
+    }
+
+    /// Returns a copy binding reactive invalid state.
+    public NumberField invalid(ReadableBooleanSignal signal) {
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                Objects.requireNonNull(signal, "signal"), wheelFocusPolicy);
     }
 
     /// Returns a copy setting mouse-wheel focus policy.
     public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
-        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
-                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                Objects.requireNonNull(policy, "policy"));
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                invalid, Objects.requireNonNull(policy, "policy"));
     }
 
     @Override
     protected Widget createWidget() {
-        var field = source != null
-                ? NumberFieldWidget.controlled(source, Objects.requireNonNull(onChange))
-                : NumberFieldWidget.of(initial);
+        NumberFieldWidget field;
+        if (doubleSource != null) {
+            var s = doubleSource;
+            ReadableSignal<Double> bridged = new ReadableSignal<>() {
+                @Override public Double get() { return s.get(); }
+                @Override public Double peek() { return s.peek(); }
+            };
+            field = NumberFieldWidget.controlled(bridged, Objects.requireNonNull(onChange));
+        } else if (boxedSource != null) {
+            field = NumberFieldWidget.controlled(boxedSource, Objects.requireNonNull(onChange));
+        } else {
+            field = NumberFieldWidget.of(initial);
+            if (onChange != null) field.onChange(onChange);
+        }
         if (min != null && max != null) field.range(min, max);
         if (step != null) field.step(step);
         if (adaptiveStep != null) field.adaptiveStep(adaptiveStep);
@@ -162,6 +220,13 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         if (suffix != null) field.suffix(suffix);
         if (size != null) field.size(size);
         if (readOnly != null) field.readOnly(readOnly);
+        if (invalid != null) {
+            var inv = invalid;
+            field.invalid(new ReadableSignal<>() {
+                @Override public Boolean get() { return inv.get(); }
+                @Override public Boolean peek() { return inv.peek(); }
+            });
+        }
         if (wheelFocusPolicy != null) field.wheelFocusPolicy(wheelFocusPolicy);
         return field;
     }

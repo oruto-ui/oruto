@@ -24,7 +24,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
@@ -283,7 +283,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.uiFontFamily.get(),
                 state.backendId.get()));
         var launcher = launcher(m, overlays.reset()::open);
-        var navDrawer = DrawerWidget.controlled(m.appTitle(), state.navDrawerOpen, state.navDrawerOpen::set,
+        var navDrawer = DrawerWidget.controlled(state.navDrawerOpen, state.navDrawerOpen::set, m.appTitle(),
                 () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
         var responsiveBody = BreakpointSwitchWidget.ofCompact(COMPACT_BREAKPOINT, compact -> {
@@ -298,7 +298,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 var stripItems = new ArrayList<Widget>();
                 if (compact) stripItems.add(navToggle(m));
                 stripItems.add(menus);
-                stripItems.add(FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
+                stripItems.add(FlexLayoutData.grow(1).applyTo(BoxWidget.create()));
                 stripItems.add(controls);
                 var strip = BoxWidget.create().child(FlexWidget.create(FlexDirection.INLINE).gap(6f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER).children(stripItems.toArray(Widget[]::new)));
@@ -307,22 +307,22 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 var center = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 if (compact) {
                     center.children(strip, chromeDivider(true),
-                            FlexItemWidget.grow(1).applyTo(workspace),
+                            FlexLayoutData.grow(1).applyTo(workspace),
                             chromeDivider(true), buildStatusBar(m));
                 } else {
                     center.children(strip, chromeDivider(true), buildRail(m),
-                            chromeDivider(true), FlexItemWidget.grow(1).applyTo(workspace),
+                            chromeDivider(true), FlexLayoutData.grow(1).applyTo(workspace),
                             chromeDivider(true), buildStatusBar(m));
                 }
                 var topTitle = new EnvironmentProvider(
                         Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), header);
-                body.children(topTitle, FlexItemWidget.grow(1).applyTo(center), utility.promptBar());
+                body.children(topTitle, FlexLayoutData.grow(1).applyTo(center), utility.promptBar());
             } else {
                 var center = compact
                         ? workspace
                         : FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                buildRail(m), chromeDivider(true), FlexItemWidget.grow(1).applyTo(workspace));
-                body.children(header, FlexItemWidget.grow(1).applyTo(center),
+                                buildRail(m), chromeDivider(true), FlexLayoutData.grow(1).applyTo(workspace));
+                body.children(header, FlexLayoutData.grow(1).applyTo(center),
                         chromeDivider(false), buildStatusBar(m), utility.promptBar());
             }
             body.onNavigation(cx -> {
@@ -592,7 +592,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
         var bar = BoxWidget.create().child(
                 RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        leading, FlexItemWidget.grow(1).applyTo(BoxWidget.create()), trailing));
+                        leading, FlexLayoutData.grow(1).applyTo(BoxWidget.create()), trailing));
         bar.style(s -> s.paddingInline(14f).paddingBlock(8f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));
         return FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -638,11 +638,11 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 : ScrollViewWidget.of(navContent).fitWidth(true);
         if (state.vertical()) {
             return RowWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexItemWidget.grow(1).applyTo(navScroll),
+                    FlexLayoutData.grow(1).applyTo(navScroll),
                     footer);
         }
         return FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItemWidget.grow(1).applyTo(navScroll), footer);
+                .children(FlexLayoutData.grow(1).applyTo(navScroll), footer);
     }
 
     /// Descriptor for one sidebar navigation destination.
@@ -689,7 +689,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
         var bar = BoxWidget.create().child(
                 FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItemWidget.grow(1).applyTo(left),
+                        FlexLayoutData.grow(1).applyTo(left),
                         FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(rightItems.toArray(Widget[]::new))));
         bar.style(s -> s.paddingInline(16f).paddingBlock(6f)

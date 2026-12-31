@@ -111,9 +111,6 @@ public final class Box extends AbstractWidgetSpec<Box> {
     /// Returns an empty box specification.
     public static Box empty() { return EMPTY; }
 
-    /// Returns an empty box specification.
-    public static Box create() { return EMPTY; }
-
     /// Returns a box specification wrapping {@code child}.
     public static Box of(WidgetSpec child) { return EMPTY.child(child); }
 

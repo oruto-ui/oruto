@@ -14,7 +14,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.ColumnWidget;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
@@ -153,7 +153,7 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
 
     /// Distributes actions across a single row.
     private static Widget row(Widget... items) {
-        for (var item : items) FlexItemWidget.grow(1).applyTo(item);
+        for (var item : items) FlexLayoutData.grow(1).applyTo(item);
         return RowWidget.create().gap(2).children(items);
     }
 

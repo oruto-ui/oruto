@@ -7,7 +7,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.surface.WindowSurface;
@@ -55,6 +55,6 @@ final class PlatformWorkspacePage {
         return BoxWidget.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
                 FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(GalleryComponents.pageHeader(m.navPlatform(), null, null),
-                                FlexItemWidget.grow(1).applyTo(tabs)));
+                                FlexLayoutData.grow(1).applyTo(tabs)));
     }
 }

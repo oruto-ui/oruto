@@ -86,12 +86,12 @@ final class SliverFeed {
         var row = RowWidget.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER).children(physics,
                 jump("banner", messages.coSliverBanner()), jump("feed", messages.coSliverFeed()),
                 jump("media", messages.coSliverMedia()), resize("sliver-resize"),
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()), readout);
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()), readout);
         var subtitle = GalleryComponents.text(messages.coSliverHint(), 14, 500, true).maxLines(2);
         var detail = BoxWidget.create().clipContent(true).child(subtitle);
         detail.style(s -> s.paddingBlock(6).bind(StyleKey.OPACITY, () -> 1f - progress.get()));
         var background = BoxWidget.create().clipContent(true).child(column(0).children(
-                BoxWidget.create().height(48).child(row), FlexItemWidget.grow(1).applyTo(detail)));
+                BoxWidget.create().height(48).child(row), FlexLayoutData.grow(1).applyTo(detail)));
         background.style(s -> s.paddingInline(14).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(background.environment()).palette().surfaceElevated())));
         return background;
@@ -116,7 +116,7 @@ final class SliverFeed {
     private Widget announcement() {
         var title = GalleryComponents.text(messages.coSliverAnnouncement(), 16, 650, false).maxLines(1);
         var heading = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).gap(8).children(
-                FlexItemWidget.grow(1).applyTo(title), resize("sliver-card-resize"));
+                FlexLayoutData.grow(1).applyTo(title), resize("sliver-card-resize"));
         var body = SwitchWidget.of(Signal.computed(expanded::get), open -> open
                 ? GalleryComponents.text(messages.coSliverExplanation(), 14, 400, true).maxLines(4) : BoxWidget.create());
         var card = BoxWidget.create().child(column(10).children(heading, body));
@@ -150,7 +150,7 @@ final class SliverFeed {
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
         star.testTag("sliver-star-" + entry.id());
         var row = RowWidget.create().gap(14).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(copy), GalleryComponents.staticBadge(entry.category(),
+                FlexLayoutData.grow(1).applyTo(copy), GalleryComponents.staticBadge(entry.category(),
                         GalleryComponents.Tone.INFORMATIVE), star);
         var box = BoxWidget.create().child(row);
         box.style(s -> s.paddingInline(16).paddingBlock(12).rounded(10).borderWidth(1)
@@ -163,7 +163,7 @@ final class SliverFeed {
         var art = BoxWidget.create().style(s -> s.rounded(10)).clipContent(true).child(new Artwork(entry.id()));
         var caption = GalleryComponents.text(entry.name(), 12, 550, false).maxLines(1);
         return BoxWidget.create().style(s -> s.paddingInline(6).paddingBlock(6))
-                .child(column(6).children(FlexItemWidget.grow(1).applyTo(art), caption));
+                .child(column(6).children(FlexLayoutData.grow(1).applyTo(art), caption));
     }
 
     /// Returns through both groups using the normal animation clock.
@@ -173,7 +173,7 @@ final class SliverFeed {
         back.testTag("sliver-top");
         return BoxWidget.create().height(72).style(s -> s.paddingInline(16)).child(
                 RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItemWidget.grow(1).applyTo(GalleryComponents.fieldLabel(messages.coSliverSummary())), back));
+                        FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(messages.coSliverSummary())), back));
     }
 
     /// Stretches children across the available inline extent.

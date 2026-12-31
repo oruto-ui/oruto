@@ -9,7 +9,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.terminal.DemoTerminalShell;
 import org.glavo.oruto.terminal.TerminalColorScheme;
 import org.glavo.oruto.terminal.TerminalProgress;
@@ -94,7 +94,7 @@ final class TerminalPage extends Component {
         }
         var panel = SwitchWidget.of(guest, this::workspace);
         return BoxWidget.create().style(s -> s.paddingBlock(10))
-                .child(column().children(controls, FlexItemWidget.grow(1).applyTo(panel)));
+                .child(column().children(controls, FlexLayoutData.grow(1).applyTo(panel)));
     }
 
     /// Binds metadata and command buttons to the current guest only.
@@ -114,12 +114,12 @@ final class TerminalPage extends Component {
             return directory.isBlank() ? name : name + "   ·   " + directory;
         }, 14, 600, false).maxLines(1);
         title.testTag("terminal-status");
-        var header = row().children(FlexItemWidget.grow(1).applyTo(title), palette);
+        var header = row().children(FlexLayoutData.grow(1).applyTo(title), palette);
         var progress = SwitchWidget.of(session.progress(), TerminalPage::progress);
         var hint = text(guest.local() ? m.termLocal() : m.termInfo(), 13, 400, true);
         var body = column();
         if (guest.local()) {
-            body.children(header, progress, FlexItemWidget.grow(1).applyTo(view), hint);
+            body.children(header, progress, FlexLayoutData.grow(1).applyTo(view), hint);
         } else {
             var commands = row().children(sample(view, session, m.termColors(), "colors"),
                     sample(view, session, m.termStyles(), "styles"),
@@ -127,7 +127,7 @@ final class TerminalPage extends Component {
                     sample(view, session, m.termProgress(), "progress"),
                     sample(view, session, m.termChart(), "chart"),
                     sample(view, session, m.termClear(), "clear"));
-            body.children(header, progress, FlexItemWidget.grow(1).applyTo(view), commands, hint);
+            body.children(header, progress, FlexLayoutData.grow(1).applyTo(view), commands, hint);
         }
         var panel = surfaceCard(body);
         runtime().scheduleAfterCommit(() -> {

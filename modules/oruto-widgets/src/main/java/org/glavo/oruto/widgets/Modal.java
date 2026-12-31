@@ -23,6 +23,12 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
     private final Consumer<Boolean> onVisibleChange;
     /// Modal content builder.
     private final Supplier<? extends WidgetSpec> content;
+    /// Optional accessible title.
+    private final @Nullable String title;
+    /// Optional max width constraint.
+    private final @Nullable Float maxWidth;
+    /// Optional max height constraint.
+    private final @Nullable Float maxHeight;
     /// Optional backdrop-click dismissal override.
     private final @Nullable Boolean dismissOnBackdropClick;
     /// Optional Escape-key dismissal override.
@@ -37,6 +43,9 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
             ReadableBooleanSignal visible,
             Consumer<Boolean> onVisibleChange,
             Supplier<? extends WidgetSpec> content,
+            @Nullable String title,
+            @Nullable Float maxWidth,
+            @Nullable Float maxHeight,
             @Nullable Boolean dismissOnBackdropClick,
             @Nullable Boolean dismissOnEscape,
             @Nullable BooleanSupplier onCloseRequest
@@ -46,6 +55,9 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
         this.visible = Objects.requireNonNull(visible, "visible");
         this.onVisibleChange = Objects.requireNonNull(onVisibleChange, "onVisibleChange");
         this.content = Objects.requireNonNull(content, "content");
+        this.title = title;
+        this.maxWidth = maxWidth;
+        this.maxHeight = maxHeight;
         this.dismissOnBackdropClick = dismissOnBackdropClick;
         this.dismissOnEscape = dismissOnEscape;
         this.onCloseRequest = onCloseRequest;
@@ -55,42 +67,65 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
     public static Modal of(ModalController controller, Supplier<? extends WidgetSpec> content) {
         Objects.requireNonNull(controller, "controller");
         return new Modal(WidgetModifiers.EMPTY, controller, controller.isOpenSignal(),
-                controller::setOpen, content, null, null, null);
+                controller::setOpen, content, null, null, null, null, null, null);
     }
 
     /// Creates a controlled modal driven by external visibility state.
     public static Modal controlled(ReadableBooleanSignal visible, Consumer<Boolean> onVisibleChange,
                                    Supplier<? extends WidgetSpec> content) {
-        return new Modal(WidgetModifiers.EMPTY, null, visible, onVisibleChange, content, null, null, null);
+        return new Modal(WidgetModifiers.EMPTY, null, visible, onVisibleChange, content,
+                null, null, null, null, null, null);
     }
 
     @Override
     protected Modal withModifiers(WidgetModifiers next) {
         return new Modal(next, controller, visible, onVisibleChange, content,
+                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+    }
+
+    /// Returns a copy setting the accessible modal title.
+    public Modal title(String title) {
+        return new Modal(modifiers, controller, visible, onVisibleChange, content,
+                Objects.requireNonNull(title, "title"), maxWidth, maxHeight,
                 dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+    }
+
+    /// Returns a copy capping the modal content width.
+    public Modal maxWidth(float width) {
+        return new Modal(modifiers, controller, visible, onVisibleChange, content,
+                title, width, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+    }
+
+    /// Returns a copy capping the modal content height.
+    public Modal maxHeight(float height) {
+        return new Modal(modifiers, controller, visible, onVisibleChange, content,
+                title, maxWidth, height, dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
     }
 
     /// Returns a copy toggling dismissal on backdrop clicks.
     public Modal dismissOnBackdropClick(boolean enabled) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                enabled, dismissOnEscape, onCloseRequest);
+                title, maxWidth, maxHeight, enabled, dismissOnEscape, onCloseRequest);
     }
 
     /// Returns a copy toggling dismissal on Escape.
     public Modal dismissOnEscape(boolean enabled) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                dismissOnBackdropClick, enabled, onCloseRequest);
+                title, maxWidth, maxHeight, dismissOnBackdropClick, enabled, onCloseRequest);
     }
 
     /// Returns a copy registering a close veto callback.
     public Modal onCloseRequest(@Nullable BooleanSupplier allowClose) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                dismissOnBackdropClick, dismissOnEscape, allowClose);
+                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, allowClose);
     }
 
     @Override
     protected Widget createWidget() {
         var modal = ModalWidget.controlled(visible, onVisibleChange, () -> content.get().materialize());
+        if (title != null) modal.title(title);
+        if (maxWidth != null) modal.maxWidth(maxWidth);
+        if (maxHeight != null) modal.maxHeight(maxHeight);
         if (dismissOnBackdropClick != null) modal.dismissOnBackdropClick(dismissOnBackdropClick);
         if (dismissOnEscape != null) modal.dismissOnEscape(dismissOnEscape);
         if (onCloseRequest != null) modal.onCloseRequest(onCloseRequest);

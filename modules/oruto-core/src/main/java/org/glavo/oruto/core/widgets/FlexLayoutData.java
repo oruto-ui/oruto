@@ -9,22 +9,22 @@ import org.jetbrains.annotations.Nullable;
 
 /// Flex factors and optional cross-axis override attached to a direct child.
 @NotNullByDefault
-public record FlexItemWidget(float flexGrow, float flexShrink, @Nullable CrossAxisAlignment alignSelf) {
+public record FlexLayoutData(float flexGrow, float flexShrink, @Nullable CrossAxisAlignment alignSelf) {
     /// Sparse storage for per-child factors.
-    public static final PropertyKey<FlexItemWidget> KEY = new PropertyKey<>();
+    public static final PropertyKey<FlexLayoutData> KEY = new PropertyKey<>();
     /// Default content-sized child.
-    public static final FlexItemWidget NONE = new FlexItemWidget(0, 0, null);
+    public static final FlexLayoutData NONE = new FlexLayoutData(0, 0, null);
 
     /// Factors must be finite and nonnegative.
-    public FlexItemWidget {
+    public FlexLayoutData {
         if (!(flexGrow >= 0 && flexShrink >= 0) || !Float.isFinite(flexGrow) || !Float.isFinite(flexShrink)) {
             throw new IllegalArgumentException("Invalid flex factors");
         }
     }
 
     /// Flexible child with a zero basis.
-    public static FlexItemWidget grow(float factor) {
-        return new FlexItemWidget(factor, 0, null);
+    public static FlexLayoutData grow(float factor) {
+        return new FlexLayoutData(factor, 0, null);
     }
 
     /// Attaches these factors and invalidates the parent's allocation.
@@ -35,7 +35,7 @@ public record FlexItemWidget(float flexGrow, float flexShrink, @Nullable CrossAx
     }
 
     /// Reads the child's factors or the non-flexible defaults.
-    public static FlexItemWidget get(Widget child) {
+    public static FlexLayoutData get(Widget child) {
         return Objects.requireNonNullElse(child.property(KEY), NONE);
     }
 }

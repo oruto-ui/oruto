@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusEditable;
@@ -89,11 +90,16 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
         return new SliderWidget(min, max, step, source.peek(), source, listener);
     }
 
-    public SliderWidget onChange(Consumer<Double> listener) { change = listener; return this; }
-    public SliderWidget showTicks(boolean enabled) { ticks = enabled; return this; }
-    public SliderWidget showValueBubble(boolean enabled) { bubble = enabled; return this; }
-    public SliderWidget formatValue(DoubleFunction<String> formatter) { format = formatter; return this; }
-    public SliderWidget wheelEnabled(boolean enabled) { wheel = enabled; return this; }
+    /// Replaces the value change callback. May be updated before or after mounting.
+    public SliderWidget onChange(Consumer<Double> listener) { checkMutation(); change = listener; return this; }
+    /// Toggles tick mark rendering. May be updated before or after mounting.
+    public SliderWidget showTicks(boolean enabled) { checkMutation(); ticks = enabled; markDirty(DirtyDomain.PAINT); return this; }
+    /// Toggles floating value bubble rendering. May be updated before or after mounting.
+    public SliderWidget showValueBubble(boolean enabled) { checkMutation(); bubble = enabled; markDirty(DirtyDomain.PAINT); return this; }
+    /// Sets the value formatter. May be updated before or after mounting.
+    public SliderWidget formatValue(DoubleFunction<String> formatter) { checkMutation(); format = formatter; markDirty(DirtyDomain.PAINT); return this; }
+    /// Toggles mouse-wheel adjustments. May be updated before or after mounting.
+    public SliderWidget wheelEnabled(boolean enabled) { checkMutation(); wheel = enabled; return this; }
     public double value() { return Math.clamp(source.peek(), min, max); }
 
     /// Inclusive lower endpoint.

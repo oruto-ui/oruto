@@ -42,7 +42,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.MeshWidget;
@@ -314,7 +314,7 @@ final class GraphicsStudioTabs {
 
         var controls = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ToggleSwitchWidget.controlled(m.grDashed(), dashed, dashed::set),
-                FlexItemWidget.grow(1).applyTo(ComboBoxWidget.controlled(
+                FlexLayoutData.grow(1).applyTo(ComboBoxWidget.controlled(
                         List.of(BlendMode.SRC_OVER, BlendMode.MULTIPLY, BlendMode.SCREEN, BlendMode.OVERLAY),
                         BlendMode::name, blend, blend::set)),
                 ActionButtonWidget.of(m.grResetCurve(), canvas::resetCurve)

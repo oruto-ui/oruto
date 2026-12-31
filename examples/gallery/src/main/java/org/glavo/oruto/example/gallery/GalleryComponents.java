@@ -30,7 +30,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.VariationSetting;
 import org.glavo.oruto.scene.Brush;
@@ -100,7 +100,7 @@ final class GalleryComponents {
         }
         return trailing == null ? textCol
                 : FlexWidget.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItemWidget.grow(1).applyTo(textCol), trailing);
+                .children(FlexLayoutData.grow(1).applyTo(textCol), trailing);
     }
 
     /// Returns the opt-in Material extension without synthesizing fallback tokens.
@@ -184,7 +184,7 @@ final class GalleryComponents {
         }
         if (trailing == null) return textCol;
         return FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItemWidget.grow(1).applyTo(textCol), trailing);
+                .children(FlexLayoutData.grow(1).applyTo(textCol), trailing);
     }
 
     /// Creates a static TextWidget bound to the active theme's primary or secondary ink.

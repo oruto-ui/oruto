@@ -134,7 +134,7 @@ final class MediaPage extends Component {
             }
         };
         var fields = new java.util.ArrayList<Widget>();
-        fields.add(FlexItemWidget.grow(1).applyTo(url.onSubmit(open)));
+        fields.add(FlexLayoutData.grow(1).applyTo(url.onSubmit(open)));
         fields.add(ActionButtonWidget.of(m.mediaOpen(), open));
         if (probe != null) fields.add(ActionButtonWidget.of(m.mediaFile(), () -> {
             @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
@@ -204,7 +204,7 @@ final class MediaPage extends Component {
             if (result.ok()) revision.set(revision.peek() + 1);
         });
         var body = ColumnWidget.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row().children(FlexItemWidget.grow(1).applyTo(path), apply),
+                .children(row().children(FlexLayoutData.grow(1).applyTo(path), apply),
                         SwitchWidget.of(status, result -> result.message().isEmpty() ? BoxWidget.create()
                                 : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE)));
         return surfaceCard(org.glavo.oruto.widgets.DisclosureWidget.of("libmpv · " + m.mediaProbe(), body)

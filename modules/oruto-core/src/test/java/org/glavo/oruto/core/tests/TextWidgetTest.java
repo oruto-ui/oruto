@@ -10,7 +10,7 @@ import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -104,7 +104,7 @@ final class TextWidgetTest {
         try (var ui = new UIRuntime()) {
             var label = TextWidget.of("Font weight  300 / 600");
             var slider = RangeSlider.of(100, 900, 1, 300, 600);
-            var row = RowWidget.create().gap(16).children(label, FlexItemWidget.grow(1).applyTo(slider));
+            var row = RowWidget.create().gap(16).children(label, FlexLayoutData.grow(1).applyTo(slider));
             var centered = TextWidget.of("Optical Glass");
             var glass = BoxWidget.create().size(392, 80).child(StackWidget.create().alignment(Alignment.CENTER).children(centered));
             var root = org.glavo.oruto.core.widgets.ColumnWidget.create().children(row, glass);

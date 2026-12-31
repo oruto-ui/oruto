@@ -25,7 +25,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.image.AlphaMode;
@@ -311,7 +311,7 @@ final class Material3Page {
                                 .onChange(value -> progress.set(value.floatValue() / 100f)),
                         ProgressBarWidget.controlled(progress)),
                 column().children(RangeSlider.of(0, 100, 5, 20, 75),
-                        row().children(FlexItemWidget.grow(1).applyTo(ProgressBarWidget.indeterminate()), SpinnerWidget.create()))).gap(16f);
+                        row().children(FlexLayoutData.grow(1).applyTo(ProgressBarWidget.indeterminate()), SpinnerWidget.create()))).gap(16f);
         return GalleryComponents.surfaceCard(column().children(
                 title("Controls and feedback", Material3TypeScale::titleLarge), buttons, fields,
                 ToggleSwitchWidget.controlled("Simulate validation error", invalid, invalid::set), options, sliders));

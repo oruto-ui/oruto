@@ -125,7 +125,7 @@ public sealed class FlexWidget extends ContainerWidget permits RowWidget, Column
 
     /// A child's explicit cross alignment wins over the container.
     private CrossAxisAlignment alignment(Widget child) {
-        return Objects.requireNonNullElse(FlexItemWidget.get(child).alignSelf(), crossAxis);
+        return Objects.requireNonNullElse(FlexLayoutData.get(child).alignSelf(), crossAxis);
     }
 
     /// Applies the final allocation once, forwarding the first baseline when required.
@@ -173,7 +173,7 @@ public sealed class FlexWidget extends ContainerWidget permits RowWidget, Column
         // Pass 1: measure non-flexible items so wide shrinkable siblings cannot crush them to zero.
         for (int i = 0; i < children().size(); i++) {
             var child = children().get(i);
-            var item = FlexItemWidget.get(child);
+            var item = FlexLayoutData.get(child);
             if (!Float.isFinite(main) || (item.flexGrow() == 0 && item.flexShrink() == 0)) {
                 float childMax = Float.isFinite(main) ? Math.max(0f, (float) free) : main;
                 free -= measureChild(cx, child, row, 0, childMax, minCross, cross);
@@ -188,7 +188,7 @@ public sealed class FlexWidget extends ContainerWidget permits RowWidget, Column
         double grow = 0, shrink = 0, maxFactor = 0;
         for (int i = 0; i < children().size(); i++) {
             var child = children().get(i);
-            var item = FlexItemWidget.get(child);
+            var item = FlexLayoutData.get(child);
             if (item.flexGrow() == 0 && item.flexShrink() == 0) continue;
             float factor = item.flexShrink();
             shrinks[i] = factor;
@@ -208,7 +208,7 @@ public sealed class FlexWidget extends ContainerWidget permits RowWidget, Column
         double reduction = shrinkRatio(bases, shrinks, -free, shrink, maxFactor);
         for (int i = 0; i < children().size(); i++) {
             var child = children().get(i);
-            var item = FlexItemWidget.get(child);
+            var item = FlexLayoutData.get(child);
             if (item.flexGrow() == 0 && item.flexShrink() == 0) continue;
             float size = (float) (bases[i] * Math.max(0, 1 - item.flexShrink() * reduction)
                     + item.flexGrow() * expansion);

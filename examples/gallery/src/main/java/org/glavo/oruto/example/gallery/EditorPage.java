@@ -9,7 +9,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.i18n.LocaleFormatter;
 import org.glavo.oruto.scene.Brush;
@@ -67,7 +67,7 @@ final class EditorPage {
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
                 ActionButtonWidget.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
                 ActionButtonWidget.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
 
         var editorBox = BoxWidget.create().clipContent(true).child(editor);
         editorBox.style(s -> s.rounded(12f).borderWidth(1f)
@@ -114,7 +114,7 @@ final class EditorPage {
 
         return BoxWidget.create().style(s -> s.paddingBlock(12f)).child(
                 FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(toolbar, FlexItemWidget.grow(1).applyTo(split)));
+                        .children(toolbar, FlexLayoutData.grow(1).applyTo(split)));
     }
 
     /// Highlights one line of RFC 8259 JSON with ordered, non-overlapping spans.
@@ -312,7 +312,7 @@ final class EditorPage {
     /// Builds one compact selectable key-value metric line for the editor inspector.
     private static Widget statLine(String label, java.util.function.Supplier<String> value) {
         return FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(label, 12f, 500, true).maxLines(1)),
+                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(label, 12f, 500, true).maxLines(1)),
                 GalleryComponents.boundText(value, 13f, 600, false).maxLines(1));
     }
 

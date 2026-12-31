@@ -30,7 +30,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -263,7 +263,7 @@ public final class M3ListItem extends Component implements OverlayPainter, Under
             lines.add(sub);
         }
         textCol.children(lines.toArray(Widget[]::new));
-        FlexItemWidget.grow(1f).applyTo(textCol);
+        FlexLayoutData.grow(1f).applyTo(textCol);
 
         var row = RowWidget.create().gap(16f)
                 .crossAxisAlignment(threeLine ? CrossAxisAlignment.START : CrossAxisAlignment.CENTER);

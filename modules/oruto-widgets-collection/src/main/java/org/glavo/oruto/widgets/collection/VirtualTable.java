@@ -38,6 +38,10 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
     private final @Nullable ScrollController horizontalController;
     /// Optional vertical scroll controller.
     private final @Nullable ScrollController verticalController;
+    /// Optional initial primary sort specification.
+    private final @Nullable SortSpec sortBy;
+    /// Optional multi-column initial sort specifications.
+    private final @Nullable @Unmodifiable List<SortSpec> sortSpecs;
 
     /// Full immutable constructor.
     private VirtualTable(
@@ -51,7 +55,9 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
             @Nullable Float headerHeight,
             @Nullable Float overscanExtent,
             @Nullable ScrollController horizontalController,
-            @Nullable ScrollController verticalController
+            @Nullable ScrollController verticalController,
+            @Nullable SortSpec sortBy,
+            @Nullable @Unmodifiable List<SortSpec> sortSpecs
     ) {
         super(modifiers);
         this.deltaSource = deltaSource;
@@ -64,6 +70,8 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
         this.overscanExtent = overscanExtent;
         this.horizontalController = horizontalController;
         this.verticalController = verticalController;
+        this.sortBy = sortBy;
+        this.sortSpecs = sortSpecs;
     }
 
     /// Creates a spec backed by an incremental {@link ListDeltaSource}.
@@ -73,7 +81,7 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
             List<TableColumn<T>> columns
     ) {
         return new VirtualTable<>(WidgetModifiers.EMPTY, Objects.requireNonNull(source, "source"),
-                null, keyExtractor, columns, null, null, null, null, null, null);
+                null, keyExtractor, columns, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a spec backed by a snapshot {@link ReadableSignal}.
@@ -83,50 +91,70 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
             List<TableColumn<T>> columns
     ) {
         return new VirtualTable<>(WidgetModifiers.EMPTY, null, Objects.requireNonNull(items, "items"),
-                keyExtractor, columns, null, null, null, null, null, null);
+                keyExtractor, columns, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected VirtualTable<T> withModifiers(WidgetModifiers next) {
         return new VirtualTable<>(next, deltaSource, snapshotSource, keyExtractor, columns,
-                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController);
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs);
     }
 
     /// Returns a copy binding a caller-owned {@link SelectionModel}.
     public VirtualTable<T> selection(@Nullable SelectionModel<Object> selection) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
-                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController);
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs);
     }
 
     /// Returns a copy configuring fixed or variable {@link RowExtentPolicy}.
     public VirtualTable<T> rowExtentPolicy(RowExtentPolicy<T> policy) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, Objects.requireNonNull(policy, "policy"), headerHeight, overscanExtent,
-                horizontalController, verticalController);
+                horizontalController, verticalController, sortBy, sortSpecs);
     }
 
     /// Returns a copy configuring the fixed header bar height.
     public VirtualTable<T> headerHeight(float headerHeight) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
-                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController);
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs);
     }
 
     /// Returns a copy configuring vertical overscan realization distance.
     public VirtualTable<T> overscanExtent(float overscanExtent) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
-                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController);
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs);
     }
 
     /// Returns a copy binding a horizontal {@link ScrollController}.
     public VirtualTable<T> horizontalController(@Nullable ScrollController controller) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
-                selection, rowExtentPolicy, headerHeight, overscanExtent, controller, verticalController);
+                selection, rowExtentPolicy, headerHeight, overscanExtent, controller, verticalController,
+                sortBy, sortSpecs);
     }
 
     /// Returns a copy binding a vertical {@link ScrollController}.
     public VirtualTable<T> verticalController(@Nullable ScrollController controller) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
-                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, controller);
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, controller,
+                sortBy, sortSpecs);
+    }
+
+    /// Returns a copy configuring an initial single-column {@link SortSpec}.
+    public VirtualTable<T> sortBy(SortSpec spec) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                Objects.requireNonNull(spec, "spec"), null);
+    }
+
+    /// Returns a copy configuring multi-column {@link SortSpec}s.
+    public VirtualTable<T> sortBy(List<SortSpec> specs) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                null, List.copyOf(Objects.requireNonNull(specs, "specs")));
     }
 
     @Override
@@ -141,6 +169,8 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
         if (overscanExtent != null) table.overscanExtent(overscanExtent);
         if (horizontalController != null) table.horizontalController(horizontalController);
         if (verticalController != null) table.verticalController(verticalController);
+        if (sortBy != null) table.sortBy(sortBy);
+        else if (sortSpecs != null) table.sortBy(sortSpecs);
         return table;
     }
 }

@@ -38,7 +38,7 @@ final class FormattedTextFieldSpecTest {
     void formattedTextFieldSpecMaterializesIndependently() {
         var fmt = TextFormatter.integerRange(0, 100);
         Signal<@Nullable Integer> value = Signal.of(42);
-        var spec = TextField.formatted(fmt, value, value::set);
+        var spec = TextField.formatted(value, value::set, fmt);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(400f, 200f), 1f, Color.WHITE);
@@ -101,10 +101,10 @@ final class FormattedTextFieldSpecTest {
         Signal<@Nullable LocalDate> date = Signal.of(LocalDate.of(2026, 1, 15));
         var callbacks = new ArrayList<@Nullable LocalDate>();
 
-        var spec = TextField.formatted(fmt, date, d -> {
+        var spec = TextField.formatted(date, d -> {
             callbacks.add(d);
             date.set(d);
-        });
+        }, fmt);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 80f), 1f, Color.WHITE);

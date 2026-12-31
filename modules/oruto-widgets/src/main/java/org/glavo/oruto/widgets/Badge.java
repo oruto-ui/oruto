@@ -71,6 +71,11 @@ public final class Badge extends AbstractWidgetSpec<Badge> {
         return new Badge(WidgetModifiers.EMPTY, Kind.COUNT, "", null, count, 99, null, Tone.NEGATIVE);
     }
 
+    /// Creates a reactive count badge spec capping display at {@code 99+}.
+    public static Badge count(ReadableIntSignal count) {
+        return count(count, 99);
+    }
+
     /// Creates a reactive count badge spec.
     public static Badge count(ReadableIntSignal count, int max) {
         return new Badge(WidgetModifiers.EMPTY, Kind.REACTIVE_COUNT, "", null, 0, max,

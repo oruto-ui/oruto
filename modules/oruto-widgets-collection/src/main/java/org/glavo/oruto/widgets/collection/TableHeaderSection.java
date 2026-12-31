@@ -14,7 +14,7 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Gradient;
@@ -163,7 +163,7 @@ final class TableHeaderSection<T> {
         float rightPad = column.comparator() == null ? 0f : 22f;
         var box = BoxWidget.create().child(rightPad > 0
                 ? org.glavo.oruto.core.widgets.RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItemWidget.grow(1).applyTo(caption), BoxWidget.create().size(rightPad, 1))
+                        FlexLayoutData.grow(1).applyTo(caption), BoxWidget.create().size(rightPad, 1))
                 : caption)
                 .style(s -> s.paddingInline(rightPad > 0 ? 4f : 0f)
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(table.environment()).palette().surfaceSubtle())));

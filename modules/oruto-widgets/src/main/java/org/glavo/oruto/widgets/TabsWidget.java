@@ -119,7 +119,7 @@ public final class TabsWidget<K> extends Component implements org.glavo.oruto.co
         });
         var body = FlexWidget.create(FlexDirection.BLOCK)
                 .crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
-                .children(workspace() ? new Strip() : bar, org.glavo.oruto.core.widgets.FlexItemWidget.grow(1)
+                .children(workspace() ? new Strip() : bar, org.glavo.oruto.core.widgets.FlexLayoutData.grow(1)
                         .applyTo(SwitchWidget.of(current, page -> {
                             if (page.isEmpty()) return new Panel<>(null, this);
                             var item = page.get();

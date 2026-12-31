@@ -1,6 +1,7 @@
 package org.glavo.oruto.widgets;
 
 import java.util.Objects;
+import org.glavo.oruto.base.reactive.ReadableDoubleSignal;
 import org.glavo.oruto.base.reactive.ReadableFloatSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
@@ -12,32 +13,46 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class ProgressBar extends AbstractWidgetSpec<ProgressBar> {
     /// Indeterminate singleton.
-    public static final ProgressBar INDETERMINATE = new ProgressBar(WidgetModifiers.EMPTY, true, 0f, null);
+    public static final ProgressBar INDETERMINATE = new ProgressBar(WidgetModifiers.EMPTY, true, 0f, null, null);
 
     /// Whether the progress bar is indeterminate.
     private final boolean indeterminate;
     /// Static normalized progress in {@code [0, 1]}.
     private final float value;
-    /// Optional reactive normalized progress signal.
-    private final @Nullable ReadableFloatSignal signal;
+    /// Optional reactive normalized float progress signal.
+    private final @Nullable ReadableFloatSignal floatSignal;
+    /// Optional reactive normalized double progress signal.
+    private final @Nullable ReadableDoubleSignal doubleSignal;
 
     /// Constructs a progress bar spec.
     private ProgressBar(WidgetModifiers modifiers, boolean indeterminate, float value,
-                            @Nullable ReadableFloatSignal signal) {
+                        @Nullable ReadableFloatSignal floatSignal,
+                        @Nullable ReadableDoubleSignal doubleSignal) {
         super(modifiers);
         this.indeterminate = indeterminate;
         this.value = value;
-        this.signal = signal;
+        this.floatSignal = floatSignal;
+        this.doubleSignal = doubleSignal;
     }
 
-    /// Creates a determinate progress bar spec with static {@code value}.
+    /// Creates a determinate progress bar spec with static float {@code value}.
     public static ProgressBar of(float value) {
-        return new ProgressBar(WidgetModifiers.EMPTY, false, value, null);
+        return new ProgressBar(WidgetModifiers.EMPTY, false, value, null, null);
     }
 
-    /// Creates a reactive determinate progress bar spec bound to {@code signal}.
+    /// Creates a determinate progress bar spec with static double {@code value}.
+    public static ProgressBar of(double value) {
+        return of((float) value);
+    }
+
+    /// Creates a reactive determinate progress bar spec bound to a float {@code signal}.
     public static ProgressBar of(ReadableFloatSignal signal) {
-        return new ProgressBar(WidgetModifiers.EMPTY, false, 0f, Objects.requireNonNull(signal, "signal"));
+        return new ProgressBar(WidgetModifiers.EMPTY, false, 0f, Objects.requireNonNull(signal, "signal"), null);
+    }
+
+    /// Creates a reactive determinate progress bar spec bound to a double {@code signal}.
+    public static ProgressBar of(ReadableDoubleSignal signal) {
+        return new ProgressBar(WidgetModifiers.EMPTY, false, 0f, null, Objects.requireNonNull(signal, "signal"));
     }
 
     /// Returns an indeterminate progress bar spec.
@@ -47,12 +62,20 @@ public final class ProgressBar extends AbstractWidgetSpec<ProgressBar> {
 
     @Override
     protected ProgressBar withModifiers(WidgetModifiers next) {
-        return new ProgressBar(next, indeterminate, value, signal);
+        return new ProgressBar(next, indeterminate, value, floatSignal, doubleSignal);
     }
 
     @Override
     protected Widget createWidget() {
         if (indeterminate) return ProgressBarWidget.indeterminate();
-        return signal != null ? ProgressBarWidget.controlled(signal) : ProgressBarWidget.of(value);
+        if (floatSignal != null) return ProgressBarWidget.controlled(floatSignal);
+        if (doubleSignal != null) {
+            var d = doubleSignal;
+            return ProgressBarWidget.controlled(new ReadableFloatSignal() {
+                @Override public float get() { return (float) d.get(); }
+                @Override public float peek() { return (float) d.peek(); }
+            });
+        }
+        return ProgressBarWidget.of(value);
     }
 }

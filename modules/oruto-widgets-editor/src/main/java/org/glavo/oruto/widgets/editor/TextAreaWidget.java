@@ -166,7 +166,7 @@ public final class TextAreaWidget extends Component implements FormInputContaine
         }));
         var row = FlexWidget.create(FlexDirection.INLINE).mainAxisAlignment(MainAxisAlignment.END).children(label);
         return FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItemWidget.grow(1).applyTo(new ContentSlotWidget(editor)), row);
+                .children(FlexLayoutData.grow(1).applyTo(new ContentSlotWidget(editor)), row);
     }
 
     /// Reserves padding outside the editor's own inline text inset.

@@ -83,35 +83,35 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
 
     /// Sets the compact title and drawer heading.
     public AdaptiveScaffoldWidget title(String value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         title = Objects.requireNonNull(value);
         return this;
     }
 
     /// Supplies the compact header beside the menu command.
     public AdaptiveScaffoldWidget header(Supplier<Widget> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         header = Objects.requireNonNull(value);
         return this;
     }
 
     /// Adds a pinned header to permanent navigation.
     public AdaptiveScaffoldWidget railHeader(Supplier<Widget> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         railHeader = Objects.requireNonNull(value);
         return this;
     }
 
     /// Adds a pinned footer to permanent navigation.
     public AdaptiveScaffoldWidget railFooter(Supplier<Widget> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         railFooter = Objects.requireNonNull(value);
         return this;
     }
 
     /// Sets the lower bound of rail mode.
     public AdaptiveScaffoldWidget compactBreakpoint(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         compact = positive(value);
         explicitBreakpoints = true;
         return this;
@@ -119,7 +119,7 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
 
     /// Sets the lower bound of sidebar mode.
     public AdaptiveScaffoldWidget expandedBreakpoint(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         expanded = positive(value);
         explicitBreakpoints = true;
         return this;
@@ -127,35 +127,35 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
 
     /// Requests a modal drawer width.
     public AdaptiveScaffoldWidget drawerWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         drawerWidth = positive(value);
         return this;
     }
 
     /// Sets the navigation rail width.
     public AdaptiveScaffoldWidget railWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         railWidth = positive(value);
         return this;
     }
 
     /// Sets the permanent sidebar width.
     public AdaptiveScaffoldWidget sidebarWidth(float value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         sidebarWidth = positive(value);
         return this;
     }
 
     /// Controls system inset consumption.
     public AdaptiveScaffoldWidget safeArea(boolean value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         safe = value;
         return this;
     }
 
     /// Overrides both width thresholds with a class-based policy.
     public AdaptiveScaffoldWidget modeResolver(Function<WindowSizeClass, AdaptiveNavigationMode> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         resolver = Objects.requireNonNull(value);
         return this;
     }
@@ -168,14 +168,14 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
 
     /// Overrides all other policies with a local context classifier.
     public AdaptiveScaffoldWidget contextModeResolver(Function<AdaptiveContext, AdaptiveNavigationMode> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         contextResolver = Objects.requireNonNull(value);
         return this;
     }
 
     /// Replaces destination content for every mode. Pass null to restore the built-in controls.
     public AdaptiveScaffoldWidget navigationBuilder(@Nullable Function<AdaptiveNavigationSlot, Widget> value) {
-        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        checkBeforeMount();
         navigationBuilder = value;
         return this;
     }
@@ -250,11 +250,11 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
     /// Retiring the drawer branch also dismisses its modal surface.
     private Widget withDrawer(Layout layout, Widget content) {
         var open = Signal.ofBoolean(false);
-        drawer = DrawerWidget.controlled(title, Signal.computedBoolean(() ->
-                layout.equals(modes.activeKey().get()) && open.get()), open::set,
+        drawer = DrawerWidget.controlled(Signal.computedBoolean(() ->
+                layout.equals(modes.activeKey().get()) && open.get()), open::set, title,
                 () -> navigationContent(layout.mode())).side(DrawerSide.START).extent(layout.extent()).useBackStack();
         var column = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(headerBar(), FlexItemWidget.grow(1).applyTo(content));
+                .children(headerBar(), FlexLayoutData.grow(1).applyTo(content));
         return new ContainerWidget().children(column, drawer);
     }
 
@@ -262,10 +262,10 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
     private Widget horizontal(AdaptiveNavigationMode mode, Widget body) {
         Widget bar = navigationContent(mode);
         var column = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        var content = FlexItemWidget.grow(1).applyTo(body);
+        var content = FlexLayoutData.grow(1).applyTo(body);
         if (mode == AdaptiveNavigationMode.TOP_BAR) {
             if (header != null) bar = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(header.get(), FlexItemWidget.grow(1).applyTo(bar));
+                    .children(header.get(), FlexLayoutData.grow(1).applyTo(bar));
             return column.children(surface(bar), content);
         }
         var bottom = surface(safe ? SafeAreaWidget.of(bar) : bar);
@@ -283,7 +283,7 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
         var heading = header == null ? FormFieldWidget.caption(environment(), () -> title) : header.get();
         return RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .gap(Theme.from(environment()).metrics().spacing())
-                .children(menu, FlexItemWidget.grow(1).applyTo(heading));
+                .children(menu, FlexLayoutData.grow(1).applyTo(heading));
     }
 
     /// Keeps pinned slots visible while the destinations scroll.
@@ -291,7 +291,7 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
         if (navigationBuilder != null) return navigationContent(mode);
         var children = new java.util.ArrayList<Widget>();
         if (railHeader != null) children.add(railHeader.get());
-        children.add(FlexItemWidget.grow(1).applyTo(ScrollViewWidget.of(navigationContent(mode)).fitWidth(true)));
+        children.add(FlexLayoutData.grow(1).applyTo(ScrollViewWidget.of(navigationContent(mode)).fitWidth(true)));
         if (railFooter != null) children.add(railFooter.get());
         var column = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
@@ -329,7 +329,7 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
             }
             var cell = BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
                     checked.get() ? Theme.from(environment()).palette().selectionFill() : Color.TRANSPARENT))).child(row);
-            rows.add(horizontal ? FlexItemWidget.grow(1).applyTo(cell) : cell);
+            rows.add(horizontal ? FlexLayoutData.grow(1).applyTo(cell) : cell);
         }
         if (horizontal) return RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(rows.toArray(Widget[]::new));

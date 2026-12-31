@@ -84,6 +84,11 @@ public final class Flex extends AbstractWidgetSpec<Flex> {
         return inline().children(children);
     }
 
+    /// Creates an inline-axis flex specification containing {@code children}.
+    public static Flex inline(List<? extends WidgetSpec> children) {
+        return inline().children(children);
+    }
+
     /// Creates a block-axis flex specification respecting writing mode.
     public static Flex block() {
         return new Flex(WidgetModifiers.EMPTY, FlexDirection.BLOCK, null, null, null, List.of());
@@ -91,6 +96,11 @@ public final class Flex extends AbstractWidgetSpec<Flex> {
 
     /// Creates a block-axis flex specification containing {@code children}.
     public static Flex block(WidgetSpec... children) {
+        return block().children(children);
+    }
+
+    /// Creates a block-axis flex specification containing {@code children}.
+    public static Flex block(List<? extends WidgetSpec> children) {
         return block().children(children);
     }
 

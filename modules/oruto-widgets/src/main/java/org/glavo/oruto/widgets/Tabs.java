@@ -52,10 +52,18 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
         return new Tabs<>(next, items, initial, selected, onChange);
     }
 
+    /// Returns a copy attaching a selection change listener.
+    public Tabs<K> onChange(Consumer<K> listener) {
+        return new Tabs<>(modifiers, items, initial, selected, Objects.requireNonNull(listener, "listener"));
+    }
+
     @Override
     protected Widget createWidget() {
-        return selected != null
-                ? TabsWidget.controlled(items, selected, Objects.requireNonNull(onChange))
-                : TabsWidget.of(items, Objects.requireNonNull(initial));
+        if (selected != null) {
+            return TabsWidget.controlled(items, selected, Objects.requireNonNull(onChange));
+        }
+        var widget = TabsWidget.of(items, Objects.requireNonNull(initial));
+        if (onChange != null) widget.onChange(onChange);
+        return widget;
     }
 }

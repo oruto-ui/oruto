@@ -11,7 +11,7 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -199,7 +199,7 @@ public final class TitlebarWidget extends Component {
             label.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().textPrimary()));
             caption.child(label);
         }
-        content.add(FlexItemWidget.grow(1).applyTo(caption));
+        content.add(FlexLayoutData.grow(1).applyTo(caption));
         if (trailing != null) content.add(BoxWidget.create().style(s -> s.paddingInline(8).paddingBlock(4))
                 .child(new ContentSlotWidget(trailing)));
         if (right) content.add(buttons);

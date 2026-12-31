@@ -52,10 +52,18 @@ public final class RadioGroup<T> extends AbstractWidgetSpec<RadioGroup<T>> {
         return new RadioGroup<>(next, options, initial, source, onChange);
     }
 
+    /// Returns a copy attaching a selection change listener.
+    public RadioGroup<T> onChange(Consumer<T> listener) {
+        return new RadioGroup<>(modifiers, options, initial, source, Objects.requireNonNull(listener, "listener"));
+    }
+
     @Override
     protected Widget createWidget() {
-        return source != null
-                ? RadioGroupWidget.controlled(options, source, Objects.requireNonNull(onChange))
-                : RadioGroupWidget.of(options, initial);
+        if (source != null) {
+            return RadioGroupWidget.controlled(options, source, Objects.requireNonNull(onChange));
+        }
+        var widget = RadioGroupWidget.of(options, initial);
+        if (onChange != null) widget.onChange(onChange);
+        return widget;
     }
 }

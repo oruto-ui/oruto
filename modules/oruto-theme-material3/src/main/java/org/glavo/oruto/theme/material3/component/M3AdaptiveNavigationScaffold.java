@@ -16,7 +16,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -113,13 +113,13 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     private Widget buildForSizeClass(WindowSizeClass cls) {
         var items = itemsFactory.get();
         var body = bodyFactory.get();
-        FlexItemWidget.grow(1f).applyTo(body);
+        FlexLayoutData.grow(1f).applyTo(body);
 
         var mainArea = topBarFactory != null
                 ? ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(topBarFactory.get(), body)
                 : body;
-        FlexItemWidget.grow(1f).applyTo(mainArea);
+        FlexLayoutData.grow(1f).applyTo(mainArea);
 
         return switch (cls) {
             case COMPACT -> {

@@ -69,7 +69,7 @@ public final class FormFieldWidget extends Component {
         var icon = IconWidget.of(StandardIcon.ERROR).size(12);
         icon.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().negative()));
         return FlexWidget.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(icon, FlexItemWidget.grow(1).applyTo(note(() -> message, true)));
+                .children(icon, FlexLayoutData.grow(1).applyTo(note(() -> message, true)));
     }
 
     @Override protected Widget build(BuildContext cx) {
@@ -78,7 +78,7 @@ public final class FormFieldWidget extends Component {
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
         var row = FlexWidget.create(FlexDirection.INLINE).gap(3).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(title, required ? note(() -> "*", true) : BoxWidget.create(),
-                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                        FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                         trailing == null ? BoxWidget.create() : new ContentSlotWidget(trailing));
         return FlexWidget.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(row, new ContentSlotWidget(control), SwitchWidget.of(error, this::feedback));

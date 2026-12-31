@@ -60,7 +60,7 @@ public final class InlineAlertWidget extends Component {
             body.style(s -> s.fontSize(12.5f).bind(StyleKey.FOREGROUND, () -> theme().palette().textSecondary()));
             copy.children(heading, body);
         }
-        items.add(FlexItemWidget.grow(1).applyTo(copy));
+        items.add(FlexLayoutData.grow(1).applyTo(copy));
         if (action != null) items.add(new ContentSlotWidget(action));
         if (dismiss != null) items.add(ActionButtonWidget.of("", dismiss).size(ControlSize.S)
                 .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));

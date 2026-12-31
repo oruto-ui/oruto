@@ -109,6 +109,18 @@ public final class TextField extends AbstractWidgetSpec<TextField> {
         this.inputMapOverride = inputMapOverride;
     }
 
+    /// Creates an empty uncontrolled text field spec.
+    public static TextField create() {
+        return of("");
+    }
+
+    /// Creates an uncontrolled text field spec seeded with {@code initialText}.
+    public static TextField of(String initialText) {
+        var local = org.glavo.oruto.base.reactive.Signal.of(Objects.requireNonNull(initialText, "initialText"));
+        return new TextField(WidgetModifiers.EMPTY, null, local, local::set,
+                null, null, null, null, null, null, null, null, null, null, null);
+    }
+
     /// Creates a text field spec bound to {@code controller}.
     public static TextField of(TextInputController controller) {
         Objects.requireNonNull(controller, "controller");
@@ -128,11 +140,11 @@ public final class TextField extends AbstractWidgetSpec<TextField> {
         return FormattedTextField.of(controller, formatter);
     }
 
-    /// Creates a controlled formatted text field spec bound to an external typed signal.
-    public static <T> FormattedTextField<T> formatted(TextFormatter<T> formatter,
-                                                      ReadableSignal<@Nullable T> value,
-                                                      Consumer<@Nullable T> onValueChange) {
-        return FormattedTextField.controlled(formatter, value, onValueChange);
+    /// Creates a controlled formatted text field spec bound to an external typed signal (state first).
+    public static <T> FormattedTextField<T> formatted(ReadableSignal<@Nullable T> value,
+                                                      Consumer<@Nullable T> onValueChange,
+                                                      TextFormatter<T> formatter) {
+        return FormattedTextField.controlled(value, onValueChange, formatter);
     }
 
     @Override
@@ -176,6 +188,11 @@ public final class TextField extends AbstractWidgetSpec<TextField> {
     public TextField readOnly(boolean enabled) {
         return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, enabled, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy with static invalid state.
+    public TextField invalid(boolean value) {
+        return invalid(org.glavo.oruto.base.reactive.Signal.ofBoolean(value));
     }
 
     /// Returns a copy binding reactive invalid state.

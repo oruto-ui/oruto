@@ -35,7 +35,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
@@ -251,13 +251,13 @@ final class ChatShell implements AutoCloseable {
         var body = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 buildNavRail(m, false),
                 divider(true),
-                FlexItemWidget.grow(1).applyTo(SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
+                FlexLayoutData.grow(1).applyTo(SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                         SplitPaneItem.of(buildConversationSidebar(m)).minExtent(228f).maxExtent(320f),
                         SplitPaneItem.of(buildWorkspaceAndDrawer(m)).minExtent(480f))).ratio(0.23f)));
 
         return ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 titlebar,
-                FlexItemWidget.grow(1).applyTo(body));
+                FlexLayoutData.grow(1).applyTo(body));
     }
 
     /// Builds the compact vertical-LR shell tailored for Traditional Mongolian (`mn-Mong`).
@@ -274,12 +274,12 @@ final class ChatShell implements AutoCloseable {
                 divider(true),
                 buildVerticalConversationSidebar(m),
                 divider(true),
-                FlexItemWidget.grow(1).applyTo(buildVerticalWorkspace(m)),
+                FlexLayoutData.grow(1).applyTo(buildVerticalWorkspace(m)),
                 drawer);
 
         return ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 topCaption,
-                FlexItemWidget.grow(1).applyTo(body));
+                FlexLayoutData.grow(1).applyTo(body));
     }
 
     /// Builds a quiet merged window titlebar carrying only the brand emblem, title, and native caption controls.
@@ -298,7 +298,7 @@ final class ChatShell implements AutoCloseable {
         bar.style(s -> s.paddingInline(12f).paddingBlock(8f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(bar.environment()).palette().surface())));
         bar.child(FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(leading, FlexItemWidget.grow(1).applyTo(BoxWidget.create())));
+                .children(leading, FlexLayoutData.grow(1).applyTo(BoxWidget.create())));
         return ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider(false));
     }
 
@@ -341,7 +341,7 @@ final class ChatShell implements AutoCloseable {
                         allBtn,
                         groupsBtn,
                         directBtn,
-                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                        FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                         langBtn,
                         themeBtn));
         rail.style(s -> s.paddingBlock(verticalLocale ? 6f : 14f).paddingInline(verticalLocale ? 14f : 6f)
@@ -378,7 +378,7 @@ final class ChatShell implements AutoCloseable {
                                 : hovered.get() ? p.surfaceHover() : Color.TRANSPARENT);
                     }));
             row.child(RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                    FlexItemWidget.grow(1).applyTo(TextWidget.of(label).maxLines(1)
+                    FlexLayoutData.grow(1).applyTo(TextWidget.of(label).maxLines(1)
                             .style(s -> s.fontSize(12.5f).fontWeight(active ? 600 : 400)
                                     .bind(StyleKey.FOREGROUND, () -> active
                                             ? Theme.from(row.environment()).palette().accent()
@@ -444,7 +444,7 @@ final class ChatShell implements AutoCloseable {
         var panel = BoxWidget.create().child(
                 ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         top,
-                        FlexItemWidget.grow(1).applyTo(BoxWidget.create().style(s -> s.paddingInline(6f).paddingBlock(2f)).child(list))));
+                        FlexLayoutData.grow(1).applyTo(BoxWidget.create().style(s -> s.paddingInline(6f).paddingBlock(2f)).child(list))));
         panel.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(panel.environment()).palette().surface())));
         return panel;
     }
@@ -468,7 +468,7 @@ final class ChatShell implements AutoCloseable {
                 FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         BoxWidget.create().style(s -> s.paddingBlock(6f).paddingInline(10f)).child(search),
                         divider(true),
-                        FlexItemWidget.grow(1).applyTo(scroller)));
+                        FlexLayoutData.grow(1).applyTo(scroller)));
         panel.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(panel.environment()).palette().surface())));
         return panel;
     }
@@ -506,7 +506,7 @@ final class ChatShell implements AutoCloseable {
         var card = BoxWidget.create().width(58f).child(
                 FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         avatar,
-                        FlexItemWidget.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
+                        FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                                 .crossAxisAlignment(CrossAxisAlignment.START).children(title, preview)),
                         time,
                         icons));
@@ -556,11 +556,11 @@ final class ChatShell implements AutoCloseable {
 
         var rowContent = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 avatar,
-                FlexItemWidget.grow(1).applyTo(ColumnWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexLayoutData.grow(1).applyTo(ColumnWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItemWidget.grow(1).applyTo(title), time),
+                                FlexLayoutData.grow(1).applyTo(title), time),
                         FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItemWidget.grow(1).applyTo(preview), pinIcon, muteIcon, unread))));
+                                FlexLayoutData.grow(1).applyTo(preview), pinIcon, muteIcon, unread))));
 
         var hovered = Signal.ofBoolean(false);
         var card = BoxWidget.create().child(rowContent);
@@ -588,7 +588,7 @@ final class ChatShell implements AutoCloseable {
                 divider(false),
                 buildAnnouncementBanner(m),
                 ShowWidget.when(() -> store.messageSearchOpen().get(), () -> buildMessageSearchBar(m)),
-                FlexItemWidget.grow(1).applyTo(buildTimeline(m)),
+                FlexLayoutData.grow(1).applyTo(buildTimeline(m)),
                 divider(false),
                 buildComposerDock(m));
 
@@ -600,7 +600,7 @@ final class ChatShell implements AutoCloseable {
                         .children(divider(true), buildInfoDrawer(m)));
 
         return FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItemWidget.grow(1).applyTo(chatArea), drawer);
+                .children(FlexLayoutData.grow(1).applyTo(chatArea), drawer);
     }
 
     /// Builds the QQNT horizontal chat header without redundant avatars.
@@ -632,7 +632,7 @@ final class ChatShell implements AutoCloseable {
 
         var header = BoxWidget.create().height(50f).child(
                 FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        title, meta, FlexItemWidget.grow(1).applyTo(BoxWidget.create()), searchToggle, drawerToggle));
+                        title, meta, FlexLayoutData.grow(1).applyTo(BoxWidget.create()), searchToggle, drawerToggle));
         header.style(s -> s.paddingInline(16f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(header.environment()).palette().surface())));
         return header;
@@ -659,7 +659,7 @@ final class ChatShell implements AutoCloseable {
 
             var strip = BoxWidget.create().height(34f).child(
                     FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                            icon, FlexItemWidget.grow(1).applyTo(openEdit), dismissBtn));
+                            icon, FlexLayoutData.grow(1).applyTo(openEdit), dismissBtn));
             strip.style(s -> s.paddingInline(14f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(announcementBg(Theme.from(strip.environment())))));
             return ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(strip, divider(false));
@@ -676,7 +676,7 @@ final class ChatShell implements AutoCloseable {
                     store.messageSearchQuery().set("");
                 });
         var bar = BoxWidget.create().child(FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItemWidget.grow(1).applyTo(field), closeBtn));
+                .children(FlexLayoutData.grow(1).applyTo(field), closeBtn));
         bar.style(s -> s.paddingInline(14f).paddingBlock(6f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(bar.environment()).palette().surfaceSubtle())));
         return ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider(false));
@@ -727,9 +727,9 @@ final class ChatShell implements AutoCloseable {
 
             var row = outgoing
                     ? FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                            FlexItemWidget.grow(1).applyTo(BoxWidget.create()), content, avatar)
+                            FlexLayoutData.grow(1).applyTo(BoxWidget.create()), content, avatar)
                     : FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                            avatar, content, FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
+                            avatar, content, FlexLayoutData.grow(1).applyTo(BoxWidget.create()));
 
             return BoxWidget.create().style(s -> s.paddingBlock(4f))
                     .child(new ContextMenuWidget(row, messageMenuItems(item, m)));
@@ -890,7 +890,7 @@ final class ChatShell implements AutoCloseable {
                 ActionButtonWidget.of(m.btnSend(), this::submitComposer)
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
         var footer = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItemWidget.grow(1).applyTo(BoxWidget.create()), sendBtn);
+                FlexLayoutData.grow(1).applyTo(BoxWidget.create()), sendBtn);
 
         var dock = BoxWidget.create().child(
                 ColumnWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -1014,7 +1014,7 @@ final class ChatShell implements AutoCloseable {
             return BoxWidget.create().style(s -> s.rounded(6f).paddingInline(8f).paddingBlock(4f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(barEnv(label)).palette().surfaceSubtle())))
                     .child(FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                            .children(FlexItemWidget.grow(1).applyTo(label), cancel));
+                            .children(FlexLayoutData.grow(1).applyTo(label), cancel));
         });
     }
 
@@ -1056,7 +1056,7 @@ final class ChatShell implements AutoCloseable {
             return ColumnWidget.create().gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                             text(m.sectionAnnouncement(), 12f, 600, false),
-                            FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                            FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                             ActionButtonWidget.of(m.btnEdit(), this::openAnnouncementDialog)
                                     .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET)),
                     body,
@@ -1098,7 +1098,7 @@ final class ChatShell implements AutoCloseable {
                         ShowWidget.when(() -> !store.sharedMediaMessages().get().isEmpty(), () -> divider(false)),
                         membersHeader,
                         memberSearch,
-                        FlexItemWidget.grow(1).applyTo(memberList)));
+                        FlexLayoutData.grow(1).applyTo(memberList)));
         drawer.style(s -> s.paddingInline(12f).paddingBlock(12f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(drawer.environment()).palette().surface())));
         return drawer;
@@ -1117,7 +1117,7 @@ final class ChatShell implements AutoCloseable {
                         ? Theme.from(row.environment()).palette().surfaceHover()
                         : Color.TRANSPARENT)));
         row.child(FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                avatar, FlexItemWidget.grow(1).applyTo(name), role));
+                avatar, FlexLayoutData.grow(1).applyTo(name), role));
         var clickable = new ClickBox(row, hovered, () -> insertText("@" + item.peek().name() + " "));
         return new ContextMenuWidget(clickable, List.of(
                 MenuItem.of(m.menuMention(), () -> insertText("@" + item.peek().name() + " ")),
@@ -1136,7 +1136,7 @@ final class ChatShell implements AutoCloseable {
                         ShowWidget.when(() -> store.activeConversation().get().kind() == ConversationKind.GROUP, () ->
                                 boundText(() -> "(" + store.activeConversation().get().members().size() + ")",
                                         12f, 400, true).maxLines(1)),
-                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                        FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                         new IconButton(() -> ChatIcons.Icon.SEARCH, () -> store.messageSearchOpen().get(),
                                 m.tooltipSearchMessages(), this::toggleMessageSearch),
                         new IconButton(() -> ChatIcons.Icon.PANEL, () -> store.rightPanelOpen().get(),
@@ -1158,7 +1158,7 @@ final class ChatShell implements AutoCloseable {
             var strip = BoxWidget.create().width(38f).child(
                     FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                             new VectorIconBox(ChatIcons.Icon.ANNOUNCEMENT, 14f, null),
-                            FlexItemWidget.grow(1).applyTo(new ClickBox(label, this::openAnnouncementDialog)),
+                            FlexLayoutData.grow(1).applyTo(new ClickBox(label, this::openAnnouncementDialog)),
                             new IconButton(() -> ChatIcons.Icon.CLOSE, () -> false,
                                     m.tooltipDismissAnnouncement(),
                                     () -> store.dismissAnnouncement(store.activeConversation().peek().id()))));
@@ -1170,7 +1170,7 @@ final class ChatShell implements AutoCloseable {
         var searchBar = ShowWidget.when(() -> store.messageSearchOpen().get(), () -> {
             var strip = BoxWidget.create().width(40f).child(
                     FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                            FlexItemWidget.grow(1).applyTo(SearchFieldWidget.controlled(store.messageSearchQuery(), store.messageSearchQuery()::set)
+                            FlexLayoutData.grow(1).applyTo(SearchFieldWidget.controlled(store.messageSearchQuery(), store.messageSearchQuery()::set)
                                     .placeholder(m.searchMessagesPlaceholder()).size(ControlSize.S)),
                             new IconButton(() -> ChatIcons.Icon.CLOSE, () -> false, m.tooltipCloseSearch(),
                                     () -> {
@@ -1187,7 +1187,7 @@ final class ChatShell implements AutoCloseable {
                 divider(true),
                 announcement,
                 searchBar,
-                FlexItemWidget.grow(1).applyTo(buildVerticalTimeline(m)),
+                FlexLayoutData.grow(1).applyTo(buildVerticalTimeline(m)),
                 divider(true),
                 buildVerticalComposerDock(m));
         var box = BoxWidget.create().child(workspace);
@@ -1232,9 +1232,9 @@ final class ChatShell implements AutoCloseable {
                 : body;
         var column = outgoing
                 ? FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START)
-                        .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()), content, avatar)
+                        .children(FlexLayoutData.grow(1).applyTo(BoxWidget.create()), content, avatar)
                 : FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START)
-                        .children(avatar, content, FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
+                        .children(avatar, content, FlexLayoutData.grow(1).applyTo(BoxWidget.create()));
         return new ContextMenuWidget(column, messageMenuItems(Signal.of(msg), m));
     }
 
@@ -1289,7 +1289,7 @@ final class ChatShell implements AutoCloseable {
                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         var footer = BoxWidget.create().width(34f).child(
                 FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()), sendBtn));
+                        FlexLayoutData.grow(1).applyTo(BoxWidget.create()), sendBtn));
 
         var replyCol = ShowWidget.when(() -> store.replyTarget().get() != null,
                 () -> FlexWidget.create(FlexDirection.BLOCK).gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -1314,7 +1314,7 @@ final class ChatShell implements AutoCloseable {
                         .child(FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                                 FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                         text(m.sectionAnnouncement(), 11.5f, 600, false).maxLines(1),
-                                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                                        FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                                         ActionButtonWidget.of(m.btnEdit(), this::openAnnouncementDialog)
                                                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET)),
                                 boundText(() -> {
@@ -1372,7 +1372,7 @@ final class ChatShell implements AutoCloseable {
                             new Size(Math.max(1, img.width()), Math.max(1, img.height()))).fit(ImageFit.CONTAIN));
             var header = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                     text(img.label(), 13f, 600, false),
-                    FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                    FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                     ActionButtonWidget.of(m.btnCopy(), () -> copyImage(img.imageId(), m))
                             .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
                     ActionButtonWidget.of(m.btnPin(), () -> {

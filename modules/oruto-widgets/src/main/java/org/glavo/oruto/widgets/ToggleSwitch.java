@@ -48,10 +48,18 @@ public final class ToggleSwitch extends AbstractWidgetSpec<ToggleSwitch> {
         return new ToggleSwitch(next, label, initial, source, onChange);
     }
 
+    /// Returns a copy attaching a change listener.
+    public ToggleSwitch onChange(Consumer<Boolean> listener) {
+        return new ToggleSwitch(modifiers, label, initial, source, Objects.requireNonNull(listener, "listener"));
+    }
+
     @Override
     protected Widget createWidget() {
-        return source != null
-                ? ToggleSwitchWidget.controlled(label, source, Objects.requireNonNull(onChange))
-                : ToggleSwitchWidget.of(label, initial);
+        if (source != null) {
+            return ToggleSwitchWidget.controlled(label, source, Objects.requireNonNull(onChange));
+        }
+        var widget = ToggleSwitchWidget.of(label, initial);
+        if (onChange != null) widget.onChange(onChange);
+        return widget;
     }
 }

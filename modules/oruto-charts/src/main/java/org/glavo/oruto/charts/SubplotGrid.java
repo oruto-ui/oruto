@@ -12,7 +12,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.charts.scale.AxisRange;
@@ -160,17 +160,17 @@ public final class SubplotGrid extends Component {
             if (cols == 1) {
                 @Nullable CartesianChart chart = cells[r];
                 Widget slot = chart != null ? chart : BoxWidget.create();
-                rowWidgets.add(FlexItemWidget.grow(weight).applyTo(slot));
+                rowWidgets.add(FlexLayoutData.grow(weight).applyTo(slot));
             } else {
                 var row = RowWidget.create().gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 var colWidgets = new ArrayList<Widget>(cols);
                 for (int c = 0; c < cols; c++) {
                     @Nullable CartesianChart chart = cells[r * cols + c];
                     Widget slot = chart != null ? chart : BoxWidget.create();
-                    colWidgets.add(FlexItemWidget.grow(Math.max(0.05f, colWeights[c])).applyTo(slot));
+                    colWidgets.add(FlexLayoutData.grow(Math.max(0.05f, colWeights[c])).applyTo(slot));
                 }
                 row.children(colWidgets.toArray(Widget[]::new));
-                rowWidgets.add(FlexItemWidget.grow(weight).applyTo(row));
+                rowWidgets.add(FlexLayoutData.grow(weight).applyTo(row));
             }
         }
         if (rangeSlider && cols == 1 && cells[0] != null) {

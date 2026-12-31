@@ -105,7 +105,7 @@ public final class Fluent2NavItem extends AbstractWidgetSpec<Fluent2NavItem> {
                 .gap(6f)
                 .crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.CENTER)
                 .children(
-                        org.glavo.oruto.core.widgets.FlexItemWidget.grow(1f).applyTo(item),
+                        org.glavo.oruto.core.widgets.FlexLayoutData.grow(1f).applyTo(item),
                         trailingBadge.materialize());
     }
 

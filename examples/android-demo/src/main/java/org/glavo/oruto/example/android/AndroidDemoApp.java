@@ -28,7 +28,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.SliverHeader;
 import org.glavo.oruto.core.widgets.SliverList;
@@ -320,7 +320,7 @@ public final class AndroidDemoApp {
                     .placeholder("Type single-line text");
             var editor = TextEditorWidget.of("Oruto Android IME\nTry composing CJK text here.")
                     .placeholder("Multiline notes");
-            FlexItemWidget.grow(1f).applyTo(editor);
+            FlexLayoutData.grow(1f).applyTo(editor);
             return ColumnWidget.create().gap(12f)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))

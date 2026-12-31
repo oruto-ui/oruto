@@ -139,13 +139,13 @@ final class PickerResults<T> {
                 ? FormFieldWidget.caption(env, row::label)
                 : RichTextWidget.bind(() -> highlights(row, Theme.from(env))).maxLines(1);
         if (text instanceof TextWidget label) label.maxLines(1);
-        parts.add(FlexItemWidget.grow(1).applyTo(text));
+        parts.add(FlexLayoutData.grow(1).applyTo(text));
         if (row.description() != null) {
             var detail = FormFieldWidget.caption(env, row::description);
             if (detail instanceof TextWidget label) label.maxLines(1);
             detail.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND,
                     () -> Theme.from(detail.environment()).palette().textSecondary()));
-            parts.add(FlexItemWidget.grow(1).applyTo(detail));
+            parts.add(FlexLayoutData.grow(1).applyTo(detail));
         }
         if (row.shortcut() != null && !row.shortcut().isBlank()) {
             var hint = FormFieldWidget.caption(env, row::shortcut);
