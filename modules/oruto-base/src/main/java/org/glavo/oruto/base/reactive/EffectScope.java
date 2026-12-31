@@ -135,12 +135,38 @@ public final class EffectScope implements AutoCloseable {
         return onDispose(subscription::unsubscribe);
     }
 
+    /// Creates a per-run child scope inheriting scheduler and pause state without adding a separate
+    /// parent cleanup entry, so the owning {@link Effect} closes it at its original LIFO position.
+    EffectScope createRunScope() {
+        checkActive();
+        var run = new EffectScope(scheduler);
+        run.parent = this;
+        return run;
+    }
+
     /// Tracks a callback immediately, discarding its subscriptions on initial failure.
     /// If this scope is currently paused, initial execution is deferred until resume.
     /// The returned {@link Subscription} disposes and unlinks the effect in O(1).
     public Subscription effect(Runnable fn) {
         checkActive();
         var effect = new Effect(this, scheduler, Objects.requireNonNull(fn));
+        return registerEffect(effect);
+    }
+
+    /// Tracks a callback immediately, supplying a fresh per-run {@link EffectScope} that is closed
+    /// in LIFO order before each subsequent re-run and when this effect or owning scope is disposed.
+    ///
+    /// Partial registrations made before an exception are rolled back immediately.
+    /// If this scope is currently paused, initial execution is deferred until resume.
+    /// The returned {@link Subscription} disposes and unlinks the effect in O(1).
+    public Subscription effect(Consumer<EffectScope> fn) {
+        checkActive();
+        var effect = new Effect(this, scheduler, Objects.requireNonNull(fn, "fn"));
+        return registerEffect(effect);
+    }
+
+    /// Attaches {@code effect} to this scope, deferring initial execution while paused.
+    private Subscription registerEffect(Effect effect) {
         var entry = append(effect::dispose, effect);
         if (isPaused()) {
             effect.markDirtyWhilePaused();
@@ -186,7 +212,7 @@ public final class EffectScope implements AutoCloseable {
     }
 
     /// Recursively re-enqueues dirty effects inside unpaused descendants of {@code scope}.
-    private static void resumeSubtree(EffectScope scope) {
+    static void resumeSubtree(EffectScope scope) {
         for (@Nullable Entry entry = scope.head; entry != null; entry = entry.next) {
             if (entry.pausable instanceof Effect effect) {
                 effect.resumeIfDirty();

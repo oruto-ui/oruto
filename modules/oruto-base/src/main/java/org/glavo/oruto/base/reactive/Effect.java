@@ -15,6 +15,10 @@ final class Effect extends Computation implements Runnable {
     private final Consumer<Runnable> scheduler;
     /// Released on disposal so a pending job cannot retain the caller's closure.
     private @Nullable Runnable body;
+    /// Optional per-run scoped callback; mutually exclusive with {@link #body}.
+    private @Nullable Consumer<EffectScope> scopedBody;
+    /// Active per-run scope owned by this effect, closed before each re-run and on disposal.
+    private @Nullable EffectScope runScope;
     /// A job already accepted by the reactive or external queue.
     boolean queued;
     /// True when invalidated while {@link #owner} was paused.
@@ -34,9 +38,31 @@ final class Effect extends Computation implements Runnable {
         watch(true);
     }
 
+    /// Attaches a per-run scoped effect immediately without allocating a run scope until execution.
+    Effect(EffectScope owner, Consumer<Runnable> scheduler, Consumer<EffectScope> scopedBody) {
+        this.owner = owner;
+        this.scheduler = scheduler;
+        this.scopedBody = scopedBody;
+        watch(true);
+    }
+
+    /// Reports whether this effect has not yet been disposed.
+    private boolean isLive() {
+        return body != null || scopedBody != null;
+    }
+
+    /// Closes the current per-run scope, clearing the field before cleanups run.
+    private void closeRunScope() {
+        @Nullable EffectScope current = runScope;
+        if (current != null) {
+            runScope = null;
+            current.close();
+        }
+    }
+
     /// Dispatches only while the scope is live and unpaused.
     void dispatch() {
-        if (body == null) return;
+        if (!isLive()) return;
         if (owner.isPaused()) {
             dirtyWhilePaused = true;
             queued = false;
@@ -62,14 +88,17 @@ final class Effect extends Computation implements Runnable {
         dirtyWhilePaused = true;
     }
 
-    /// Re-enqueues this effect once if it was dirtied while its scope was paused.
+    /// Re-enqueues this effect once if dirtied while paused, or resumes its active run scope otherwise.
     void resumeIfDirty() {
-        if (body != null && dirtyWhilePaused && !owner.isPaused()) {
+        if (!isLive() || owner.isPaused()) return;
+        if (dirtyWhilePaused) {
             dirtyWhilePaused = false;
             if (!queued) {
                 queued = true;
                 context.enqueue(this);
             }
+        } else if (runScope != null && !runScope.isDisposed() && !runScope.isLocallyPaused()) {
+            EffectScope.resumeSubtree(runScope);
         }
     }
 
@@ -89,7 +118,7 @@ final class Effect extends Computation implements Runnable {
     @Override
     public void run() {
         context.checkThread();
-        if (body == null) {
+        if (!isLive()) {
             queued = false;
             return;
         }
@@ -110,29 +139,58 @@ final class Effect extends Computation implements Runnable {
     /// Pulls this effect's dependencies while guarding against re-entrant execution.
     private void execute() {
         queued = false;
-        if (body == null) return;
+        if (!isLive()) return;
         if (running) throw new ReactiveCycleException();
         running = true;
+        @Nullable EffectScope previousRun = runScope;
         try {
             pull();
         } finally {
             running = false;
+        }
+        // If pull short-circuited without replacing the run scope (e.g., unchanged computed dependency),
+        // ensure any effects paused inside the retained run scope resume cleanly.
+        if (previousRun != null && previousRun == runScope
+                && !previousRun.isDisposed() && !previousRun.isLocallyPaused() && !owner.isPaused()) {
+            EffectScope.resumeSubtree(previousRun);
         }
     }
 
     /// Effects have no downstream value.
     @Override
     boolean evaluate() {
+        if (scopedBody != null) {
+            closeRunScope();
+            // A previous-run cleanup may have unsubscribed this effect or closed its owning scope.
+            if (scopedBody == null || owner.isDisposed()) {
+                return false;
+            }
+            var next = owner.createRunScope();
+            runScope = next;
+            try {
+                scopedBody.accept(next);
+            } catch (RuntimeException | Error failure) {
+                try {
+                    closeRunScope();
+                } catch (RuntimeException | Error cleanupFailure) {
+                    if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+                }
+                throw failure;
+            }
+            return false;
+        }
         if (body != null) body.run();
         return false;
     }
 
-    /// Disconnects upstream even if there is still a pending job.
+    /// Disconnects upstream before closing any active run scope so cleanups cannot re-trigger this effect.
     void dispose() {
-        if (body == null) return;
+        if (!isLive()) return;
         body = null;
+        scopedBody = null;
         dirtyWhilePaused = false;
         queued = false;
         clearDependencies();
+        closeRunScope();
     }
 }
