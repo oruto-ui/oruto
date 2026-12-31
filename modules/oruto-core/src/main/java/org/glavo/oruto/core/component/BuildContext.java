@@ -2,9 +2,13 @@ package org.glavo.oruto.core.component;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import org.glavo.oruto.base.reactive.OptimisticSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Subscription;
+import org.glavo.oruto.core.task.OptimisticTasks;
 import org.glavo.oruto.core.task.SuspensePolicy;
 import org.glavo.oruto.core.task.SuspenseTracker;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -154,6 +158,29 @@ public final class BuildContext {
             suspendTask(task, suspensePolicy);
         }
         return task;
+    }
+
+    /// Runs a mount-scoped background mutation with an optimistic overlay committed atomically on success.
+    public <T extends @Nullable Object, R extends @Nullable Object> UITask<R> runOptimistic(
+            OptimisticSignal<T> target,
+            UnaryOperator<T> optimisticPatch,
+            UITaskBody<R> body,
+            @Nullable Consumer<? super R> onSuccess
+    ) {
+        return OptimisticTasks.run(runtime, scope, requireTaskDispatchers(),
+                target, optimisticPatch, body, onSuccess);
+    }
+
+    /// Runs a mount-scoped background mutation with an optimistic overlay, atomic commit, and failure callback.
+    public <T extends @Nullable Object, R extends @Nullable Object> UITask<R> runOptimistic(
+            OptimisticSignal<T> target,
+            UnaryOperator<T> optimisticPatch,
+            UITaskBody<R> body,
+            @Nullable Consumer<? super R> onSuccess,
+            @Nullable Consumer<Throwable> onFailure
+    ) {
+        return OptimisticTasks.run(runtime, scope, requireTaskDispatchers(),
+                target, optimisticPatch, body, onSuccess, onFailure);
     }
 
     /// Creates a mount-scoped {@link RestartableTask} using {@link TaskDispatchers#KEY}.
