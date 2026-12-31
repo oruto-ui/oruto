@@ -54,7 +54,7 @@ const files = new Map([
     ["/oruto-logomark.svg", ["image/svg+xml", readFileSync(join(root, "oruto-logomark.svg"))]],
     ["/oruto-logomark-dark.svg", ["image/svg+xml", readFileSync(join(root, "oruto-logomark-dark.svg"))]],
     ["/fixture/ui", ["font/ttf", readFileSync(new URL(
-        "../../main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf", import.meta.url))]],
+        "../../../../common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf", import.meta.url))]],
     ["/fixture/cjk", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GallerySansCJK-Regular.ttf", import.meta.url))]],
     ["/fixture/arabic", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GallerySansArabic-Regular.ttf", import.meta.url))]],
     ["/fixture/emoji", ["font/ttf", readFileSync(new URL("../../wasm/fonts/GalleryEmoji-Regular.ttf", import.meta.url))]],

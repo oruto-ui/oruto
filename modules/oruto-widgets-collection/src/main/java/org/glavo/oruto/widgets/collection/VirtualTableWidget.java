@@ -902,35 +902,8 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
             columnLayout.placeZonedColumns(cx, headers, first, limit, viewportWidth, height,
                     horizontalPosition.visualOffset());
         } else {
-            double visualX = horizontalPosition.visualOffset();
-            float rightStart = Math.max(columnLayout.leftWidth, viewportWidth - columnLayout.rightWidth);
-            for (int k = first; k < limit; k++) {
-                int col = columnLayout.centerCols[k];
-                @Nullable var slot = headers.get(col);
-                if (slot == null) continue;
-                float top = groupedHeader.leafTier(col) * tierHeight;
-                float hSpan = groupedHeader.leafRowSpan(col) * tierHeight;
-                cx.layout(slot, BoxConstraints.tightFor(columnLayout.widths[col], hSpan), false);
-                cx.place(slot, columnLayout.leftWidth + (float) (columnLayout.centerEdges[k] - visualX), top);
-            }
-            for (int k = 0; k < columnLayout.leftCols.length; k++) {
-                int col = columnLayout.leftCols[k];
-                @Nullable var slot = headers.get(col);
-                if (slot == null) continue;
-                float top = groupedHeader.leafTier(col) * tierHeight;
-                float hSpan = groupedHeader.leafRowSpan(col) * tierHeight;
-                cx.layout(slot, BoxConstraints.tightFor(columnLayout.widths[col], hSpan), false);
-                cx.place(slot, (float) columnLayout.leftEdges[k], top);
-            }
-            for (int k = 0; k < columnLayout.rightCols.length; k++) {
-                int col = columnLayout.rightCols[k];
-                @Nullable var slot = headers.get(col);
-                if (slot == null) continue;
-                float top = groupedHeader.leafTier(col) * tierHeight;
-                float hSpan = groupedHeader.leafRowSpan(col) * tierHeight;
-                cx.layout(slot, BoxConstraints.tightFor(columnLayout.widths[col], hSpan), false);
-                cx.place(slot, rightStart + (float) columnLayout.rightEdges[k], top);
-            }
+            VirtualTableHeaderLayout.placeGroupedHeaders(cx, groupedHeader, columnLayout, headers,
+                    first, limit, viewportWidth, horizontalPosition.visualOffset(), tierHeight);
         }
         horizontalPosition.notifyMetricsChanged();
         verticalPosition.notifyMetricsChanged();
@@ -944,15 +917,8 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
         headerSection.paintOverlay(canvas, bounds, height, first, limit, x,
                 horizontalPosition.visualOffset(), maxX, palette, this::resolveFontChain);
         if (groupedHeader != null && groupedHeader.depth() > 1 && !bounds.isEmpty()) {
-            double visualX = horizontalPosition.visualOffset();
-            var bg = Brush.solid(palette.surfaceSubtle());
-            var border = Brush.solid(palette.borderSubtle());
-            for (var group : groupedHeader.groups()) {
-                @Nullable Rect gr = groupedHeader.computeGroupBounds(group, columnLayout, viewportWidth, visualX, tierHeight);
-                if (gr == null) continue;
-                canvas.fillRect(gr, bg);
-                canvas.strokeRoundedRect(RoundedRect.of(gr.inset(0.5f, 0.5f), CornerRadii.ZERO), 1f, border);
-            }
+            VirtualTableHeaderLayout.paintGroupedOverlay(canvas, groupedHeader, columnLayout,
+                    viewportWidth, horizontalPosition.visualOffset(), tierHeight, palette);
         }
         scrollBars.paint(canvas, bounds);
         if (!bounds.isEmpty()) {
@@ -963,18 +929,20 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
 
     /// Resolves the inherited font chain without throwing on fontless headless platforms.
     private @Nullable FontFallbackChain resolveFontChain() {
-        var env = environment();
-        if (env.containsLocal(TextWidget.FONTS)) return env.get(TextWidget.FONTS);
-        @Nullable FontManager fm = env.get(Environment.FONT_MANAGER);
-        if (fm != null) {
-            return fm.resolveChain(List.of("system-ui"), 600f, FontSlant.NORMAL,
-                    FontSynthesis.ALL, env.get(Environment.LOCALE));
-        }
-        return null;
+        return VirtualTableHeaderLayout.resolveFontChain(environment());
     }
 
-    /// Cancellation during structural teardown has no remaining frame to repaint.
-    private void repaintInteraction() {
+    /// Package-private bridge accessors for {@link VirtualTableInteraction}.
+    float viewportWidth() { return viewportWidth; }
+    float bodyHeight() { return body; }
+    float pageRowHeight() {
+        return rowExtents == null ? fixedRowHeight
+                : Math.max(1f, ((RowExtentPolicy.Variable<T>) rowExtentPolicy).estimatedRowHeight());
+    }
+    int rowIndexAtCoord(double coord) { return rowIndexAt(coord); }
+    void scrollRowIntoViewInternal(int rowIdx) { scrollRowIntoView(rowIdx); }
+    void onColumnLayoutChangedInternal() { onColumnLayoutChanged(); }
+    void repaintInteraction() {
         if (isMounted()) {
             var phase = runtime().currentPhase();
             if (phase != CommitPhase.IDLE && phase != CommitPhase.EVENT_BATCH
@@ -989,118 +957,14 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
                 || inlineEditor.isEditorPointer(id);
     }
 
-    /// Selects a body cell and opens an editable cell on a second nearby press.
-    private boolean bodyClick(Object rowKey, int column, PointerEvent event) {
-        boolean twice = inlineEditor.recordDoubleClick(rowKey, column, event);
-        rowModel.choose(this, rowKey, event.modifiersMask());
-        runtime().focusManager().requestFocus(new FocusTarget(this), false);
-        if (!twice || !columnLayout.column(column).editable()) return false;
-        return startEditing(rowKey, columnLayout.column(column).id());
-    }
-
-    /// Handles presses in viewport coordinates, prioritizing scrollbars, resize grips, header drag, and inline edit.
+    /// Handles presses in viewport coordinates via {@link VirtualTableInteraction}.
     private void pointerEvent(RoutedEventContext<PointerEvent> cx) {
-        var e = cx.event();
-        if (e.action() == PointerAction.SCROLL) return;
-        int id = e.pointerId();
-        inlineEditor.releaseEditorPressIfMatching(id, e.action());
-        if (e.action() == PointerAction.CANCEL) {
-            rowModel.releaseBody(id, this);
-            if (scrollBars.isDragging(id)) {
-                scrollBars.reset();
-                repaintInteraction();
-            }
-            headerSection.cancelIfPointer(id, this::repaintInteraction);
-            return;
-        }
-        if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
-        if (cx.target().isOverlay() && !rowModel.containsPress(id)) return;
-        if (e.action() == PointerAction.UP && id == rowModel.touchBodyPointer()) {
-            Object rowKey = Objects.requireNonNull(rowModel.touchBodyRowKey());
-            int column = rowModel.touchBodyCol();
-            var down = Objects.requireNonNull(rowModel.touchBodyDown());
-            runtime().inputDispatcher().releasePointerCapture(id);
-            rowModel.releaseBody(id, this);
-            if (!isDisabled() && Math.hypot(e.x() - down.x(), e.y() - down.y()) <= 8
-                    && bodyClick(rowKey, column, down)) {
-                cx.preventDefault();
-            }
-            return;
-        }
-        if (isDisabled()) return;
-        var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
-        var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
-        float logicalX = cx.logicalX(), vx = logicalX - bounds.x(), vy = cx.logicalY() - bounds.y();
-        if (scrollBars.tryHandlePointer(cx)) {
-            return;
-        }
-        headerSection.updateHoverCursor(e, vx, vy, height, viewportWidth, x);
-        switch (e.action()) {
-            case DOWN -> {
-                if (inlineEditor.handleDown(id, cx.target())) return;
-                if (inlineEditor.editingCell() != null) {
-                    if (inlineEditor.commitsOnBlur()) commitEdit();
-                    else cancelEdit();
-                }
-                int i = columnLayout.columnAtViewportX(vx, viewportWidth, x);
-                if (i < 0 || i >= columnLayout.columns().size()) return;
-                if (vy < height) {
-                    headerSection.handleDown(i, e, logicalX, vx, viewportWidth, x, cx,
-                            () -> autoFitColumn(columnLayout.column(i).id()));
-                    return;
-                }
-                int row = rowIndexAt(vy - height + y);
-                if (row < 0 || row >= rowModel.order().size()) return;
-                Object rowKey = rowModel.order().get(row);
-                if (e.kind() == PointerKind.TOUCH) {
-                    if (rowModel.touchBodyPointer() >= 0) return;
-                    for (@Nullable Widget w = cx.target(); w != this && w != null; w = w.parent()) {
-                        if (w instanceof ScrollableViewport) return;
-                    }
-                    rowModel.beginTouchBody(id, rowKey, i, e);
-                } else if (bodyClick(rowKey, i, e)) {
-                    cx.preventDefault();
-                    return;
-                }
-                rowModel.addPress(id);
-                runtime().inputDispatcher().setPointerCapture(id, this, null, PointerCaptureMode.INTERRUPTIBLE);
-            }
-            case MOVE -> headerSection.handleMove(id, logicalX, vx, viewportWidth, x, this::onColumnLayoutChanged);
-            case UP -> {
-                if (headerSection.isDraggingPointer(id) || rowModel.containsPress(id)) {
-                    runtime().inputDispatcher().releasePointerCapture(id);
-                }
-                headerSection.handleUp(e, vx, vy, height, viewportWidth, x, this::onColumnLayoutChanged);
-                rowModel.releaseBody(id, this);
-            }
-            default -> {}
-        }
+        VirtualTableInteraction.pointerEvent(this, cx, columnLayout, rowModel, headerSection, inlineEditor, scrollBars);
     }
 
     /// Handles keyboard navigation, Escape header-reorder cancel, and F2 inline edit entry.
     private void keyEvent(RoutedEventContext<KeyEvent> cx) {
-        var e = cx.event();
-        if (e.action() == KeyAction.UP || isDisabled()) return;
-        if (e.physicalKey() == PhysicalKey.ESCAPE && headerSection.isReordering()) {
-            headerSection.cancelReorder();
-            cx.preventDefault();
-            return;
-        }
-        var order = rowModel.order();
-        if (order.isEmpty()) return;
-        if (e.physicalKey() == PhysicalKey.F2 && inlineEditor.editingCell() == null) {
-            var editable = columnLayout.editableColumnsInOrder();
-            if (!editable.isEmpty()) {
-                @Nullable Object active = rowModel.selection().activeKey();
-                Object rowKey = active != null && order.contains(active) ? active : order.getFirst();
-                startEditing(rowKey, columnLayout.column(editable.getFirst()).id());
-                cx.preventDefault();
-            }
-            return;
-        }
-        float pageRowHeight = rowExtents == null ? fixedRowHeight
-                : Math.max(1f, ((RowExtentPolicy.Variable<T>) rowExtentPolicy).estimatedRowHeight());
-        if (rowModel.handleNavigationKey(this, e, body, pageRowHeight, this::scrollRowIntoView)) cx.preventDefault();
+        VirtualTableInteraction.keyEvent(this, cx, columnLayout, rowModel, headerSection, inlineEditor);
     }
 
     /// Intercepts Escape, Enter, and Tab/Shift+Tab bubbling out of an active inline cell editor.

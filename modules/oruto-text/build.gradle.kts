@@ -27,8 +27,12 @@ tasks.register<JavaExec>("checkUcd") {
     jvmArgs("--illegal-native-access=deny")
 }
 
+configurations.consumable("testFontBuilderSource") {
+    outgoing.artifact(layout.projectDirectory.file("src/test/java/org/glavo/oruto/text/tests/TestFontBuilder.java"))
+}
+
 tasks.test {
     jvmArgumentProviders.add(MongolianFontArgumentProvider(rootProject.layout.projectDirectory.file(
-        "examples/gallery/src/main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf"
+        "examples/common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf"
     )))
 }

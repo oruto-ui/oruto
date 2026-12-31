@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.macos;
 
 import org.jetbrains.annotations.*;
+import org.glavo.oruto.platform.macos.internal.MacOSMenuRelocator;
 import org.glavo.oruto.platform.macos.internal.MacOSMenuShortcut;
 import org.glavo.oruto.spi.host.*;
 import java.lang.foreign.MemorySegment;

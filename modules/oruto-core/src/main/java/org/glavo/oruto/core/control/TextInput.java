@@ -60,158 +60,122 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
     /// Shared immutable standard CUA keybinding table for {@link TextInput}.
-    public static final InputMap<TextInput> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+    public static final InputMap<TextInput> DEFAULT_INPUT_MAP = TextInputKeymaps.buildDefault();
     /// Shared immutable macOS keybinding preset for {@link TextInput}.
-    public static final InputMap<TextInput> MACOS_INPUT_MAP = buildMacOSInputMap();
+    public static final InputMap<TextInput> MACOS_INPUT_MAP = TextInputKeymaps.buildMacOS();
     /// Shared immutable Emacs-style keybinding preset for {@link TextInput}.
-    public static final InputMap<TextInput> EMACS_INPUT_MAP = buildEmacsInputMap();
+    public static final InputMap<TextInput> EMACS_INPUT_MAP = TextInputKeymaps.buildEmacs();
 
-    /// Helper binding both {@link KeyAction#DOWN} and {@link KeyAction#REPEAT}.
-    private static void bindPressOrRepeat(InputMap.Builder<TextInput> b, PhysicalKey key, ModifierSpec mods,
-                                          Consumer<TextInput> action) {
-        b.bind(new KeyPattern(key, KeyAction.DOWN, mods), action);
-        b.bind(new KeyPattern(key, KeyAction.REPEAT, mods), action);
+    void runSubmit() {
+        submit.run();
     }
 
-    private static InputMap<TextInput> buildDefaultInputMap() {
-        var b = InputMap.<TextInput>builder();
-        var none = ModifierSpec.NONE;
-        var shift = ModifierSpec.exact(KeyEvent.SHIFT, false);
-        var primary = ModifierSpec.PRIMARY;
-        var primaryShift = ModifierSpec.PRIMARY_SHIFT;
-
-        b.bind(KeyPattern.down(PhysicalKey.ENTER, none.withShift(ModifierMatch.ANY)), c -> {
-            c.applyValidatorFixup();
-            c.submit.run();
-        });
-        b.bind(KeyPattern.primary(PhysicalKey.A), c -> c.select(0, c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.HOME, primary, c -> c.selectDirectional(0, 0));
-        bindPressOrRepeat(b, PhysicalKey.HOME, primaryShift, c -> c.selectDirectional(c.selectionAnchor, 0));
-        bindPressOrRepeat(b, PhysicalKey.END, primary, c -> c.selectDirectional(c.document.length(), c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.END, primaryShift, c -> c.selectDirectional(c.selectionAnchor, c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.LEFT, primary, TextInput::moveWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, primaryShift, TextInput::selectWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, primary, TextInput::moveWordRight);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, primaryShift, TextInput::selectWordRight);
-        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, primary, TextInput::deleteWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.DELETE, primary, TextInput::deleteWordRight);
-
-        bindPressOrRepeat(b, PhysicalKey.HOME, none, c -> c.select(0, 0));
-        bindPressOrRepeat(b, PhysicalKey.HOME, shift, c -> c.selectDirectional(c.selectionAnchor, 0));
-        bindPressOrRepeat(b, PhysicalKey.END, none, c -> c.select(c.document.length(), c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.END, shift, c -> c.selectDirectional(c.selectionAnchor, c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.LEFT, none, TextInput::moveCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, shift, TextInput::selectCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, none, TextInput::moveCharRight);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, shift, TextInput::selectCharRight);
-        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, none, TextInput::deleteCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.DELETE, none, TextInput::deleteCharRight);
-        return b.build();
+    int documentLength() {
+        return document.length();
     }
 
-    private static InputMap<TextInput> buildMacOSInputMap() {
-        var b = InputMap.<TextInput>builder();
-        var alt = ModifierSpec.exact(KeyEvent.ALT, false);
-        var altShift = ModifierSpec.exact(KeyEvent.ALT | KeyEvent.SHIFT, false);
-        var meta = ModifierSpec.exact(KeyEvent.META, false);
-        var metaShift = ModifierSpec.exact(KeyEvent.META | KeyEvent.SHIFT, false);
-        var ctrl = ModifierSpec.exact(KeyEvent.CTRL, false);
-
-        bindPressOrRepeat(b, PhysicalKey.LEFT, alt, TextInput::moveWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, altShift, TextInput::selectWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, alt, TextInput::moveWordRight);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, altShift, TextInput::selectWordRight);
-        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, alt, TextInput::deleteWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.DELETE, alt, TextInput::deleteWordRight);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, meta, c -> c.select(0, 0));
-        bindPressOrRepeat(b, PhysicalKey.LEFT, metaShift, c -> c.selectDirectional(c.selectionAnchor, 0));
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, meta, c -> c.select(c.document.length(), c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, metaShift, c -> c.selectDirectional(c.selectionAnchor, c.document.length()));
-        b.bind(KeyPattern.down(PhysicalKey.A, meta), c -> c.select(0, c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
-        bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.document.length(), c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInput::moveCharRight);
-        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInput::killToEnd);
-        return b.build();
+    int selectionAnchor() {
+        return selectionAnchor;
     }
 
-    private static InputMap<TextInput> buildEmacsInputMap() {
-        var b = InputMap.<TextInput>builder();
-        var ctrl = ModifierSpec.exact(KeyEvent.CTRL, false);
-        bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
-        bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.document.length(), c.document.length()));
-        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInput::moveCharRight);
-        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInput::killToEnd);
-        bindPressOrRepeat(b, PhysicalKey.D, ctrl, TextInput::deleteCharRight);
-        bindPressOrRepeat(b, PhysicalKey.H, ctrl, TextInput::deleteCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.P, ctrl, c -> {});
-        bindPressOrRepeat(b, PhysicalKey.N, ctrl, c -> {});
-        return b.build();
+    float inlineScroll() {
+        return inlineScroll;
     }
 
-    private void moveCharLeft() {
+    int dragPointer() {
+        return dragPointer;
+    }
+
+    void setDragPointer(int pointerId) {
+        dragPointer = pointerId;
+    }
+
+    int clickCount() {
+        return clickCount;
+    }
+
+    int recordClick(PointerEvent event) {
+        clickCount = (clicks.record(mountId(), event) - 1) % 3 + 1;
+        return clickCount;
+    }
+
+    void setLayout(@Nullable TextLayoutResult result) {
+        layout = result;
+    }
+
+    void setHint(@Nullable TextLayoutResult result) {
+        hint = result;
+    }
+
+    void cancelPreedit() {
+        commit(document, start, end, anchor, "");
+    }
+
+    void commitPreedit() {
+        replace(anchor, overlayEnd, preedit);
+    }
+
+    void moveCharLeft() {
         int p = start < end ? start : GraphemeBreaker.previousBoundary(document, start);
         select(p, p);
     }
 
-    private void selectCharLeft() {
+    void selectCharLeft() {
         int focus = selectionAnchor == start ? end : start;
         selectDirectional(selectionAnchor, GraphemeBreaker.previousBoundary(document, focus));
     }
 
-    private void moveCharRight() {
+    void moveCharRight() {
         int p = start < end ? end : GraphemeBreaker.nextBoundary(document, end);
         select(p, p);
     }
 
-    private void selectCharRight() {
+    void selectCharRight() {
         int focus = selectionAnchor == start ? end : start;
         selectDirectional(selectionAnchor, GraphemeBreaker.nextBoundary(document, focus));
     }
 
-    private void moveWordLeft() {
+    void moveWordLeft() {
         int focus = selectionAnchor == start ? end : start;
         int next = wordLeft(focus);
         select(next, next);
     }
 
-    private void selectWordLeft() {
+    void selectWordLeft() {
         int focus = selectionAnchor == start ? end : start;
         selectDirectional(selectionAnchor, wordLeft(focus));
     }
 
-    private void moveWordRight() {
+    void moveWordRight() {
         int focus = selectionAnchor == start ? end : start;
         int next = wordRight(focus);
         select(next, next);
     }
 
-    private void selectWordRight() {
+    void selectWordRight() {
         int focus = selectionAnchor == start ? end : start;
         selectDirectional(selectionAnchor, wordRight(focus));
     }
 
-    private void deleteCharLeft() {
+    void deleteCharLeft() {
         if (start < end || start > 0) replace(start < end ? start : GraphemeBreaker.previousBoundary(document, start), end, "");
     }
 
-    private void deleteCharRight() {
+    void deleteCharRight() {
         if (start < end || end < document.length()) replace(start, start < end ? end : GraphemeBreaker.nextBoundary(document, end), "");
     }
 
-    private void deleteWordLeft() {
+    void deleteWordLeft() {
         if (start < end) replace(start, end, "");
         else if (start > 0) replace(wordLeft(start), start, "");
     }
 
-    private void deleteWordRight() {
+    void deleteWordRight() {
         if (start < end) replace(start, end, "");
         else if (end < document.length()) replace(end, wordRight(end), "");
     }
 
-    private void killToEnd() {
+    void killToEnd() {
         if (start < document.length()) replace(start, document.length(), "");
     }
 
@@ -349,7 +313,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (editable()) replace(0, document.length(), next);
     }
 
-    private boolean editable() {
+    boolean editable() {
         if (readOnly) return false;
         for (@Nullable Widget node = this; node != null; node = node.parent()) {
             if (node.isDisabled()) return false;
@@ -368,9 +332,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
     /// Shared stateless interaction handler.
-    private static final ControlBehavior<TextInput> BEHAVIOR = new Behavior();
+    private static final ControlBehavior<TextInput> BEHAVIOR = new TextInputBehavior();
     /// Shared stateless default skin.
-    private static final ControlSkin<TextInput> SKIN = new Skin();
+    private static final ControlSkin<TextInput> SKIN = new TextInputSkin();
 
     /// Preserves cursor feedback when the application customizes other properties.
     @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
@@ -548,11 +512,11 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         var orientation = mode.isVertical() ? IMETextOrientation.valueOf(mode.name()) : IMETextOrientation.HORIZONTAL;
         if (layout == null) {
             var caret = mode.isVertical() ? new Rect(box.x(), box.y(), box.width(), 1)
-                    : new Rect(box.x() + Skin.INSET, box.y(), 1, box.height());
+                    : new Rect(box.x() + TextInputSkin.INSET, box.y(), 1, box.height());
             return new IMEAnchor(caret, caret, orientation);
         }
-        float x = mode.isVertical() ? box.centerX() - layout.extent().width() / 2 : box.x() + Skin.INSET - inlineScroll;
-        float y = mode.isVertical() ? box.y() + Skin.INSET - inlineScroll : box.centerY() - layout.extent().height() / 2;
+        float x = mode.isVertical() ? box.centerX() - layout.extent().width() / 2 : box.x() + TextInputSkin.INSET - inlineScroll;
+        float y = mode.isVertical() ? box.y() + TextInputSkin.INSET - inlineScroll : box.centerY() - layout.extent().height() / 2;
         var caret = caretRect(layout, x, y, Math.max(1f, 1 / environment().get(Environment.RENDER_SCALE)));
         Rect target = Rect.EMPTY;
         if (hasPreedit() && !password && clauseStart < clauseEnd) {
@@ -644,7 +608,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Assigns a directional selection from a fixed anchor to a moving focus offset.
-    private void selectDirectional(int anchorOffset, int focusOffset) {
+    void selectDirectional(int anchorOffset, int focusOffset) {
         checkMutation();
         selectionAnchor = boundary(Math.max(0, anchorOffset));
         int next = boundary(Math.max(0, focusOffset));
@@ -691,7 +655,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Removes ISO control characters other than CR/LF line breaks normalized separately by singleLine.
-    private static String stripControls(String value) {
+    static String stripControls(String value) {
         boolean clean = true;
         for (int i = 0; i < value.length();) {
             int cp = value.codePointAt(i);
@@ -719,7 +683,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Selects the contiguous same-class token at the caret without crossing whitespace boundaries.
-    private void selectWordAt(int caret) {
+    void selectWordAt(int caret) {
         int len = document.length();
         if (len == 0) {
             select(0, 0);
@@ -781,13 +745,13 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Keeps the active caret within the visible inline viewport.
-    private void ensureCaretVisible(float boxExtent) {
+    void ensureCaretVisible(float boxExtent) {
         @Nullable TextLayoutResult current = layout;
-        if (current == null || boxExtent <= 2 * Skin.INSET) {
+        if (current == null || boxExtent <= 2 * TextInputSkin.INSET) {
             inlineScroll = 0;
             return;
         }
-        float visible = boxExtent - 2 * Skin.INSET;
+        float visible = boxExtent - 2 * TextInputSkin.INSET;
         boolean vertical = current.writingMode().isVertical();
         float textExtent = vertical ? current.extent().height() : current.extent().width();
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
@@ -960,7 +924,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Replaces a logical selection with committed text and collapses the caret.
-    private void replace(int first, int last, String value) {
+    void replace(int first, int last, String value) {
         if (readOnly) return;
         String clean = singleLine(value);
         int next = first + clean.length();
@@ -999,7 +963,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Maps an offset in the displayed mask to its source.
-    private int unmask(int offset) {
+    int unmask(int offset) {
         if (!password) return boundary(offset);
         int p = 0;
         for (int i = 0; i < offset && p < document.length(); i++) p = GraphemeBreaker.nextBoundary(document, p);
@@ -1016,218 +980,6 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     @Override
     public boolean hasDynamicHitGeometry() {
         return false;
-    }
-
-    /// Keyboard, pointer and accessibility operations.
-    @NotNullByDefault
-    private static final class Behavior implements ControlBehavior<TextInput> {
-        /// Projects a window pointer sample onto a committed grapheme offset.
-        private static int hitOffset(TextInput c, RoutedEventContext<PointerEvent> cx) {
-            var box = c.hitEntry().worldBounds();
-            var layout = Objects.requireNonNull(c.layout);
-            boolean vertical = layout.writingMode().isVertical();
-            float x = cx.logicalX(), y = cx.logicalY();
-            int hit = layout.hitTest(vertical ? x - box.centerX() + layout.extent().width() / 2
-                            : x - box.x() - Skin.INSET + c.inlineScroll,
-                    vertical ? y - box.y() - Skin.INSET + c.inlineScroll
-                            : y - box.centerY() + layout.extent().height() / 2).utf16Offset();
-            return c.unmask(hit);
-        }
-
-        /// Maps local hit coordinates through the exact painted paragraph with drag and multi-click selection.
-        @Override
-        public void pointer(TextInput c, RoutedEventContext<PointerEvent> cx) {
-            var event = cx.event();
-            var action = event.action();
-            if (event.button() == 2 && action == PointerAction.DOWN) {
-                if (!c.editable()) return;
-                @Nullable var primary = c.environment().get(Environment.PRIMARY_SELECTION);
-                if (primary == null) return;
-                c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
-                int caret = c.layout == null || c.hasPreedit() ? c.start : hitOffset(c, cx);
-                c.select(caret, caret);
-                var guard = c.mountGuard();
-                var executor = c.environment().get(Environment.UI_EXECUTOR);
-                primary.readPrimaryAsync().thenAccept(text -> {
-                    if (text == null || text.isEmpty()) return;
-                    executor.execute(() -> {
-                        if (!guard.isAlive() || !c.editable()) return;
-                        c.replace(c.start, c.end, text);
-                    });
-                });
-                cx.preventDefault();
-                return;
-            }
-            if (event.button() > 1 && (action == PointerAction.DOWN || action == PointerAction.UP)) return;
-            var dispatcher = c.runtime().inputDispatcher();
-            if (action == PointerAction.DOWN) {
-                c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
-                if (c.layout == null || c.hasPreedit()) return;
-                int caret = hitOffset(c, cx);
-                c.clickCount = (c.clicks.record(c.mountId(), event) - 1) % 3 + 1;
-                if (c.clickCount == 3) {
-                    c.select(0, c.document.length());
-                } else if (c.clickCount == 2 && !c.password) {
-                    c.selectWordAt(caret);
-                } else if ((event.modifiersMask() & KeyEvent.SHIFT) != 0) {
-                    c.selectDirectional(c.selectionAnchor, caret);
-                } else {
-                    c.select(caret, caret);
-                }
-                c.dragPointer = event.pointerId();
-                dispatcher.setPointerCapture(c.dragPointer, c, null);
-                c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
-            } else if (c.dragPointer == event.pointerId()) {
-                if (action == PointerAction.MOVE || action == PointerAction.UP) {
-                    if (c.layout != null && !c.hasPreedit() && c.clickCount == 1) {
-                        c.selectDirectional(c.selectionAnchor, hitOffset(c, cx));
-                        c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
-                    }
-                }
-                if (action == PointerAction.UP || action == PointerAction.CANCEL) {
-                    dispatcher.releasePointerCapture(c.dragPointer);
-                    c.dragPointer = -1;
-                }
-            }
-        }
-
-        /// Exposes the shared immutable standard CUA bindings for {@link TextInput}.
-        @Override
-        public InputMap<TextInput> defaultInputMap() {
-            return DEFAULT_INPUT_MAP;
-        }
-
-        /// Exposes platform or editor presets for {@link TextInput}.
-        @Override
-        public @Nullable InputMap<TextInput> presetInputMap(KeymapPreset preset) {
-            return switch (preset) {
-                case STANDARD -> null;
-                case MACOS -> MACOS_INPUT_MAP;
-                case EMACS_TEXT -> EMACS_INPUT_MAP;
-            };
-        }
-
-        /// Handles composition keys before the enclosing submit command.
-        @Override
-        public void key(TextInput c, RoutedEventContext<KeyEvent> cx) {
-            var event = cx.event();
-            if (event.action() == KeyAction.UP) return;
-            var key = event.physicalKey();
-            if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
-                key = switch (key) {
-                    case DOWN -> PhysicalKey.RIGHT;
-                    case UP -> PhysicalKey.LEFT;
-                    case LEFT, RIGHT -> PhysicalKey.UP;
-                    default -> key;
-                };
-            }
-            if (c.hasPreedit()) {
-                if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER || key == PhysicalKey.ESCAPE) {
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                    if (key == PhysicalKey.ESCAPE) c.commit(c.document, c.start, c.end, c.anchor, "");
-                    else c.replace(c.anchor, c.overlayEnd, c.preedit);
-                }
-                return;
-            }
-            int mods = event.modifiersMask();
-            boolean shift = (mods & KeyEvent.SHIFT) != 0;
-            boolean alt = (mods & KeyEvent.ALT) != 0;
-            boolean primary = (mods & (KeyEvent.CTRL | KeyEvent.META)) != 0;
-            if (alt && !primary) return;
-            if (primary && !alt) {
-                int a = c.start, b = c.end;
-                switch (key) {
-                    case A -> c.select(0, c.document.length());
-                    case HOME, END -> {
-                        int target = key == PhysicalKey.HOME ? 0 : c.document.length();
-                        c.selectDirectional(shift ? c.selectionAnchor : target, target);
-                    }
-                    case LEFT -> {
-                        int focus = c.selectionAnchor == a ? b : a;
-                        int next = c.wordLeft(focus);
-                        if (shift) c.selectDirectional(c.selectionAnchor, next);
-                        else c.select(next, next);
-                    }
-                    case RIGHT -> {
-                        int focus = c.selectionAnchor == a ? b : a;
-                        int next = c.wordRight(focus);
-                        if (shift) c.selectDirectional(c.selectionAnchor, next);
-                        else c.select(next, next);
-                    }
-                    case BACKSPACE -> {
-                        if (a < b) c.replace(a, b, "");
-                        else if (a > 0) c.replace(c.wordLeft(a), a, "");
-                    }
-                    case DELETE -> {
-                        if (a < b) c.replace(a, b, "");
-                        else if (b < c.document.length()) c.replace(b, c.wordRight(b), "");
-                    }
-                    default -> { return; }
-                }
-                cx.preventDefault();
-                return;
-            }
-            if (primary && alt) return;
-            int a = c.start, b = c.end;
-            int focus = c.selectionAnchor == a ? b : a;
-            switch (key) {
-                case ENTER -> {
-                    if (event.action() == KeyAction.DOWN) {
-                        c.applyValidatorFixup();
-                        c.submit.run();
-                    }
-                }
-                case HOME -> {
-                    if (shift) c.selectDirectional(c.selectionAnchor, 0);
-                    else c.select(0, 0);
-                }
-                case END -> {
-                    if (shift) c.selectDirectional(c.selectionAnchor, c.document.length());
-                    else c.select(c.document.length(), c.document.length());
-                }
-                case LEFT -> {
-                    if (shift) c.selectDirectional(c.selectionAnchor, GraphemeBreaker.previousBoundary(c.document, focus));
-                    else {
-                        int p = a < b ? a : GraphemeBreaker.previousBoundary(c.document, a);
-                        c.select(p, p);
-                    }
-                }
-                case RIGHT -> {
-                    if (shift) c.selectDirectional(c.selectionAnchor, GraphemeBreaker.nextBoundary(c.document, focus));
-                    else {
-                        int p = a < b ? b : GraphemeBreaker.nextBoundary(c.document, b);
-                        c.select(p, p);
-                    }
-                }
-                case BACKSPACE -> {
-                    if (a < b || a > 0) c.replace(a < b ? a : GraphemeBreaker.previousBoundary(c.document, a), b, "");
-                }
-                case DELETE -> {
-                    if (a < b || b < c.document.length()) {
-                        c.replace(a, a < b ? b : GraphemeBreaker.nextBoundary(c.document, b), "");
-                    }
-                }
-                case TAB, ESCAPE -> { return; }
-                default -> {
-                    @Nullable String text = event.text();
-                    if (text == null && key == PhysicalKey.SPACE) text = " ";
-                    if (text == null || text.isEmpty()) return;
-                    text = stripControls(text);
-                    if (text.isEmpty()) return;
-                    c.replace(a, b, text);
-                }
-            }
-            cx.preventDefault();
-        }
-
-        /// Replaces the entire committed document via the ordinary validation path.
-        @Override
-        public boolean perform(TextInput c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
-            if (!c.editable() || action != SemanticAction.SET_TEXT || !(arg instanceof String value) || part != null) return false;
-            c.replace(0, c.document.length(), value);
-            return true;
-        }
     }
 
     /// Computes natural text-content extent matching the built-in skin.
@@ -1251,13 +1003,13 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         boolean focus = (mask & PseudoState.FOCUSED.mask()) != 0;
         boolean vertical = current.writingMode().isVertical();
         ensureCaretVisible(inlineExtent(box));
-        float top = vertical ? Skin.INSET - inlineScroll : (box.height() - current.extent().height()) / 2;
-        float textX = vertical ? (box.width() - current.extent().width()) / 2 : Skin.INSET - inlineScroll;
+        float top = vertical ? TextInputSkin.INSET - inlineScroll : (box.height() - current.extent().height()) / 2;
+        float textX = vertical ? (box.width() - current.extent().width()) / 2 : TextInputSkin.INSET - inlineScroll;
         var ink = Brush.solid(textColor);
-        var inner = vertical ? new Rect(box.x() + 2, box.y() + Skin.INSET,
-                Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * Skin.INSET))
-                : new Rect(box.x() + Skin.INSET, box.y() + 2,
-                Math.max(0, box.width() - 2 * Skin.INSET), Math.max(0, box.height() - 4));
+        var inner = vertical ? new Rect(box.x() + 2, box.y() + TextInputSkin.INSET,
+                Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * TextInputSkin.INSET))
+                : new Rect(box.x() + TextInputSkin.INSET, box.y() + 2,
+                Math.max(0, box.width() - 2 * TextInputSkin.INSET), Math.max(0, box.height() - 4));
         canvas.withClip(inner, clip -> {
             @Nullable RedactionReason redaction = null;
             if (!isUnredacted()) {
@@ -1292,8 +1044,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             }
             if (hint != null) {
                 var extent = hint.extent();
-                clip.drawGlyphRuns(hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : Skin.INSET,
-                        vertical ? Skin.INSET : (box.height() - extent.height()) / 2,
+                clip.drawGlyphRuns(hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : TextInputSkin.INSET,
+                        vertical ? TextInputSkin.INSET : (box.height() - extent.height()) / 2,
                         Brush.solid(placeholderColor));
             } else {
                 clip.drawGlyphRuns(current.glyphRuns(), textX, top, ink);
@@ -1302,12 +1054,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 var preBrush = Brush.solid(Color.of(textColor.space(), textColor.c0(), textColor.c1(),
                         textColor.c2(), textColor.alpha() * 0.7f));
                 for (var r : clampedSelectionRects(current, anchor, anchor + preedit.length())) {
-                    clip.fillRect(underline(current, r, textX, top, 1), preBrush);
+                    clip.fillRect(TextInputSkin.underline(current, r, textX, top, 1), preBrush);
                 }
                 if (clauseStart < clauseEnd) {
                     var clauseBrush = Brush.solid(preeditAccent);
                     for (var r : clampedSelectionRects(current, anchor + clauseStart, anchor + clauseEnd)) {
-                        clip.fillRect(underline(current, r, textX, top, 2), clauseBrush);
+                        clip.fillRect(TextInputSkin.underline(current, r, textX, top, 2), clauseBrush);
                     }
                 }
             }
@@ -1320,79 +1072,6 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 lastCaretRect = Rect.EMPTY;
             }
         });
-    }
-
-    /// Minimal field with clipped text, inline scroll, selection highlight, IME styling and focus border.
-    @NotNullByDefault
-    private static final class Skin implements ControlSkin<TextInput> {
-        /// Horizontal padding shared by hit testing and drawing.
-        private static final float INSET = 8;
-
-        /// Natural dimensions so shrinkable flex layouts preserve the text field.
-        @Override
-        public float intrinsic(TextInput c, IntrinsicKind kind, float crossExtent) {
-            boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-            return inline != c.environment().get(Environment.WRITING_MODE).isVertical() ? (c.chromeless ? 48 : 180) : (c.chromeless ? 20 : 32);
-        }
-
-        /// Shapes only display text, never raw password content.
-        @Override
-        public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
-            var mode = c.environment().get(Environment.WRITING_MODE);
-            float effectiveSize = c.presented(StyleKey.FONT_SIZE) * c.environment().get(Environment.TEXT_SCALE);
-            c.layout = c.shape(c.displayText(), c.revision, mode, effectiveSize);
-            c.hint = c.document.isEmpty() && !c.hasPreedit() && !c.placeholder.isEmpty()
-                    ? c.shape(c.placeholder, 0, mode, effectiveSize) : null;
-            if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
-                float line = c.layout == null ? effectiveSize : c.layout.extent().width();
-                var size = limits.constrain(new Size(c.chromeless ? line + 4 : Math.max(32, line + 12), 180));
-                c.ensureCaretVisible(size.height());
-                return LayoutMetrics.of(size.width(), size.height());
-            }
-            float line = c.layout == null ? effectiveSize : c.layout.extent().height();
-            var size = limits.constrain(new Size(180, c.chromeless ? line + 4 : Math.max(32, line + 12)));
-            c.ensureCaretVisible(size.width());
-            float base = c.layout == null ? Float.NaN : c.layout.firstBaseline() + (size.height() - line) / 2;
-            return new LayoutMetrics(size.width(), size.height(), base, Float.NaN);
-        }
-
-        /// Draws the same projection used for caret placement.
-        @Override
-        public void paint(TextInput c, Canvas canvas, Rect box, float scale) {
-            if (box.isEmpty()) return;
-            var radii = c.presented(StyleKey.CORNER_RADII);
-            float radius = radii.isZero() ? 5f : radii.topLeft();
-            var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-            int mask = c.pseudoStateMask();
-            boolean disabled = (mask & PseudoState.DISABLED.mask()) != 0;
-            boolean focus = (mask & PseudoState.FOCUSED.mask()) != 0;
-            boolean hovered = (mask & PseudoState.HOVERED.mask()) != 0;
-            boolean hc = c.environment().get(Environment.HIGH_CONTRAST);
-            boolean dark = c.environment().get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
-            var background = c.presented(StyleKey.BACKGROUND);
-            var defaultBg = hc ? Color.BLACK : dark ? Color.srgb(0.14f, 0.15f, 0.18f) : Color.WHITE;
-            if (!c.chromeless) canvas.fillRoundedRect(shape, background.equals(StyleKey.BACKGROUND.defaultValue())
-                    ? Brush.solid(defaultBg) : background);
-            var configuredBorder = c.presented(StyleKey.BORDER_COLOR);
-            var fg = c.presented(StyleKey.FOREGROUND);
-            var accent = hc ? (configuredBorder.alpha() > 0f ? configuredBorder : fg)
-                    : Color.srgb(0.14f, 0.44f, 0.90f);
-            var textColor = disabled ? Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f) : fg;
-            var placeholderColor = Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f);
-            var selColor = hc ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.35f)
-                    : Color.srgb(0.18f, 0.45f, 0.92f, 0.28f);
-            c.paintTextContent(canvas, box, scale, textColor, placeholderColor, selColor, textColor, accent);
-            if (c.chromeless) return;
-            float strokeWidth = focus && !disabled ? 2f : 1f;
-            Color borderColor = focus && !disabled ? accent
-                    : disabled ? Color.srgb(0.55f, 0.55f, 0.55f, 0.45f)
-                    : configuredBorder.alpha() > 0 ? configuredBorder
-                    : hovered ? Color.srgb(0.32f, 0.36f, 0.44f) : Color.srgb(0.5f, 0.5f, 0.5f);
-            var inset = box.inset(strokeWidth / 2, strokeWidth / 2);
-            var borderShape = RoundedRect.of(inset, org.glavo.oruto.base.geometry.CornerRadii.all(
-                    Math.max(0f, radius - strokeWidth / 2)));
-            canvas.strokeRoundedRect(borderShape, strokeWidth, Brush.solid(borderColor));
-        }
     }
 
     /// Updates the active platform connection on the next commit.
@@ -1415,17 +1094,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     @Override public IMEInputOptions imeInputOptions() { return options; }
 
     /// Returns the visible length along the caret's movement axis.
-    private float inlineExtent(Rect box) {
+    float inlineExtent(Rect box) {
         return environment().get(Environment.WRITING_MODE).isVertical() ? box.height() : box.width();
     }
-
-    /// Places composition feedback on the line-under edge.
-    private static Rect underline(TextLayoutResult layout, Rect r, float x, float y, float thickness) {
-        return switch (layout.writingMode()) {
-            case VERTICAL_LR -> new Rect(x + r.maxX() - thickness, y + r.y(), thickness, r.height());
-            case VERTICAL_RL -> new Rect(x + r.x(), y + r.y(), thickness, r.height());
-            case HORIZONTAL_TB -> new Rect(x + r.x(), y + r.maxY() - thickness, r.width(), thickness);
-        };
-    }
-
 }

@@ -140,8 +140,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
     /// Optional keyboard registration.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<KeyEvent>>>> KEYBOARD = new PropertyKey<>();
-    /// Optional exact extent, subject to parent limits.
-    private static final PropertyKey<Size> FIXED = new PropertyKey<>();
+    /// Independent of user business keys.
+    private static final AtomicLong NEXT = new AtomicLong();
     /// Optional in-app drag source handler.
     private static final PropertyKey<DragSourceHandler> DRAG_SOURCE = new PropertyKey<>();
     /// Optional custom drag activation distance in logical units.
@@ -150,14 +150,10 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<DragActivation> DRAG_ACTIVATION = new PropertyKey<>();
     /// Optional in-app drop target handler.
     private static final PropertyKey<WidgetDropHandler> DROP_TARGET = new PropertyKey<>();
-    /// Whether the scene fragment may be shared across commits.
-    private static final PropertyKey<Boolean> REPAINT = new PropertyKey<>();
-    /// Independent of user business keys.
-    private static final AtomicLong NEXT = new AtomicLong();
     /// Sheet installed by the application.
-    static final PropertyKey<StyleSheet> SHEET = new PropertyKey<>();
+    static final PropertyKey<StyleSheet> SHEET = WidgetStyleSupport.SHEET;
     /// Style state exists only while needed.
-    static final PropertyKey<StyleResolver> RESOLVER = new PropertyKey<>();
+    static final PropertyKey<StyleResolver> RESOLVER = WidgetStyleSupport.RESOLVER;
     /// Direct mount access avoids sparse slot lookups during layout and projection.
     @Nullable WidgetHost host;
     /// Stable across remounts.
@@ -295,38 +291,11 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return children;
     }
 
-    /// Subtree policy, omitted for ordinary inheriting widgets.
-    private static final PropertyKey<TransactionPolicy> TRANSACTION_POLICY = new PropertyKey<>();
-    /// Optional layout motion, independent of explicit visual decorators.
-    private static final PropertyKey<LayoutAnimationSpec> LAYOUT_ANIMATION = new PropertyKey<>();
-    /// Identity of the latest virtual row occupying this slot.
-    private static final PropertyKey<Long> ROW_GENERATION = new PropertyKey<>();
-
-    /// Runs an animation transaction on this mount's writer.
-    public final void withAnimation(AnimationTransaction transaction, Runnable body) {
-        runtime().withAnimation(transaction, body);
-    }
-
-    /// Batches mutations using a transition.
-    public final void withAnimation(TransitionSpec spec, Runnable body) {
-        runtime().withAnimation(spec, body);
-    }
-
-    /// Batches mutations using a spring.
-    public final void withAnimation(SpringSpec spring, Runnable body) {
-        runtime().withAnimation(spring, body);
-    }
-
-    /// Snaps affected style and layout transitions in this batch.
-    public final void withoutAnimation(Runnable body) {
-        runtime().withoutAnimation(body);
-    }
-
     /// Sets a subtree boundary for ambient transitions.
     public final Widget transactionPolicy(TransactionPolicy policy) {
         checkMutation();
         if (transactionPolicy() != Objects.requireNonNull(policy)) {
-            store(TRANSACTION_POLICY, policy == TransactionPolicy.INHERIT ? null : policy);
+            store(WidgetAnimationSupport.TRANSACTION_POLICY, policy == TransactionPolicy.INHERIT ? null : policy);
             if (isMounted()) host().animationPolicyChanged(this);
         }
         return this;
@@ -334,7 +303,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Local policy before ancestor restrictions.
     public final TransactionPolicy transactionPolicy() {
-        return Objects.requireNonNullElse(property(TRANSACTION_POLICY), TransactionPolicy.INHERIT);
+        return Objects.requireNonNullElse(property(WidgetAnimationSupport.TRANSACTION_POLICY), TransactionPolicy.INHERIT);
     }
 
     /// Returns the current mutation's policy as seen by this mounted widget during a commit.
@@ -346,7 +315,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final Widget animateLayout(@Nullable LayoutAnimationSpec spec) {
         checkMutation();
         if (!Objects.equals(layoutAnimation(), spec)) {
-            store(LAYOUT_ANIMATION, spec);
+            store(WidgetAnimationSupport.LAYOUT_ANIMATION, spec);
             markDirty(DirtyDomain.PAINT);
             if (isMounted()) {
                 for (var child : children) child.markDirty(DirtyDomain.PAINT);
@@ -367,24 +336,17 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Locally configured layout motion, before inheriting a parent container's settings.
     public final @Nullable LayoutAnimationSpec layoutAnimation() {
-        return property(LAYOUT_ANIMATION);
+        return property(WidgetAnimationSupport.LAYOUT_ANIMATION);
     }
 
     /// A recycled row and its descendants cannot reuse their previous layout baseline.
     public final long layoutAnimationGeneration() {
         for (@Nullable Widget node = this; node != null; node = node.parent) {
-            @Nullable var generation = node.property(ROW_GENERATION);
+            @Nullable var generation = node.property(WidgetAnimationSupport.ROW_GENERATION);
             if (generation != null) return generation;
         }
         return 0;
     }
-
-    /// Motion applied to a new mount.
-    private static final PropertyKey<PresenceTransition> ENTER = new PropertyKey<>();
-    /// Motion applied to the last immutable drawing after disposal.
-    private static final PropertyKey<PresenceTransition> EXIT = new PropertyKey<>();
-    /// Optional identity for matching elements across containers.
-    private static final PropertyKey<SharedElementSpec> SHARED_ELEMENT = new PropertyKey<>();
 
     /// Configures symmetric enter and exit motion. Null removes both.
     public final Widget transition(@Nullable PresenceTransition both) {
@@ -394,16 +356,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Configures each direction independently. Null disables the corresponding direction.
     public final Widget transition(@Nullable PresenceTransition enter, @Nullable PresenceTransition exit) {
         checkMutation();
-        store(ENTER, enter);
-        store(EXIT, exit);
+        store(WidgetAnimationSupport.ENTER, enter);
+        store(WidgetAnimationSupport.EXIT, exit);
         return this;
     }
 
     /// Motion requested for the next mount.
-    public final @Nullable PresenceTransition enterTransition() { return property(ENTER); }
+    public final @Nullable PresenceTransition enterTransition() { return property(WidgetAnimationSupport.ENTER); }
 
     /// Motion requested for the departing snapshot.
-    public final @Nullable PresenceTransition exitTransition() { return property(EXIT); }
+    public final @Nullable PresenceTransition exitTransition() { return property(WidgetAnimationSupport.EXIT); }
 
     /// Cross-fades matching elements above enclosing clips using transaction timing.
     public final Widget sharedElement(@Nullable SharedElementKey key) {
@@ -419,42 +381,17 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Sets the matching and flight policy, or removes it with null.
     public final Widget sharedElement(@Nullable SharedElementSpec spec) {
         checkMutation();
-        store(SHARED_ELEMENT, spec);
+        store(WidgetAnimationSupport.SHARED_ELEMENT, spec);
         return this;
     }
 
     /// Current shared-element identity and flight policy.
-    public final @Nullable SharedElementSpec sharedElement() { return property(SHARED_ELEMENT); }
-
-    /// Application-provided visual transitions.
-    private static final PropertyKey<CompositionBinding> ANIMATION = new PropertyKey<>();
-    /// Declarative scroll-driven transform attachment.
-    private static final PropertyKey<ScrollTransformBinding> SCROLL_TRANSFORM = new PropertyKey<>();
-    /// Declarative scroll-driven opacity attachment.
-    private static final PropertyKey<ScrollOpacityBinding> SCROLL_OPACITY = new PropertyKey<>();
-
-    /// Stores a scroll-driven transform spec paired with its stable compositor slot.
-    @NotNullByDefault
-    private record ScrollTransformBinding(Widget source, ScrollTransformSpec spec, CompositionSlot slot) {}
-
-    /// Stores a scroll-driven opacity expression builder paired with its stable compositor slot.
-    @NotNullByDefault
-    private record ScrollOpacityBinding(Widget source, java.util.function.Function<ScrollExpression, ScrollExpression> builder,
-                                        CompositionSlot slot) {}
+    public final @Nullable SharedElementSpec sharedElement() { return property(WidgetAnimationSupport.SHARED_ELEMENT); }
 
     /// Attaches a zero-layout scroll-driven transform track referencing {@code source}'s scroll node.
     public final Widget scrollDrivenTransform(ScrollableViewport source, @Nullable ScrollTransformSpec spec) {
         checkMutation();
-        if (spec == null) {
-            store(SCROLL_TRANSFORM, null);
-        } else {
-            Objects.requireNonNull(source, "source");
-            if (!(source instanceof Widget widget)) {
-                throw new IllegalArgumentException("ScrollableViewport must be a Widget");
-            }
-            store(SCROLL_TRANSFORM, new ScrollTransformBinding(widget, spec, CompositionSlot.allocate()));
-        }
-        markDirty(DirtyDomain.PAINT);
+        WidgetAnimationSupport.scrollDrivenTransform(this, source, spec);
         return this;
     }
 
@@ -462,24 +399,15 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final Widget scrollDrivenOpacity(ScrollableViewport source,
                                             @Nullable java.util.function.Function<ScrollExpression, ScrollExpression> opacityExpr) {
         checkMutation();
-        if (opacityExpr == null) {
-            store(SCROLL_OPACITY, null);
-        } else {
-            Objects.requireNonNull(source, "source");
-            if (!(source instanceof Widget widget)) {
-                throw new IllegalArgumentException("ScrollableViewport must be a Widget");
-            }
-            store(SCROLL_OPACITY, new ScrollOpacityBinding(widget, opacityExpr, CompositionSlot.allocate()));
-        }
-        markDirty(DirtyDomain.PAINT);
+        WidgetAnimationSupport.scrollDrivenOpacity(this, source, opacityExpr);
         return this;
     }
 
     /// Replaces the visual transform without affecting layout. Null removes it.
     public final void animateTransform(@Nullable CompositionTrack transform) {
         checkMutation();
-        @Nullable var animation = property(ANIMATION);
-        updateAnimation(transform, animation == null ? null : animation.opacityTrack(),
+        @Nullable var animation = property(WidgetAnimationSupport.ANIMATION);
+        WidgetAnimationSupport.updateAnimation(this, transform, animation == null ? null : animation.opacityTrack(),
                 animation == null ? null : animation.clipTrack());
         markDirty(DirtyDomain.PAINT);
     }
@@ -487,8 +415,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Replaces the outer alpha multiplier with an independent opacity or scroll-opacity track. Null removes it.
     public final void animateOpacity(@Nullable CompositionTrack opacity) {
         checkMutation();
-        @Nullable var animation = property(ANIMATION);
-        updateAnimation(animation == null ? null : animation.transformTrack(), opacity,
+        @Nullable var animation = property(WidgetAnimationSupport.ANIMATION);
+        WidgetAnimationSupport.updateAnimation(this, animation == null ? null : animation.transformTrack(), opacity,
                 animation == null ? null : animation.clipTrack());
         markDirty(DirtyDomain.PAINT);
     }
@@ -496,17 +424,10 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Clips the transformed widget and its hit region in parent coordinates. Null removes the clip.
     public final void animateClip(@Nullable MotionClipTrack clip) {
         checkMutation();
-        @Nullable var animation = property(ANIMATION);
-        updateAnimation(animation == null ? null : animation.transformTrack(),
+        @Nullable var animation = property(WidgetAnimationSupport.ANIMATION);
+        WidgetAnimationSupport.updateAnimation(this, animation == null ? null : animation.transformTrack(),
                 animation == null ? null : animation.opacityTrack(), clip);
         markDirty(DirtyDomain.PAINT);
-    }
-
-    /// Releases the sparse slot when the last application track is removed.
-    private void updateAnimation(@Nullable CompositionTrack transform, @Nullable CompositionTrack opacity,
-                                 @Nullable CompositionTrack clip) {
-        store(ANIMATION, transform == null && opacity == null && clip == null
-                ? null : new CompositionBinding(transform, opacity, clip));
     }
 
     /// Supplies skin-specific visual motion in parent coordinates.
@@ -516,35 +437,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Resolves application overrides, scroll-driven expressions, and skin motion for projection.
     public final @Nullable CompositionBinding projectedComposition(Rect bounds, long nowNanos) {
-        @Nullable var result = compositionBinding(bounds, nowNanos);
-        @Nullable var scrollTransform = property(SCROLL_TRANSFORM);
-        @Nullable var scrollOpacity = property(SCROLL_OPACITY);
-        if ((scrollTransform != null || scrollOpacity != null)
-                && !environment.get(Environment.REDUCED_MOTION)) {
-            @Nullable CompositionTrack tx = null;
-            @Nullable CompositionTrack op = null;
-            if (scrollTransform != null) {
-                long id = scrollTransform.source().nodeId();
-                tx = scrollTransform.spec().build(
-                        scrollTransform.slot().id(),
-                        ScrollExpression.scrollOffsetX(id),
-                        ScrollExpression.scrollOffsetY(id),
-                        bounds);
-            }
-            if (scrollOpacity != null) {
-                long id = scrollOpacity.source().nodeId();
-                op = new ScrollOpacityTrack(
-                        scrollOpacity.slot().id(),
-                        scrollOpacity.builder().apply(ScrollExpression.scrollOffsetY(id)));
-            }
-            result = new CompositionBinding(tx, op, null).over(result);
-        }
-        @Nullable var animation = property(ANIMATION);
-        if (animation != null) result = animation.over(result);
-        @Nullable var attachment = property(CompositionAttachment.KEY);
-        if (attachment == null) return result;
-        @Nullable var motion = attachment.project().apply(bounds);
-        return motion == null ? result : motion.over(result);
+        return WidgetAnimationSupport.projectedComposition(this, bounds, nowNanos);
     }
 
     /// Inherited snapshot. Mounted bindings observe changes to the root environment.
@@ -648,14 +541,29 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return cursor == null ? cursorShape(disabled, captured) : cursor;
     }
 
+    /// Runs an animation transaction on this mount's writer.
+    public final void withAnimation(AnimationTransaction transaction, Runnable body) {
+        runtime().withAnimation(transaction, body);
+    }
+
+    /// Batches mutations using a transition.
+    public final void withAnimation(TransitionSpec spec, Runnable body) {
+        runtime().withAnimation(spec, body);
+    }
+
+    /// Batches mutations using a spring.
+    public final void withAnimation(SpringSpec spring, Runnable body) {
+        runtime().withAnimation(spring, body);
+    }
+
+    /// Snaps affected style and layout transitions in this batch.
+    public final void withoutAnimation(Runnable body) {
+        runtime().withoutAnimation(body);
+    }
+
     /// Resolves part-specific feedback without overriding application declarations.
     public final CursorShape cursorShape(boolean disabled, boolean captured) {
-        var shape = presented(StyleKey.CURSOR);
-        @Nullable var style = property(RESOLVER);
-        if (style != null && style.overridesDefault(StyleKey.CURSOR)) return shape;
-        if (disabled) return CursorShape.NOT_ALLOWED;
-        shape = pointerCursor(shape);
-        return captured && shape == CursorShape.GRAB ? CursorShape.GRABBING : shape;
+        return WidgetStyleSupport.cursorShape(this, disabled, captured);
     }
 
     /// Builds an immutable local sheet.
@@ -683,27 +591,11 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return style == null ? key.defaultValue() : style.target(key);
     }
 
-    /// Transform channel shared by all five style components for the current mount.
-    private static final PropertyKey<CompositionSlot> STYLE_TRANSFORM = new PropertyKey<>();
-    /// Independent opacity channel for the current mount.
-    private static final PropertyKey<CompositionSlot> STYLE_OPACITY = new PropertyKey<>();
-
-    /// Allocates a presentation identity only when a transition first needs it.
-    private long styleSlot(PropertyKey<CompositionSlot> key) {
-        @Nullable var slot = property(key);
-        if (slot == null) {
-            mountScope().onDispose(() -> store(key, null));
-            slot = CompositionSlot.allocate();
-            store(key, slot);
-        }
-        return slot.id();
-    }
-
     /// Stable identity of the mounted widget's style transform.
-    public final long styleTransformSlot() { return styleSlot(STYLE_TRANSFORM); }
+    public final long styleTransformSlot() { return WidgetStyleSupport.styleSlot(this, WidgetStyleSupport.STYLE_TRANSFORM); }
 
     /// Stable identity of the mounted widget's style opacity.
-    public final long styleOpacitySlot() { return styleSlot(STYLE_OPACITY); }
+    public final long styleOpacitySlot() { return WidgetStyleSupport.styleSlot(this, WidgetStyleSupport.STYLE_OPACITY); }
 
     /// Whether the current style has any visual transform declarations.
     public final boolean hasTransformStyle() {
@@ -713,8 +605,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Returns an independently sampled style transition while its descriptor is retained.
     public final @Nullable ScalarMotion offloadedMotion(StyleKey<Float> key) {
-        @Nullable var style = property(RESOLVER);
-        return style == null ? null : style.offloadedMotion(key);
+        return WidgetStyleSupport.offloadedMotion(this, key);
     }
 
     /// Current animated presentation.
@@ -1211,18 +1102,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return true;
     }
 
-    /// Sparse local-rect hints accumulated by {@link #invalidatePaint(Rect)}; null means full repaint.
-    private static final PropertyKey<PaintHintState> PAINT_HINT = new PropertyKey<>();
-
-    /// Tracks pending partial paint rects without allocating on widgets that only use full invalidation.
-    @NotNullByDefault
-    private static final class PaintHintState {
-        /// Maximum rects tracked before coalescing back to full invalidation.
-        static final int MAX_RECTS = 8;
-        final List<Rect> rects = new ArrayList<>(4);
-        boolean full;
-    }
-
     /// Invalidates one domain within the phase's mutation policy.
     public final void markDirty(DirtyDomain domain) {
         if (domain == DirtyDomain.PAINT || domain == DirtyDomain.LAYOUT || domain == DirtyDomain.STYLE) {
@@ -1232,19 +1111,14 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     }
 
     /// Notifies the host (or detached dirty mask) without clearing accumulated partial paint hints.
-    private void markDirtyRaw(DirtyDomain domain) {
+    void markDirtyRaw(DirtyDomain domain) {
         if (mountScope != null) host().invalidate(this, domain);
         else dirtyMask |= domain.mask();
     }
 
     /// Marks the pending paint hint as full and notifies subclasses (such as {@code Control}).
     final void markFullPaintInvalidated() {
-        @Nullable var hint = property(PAINT_HINT);
-        if (hint != null) {
-            hint.rects.clear();
-            hint.full = true;
-        }
-        onFullPaintInvalidated();
+        WidgetPaintHintSupport.markFullPaintInvalidated(this);
     }
 
     /// Subclass hook invoked whenever a full paint/layout/style invalidation occurs.
@@ -1253,22 +1127,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Records a partial widget-local paint invalidation hint and schedules a paint commit.
     /// Authoritative screen damage is still computed by {@code SceneDamage} across immutable scenes.
     protected final void invalidatePaint(Rect localBounds) {
-        if (localBounds.isEmpty()) return;
-        @Nullable var hint = property(PAINT_HINT);
-        if (hint == null) {
-            hint = new PaintHintState();
-            store(PAINT_HINT, hint);
-        }
-        if (!hint.full) {
-            if (hint.rects.size() >= PaintHintState.MAX_RECTS) {
-                hint.rects.clear();
-                hint.full = true;
-                onFullPaintInvalidated();
-            } else {
-                hint.rects.add(localBounds);
-            }
-        }
-        markDirtyRaw(DirtyDomain.PAINT);
+        WidgetPaintHintSupport.invalidatePaint(this, localBounds);
     }
 
     /// Schedules a paint commit strictly for partial sub-part invalidation without marking full paint dirty.
@@ -1278,22 +1137,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Returns accumulated local paint invalidation hints, or {@code null} when a full repaint is required.
     protected final @Nullable DamageRegion pendingPaintHint() {
-        @Nullable var hint = property(PAINT_HINT);
-        if (hint == null || hint.full || hint.rects.isEmpty()) return null;
-        var builder = DamageRegion.builder();
-        for (int i = 0; i < hint.rects.size(); i++) {
-            builder.add(hint.rects.get(i));
-        }
-        return builder.build();
+        return WidgetPaintHintSupport.pendingPaintHint(this);
     }
 
     /// Clears pending partial paint hints after a projection pass completes.
     protected final void clearPaintHint() {
-        @Nullable var hint = property(PAINT_HINT);
-        if (hint != null) {
-            hint.rects.clear();
-            hint.full = false;
-        }
+        WidgetPaintHintSupport.clearPaintHint(this);
     }
 
     /// Finds the current writer directly from this mount.
@@ -1420,7 +1269,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         public Widget realize(Widget widget) {
             if (owner.isDisposed()) throw new IllegalStateException("Detached row");
             if (widget.isMounted()) widget.host().recycleSlot(owner, widget);
-            widget.store(ROW_GENERATION, NEXT.incrementAndGet());
+            widget.store(WidgetAnimationSupport.ROW_GENERATION, NEXT.incrementAndGet());
             return widget;
         }
 
@@ -1468,6 +1317,9 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Reconciles tracked inputs in document order.
     protected void onReconcile() {}
 
+    /// Optional exact extent, subject to parent limits.
+    private static final PropertyKey<Size> FIXED = new PropertyKey<>();
+
     /// Pins the local size to the extent permitted by the parent.
     public Widget fixedSize(float width, float height) {
         checkMutation();
@@ -1481,13 +1333,9 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return property(FIXED);
     }
 
-    /// Opt-in raster cache hint attached only to widgets that request offscreen subtree caching.
-    private static final PropertyKey<org.glavo.oruto.scene.RasterCachePolicy> RASTER_CACHE = new PropertyKey<>();
-
     /// Returns the opt-in raster cache policy for this widget.
     public final org.glavo.oruto.scene.RasterCachePolicy rasterCachePolicy() {
-        var policy = property(RASTER_CACHE);
-        return policy == null ? org.glavo.oruto.scene.RasterCachePolicy.NONE : policy;
+        return WidgetPaintHintSupport.rasterCachePolicy(this);
     }
 
     /// Configures the opt-in raster cache hint for this widget's subtree.
@@ -1496,7 +1344,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         Objects.requireNonNull(policy, "policy");
         var previous = rasterCachePolicy();
         if (previous != policy) {
-            setProperty(RASTER_CACHE, policy == org.glavo.oruto.scene.RasterCachePolicy.NONE ? null : policy);
+            setProperty(WidgetPaintHintSupport.RASTER_CACHE, policy == org.glavo.oruto.scene.RasterCachePolicy.NONE ? null : policy);
             markDirty(DirtyDomain.PAINT);
         }
         return this;
@@ -1511,7 +1359,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Enables reuse of this immutable scene fragment.
     public final Widget repaintBoundary(boolean enabled) {
-        return setProperty(REPAINT, enabled ? Boolean.TRUE : null);
+        return setProperty(WidgetPaintHintSupport.REPAINT, enabled ? Boolean.TRUE : null);
     }
 
     /// Whether this subtree paints above ordinary siblings within ancestor clips.
@@ -1536,7 +1384,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Whether scene projection can cache this subtree.
     public final boolean isRepaintBoundary() {
-        return Boolean.TRUE.equals(property(REPAINT));
+        return Boolean.TRUE.equals(property(WidgetPaintHintSupport.REPAINT));
     }
 
     /// Most recent parent constraints, or null before layout and after unmount.
@@ -1546,14 +1394,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Inspects cached styles without evaluating bindings or creating a resolver.
     public final @Unmodifiable List<StyleInspection> inspectStyles() {
-        @Nullable var style = property(RESOLVER);
-        return style == null ? List.of() : style.inspect();
+        return WidgetStyleSupport.inspectStyles(this);
     }
 
     /// Inspects part declarations without creating resolvers or evaluating bindings.
     public final @Unmodifiable Map<PartId, @Unmodifiable List<StyleInspection>> inspectPartStyles() {
-        @Nullable var style = property(RESOLVER);
-        return style == null ? Map.of() : style.inspectParts();
+        return WidgetStyleSupport.inspectPartStyles(this);
     }
 
     /// Geometry of the active binding, or null before layout.

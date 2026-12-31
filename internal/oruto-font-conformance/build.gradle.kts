@@ -1,7 +1,11 @@
 plugins { java }
 
+group = "org.glavo.oruto"
+version = "0.1.0-SNAPSHOT"
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 tasks.withType<JavaCompile>().configureEach {
+    options.release.set(25)
     options.compilerArgs.add("-Xlint:all,-serial,-processing,-exports")
     options.encoding = "UTF-8"
 }
@@ -21,12 +25,17 @@ fun lwjglNativesClassifier(): String? {
     }
 }
 
+val testFontBuilderSource = configurations.create("testFontBuilderSource") {
+    isCanBeConsumed = false
+}
+
 val classifier = lwjglNativesClassifier()
 dependencies {
     implementation(project(":oruto-font"))
     implementation(project(":oruto-text"))
     implementation(project(":oruto-scene"))
     implementation(project(":oruto-render-cpu"))
+    testFontBuilderSource(project(path = ":oruto-text", configuration = "testFontBuilderSource"))
     implementation(platform(libs.lwjgl.bom))
     implementation(libs.lwjgl.asProvider())
     implementation(libs.lwjgl.freetype)
@@ -43,9 +52,9 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-// Compile the same in-memory SFNT builder used by the text module's unit tests.
+// Compile the same in-memory SFNT builder exported by the text module's test fixture configuration.
 tasks.compileJava {
-    source(rootProject.file("modules/oruto-text/src/test/java/org/glavo/oruto/text/tests/TestFontBuilder.java"))
+    source(testFontBuilderSource)
 }
 
 tasks.processResources {

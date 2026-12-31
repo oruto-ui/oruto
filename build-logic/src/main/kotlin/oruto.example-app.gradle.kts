@@ -89,12 +89,11 @@ val shadowJar = tasks.register<ShadowJar>("shadowJar") {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     mergeServiceFiles()
-}
-
-afterEvaluate {
-    shadowJar.configure {
+    val entryClass = exampleApp.mainClass
+    inputs.property("mainClass", entryClass)
+    doFirst {
         manifest.attributes(
-            "Main-Class" to exampleApp.mainClass.get(),
+            "Main-Class" to entryClass.get(),
             "Enable-Native-Access" to "ALL-UNNAMED"
         )
     }

@@ -233,7 +233,7 @@ final class OpenTypeShapingTest {
     @Test void notoMongolian() throws java.io.IOException {
         var font = FontFace.parse(java.lang.foreign.MemorySegment.ofArray(java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
                 System.getProperty("oruto.mongolianFont",
-                        "../../examples/gallery/src/main/resources/org/glavo/oruto/example/gallery/fonts/NotoSansMongolian-Regular.ttf")))));
+                        "../../examples/common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf")))));
         for (var mode : WritingMode.values()) {
             glyphs(layout("ᠪᠣᠷᠣᠭ᠎ᠠ", style(font), mode), 1305, 1725, 1202, 1548, 1160);
             glyphs(layout("ᠠᠵᠢᠯ ᠤᠨ", style(font), mode), 1156, 1709, 1194, 1660, 1137, 1135, 1209, 1243);

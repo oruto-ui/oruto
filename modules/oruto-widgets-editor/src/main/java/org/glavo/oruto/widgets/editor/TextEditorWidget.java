@@ -94,7 +94,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     /// Active selection pointer.
     private int drag = -1;
     /// Left margin between gutter divider and text body.
-    private static final float TEXT_INSET = 8;
+    static final float TEXT_INSET = 8;
     /// Visible geometry in logical units.
     private float lineHeight = 20, gutter = 6, height, width;
     /// Unsnapped content origin.
@@ -140,10 +140,6 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     /// Environment snapshot represented by {@link #rows}.
     private @Nullable Environment rowsEnv;
 
-    /// Glyphs for a single virtual row.
-    @NotNullByDefault
-    private record Row(@Nullable TextLayoutResult text, @Nullable TextLayoutResult number) {}
-
     /// Empty-state prompt excluded from editing and accessibility values.
     private String placeholder = "";
     /// Shaped only during empty layout.
@@ -186,7 +182,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
 
     /// Binds an editable document. The initial insertion point is at the start.
     public TextEditorWidget(PieceTableDocument document) {
-        super(new Behavior(), new Skin());
+        super(new TextEditorBehavior(), new TextEditorSkin());
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.document = Objects.requireNonNull(document);
     }
@@ -390,8 +386,36 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     @Override
     public long editRevision() { return document.snapshot().editRevision(); }
 
+    /// Package-private accessors used by {@link TextEditorBehavior}, {@link TextEditorSkin}, and {@link TextEditorVerticalLayout}.
+    int anchorOffset() { return anchor; }
+    int caretOffset() { return caret; }
+    float preferredInline() { return preferredInline; }
+    void setPreferredInline(float value) { preferredInline = value; }
+    int preeditCursor() { return cursor; }
+    CaretAffinity caretAffinity() { return affinity; }
+    void setCaretAffinity(CaretAffinity value) { affinity = value; }
+    int dragPointer() { return drag; }
+    void setDragPointer(int pointerId) { drag = pointerId; }
+    float lineHeight() { return lineHeight; }
+    float gutter() { return gutter; }
+    float viewportHeight() { return height; }
+    float viewportWidth() { return width; }
+    float maxScrollX() { return maxScrollX; }
+    void setScrollX(float value) { scrollX = value; }
+    void clearReveal() { reveal = false; }
+    boolean showLineNumbers() { return numbers; }
+    boolean isReadOnly() { return readOnly; }
+    boolean submitOnEnter() { return submitOnEnter; }
+    void runSubmit() { submit.run(); }
+    @Nullable TextLayoutResult columns() { return columns; }
+    @Nullable TextLayoutResult promptLayout() { return prompt; }
+    void markEditorDirty(DirtyDomain domain) { markDirty(domain); }
+    void forEachRow(java.util.function.BiConsumer<Integer, Row> consumer) { rows.forEach(consumer); }
+    void moveVertical(int delta, boolean extend) { vertical(delta, extend); }
+    void replaceRange(int start, int end, String value) { replace(start, end, value); }
+
     /// Returns true when this editor or any enclosing ancestor is disabled.
-    private boolean effectivelyDisabled() {
+    boolean effectivelyDisabled() {
         for (@Nullable org.glavo.oruto.core.component.Widget w = this; w != null; w = w.parent()) {
             if (w.isDisabled()) return true;
         }
@@ -413,7 +437,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     public int selectionEndUTF16() { return Math.max(anchor, caret); }
 
     /// Snaps an offset forward to the nearest complete grapheme.
-    private int boundary(int offset) {
+    int boundary(int offset) {
         var snapshot = document.snapshot();
         int p = Math.min(offset, snapshot.length());
         return GraphemeBreaker.isBoundary(snapshot, p) ? p : snapshot.nextGraphemeOffset(p);
@@ -431,7 +455,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         affinity = CaretAffinity.DOWNSTREAM;
         reveal = true;
         if (columns != null && columns.revision() == editRevision() && !hasPreedit()) {
-            revealColumn(columns);
+            TextEditorVerticalLayout.revealColumn(this, columns);
             markDirty(DirtyDomain.PAINT);
         } else if (columns == null && !hasPreedit() && height > 0 && width > 0 && !rows.isEmpty()) {
             var p = position();
@@ -575,7 +599,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     }
 
     /// Handles platform editing shortcuts. Delayed paste cannot cross a changed selection or session.
-    private boolean shortcut(PhysicalKey key, boolean shift) {
+    boolean shortcut(PhysicalKey key, boolean shift) {
         int a = selectionStartUTF16(), b = selectionEndUTF16();
         switch (key) {
             case A -> select(0, document.snapshot().length());
@@ -605,7 +629,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     }
 
     /// Line containing the insertion point, or start of the pending replacement.
-    private LineColumn position() {
+    LineColumn position() {
         return document.snapshot().offsetToLineColumn(hasPreedit() ? document.preeditStart() : caret);
     }
 
@@ -632,14 +656,14 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     private float advance() { return presented(StyleKey.FONT_SIZE) * 0.6f; }
 
     /// Insertion position within an unwrapped row.
-    private float xAt(int line, int column) {
+    float xAt(int line, int column) {
         @Nullable var layout = layout(line);
         if (layout == null) return column * advance();
         return layout.caretFor(new TextPosition(column, CaretAffinity.DOWNSTREAM)).start().x();
     }
 
     /// Resolves an insertion point in document coordinates.
-    private int hit(int line, float x) {
+    int hit(int line, float x) {
         var s = document.snapshot();
         @Nullable var layout = layout(line);
         int column = layout == null ? Math.max(0, Math.round(x / advance())) : layout.hitTest(x, 0).utf16Offset();
@@ -647,10 +671,10 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     }
 
     /// Converts only the viewport-relative offset to float.
-    private float yAt(int line) { return (float) (line * (double) lineHeight - scrollY); }
+    float yAt(int line) { return (float) (line * (double) lineHeight - scrollY); }
 
     /// Local X of the composition cursor or caret.
-    private float caretX(LineColumn pos) {
+    float caretX(LineColumn pos) {
         return xAt(pos.line(), pos.columnUTF16() + (hasPreedit() ? cursor : 0));
     }
 
@@ -659,12 +683,12 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     public IMEAnchor imeAnchor() {
         var bounds = hitEntry().worldBounds();
         if (columns != null) {
-            var insertion = insertion(columns, bounds.x(), bounds.y());
+            var insertion = TextEditorVerticalLayout.insertion(this, columns, bounds.x(), bounds.y(), width);
             Rect target = Rect.EMPTY;
             if (hasPreedit() && clauseEnd > clauseStart) {
                 int start = document.preeditStart();
                 for (var r : columns.selectionRects(start + clauseStart, start + clauseEnd)) {
-                    target = target.union(new Rect(bounds.x() + columnOrigin() + r.x(),
+                    target = target.union(new Rect(bounds.x() + TextEditorVerticalLayout.columnOrigin(this, columns, width) + r.x(),
                             bounds.y() + TEXT_INSET + r.y(), r.width(), r.height()));
                 }
             }
@@ -693,275 +717,6 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         preferredInline = target;
     }
 
-    /// Finds the preceding word boundary offset in committed text.
-    private static int wordLeft(DocumentSnapshot s, int offset) {
-        int p = offset;
-        while (p > 0) {
-            int prev = s.previousGraphemeOffset(p);
-            if (!Character.isWhitespace(Character.codePointAt(s, prev))) break;
-            p = prev;
-        }
-        while (p > 0) {
-            int prev = s.previousGraphemeOffset(p);
-            int cp = Character.codePointAt(s, prev);
-            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
-                if (p == offset) return prev;
-                break;
-            }
-            p = prev;
-        }
-        return p;
-    }
-
-    /// Finds the following word boundary offset in committed text.
-    private static int wordRight(DocumentSnapshot s, int offset) {
-        int p = offset, len = s.length();
-        while (p < len) {
-            int cp = Character.codePointAt(s, p);
-            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
-                if (p == offset) p = s.nextGraphemeOffset(p);
-                break;
-            }
-            p = s.nextGraphemeOffset(p);
-        }
-        while (p < len && Character.isWhitespace(Character.codePointAt(s, p))) {
-            p = s.nextGraphemeOffset(p);
-        }
-        return p;
-    }
-
-    /// Keyboard movement and text edits.
-    private boolean key(KeyEvent event) {
-        var key = event.physicalKey();
-        boolean shift = (event.modifiersMask() & KeyEvent.SHIFT) != 0;
-        if (hasPreedit()) {
-            if (key == PhysicalKey.ESCAPE) document.clearPreedit();
-            return true;
-        }
-        int mods = event.modifiersMask();
-        int primary = environment().get(PlatformEtiquette.KEY).primaryModifierMask();
-        boolean altGr = (mods & (KeyEvent.CTRL | KeyEvent.ALT)) == (KeyEvent.CTRL | KeyEvent.ALT);
-        if (environment().get(Environment.WRITING_MODE).isVertical() && !altGr) {
-            if (columns != null && columnKey(columns, key, shift, mods)) return true;
-            key = switch (key) {
-                case DOWN -> PhysicalKey.RIGHT;
-                case UP -> PhysicalKey.LEFT;
-                case LEFT -> PhysicalKey.UP;
-                case RIGHT -> PhysicalKey.DOWN;
-                default -> key;
-            };
-        }
-        boolean mac = primary == KeyEvent.META;
-        boolean wordMod = !altGr && ((mods & primary) != 0 && !mac
-                || mac && (mods & KeyEvent.ALT) != 0 && (mods & primary) == 0);
-        boolean lineMod = mac && !altGr && (mods & primary) != 0;
-        var s = document.snapshot();
-        int a = selectionStartUTF16(), b = selectionEndUTF16();
-        if ((mods & primary) != 0 && !altGr) {
-            if (shortcut(key, shift)) return true;
-            if (lineMod) {
-                switch (key) {
-                    case LEFT -> {
-                        int target = s.lineStartOffset(position().line());
-                        select(shift ? anchor : target, target);
-                        return true;
-                    }
-                    case RIGHT -> {
-                        int target = s.lineEndOffset(position().line());
-                        select(shift ? anchor : target, target);
-                        return true;
-                    }
-                    case UP -> {
-                        select(shift ? anchor : 0, 0);
-                        return true;
-                    }
-                    case DOWN -> {
-                        int target = s.length();
-                        select(shift ? anchor : target, target);
-                        return true;
-                    }
-                    case BACKSPACE -> {
-                        int start = a == b ? s.lineStartOffset(position().line()) : a;
-                        if (start != b) replace(start, b, "");
-                        return true;
-                    }
-                    case DELETE -> {
-                        int end = a == b ? s.lineEndOffset(position().line()) : b;
-                        if (a != end) replace(a, end, "");
-                        return true;
-                    }
-                    default -> {}
-                }
-            }
-            if (!wordMod) {
-                return switch (key) {
-                    case LEFT, RIGHT, UP, DOWN, HOME, END -> true;
-                    default -> false;
-                };
-            }
-        }
-        if (wordMod) {
-            switch (key) {
-                case LEFT -> {
-                    int target = wordLeft(s, caret);
-                    select(shift ? anchor : target, target);
-                    return true;
-                }
-                case RIGHT -> {
-                    int target = wordRight(s, caret);
-                    select(shift ? anchor : target, target);
-                    return true;
-                }
-                case HOME -> {
-                    select(shift ? anchor : 0, 0);
-                    return true;
-                }
-                case END -> {
-                    int target = s.length();
-                    select(shift ? anchor : target, target);
-                    return true;
-                }
-                case BACKSPACE -> {
-                    if (a == b) a = wordLeft(s, a);
-                    if (a != b) replace(a, b, "");
-                    return true;
-                }
-                case DELETE -> {
-                    if (a == b) b = wordRight(s, b);
-                    if (a != b) replace(a, b, "");
-                    return true;
-                }
-                case UP, DOWN -> {
-                    return true;
-                }
-                default -> {
-                    return false;
-                }
-            }
-        }
-        if ((mods & (KeyEvent.CTRL | KeyEvent.META | KeyEvent.ALT)) != 0 && !altGr) return false;
-        int target;
-        switch (key) {
-            case LEFT -> target = !shift && a != b ? a : s.previousGraphemeOffset(caret);
-            case RIGHT -> target = !shift && a != b ? b : s.nextGraphemeOffset(caret);
-            case HOME -> target = s.lineStartOffset(position().line());
-            case END -> target = s.lineEndOffset(position().line());
-            case UP, DOWN -> {
-                vertical(key == PhysicalKey.UP ? -1 : 1, shift);
-                return true;
-            }
-            case PAGE_UP, PAGE_DOWN -> {
-                int page = Math.max(1, (int) (height / lineHeight));
-                vertical(key == PhysicalKey.PAGE_UP ? -page : page, shift);
-                return true;
-            }
-            default -> {
-                @Nullable String value = event.text();
-                switch (key) {
-                    case BACKSPACE, DELETE -> {
-                        if (a == b) {
-                            if (key == PhysicalKey.BACKSPACE) a = s.previousGraphemeOffset(a);
-                            else b = s.nextGraphemeOffset(b);
-                        }
-                        if (a != b) replace(a, b, "");
-                        return true;
-                    }
-                    case ENTER -> {
-                        if (submitOnEnter && (mods & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META | KeyEvent.SHIFT)) == 0) {
-                            if (!readOnly && event.action() == KeyAction.DOWN) submit.run();
-                            return true;
-                        }
-                        value = "\n";
-                    }
-                    case SPACE -> value = " ";
-                    default -> {
-                        if (value == null || value.isEmpty() || Character.isISOControl(value.charAt(0))) return false;
-                    }
-                }
-                replace(a, b, value);
-                return true;
-            }
-        }
-        select(shift ? anchor : target, target);
-        return true;
-    }
-
-    /// Default input and accessible editing behavior.
-    @NotNullByDefault
-    private static final class Behavior implements ControlBehavior<TextEditorWidget> {
-        /// Consumes handled keys, including IME-owned transitions.
-        @Override
-        public void key(TextEditorWidget c, RoutedEventContext<KeyEvent> cx) {
-            if (cx.event().action() == KeyAction.UP || c.effectivelyDisabled()) return;
-            if (c.hasPreedit()) cx.stopPropagation();
-            if (c.key(cx.event())) cx.preventDefault();
-        }
-
-        /// Extends the directional selection until release or cancellation.
-        @Override
-        public void pointer(TextEditorWidget c, RoutedEventContext<PointerEvent> cx) {
-            var e = cx.event();
-            if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
-            var dispatcher = c.runtime().inputDispatcher();
-            switch (e.action()) {
-                case SCROLL -> {
-                    if (c.columns != null) {
-                        float delta = e.scrollDeltaX() != 0 ? e.scrollDeltaX() : e.scrollDeltaY();
-                        if (c.columns.writingMode() == WritingMode.VERTICAL_RL && e.scrollDeltaX() == 0) delta = -delta;
-                        float next = Math.clamp(c.scrollX + delta, 0, c.maxScrollX);
-                        if (next == c.scrollX) return;
-                        c.scrollX = next;
-                        c.reveal = false;
-                        c.markDirty(DirtyDomain.PAINT);
-                        cx.preventDefault();
-                        cx.stopPropagation();
-                        return;
-                    }
-                    double maxY = Math.max(0d, c.document.snapshot().lineCount() * (double) c.lineHeight - c.height);
-                    float nextX = Math.clamp(c.scrollX + e.scrollDeltaX(), 0f, c.maxScrollX);
-                    double nextY = Math.clamp(c.scrollY + e.scrollDeltaY(), 0d, maxY);
-                    if (nextX == c.scrollX && nextY == c.scrollY) return;
-                    c.scrollX = nextX;
-                    c.scrollTo(nextY);
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                    return;
-                }
-                case DOWN -> {
-                    if (c.drag != -1 || c.hasPreedit() || cx.localX() < c.gutter) return;
-                    c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
-                    c.drag = e.pointerId();
-                    dispatcher.setPointerCapture(c.drag, c, null);
-                }
-                case MOVE, UP, CANCEL -> {
-                    if (c.drag != e.pointerId()) return;
-                    if (e.action() != PointerAction.MOVE) {
-                        c.drag = -1;
-                        dispatcher.releasePointerCapture(e.pointerId());
-                    }
-                    if (e.action() == PointerAction.CANCEL) return;
-                }
-                default -> { return; }
-            }
-            float x = cx.localX(), y = cx.localY();
-            int line = Math.clamp((int) Math.floor((y + c.scrollY) / c.lineHeight),
-                    0, c.document.snapshot().lineCount() - 1);
-            int hit = c.columns != null
-                    ? c.boundary(c.columns.hitTest(x - c.columnOrigin(), y - TEXT_INSET).utf16Offset())
-                    : c.hit(line, x - c.gutter - TEXT_INSET + c.scrollX);
-            boolean extend = e.action() != PointerAction.DOWN || (e.modifiersMask() & KeyEvent.SHIFT) != 0;
-            c.select(extend ? c.anchor : hit, hit);
-        }
-
-        /// Replaces all text as a single undoable operation.
-        @Override
-        public boolean perform(TextEditorWidget c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
-            if (action != SemanticAction.SET_TEXT || !(arg instanceof String value) || c.readOnly) return false;
-            c.replace(0, c.document.snapshot().length(), value);
-            return true;
-        }
-    }
-
     /// Shapes the visible rows with one extra line above and below.
     private void measureRows(Size size) {
         var s = document.snapshot();
@@ -982,7 +737,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
             if (columns != null) {
                 maxScrollX = Math.max(0, columns.extent().width() + 2 * TEXT_INSET - width);
                 if (first) scrollX = mode == WritingMode.VERTICAL_RL ? maxScrollX : 0;
-                if (reveal) revealColumn(columns);
+                if (reveal) TextEditorVerticalLayout.revealColumn(this, columns);
                 scrollX = Math.clamp(scrollX, 0, maxScrollX);
                 return;
             }
@@ -1051,252 +806,14 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         if (box.isEmpty()) return;
         var palette = Theme.from(environment()).palette();
         boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-        canvas.withClip(box, clip -> Skin.paintBody(this, clip, box, scale, palette, focused,
+        canvas.withClip(box, clip -> TextEditorSkin.paintBody(this, clip, box, scale, palette, focused,
                 caretColor, placeholderColor));
-    }
-
-    /// Built-in viewport skin.
-    @NotNullByDefault
-    private static final class Skin implements ControlSkin<TextEditorWidget> {
-        /// Chooses a bounded default size in scrollable parents.
-        @Override
-        public LayoutMetrics measure(TextEditorWidget c, LayoutContext cx, BoxConstraints limits) {
-            return c.measureEditorContent(cx, limits);
-        }
-
-        /// Keeps the line numbers fixed during horizontal scrolling.
-        @Override
-        public void paint(TextEditorWidget c, Canvas canvas, Rect box, float scale) {
-            if (box.isEmpty()) return;
-            var theme = Theme.from(c.environment());
-            var palette = theme.palette();
-            boolean focused = (c.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-            if (c.chromeless) {
-                canvas.withClip(box, clip -> paintBody(c, clip, box, scale, palette, focused, null, null));
-                return;
-            }
-            float radius = theme.metrics().fieldRadius();
-            var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-            canvas.fillRoundedRect(outer, Brush.solid(palette.surface()));
-            canvas.withClip(outer, clip -> paintBody(c, clip, box, scale, palette, focused, null, null));
-            boolean disabled = c.effectivelyDisabled();
-            float stroke = focused && !disabled ? 2f : 1f;
-            var border = focused && !disabled ? palette.accent() : palette.border();
-            var inset = box.inset(stroke / 2, stroke / 2);
-            canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0, radius - stroke / 2))),
-                    stroke, Brush.solid(border));
-        }
-
-        /// Paints columns or horizontal lines, line-number gutter, and scrollbar thumb inside `clip`.
-        private static void paintBody(TextEditorWidget c, Canvas clip, Rect box, float scale,
-                                      org.glavo.oruto.theme.ThemePalette palette, boolean focused,
-                                      @Nullable org.glavo.oruto.base.color.Color caretColor,
-                                      @Nullable org.glavo.oruto.base.color.Color placeholderColor) {
-            if (c.prompt != null) {
-                var fg = palette.textPrimary();
-                var ink = placeholderColor != null ? Brush.solid(placeholderColor)
-                        : Brush.solid(org.glavo.oruto.base.color.Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * .45f));
-                float x = c.columns == null ? c.gutter + TEXT_INSET
-                        : c.columns.writingMode() == WritingMode.VERTICAL_RL ? box.width() - TEXT_INSET - c.prompt.extent().width() : TEXT_INSET;
-                float y = c.columns == null ? (c.lineHeight - c.prompt.extent().height()) / 2 : TEXT_INSET;
-                clip.drawGlyphRuns(c.prompt.glyphRuns(), x, y, ink);
-            }
-            if (c.columns != null) {
-                c.paintColumns(clip, c.columns, focused, caretColor);
-                return;
-            }
-            if (c.numbers) {
-                clip.fillRect(new Rect(0, 0, c.gutter, box.height()), Brush.solid(palette.surfaceSubtle()));
-                clip.fillRect(new Rect(c.gutter - 1, 0, 1, box.height()), Brush.solid(palette.borderSubtle()));
-                c.rows.forEach((line, row) -> {
-                    @Nullable var num = row.number();
-                    if (num != null) {
-                        float nx = Math.max(2, c.gutter - 6 - num.extent().width());
-                        float ny = c.yAt(line) + (c.lineHeight - num.extent().height()) / 2;
-                        clip.drawGlyphRuns(num.glyphRuns(), nx, ny, Brush.solid(palette.textSecondary()));
-                    }
-                });
-            }
-            if (box.width() > c.gutter) {
-                clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
-                        body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale, caretColor)));
-            }
-            double contentH = c.document.snapshot().lineCount() * (double) c.lineHeight;
-            if (contentH > box.height() && box.height() > 0 && box.width() > 6) {
-                double maxOffset = contentH - box.height();
-                float thumbH = Math.max(20f, (float) (box.height() * box.height() / contentH));
-                float thumbY = (float) ((c.scrollY / maxOffset) * Math.max(0, box.height() - thumbH));
-                clip.fillRoundedRect(RoundedRect.of(box.width() - 5, thumbY, 4, thumbH, 2),
-                        Brush.solid(palette.borderStrong()));
-            }
-        }
-    }
-
-    /// Paints decorations in a single non-overlapping pass against the hit-test layout.
-    private void paintLine(Canvas canvas, int line, @Nullable TextLayoutResult layout, float scale,
-                           @Nullable org.glavo.oruto.base.color.Color caretColor) {
-        var s = document.snapshot();
-        var palette = Theme.from(environment()).palette();
-        int start = s.lineStartOffset(line), end = s.lineEndOffset(line);
-        int len = end - start;
-        float x = gutter + TEXT_INSET - scrollX, y = yAt(line);
-        float textY = layout == null ? y : y + (lineHeight - layout.extent().height()) / 2;
-        var pos = position();
-        if (!hasPreedit()) {
-            int selA = selectionStartUTF16(), selB = selectionEndUTF16();
-            if (len == 0 && selA <= start && selB > start) {
-                canvas.fillRect(new Rect(x, y, 6, lineHeight), Brush.solid(palette.selectionFill()));
-            } else if (layout != null) {
-                int a = Math.max(selA, start), b = Math.min(selB, end);
-                if (a < b) {
-                    for (var rect : layout.selectionRects(a - start, b - start)) {
-                        canvas.fillRect(new Rect(x + rect.x(), y + rect.y(), rect.width(), lineHeight),
-                                Brush.solid(palette.selectionFill()));
-                    }
-                }
-            }
-        }
-        if (layout != null) {
-            boolean disabled = effectivelyDisabled();
-            var baseInk = Brush.solid(disabled ? palette.textDisabled() : palette.textPrimary());
-            var spans = !hasPreedit() && !disabled ? highlights(line) : List.<HighlightSpan>of();
-            if (spans.isEmpty()) {
-                canvas.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk);
-            } else {
-                int cursor = 0;
-                for (var span : spans) {
-                    if (span.endUTF16InLine() > len) continue;
-                    int spanStart = Math.max(cursor, span.startUTF16InLine());
-                    int spanEnd = span.endUTF16InLine();
-                    if (spanStart >= spanEnd) continue;
-                    if (spanStart > cursor) {
-                        for (var rect : layout.selectionRects(cursor, spanStart)) {
-                            canvas.withClip(new Rect(x + rect.x(), y, rect.width(), lineHeight),
-                                    clip -> clip.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk));
-                        }
-                    }
-                    var ink = Brush.solid(span.color());
-                    float shear = span.italic() ? -0.16f : 0;
-                    for (var rect : layout.selectionRects(spanStart, spanEnd)) {
-                        canvas.withClip(new Rect(x + rect.x(), y, rect.width(), lineHeight), clip -> {
-                            if (shear != 0) {
-                                clip.withTransform(new Affine(1, shear, -shear * (textY + layout.firstBaseline()), 0, 1, 0),
-                                        transformed -> {
-                                            transformed.drawGlyphRuns(layout.glyphRuns(), x, textY, ink);
-                                            if (span.bold()) transformed.drawGlyphRuns(layout.glyphRuns(), x + 0.55f, textY, ink);
-                                        });
-                            } else {
-                                clip.drawGlyphRuns(layout.glyphRuns(), x, textY, ink);
-                                if (span.bold()) clip.drawGlyphRuns(layout.glyphRuns(), x + 0.55f, textY, ink);
-                            }
-                        });
-                    }
-                    cursor = spanEnd;
-                }
-                if (cursor < len) {
-                    for (var rect : layout.selectionRects(cursor, len)) {
-                        canvas.withClip(new Rect(x + rect.x(), y, rect.width(), lineHeight),
-                                clip -> clip.drawGlyphRuns(layout.glyphRuns(), x, textY, baseInk));
-                    }
-                }
-            }
-        }
-        if (line != pos.line()) return;
-        if (hasPreedit()) {
-            float a = xAt(line, pos.columnUTF16()), b = xAt(line, pos.columnUTF16() + document.preeditText().length());
-            canvas.fillRect(new Rect(x + Math.min(a, b), y + lineHeight - 2, Math.abs(a - b), 1.5f),
-                    Brush.solid(palette.accent()));
-        }
-        if ((pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0) {
-            canvas.fillRect(new Rect(x + caretX(pos), y + 1, Math.max(1.5f, 1 / scale), Math.max(0, lineHeight - 2)),
-                    Brush.solid(caretColor != null ? caretColor : palette.textPrimary()));
-        }
     }
 
     /// Physical horizontal offset from the left edge of the document.
     public float scrollX() { return scrollX; }
 
-    /// Keeps short right-to-left documents pinned to the right edge.
-    private float columnOrigin() {
-        float left = columns != null && columns.writingMode() == WritingMode.VERTICAL_RL
-                ? Math.max(0, width - 2 * TEXT_INSET - columns.extent().width()) : 0;
-        return TEXT_INSET + left - scrollX;
-    }
-
-    /// Uses the same composition cursor as the IME anchor.
-    private Rect insertion(TextLayoutResult layout, float x, float y) {
-        int offset = hasPreedit() ? document.preeditStart() + cursor : caret;
-        var bar = layout.caretFor(new TextPosition(offset, affinity));
-        return new Rect(x + columnOrigin() + bar.start().x(), y + TEXT_INSET + bar.start().y(),
-                Math.max(1, bar.end().x() - bar.start().x()), 1);
-    }
-
-    /// Navigates visual columns, preserving the preferred inline position across short lines.
-    private boolean columnKey(TextLayoutResult layout, PhysicalKey key, boolean shift, int mods) {
-        if (layout.lines().isEmpty()) return false;
-        boolean primary = (mods & (KeyEvent.CTRL | KeyEvent.META)) != 0;
-        var bar = layout.caretFor(new TextPosition(caret, affinity));
-        int index = bar.lineIndex();
-        var line = layout.lines().get(index);
-        int target;
-        float goal = Float.NaN;
-        switch (key) {
-            case HOME -> target = primary ? 0 : line.startUTF16();
-            case END -> target = primary ? document.snapshot().length() : line.endUTF16();
-            case UP, DOWN -> {
-                if (!primary) return false;
-                target = key == PhysicalKey.UP ? wordLeft(document.snapshot(), caret) : wordRight(document.snapshot(), caret);
-            }
-            case LEFT, RIGHT, PAGE_UP, PAGE_DOWN -> {
-                int page = Math.max(1, (int) (width / Math.max(1, line.bounds().width())));
-                int step = key == PhysicalKey.PAGE_DOWN ? page : key == PhysicalKey.PAGE_UP ? -page
-                        : (key == PhysicalKey.RIGHT) == (layout.writingMode() == WritingMode.VERTICAL_LR) ? 1 : -1;
-                line = layout.lines().get(Math.clamp(index + step, 0, layout.lines().size() - 1));
-                goal = Float.isNaN(preferredInline) ? bar.start().y() : preferredInline;
-                target = layout.hitTest(line.bounds().centerX(), goal).utf16Offset();
-            }
-            default -> { return false; }
-        }
-        select(shift ? anchor : target, target);
-        if (target == line.endUTF16() && target > line.startUTF16()) {
-            affinity = CaretAffinity.UPSTREAM;
-            revealColumn(layout);
-        }
-        preferredInline = goal;
-        return true;
-    }
-
-    /// Projects selection, composition and caret using the layout's physical geometry.
-    private void paintColumns(Canvas canvas, TextLayoutResult layout, boolean focused,
-                              @Nullable org.glavo.oruto.base.color.Color caretColor) {
-        var palette = Theme.from(environment()).palette();
-        float x = columnOrigin();
-        if (!hasPreedit() && anchor != caret) {
-            for (var r : layout.selectionRects(selectionStartUTF16(), selectionEndUTF16())) {
-                canvas.fillRect(new Rect(x + r.x(), TEXT_INSET + r.y(), r.width(), r.height()),
-                        Brush.solid(palette.selectionFill()));
-            }
-        }
-        var ink = Brush.solid(palette.textPrimary());
-        canvas.drawGlyphRuns(layout.glyphRuns(), x, TEXT_INSET, ink);
-        if (hasPreedit()) {
-            int start = document.preeditStart();
-            for (var r : layout.selectionRects(start, start + document.preeditText().length())) {
-                float edge = layout.writingMode() == WritingMode.VERTICAL_LR ? r.maxX() - 1.5f : r.x();
-                canvas.fillRect(new Rect(x + edge, TEXT_INSET + r.y(), 1.5f, r.height()), Brush.solid(palette.accent()));
-            }
-        }
-        if (focused) canvas.fillRect(insertion(layout, 0, 0),
-                caretColor != null ? Brush.solid(caretColor) : ink);
-    }
-
-
-    /// Keeps caret movement independent of document shaping.
-    private void revealColumn(TextLayoutResult layout) {
-        var bar = insertion(layout, 0, 0);
-        float change = Math.min(bar.x() - TEXT_INSET, Math.max(0, bar.maxX() + TEXT_INSET - width));
-        scrollX = Math.clamp(scrollX + change, 0, maxScrollX);
-        reveal = false;
-    }
-
+    /// Glyphs for a single virtual row.
+    @NotNullByDefault
+    record Row(@Nullable TextLayoutResult text, @Nullable TextLayoutResult number) {}
 }

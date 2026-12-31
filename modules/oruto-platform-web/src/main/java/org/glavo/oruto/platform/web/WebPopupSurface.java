@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.web;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.platform.web.internal.net.Connection;
+import org.glavo.oruto.platform.web.internal.WebPopupPositioner;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 

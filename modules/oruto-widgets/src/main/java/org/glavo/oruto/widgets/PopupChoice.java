@@ -56,7 +56,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
 
     /// Stores immutable item descriptors and creates per-instance presentation state.
     PopupChoice(List<String> labels, boolean combo) {
-        super(new Behavior<>(), new Skin<>());
+        super(new PopupChoiceBehavior<>(), new Skin<>());
         this.combo = combo;
         this.labels = List.copyOf(labels);
         ids = labels.stream().map(PartId::of).toList();
@@ -389,162 +389,15 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         return shaped;
     }
 
-    /// Shared input policy independent of popup appearance.
-    @NotNullByDefault
-    private static final class Behavior<C extends PopupChoice<C>> implements ControlBehavior<C> {
-        /// Presses are resolved by stable part identity; hover never recenters the scroll window.
-        @Override public void pointer(C c, RoutedEventContext<PointerEvent> cx) {
-            var event = cx.event();
-            var action = event.action();
-            if (event.button() > 1 && (action == PointerAction.DOWN || action == PointerAction.UP)) return;
-            if (action == PointerAction.SCROLL) {
-                if (!c.isExpanded()) return;
-                float delta = c.environment().get(Environment.WRITING_MODE).isVertical()
-                        ? (event.scrollDeltaX() != 0 ? event.scrollDeltaX() : event.scrollDeltaY())
-                        : event.scrollDeltaY();
-                if (delta == 0) return;
-                float step = c.theme().height(ControlSize.M);
-                int rows = Math.round(delta / step);
-                if (rows == 0) rows = delta > 0 ? 1 : -1;
-                c.scrollByRows(rows);
-                cx.preventDefault();
-                cx.stopPropagation();
-                return;
-            }
-            @Nullable var part = cx.targetPartId();
-            int i = part == null ? -1 : c.ids.indexOf(part);
-            if (action == PointerAction.MOVE && i >= 0 && !c.disabledAt(i)) {
-                if (c.branch(i)) c.enter(i);
-                else c.highlight(i, false);
-            }
-            if (action != PointerAction.DOWN) return;
-            if (part != null) c.accept(i);
-            else if (c.isExpanded()) c.close();
-            else c.open(false, false, null);
-        }
-
-        /// Arrow keys move the active descendant without changing the value.
-        @Override public void key(C c, RoutedEventContext<KeyEvent> cx) {
-            var event = cx.event();
-            if (event.action() == KeyAction.UP) return;
-            int active = c.highlightedIndex();
-            switch (event.physicalKey()) {
-                case TAB -> {
-                    if (!c.isExpanded()) return;
-                    c.leave((event.modifiersMask() & KeyEvent.SHIFT) != 0);
-                }
-                case ESCAPE -> { if (!c.isExpanded()) return; if (!c.back()) c.close(); }
-                case LEFT -> { if (!c.back() && !c.sibling(-1)) return; }
-                case RIGHT -> { if (!c.enter(active) && !c.sibling(1)) return; }
-                case ENTER, SPACE -> { if (c.isExpanded()) c.accept(active); else c.open(); }
-                case DOWN, UP -> {
-                    int delta = event.physicalKey() == PhysicalKey.DOWN ? 1 : -1;
-                    if (!c.isExpanded()) c.open(delta < 0, true, null);
-                    else c.highlight(c.next(active, delta));
-                }
-                case HOME, END -> {
-                    boolean last = event.physicalKey() == PhysicalKey.END;
-                    if (!c.isExpanded()) c.open(last, true, null);
-                    c.highlight(c.next(last ? 0 : -1, last ? -1 : 1));
-                }
-                default -> {
-                    @Nullable var text = event.text();
-                    if (text == null || text.isBlank() || (event.modifiersMask() & ~KeyEvent.SHIFT) != 0) return;
-                    c.search(text, event.timestampNanos());
-                }
-            }
-            cx.preventDefault();
-        }
-
-        /// Commands and options use the same validation as physical input.
-        @Override public boolean perform(C c, @Nullable PartId id, SemanticAction action, @Nullable Object argument) {
-            if (action != SemanticAction.CLICK) return false;
-            if (id != null) return c.accept(c.ids.indexOf(id));
-            if (c.isExpanded()) c.close(); else c.open();
-            return true;
-        }
-    }
-
-    /// Padding along the row stacking axis.
-    private static final float PANEL_PADDING = 4f;
-    /// Distance between adjacent panels.
-    private static final float SUBMENU_GAP = 2f;
-    /// Height of a separator slot inside the popup list.
-    private static final float SEPARATOR_EXTENT = 9f;
-
-    /// Computes live world and enclosing clip bounds without relying on a stale hit snapshot.
-    private Rect[] worldAndClip(Rect b) {
-        @Nullable var g = layoutGeometry();
-        if (g == null) {
-            var hit = hitEntry();
-            return new Rect[]{hit.worldBounds(), hit.clipBounds()};
-        }
-        // LayoutGeometry bounds are relative to the nearest viewport clip boundary, not the direct parent.
-        var own = g.snappedLogicalBounds();
-        double x = own.x(), y = own.y();
-        @Nullable org.glavo.oruto.core.component.Widget root = this;
-        var clips = new ArrayList<org.glavo.oruto.core.component.Widget>();
-        for (@Nullable var p = parent(); p != null; p = p.parent()) {
-            root = p;
-            if (p.isViewportClipBoundary()) {
-                @Nullable var pg = p.layoutGeometry();
-                if (pg == null) {
-                    var hit = hitEntry();
-                    return new Rect[]{hit.worldBounds(), hit.clipBounds()};
-                }
-                var pb = pg.snappedLogicalBounds();
-                x += pb.x();
-                y += pb.y();
-                if (p instanceof org.glavo.oruto.core.widgets.ScrollViewWidget sv) {
-                    x -= sv.scrollX();
-                    y -= sv.scrollY();
-                } else if (p instanceof org.glavo.oruto.core.widgets.VirtualListWidget<?> vl) {
-                    y -= vl.localScrollOffset();
-                }
-                clips.add(p);
-            } else if (p instanceof org.glavo.oruto.core.widgets.BoxWidget box && box.clipContent()) {
-                clips.add(p);
-            }
-        }
-        @Nullable var rootGeo = Objects.requireNonNull(root).layoutGeometry();
-        if (rootGeo == null) {
-            var hit = hitEntry();
-            return new Rect[]{hit.worldBounds(), hit.clipBounds()};
-        }
-        var rootBounds = rootGeo.snappedLogicalBounds();
-        var clip = new Rect(0, 0, rootBounds.width(), rootBounds.height());
-        for (var c : clips) {
-            @Nullable var cg = c.layoutGeometry();
-            if (cg == null) continue;
-            var cb = cg.snappedLogicalBounds();
-            double cx = cb.x(), cy = cb.y();
-            for (@Nullable var ap = c.parent(); ap != null; ap = ap.parent()) {
-                if (!ap.isViewportClipBoundary()) continue;
-                @Nullable var ag = ap.layoutGeometry();
-                if (ag == null) break;
-                var ab = ag.snappedLogicalBounds();
-                cx += ab.x();
-                cy += ab.y();
-                if (ap instanceof org.glavo.oruto.core.widgets.ScrollViewWidget sv) {
-                    cx -= sv.scrollX();
-                    cy -= sv.scrollY();
-                } else if (ap instanceof org.glavo.oruto.core.widgets.VirtualListWidget<?> vl) {
-                    cy -= vl.localScrollOffset();
-                }
-            }
-            clip = clip.intersect(new Rect((float) cx, (float) cy, cb.width(), cb.height()));
-        }
-        return new Rect[]{new Rect((float) x, (float) y, b.width(), b.height()), clip};
-    }
-
-    /// Returns this control typed as `C` for skin hook dispatch.
-    @SuppressWarnings("unchecked")
-    private C self() {
-        return (C) this;
-    }
+    /// Package-private accessors used by {@link PopupChoiceLayout}.
+    HitTestEntry currentHitEntry() { return hitEntry(); }
+    @Nullable Point anchor() { return anchor; }
+    boolean ensureActiveVisible() { return ensureActiveVisible; }
+    void clearEnsureActiveVisible() { ensureActiveVisible = false; }
+    void setLastVisibleCount(int value) { lastVisibleCount = value; }
 
     /// Returns the active popup skin when derived from `PopupChoice.Skin`.
-    private @Nullable Skin<C> popupSkin() {
+    @Nullable Skin<C> popupSkin() {
         return skin() instanceof Skin<C> s ? s : null;
     }
 
@@ -554,16 +407,16 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     }
 
     /// Effective panel padding along the stacking axis.
-    private float activePanelPadding() {
+    float activePanelPadding() {
         @Nullable var s = popupSkin();
-        return s == null ? PANEL_PADDING : s.panelPadding(self());
+        return s == null ? PopupChoiceLayout.PANEL_PADDING : s.panelPadding(self());
     }
 
     /// Logical extent of one row in the popup list.
-    private float rowExtent(int index) {
+    float rowExtent(int index) {
         @Nullable var s = popupSkin();
         if (s != null) return s.rowExtent(self(), index);
-        return separator(index) ? SEPARATOR_EXTENT : defaultRowExtent();
+        return separator(index) ? PopupChoiceLayout.SEPARATOR_EXTENT : defaultRowExtent();
     }
 
     /// Checked siblings share a gutter so their labels stay aligned.
@@ -573,127 +426,25 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         return false;
     }
 
-    private boolean hasBranchItem(int parent) {
+    boolean hasBranchItem(int parent) {
         for (int i = 0; i < labels.size(); i++) if (parentIndex(i) == parent && branch(i)) return true;
         return false;
     }
 
-    private static float inlineSize(String text, @Nullable TextLayoutResult layout, boolean vertical) {
-        return layout == null ? text.length() * 8f : vertical ? layout.extent().height() : layout.extent().width();
-    }
-
-    /// Each flyout reserves only the columns used by its own items.
-    private float preferredWidth(int parent, Rect b, boolean vertical) {
-        @Nullable var s = popupSkin();
-        float width = s != null ? s.minPanelWidth(self(), parent, b, vertical)
-                : combo ? Math.max(140f, b.width()) : 156f;
-        float maxW = s != null ? s.maxPanelWidth(self()) : Float.POSITIVE_INFINITY;
-        if (!combo && parent == -1 && anchor == null) width = Math.max(width, vertical ? b.height() : b.width());
-        float leading = s != null ? s.leadingGutter(self(), parent) : hasLeadingIndicator(parent) ? 28f : 12f;
-        boolean branches = hasBranchItem(parent);
-        for (int i = 0; i < labels.size(); i++) {
-            if (parentIndex(i) != parent || separator(i)) continue;
-            String text = labelAt(i);
-            float trailing = s != null ? s.trailingGutter(self(), branches, i) : branches ? 26f : 12f;
-            String shortcut = hint(i);
-            if (!shortcut.isEmpty()) {
-                trailing = Math.max(trailing, (s != null ? s.trailingGutter(self(), branches, i) : branches ? 26f : 12f)
-                        + 24f + inlineSize(shortcut, hintLabel(shortcut), vertical));
-            }
-            @Nullable var shaped = s != null ? s.measureItemLabel(self(), text) : menuItemLabel(text);
-            width = Math.max(width, leading + inlineSize(text, shaped, vertical) + trailing);
-        }
-        return Math.min(maxW, width);
+    /// Returns this control typed as `C` for skin hook dispatch.
+    @SuppressWarnings("unchecked")
+    private C self() {
+        return (C) this;
     }
 
     /// Fits a window of rows within the enclosing clip, flipping to the other side as needed.
     final Rect popup(Rect b) {
-        var bounds = worldAndClip(b);
-        var world = bounds[0];
-        var clip = bounds[1];
-        boolean v = environment().get(Environment.WRITING_MODE).isVertical();
-        float x = world.x() + (anchor == null ? 0 : anchor.x());
-        float y = world.y() + (anchor == null ? 0 : anchor.y());
-        float edge = v ? x : y;
-        float gap = isMenuBarItem() ? 2f : 4f;
-        float start = edge + (anchor == null ? (v ? b.width() : b.height()) + gap : 0);
-        float after = (v ? clip.maxX() : clip.maxY()) - start;
-        float before = edge - (v ? clip.x() : clip.y()) - gap;
-        float pad = activePanelPadding();
-        float total = pad * 2;
-        for (int i = 0; i < rootCount(); i++) total += rowExtent(i);
-        float available = Math.max(theme().height(ControlSize.M), Math.max(after, before));
-        float extent = Math.min(total, available);
-        boolean reverse = environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
-        float pos = (reverse ? before >= extent || before > after : after < extent) ? edge - extent - gap : start;
-        float prefW = preferredWidth(-1, b, v);
-        float w = Math.max(0, Math.min(clip.width(), v ? extent : prefW));
-        float h = Math.max(0, Math.min(clip.height(), v ? prefW : extent));
-        if (!v && anchor == null && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL) {
-            x = world.maxX() - w;
-        }
-        float px = Math.max(clip.x(), Math.min(v ? pos : x, clip.maxX() - w));
-        float py = Math.max(clip.y(), Math.min(v ? y : pos, clip.maxY() - h));
-        return new Rect(px - world.x(), py - world.y(), w, h);
+        return PopupChoiceLayout.popup(self(), b);
     }
 
-    /// Visible row slot paired with its item index.
-    @NotNullByDefault
-    private record RowSlot(int index, Rect rect) {}
-
     /// Computes visible row rectangles and updates scroll bounds using actual row and separator heights.
-    List<RowSlot> visibleRows(Rect panel) {
-        var mode = environment().get(Environment.WRITING_MODE);
-        boolean v = mode.isVertical();
-        float pad = activePanelPadding();
-        float panelExtent = v ? panel.width() : panel.height();
-        float contentExtent = Math.max(1, panelExtent - pad * 2);
-        float tail = 0;
-        int maxFirst = Math.max(0, rootCount() - 1);
-        for (int i = rootCount() - 1; i >= 0; i--) {
-            float size = rowExtent(i);
-            if (i < rootCount() - 1 && tail + size > contentExtent + 0.5f) break;
-            tail += size;
-            maxFirst = i;
-        }
-        lastMaxFirst = maxFirst;
-        float acc = 0;
-        int count = 0;
-        for (int i = 0; i < rootCount(); i++) {
-            float size = rowExtent(i);
-            if (count > 0 && acc + size > contentExtent + 0.5f) break;
-            acc += size;
-            count++;
-        }
-        int visible = Math.max(1, count);
-        if (scrollIndex < 0) scrollIndex = Math.clamp(rootIndex(active) - visible / 2, 0, maxFirst);
-        else scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
-        if (ensureActiveVisible && active >= 0) {
-            int selectedRoot = rootIndex(active);
-            // Adjust scrollIndex against actual row/separator heights so active never scrolls out of view.
-            if (selectedRoot < scrollIndex) scrollIndex = selectedRoot;
-            float span = 0;
-            for (int i = scrollIndex; i <= selectedRoot; i++) span += rowExtent(i);
-            while (scrollIndex < selectedRoot && span > contentExtent + 0.5f) {
-                span -= rowExtent(scrollIndex++);
-            }
-            scrollIndex = Math.clamp(scrollIndex, 0, maxFirst);
-            ensureActiveVisible = false;
-        }
-        var out = new ArrayList<RowSlot>(visible);
-        float offset = 0;
-        boolean reverse = mode == WritingMode.VERTICAL_RL;
-        for (int i = scrollIndex; i < rootCount(); i++) {
-            float size = rowExtent(i);
-            if (!out.isEmpty() && offset + size > contentExtent + 0.5f) break;
-            float d = reverse ? panelExtent - pad - offset - size : pad + offset;
-            var area = v ? new Rect(panel.x() + d, panel.y(), size, panel.height())
-                    : new Rect(panel.x(), panel.y() + d, panel.width(), size);
-            out.add(new RowSlot(i, area));
-            offset += size;
-        }
-        lastVisibleCount = Math.max(1, out.size());
-        return out;
+    List<PopupChoiceLayout.RowSlot> visibleRows(Rect panel) {
+        return PopupChoiceLayout.visibleRows(self(), panel);
     }
 
     /// Identity of the option list.
@@ -819,10 +570,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         }
 
         /// Padding along the row stacking axis for popup panels.
-        protected float panelPadding(C c) { return PANEL_PADDING; }
+        protected float panelPadding(C c) { return PopupChoiceLayout.PANEL_PADDING; }
 
         /// Height (or width in vertical mode) of a separator slot inside popup panels.
-        protected float separatorExtent(C c) { return SEPARATOR_EXTENT; }
+        protected float separatorExtent(C c) { return PopupChoiceLayout.SEPARATOR_EXTENT; }
 
         /// Logical extent of row `index` inside popup panels.
         protected float rowExtent(C c, int index) {
@@ -888,7 +639,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
 
         /// Measures inline advance of a shaped label with an 8dp/char fallback.
         protected static float textInlineSize(String text, @Nullable TextLayoutResult layout, boolean vertical) {
-            return inlineSize(text, layout, vertical);
+            return PopupChoiceLayout.inlineSize(text, layout, vertical);
         }
 
         /// Draws text aligned toward the start edge of an area (right-aligned in horizontal RTL).
@@ -927,7 +678,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             float trailing = c.branch(i) ? 24f : 12f;
             if (!shortcut.isEmpty()) {
                 var hint = c.hintLabel(shortcut);
-                float size = inlineSize(shortcut, hint, vertical);
+                float size = PopupChoiceLayout.inlineSize(shortcut, hint, vertical);
                 var area = vertical ? new Rect(r.x(), r.maxY() - trailing - size, r.width(), size)
                         : new Rect(rtl ? r.x() + trailing : r.maxX() - trailing - size, r.y(), size, r.height());
                 var hintInk = disabled ? p.textDisabled() : destructive ? p.negative() : p.textSecondary();
@@ -1043,75 +794,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     }
 
     /// Resolves the row that anchors a chain of flyouts.
-    private int rootIndex(int index) {
+    int rootIndex(int index) {
         while (parentIndex(index) >= 0) index = parentIndex(index);
         return index;
     }
 
-    @NotNullByDefault
-    private record Panel(Rect box, @Unmodifiable List<RowSlot> rows) {}
-
     /// Uses the same flyout geometry for painting and hit testing.
-    final @Unmodifiable List<Panel> panels(Rect b, Rect root) {
-        var rows = visibleRows(root);
-        var first = new Panel(root, List.copyOf(rows));
-        if (parentIndex(active) < 0) return List.of(first);
-        var levels = new ArrayList<Panel>();
-        levels.add(first);
-        var bounds = worldAndClip(b);
-        var world = bounds[0];
-        var clip = bounds[1];
-        var mode = environment().get(Environment.WRITING_MODE);
-        boolean vertical = mode.isVertical(), reverse = mode == WritingMode.VERTICAL_RL;
-        for (var anchor : rows) {
-            if (!inPath(anchor.index()) || anchor.index() == active) continue;
-            for (int parent = anchor.index(); parent != active;) {
-                float extent = 0;
-                int next = -1;
-                for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
-                    extent += rowExtent(i);
-                    if (inPath(i)) next = i;
-                }
-                var row = anchor.rect();
-                float inline = preferredWidth(parent, b, vertical);
-                float pad = activePanelPadding();
-                float total = extent + 2 * pad;
-                float w = Math.min(vertical ? total : inline, clip.width());
-                float h = Math.min(vertical ? inline : total, clip.height());
-                float x, y;
-                if (vertical) {
-                    x = world.x() + (reverse ? row.maxX() + pad - w : row.x() - pad);
-                    y = world.y() + row.maxY() + SUBMENU_GAP;
-                    if (y + h > clip.maxY()) y = world.y() + row.y() - h - SUBMENU_GAP;
-                } else {
-                    float left = world.x() + row.x() - w - SUBMENU_GAP;
-                    float right = world.x() + row.maxX() + SUBMENU_GAP;
-                    boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-                    boolean openLeft = rtl ? left >= clip.x() : right + w > clip.maxX();
-                    x = openLeft ? left : right;
-                    y = world.y() + row.y() - pad;
-                }
-                x = Math.max(clip.x(), Math.min(x, clip.maxX() - w)) - world.x();
-                y = Math.max(clip.y(), Math.min(y, clip.maxY() - h)) - world.y();
-                var panel = new Rect(x, y, w, h);
-                var children = new ArrayList<RowSlot>();
-                float offset = pad;
-                for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
-                    float step = rowExtent(i);
-                    var region = vertical ? new Rect(reverse ? panel.maxX() - offset - step : x + offset, y, step, h)
-                            : new Rect(x, y + offset, w, step);
-                    var child = new RowSlot(i, region);
-                    children.add(child);
-                    if (i == next) anchor = child;
-                    offset += step;
-                }
-                levels.add(new Panel(panel, List.copyOf(children)));
-                if (next < 0) break;
-                parent = next;
-            }
-            break;
-        }
-        return List.copyOf(levels);
+    final @Unmodifiable List<PopupChoiceLayout.Panel> panels(Rect b, Rect root) {
+        return PopupChoiceLayout.panels(self(), b, root);
     }
 
 }

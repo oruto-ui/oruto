@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.web;
+package org.glavo.oruto.platform.web.internal;
 
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;

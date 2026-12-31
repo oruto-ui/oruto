@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.macos;
+package org.glavo.oruto.platform.macos.internal;
 
 import java.util.ArrayList;
 import java.util.List;

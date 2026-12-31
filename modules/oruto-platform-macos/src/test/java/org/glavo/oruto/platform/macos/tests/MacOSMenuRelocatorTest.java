@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.macos.tests;
 
 import java.util.List;
-import org.glavo.oruto.platform.macos.MacOSMenuRelocator;
+import org.glavo.oruto.platform.macos.internal.MacOSMenuRelocator;
 import org.glavo.oruto.spi.host.AppMenu;
 import org.glavo.oruto.spi.host.AppMenuItem;
 import org.glavo.oruto.spi.host.AppMenuRole;

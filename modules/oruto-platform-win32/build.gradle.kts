@@ -110,33 +110,23 @@ tasks.check {
 val windows = System.getProperty("os.name").startsWith("Windows")
 val imageDir = layout.buildDirectory.dir("native-image")
 val imageFile = imageDir.map { it.file("oruto-smoke.exe") }
-abstract class ImageModules : CommandLineArgumentProvider {
-    @get:Classpath
-    abstract val modules: ConfigurableFileCollection
 
-    override fun asArguments() = listOf("--module-path", modules.asPath)
-}
-
-fun findWin32NativeImage(graalHome: String?, pathEnv: String?): File? =
-    (listOfNotNull(graalHome?.let { File(it, "bin") }) +
-        pathEnv.orEmpty().split(File.pathSeparator).map(::File))
-        .flatMap { listOf(File(it, "native-image.cmd"), File(it, "native-image.exe")) }
-        .firstOrNull { it.isFile }
-
-val buildSmokeImage = tasks.register<Exec>("buildSmokeImage") {
-    outputs.file(imageFile)
+val buildSmokeImage = tasks.register<BuildNativeImageTask>("buildSmokeImage") {
     onlyIf("Requires Windows") { windows }
-    val graalHome = providers.environmentVariable("GRAALVM_HOME")
-    val pathEnv = providers.environmentVariable("PATH")
-    workingDir(imageDir)
-    argumentProviders.add(objects.newInstance<ImageModules>().apply { modules.from(demoPath) })
-    args("--no-fallback", "-Ob", demoNativeAccess, "-o", "oruto-smoke", "-m", "$demoModule/$demoClass")
-    doFirst {
-        val binary = findWin32NativeImage(graalHome.orNull, pathEnv.orNull)
-            ?: throw GradleException("native-image not found. Set GRAALVM_HOME or add native-image to PATH.")
-        imageDir.get().asFile.mkdirs()
-        executable(binary)
-    }
+    modulePath.from(demoPath)
+    mainModule.set(demoModule)
+    mainClass.set(demoClass)
+    outputDir.set(imageDir)
+    imageName.set("oruto-smoke")
+    quickBuild.set(true)
+    gcMode.set("serial")
+    enableAllUnnamedNativeAccess.set(false)
+    sharedArenaSupport.set(false)
+    extraArgs.set(listOf(demoNativeAccess))
+    explicitBinary.set(providers.gradleProperty("oruto.native.binary"))
+    graalHome.set(providers.environmentVariable("GRAALVM_HOME"))
+    javaHome.set(providers.environmentVariable("JAVA_HOME"))
+    pathEnv.set(providers.environmentVariable("PATH"))
 }
 
 tasks.register<Exec>("nativeImageSmoke") {
@@ -144,12 +134,14 @@ tasks.register<Exec>("nativeImageSmoke") {
     description = "Build and run the hidden Win32 smoke application with GraalVM 25."
     dependsOn(buildSmokeImage)
     val graalHome = providers.environmentVariable("GRAALVM_HOME")
+    val javaHome = providers.environmentVariable("JAVA_HOME")
     val pathEnv = providers.environmentVariable("PATH")
+    val explicit = providers.gradleProperty("oruto.native.binary")
     onlyIf {
         if (!windows) {
             it.logger.lifecycle("Skipping Win32 native-image smoke on this operating system.")
             false
-        } else if (findWin32NativeImage(graalHome.orNull, pathEnv.orNull) == null) {
+        } else if (BuildNativeImageTask.findBinary(explicit.orNull, graalHome.orNull, javaHome.orNull, pathEnv.orNull) == null) {
             it.logger.lifecycle("Skipping native-image smoke. Set GRAALVM_HOME or add native-image to PATH.")
             false
         } else {
