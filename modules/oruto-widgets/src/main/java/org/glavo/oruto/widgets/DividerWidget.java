@@ -47,6 +47,15 @@ public final class DividerWidget extends ThemedControl<DividerWidget> {
         markDirty(DirtyDomain.PAINT);
         return this;
     }
+    /// Returns the explicit vertical orientation override, or {@code null} to follow writing mode.
+    public @Nullable Boolean verticalOverride() { return vertical; }
+
+    /// Returns the optional centered divider label.
+    public @Nullable String label() { return label; }
+
+    /// Returns the start and end inset in logical pixels.
+    public float inset() { return inset; }
+
     @Override public SemanticRole semanticRole() { return SemanticRole.SEPARATOR; }
     @Override public @Nullable String semanticName() { return label; }
 

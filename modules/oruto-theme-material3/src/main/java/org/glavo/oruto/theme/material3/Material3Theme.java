@@ -20,6 +20,7 @@ import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
@@ -57,7 +58,7 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 20 Material Design 3 control skins.
+    /// Shared control skin registry containing all 21 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
             .with(IconButtonWidget.class, M3IconButtonSkin::new)
@@ -78,6 +79,7 @@ public final class Material3Theme {
             .withRaw(ComboBoxWidget.class, M3PopupChoiceSkin::new)
             .with(MenuWidget.class, M3PopupChoiceSkin<MenuWidget>::new)
             .with(ScrollBarWidget.class, M3ScrollBarSkin::new)
+            .with(DividerWidget.class, M3DividerSkin::new)
             .with(org.glavo.oruto.widgets.ButtonMatrixWidget.class, M3ButtonMatrixSkin::new);
 
     /// Factories only.
