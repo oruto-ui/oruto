@@ -39,19 +39,24 @@ class ControllerNavigationTest {
                 pad.connect(new ControllerInfo(1, "PS5", 0, 0, "", ControllerKind.GAMEPAD, ControllerGlyphStyle.PLAYSTATION,
                         true, false, false, -1, false, "test"));
                 pad.pressButton(1, GamepadButton.DPAD_DOWN);
+                pad.releaseButton(1, GamepadButton.DPAD_DOWN);
                 assertSame(first, ui.focusManager().currentFocus().widget());
                 session.commit();
                 pad.pressButton(1, GamepadButton.DPAD_DOWN);
+                pad.releaseButton(1, GamepadButton.DPAD_DOWN);
                 assertSame(second, ui.focusManager().currentFocus().widget());
                 assertEquals(InputModality.GAMEPAD, session.inputModality());
                 assertEquals(InputModality.GAMEPAD, scroll.environment().get(Environment.INPUT_MODALITY));
                 assertEquals(ControllerGlyphStyle.PLAYSTATION, scroll.environment().get(Environment.CONTROLLER_GLYPH_STYLE));
                 session.setControllerHapticsEnabled(true);
                 pad.pressButton(1, GamepadButton.SOUTH);
+                pad.releaseButton(1, GamepadButton.SOUTH);
                 assertEquals(18, pad.lastRumble(1).durationMillis());
                 session.setConfirmButtonPolicy(ConfirmButtonPolicy.EAST_CONFIRM);
                 pad.pressButton(1, GamepadButton.SOUTH);
+                pad.releaseButton(1, GamepadButton.SOUTH);
                 pad.pressButton(1, GamepadButton.EAST);
+                pad.releaseButton(1, GamepadButton.EAST);
                 assertEquals(2, clicks.get());
                 session.commit();
                 pad.setAxis(1, GamepadAxis.LEFT_Y, 1);

@@ -29,6 +29,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
+import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.dialog.FileDownloadCapability;
@@ -127,6 +128,8 @@ final class SessionEnvironmentCoordinator {
     private final Supplier<InputModality> modality;
     /// Current controller glyph style.
     private final Supplier<ControllerGlyphStyle> glyphs;
+    /// Current confirm button policy.
+    private final Supplier<ConfirmButtonPolicy> confirmPolicy;
 
     /// Releases this window's share of the Back listener.
     private @Nullable Runnable unsubscribeBack;
@@ -195,7 +198,8 @@ final class SessionEnvironmentCoordinator {
                                   Consumer<Runnable> whenIdle, BooleanSupplier isClosed,
                                   BooleanSupplier isActive, BooleanSupplier isWindowFocused,
                                   BooleanSupplier dismissPopup, Supplier<InputModality> modality,
-                                  Supplier<ControllerGlyphStyle> glyphs) {
+                                  Supplier<ControllerGlyphStyle> glyphs,
+                                  Supplier<ConfirmButtonPolicy> confirmPolicy) {
         this.session = session;
         this.host = host;
         this.ownerWindow = ownerWindow;
@@ -212,6 +216,7 @@ final class SessionEnvironmentCoordinator {
         this.dismissPopup = dismissPopup;
         this.modality = modality;
         this.glyphs = glyphs;
+        this.confirmPolicy = confirmPolicy;
         @Nullable var hostTopology = host.queryCapability(DisplayTopologyCapability.class);
         topology = hostTopology != null ? hostTopology : ownerWindow.queryCapability(DisplayTopologyCapability.class);
         desktop = host.queryCapability(DesktopLaunchCapability.class);
@@ -409,7 +414,8 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
                 .with(Environment.INPUT_MODALITY, modality.get())
-                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get());
+                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get())
+                .with(Environment.CONFIRM_BUTTON_POLICY, confirmPolicy.get());
         @Nullable var menu = host.queryCapability(AppMenuCapability.class);
         if (menu != null) environment = environment.with(Environment.APP_MENU, menu);
         @Nullable var history = host.queryCapability(org.glavo.oruto.spi.host.NavigationHistoryCapability.class);
@@ -440,7 +446,14 @@ final class SessionEnvironmentCoordinator {
     /// Propagates input modality and controller glyph style into the environment snapshot.
     void updateModality(InputModality next, ControllerGlyphStyle style) {
         environment = environment.with(Environment.INPUT_MODALITY, next)
-                .with(Environment.CONTROLLER_GLYPH_STYLE, style);
+                .with(Environment.CONTROLLER_GLYPH_STYLE, style)
+                .with(Environment.CONFIRM_BUTTON_POLICY, confirmPolicy.get());
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
+    }
+
+    /// Propagates confirm-button policy updates into the environment snapshot.
+    void updateConfirmButtonPolicy(ConfirmButtonPolicy policy) {
+        environment = environment.with(Environment.CONFIRM_BUTTON_POLICY, policy);
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
     }
 
@@ -466,7 +479,8 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.HDR_HEADROOM, activeHdrHeadroom)
                 .with(Environment.SUBPIXEL_LAYOUT, activeSubpixelLayout)
                 .with(Environment.INPUT_MODALITY, modality.get())
-                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get());
+                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get())
+                .with(Environment.CONFIRM_BUTTON_POLICY, confirmPolicy.get());
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         syncPresenterColor(true);
     }

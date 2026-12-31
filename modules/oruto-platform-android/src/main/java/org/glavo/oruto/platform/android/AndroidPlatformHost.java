@@ -298,16 +298,18 @@ public final class AndroidPlatformHost implements PlatformHost {
         runOrPost(() -> controllers.onDisconnected(controllerId));
     }
 
-    /// Forwards a gamepad button transition.
+    /// Forwards a gamepad button transition stamped in {@link #nanoTime()} domain.
     public void onGamepadButtonEvent(long controllerId, int action, int keyCode, long eventTimeNanos) {
-        runOrPost(() -> controllers.onButtonEvent(controllerId, action, keyCode, eventTimeNanos));
+        long now = nanoTime();
+        runOrPost(() -> controllers.onButtonEvent(controllerId, action, keyCode, now));
     }
 
-    /// Defensively copies and forwards a gamepad axis batch.
+    /// Defensively copies and forwards a gamepad axis batch stamped in {@link #nanoTime()} domain.
     public void onGamepadMotionEvent(long controllerId, int[] axes, float[] values, long eventTimeNanos) {
         int[] axesCopy = axes.clone();
         float[] valuesCopy = values.clone();
-        runOrPost(() -> controllers.onMotionEvent(controllerId, axesCopy, valuesCopy, eventTimeNanos));
+        long now = nanoTime();
+        runOrPost(() -> controllers.onMotionEvent(controllerId, axesCopy, valuesCopy, now));
     }
 
     /// Forwards committed IME text onto the platform thread.

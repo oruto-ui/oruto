@@ -27,6 +27,8 @@ import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.WidgetDropHandler;
 import org.glavo.oruto.core.focus.*;
+import org.glavo.oruto.core.input.GamepadAxisEvent;
+import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.geometry.Size;
@@ -95,6 +97,10 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Optional semantic handlers share the sparse event store.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UINavigationEvent>>>> NAVIGATION = new PropertyKey<>();
+    /// Optional raw gamepad button listeners.
+    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<GamepadButtonEvent>>>> GAMEPAD_BUTTON = new PropertyKey<>();
+    /// Optional raw gamepad axis listeners.
+    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<GamepadAxisEvent>>>> GAMEPAD_AXIS = new PropertyKey<>();
 
     /// Optional policy registration.
     private static final PropertyKey<HitTestPolicy> POLICY = new PropertyKey<>();
@@ -1492,6 +1498,38 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Delivers the current navigation phase.
     public final void deliverNavigation(RoutedEventContext<UINavigationEvent> context) {
         deliver(NAVIGATION, context);
+    }
+
+    /// Listens for raw gamepad button events at target or during bubbling.
+    public final Widget onGamepadButton(Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
+        onGamepadButton(EventPhase.AT_TARGET, listener);
+        return onGamepadButton(EventPhase.BUBBLING, listener);
+    }
+
+    /// Installs a raw gamepad button handler for one routing phase.
+    public final Widget onGamepadButton(EventPhase phase, Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
+        return listen(GAMEPAD_BUTTON, phase, listener);
+    }
+
+    /// Delivers the current raw gamepad button phase.
+    public final void deliverGamepadButton(RoutedEventContext<GamepadButtonEvent> context) {
+        deliver(GAMEPAD_BUTTON, context);
+    }
+
+    /// Listens for raw gamepad axis events at target or during bubbling.
+    public final Widget onGamepadAxis(Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
+        onGamepadAxis(EventPhase.AT_TARGET, listener);
+        return onGamepadAxis(EventPhase.BUBBLING, listener);
+    }
+
+    /// Installs a raw gamepad axis handler for one routing phase.
+    public final Widget onGamepadAxis(EventPhase phase, Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
+        return listen(GAMEPAD_AXIS, phase, listener);
+    }
+
+    /// Delivers the current raw gamepad axis phase.
+    public final void deliverGamepadAxis(RoutedEventContext<GamepadAxisEvent> context) {
+        deliver(GAMEPAD_AXIS, context);
     }
 
     /// Focus service of this mount.

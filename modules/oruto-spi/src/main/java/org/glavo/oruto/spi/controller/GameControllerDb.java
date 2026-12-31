@@ -4,6 +4,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /// Immutable SDL controller mappings. Later rows override earlier rows on the same platform.
@@ -74,6 +75,10 @@ public final class GameControllerDb {
             GamepadAxis.values());
     /// Cached built-in mapping database.
     private static final GameControllerDb BUILTINS = buildBuiltins();
+    /// Thread-safe overlay of application-registered custom SDL mapping lines.
+    private static final AtomicReference<GameControllerDb> CUSTOM = new AtomicReference<>(new GameControllerDb());
+    /// Cached merge of {@link #BUILTINS} and {@link #CUSTOM} for lock-free reads.
+    private static final AtomicReference<GameControllerDb> EFFECTIVE = new AtomicReference<>(BUILTINS);
 
     /// Builds an immutable name-to-enum lookup map.
     private static <E> @Unmodifiable Map<String, E> index(String[] names, E[] values) {
@@ -101,9 +106,21 @@ public final class GameControllerDb {
         return HexFormat.of().formatHex(bytes);
     }
 
-    /// Common USB identities and positional layouts.
+    /// Common USB identities and positional layouts, overlaid with any mappings registered via {@link #registerMapping(String)}.
     public static GameControllerDb withBuiltins() {
-        return BUILTINS;
+        return EFFECTIVE.get();
+    }
+
+    /// Registers one or more SDL controller mapping lines into the global copy-on-write registry
+    /// consulted by {@link #withBuiltins()}.
+    public static synchronized void registerMapping(String sdlMappingLine) {
+        Objects.requireNonNull(sdlMappingLine, "sdlMappingLine");
+        GameControllerDb nextCustom = CUSTOM.get().load(sdlMappingLine);
+        if (nextCustom.rows.equals(CUSTOM.get().rows)) return;
+        CUSTOM.set(nextCustom);
+        var merged = new HashMap<>(BUILTINS.rows);
+        merged.putAll(nextCustom.rows);
+        EFFECTIVE.set(new GameControllerDb(merged));
     }
 
     /// Constructs the cached built-in mapping database once.
@@ -180,9 +197,22 @@ public final class GameControllerDb {
         return rows.getOrDefault(id + platform.toLowerCase(Locale.ROOT), rows.get(id));
     }
 
-    /// Prefers the exact firmware revision, then the version-independent row.
+    /// Prefers the exact firmware revision, then version-independent rows, falling back across
+    /// bus types (e.g., matching USB {@code busType=3} rows for Bluetooth {@code busType=5} pads).
     public @Nullable Mapping findByIds(int busType, int vendorId, int productId, int version, String platform) {
         @Nullable var row = find(sdlGuid(busType, vendorId, productId, version), platform);
-        return row != null || version == 0 ? row : find(sdlGuid(busType, vendorId, productId, 0), platform);
+        if (row != null) return row;
+        if (version != 0) {
+            row = find(sdlGuid(busType, vendorId, productId, 0), platform);
+            if (row != null) return row;
+        }
+        if (busType != 3) {
+            row = find(sdlGuid(3, vendorId, productId, version), platform);
+            if (row != null) return row;
+            if (version != 0) {
+                return find(sdlGuid(3, vendorId, productId, 0), platform);
+            }
+        }
+        return null;
     }
 }

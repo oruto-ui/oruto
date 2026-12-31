@@ -15,6 +15,7 @@ import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -42,6 +43,9 @@ public final class Environment {
     public static final EnvironmentKey<InputModality> INPUT_MODALITY = EnvironmentKey.of(() -> InputModality.MOUSE_KEYBOARD);
     /// Prompt family for the most recent controller.
     public static final EnvironmentKey<ControllerGlyphStyle> CONTROLLER_GLYPH_STYLE = EnvironmentKey.of(() -> ControllerGlyphStyle.GENERIC);
+    /// Policy selecting which face button confirms and which cancels.
+    public static final EnvironmentKey<ConfirmButtonPolicy> CONFIRM_BUTTON_POLICY =
+            EnvironmentKey.of(() -> ConfirmButtonPolicy.AUTO_BY_GLYPH);
 
     /// Host shell actions, if available.
     public static final EnvironmentKey<@Nullable DesktopLaunchCapability> DESKTOP_LAUNCH = EnvironmentKey.of(() -> null);

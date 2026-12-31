@@ -157,6 +157,46 @@ final class KeyAndNavRouter {
         };
     }
 
+    /// Routes a raw gamepad button transition along the active focus chain before UI navigation synthesis.
+    boolean gamepadButton(GamepadButtonEvent event) {
+        var manager = runtime.focusManager();
+        @Nullable var frame = runtime.lastHitTestSnapshot();
+        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
+        manager.validateFocus();
+        @Nullable var focus = manager.currentFocus();
+        @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
+        @Nullable var part = focus == null ? null : focus.partId();
+        if (target == null || frame.isBlocked(target, part, dispatcher.currentActivePose())) return false;
+        var context = new RoutedEventContext<GamepadButtonEvent>();
+        context.begin(event, target, part);
+        try {
+            dispatcher.traverse(context, Widget::deliverGamepadButton);
+            return context.isDefaultPrevented();
+        } finally {
+            context.end();
+        }
+    }
+
+    /// Routes a raw gamepad axis sample along the active focus chain before UI navigation synthesis.
+    boolean gamepadAxis(GamepadAxisEvent event) {
+        var manager = runtime.focusManager();
+        @Nullable var frame = runtime.lastHitTestSnapshot();
+        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
+        manager.validateFocus();
+        @Nullable var focus = manager.currentFocus();
+        @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
+        @Nullable var part = focus == null ? null : focus.partId();
+        if (target == null || frame.isBlocked(target, part, dispatcher.currentActivePose())) return false;
+        var context = new RoutedEventContext<GamepadAxisEvent>();
+        context.begin(event, target, part);
+        try {
+            dispatcher.traverse(context, Widget::deliverGamepadAxis);
+            return context.isDefaultPrevented();
+        } finally {
+            context.end();
+        }
+    }
+
     /// Routes a semantic navigation intent within the current focus scope or bound navigation group.
     boolean navigation(UINavigationEvent event) {
         var manager = runtime.focusManager();
@@ -178,6 +218,15 @@ final class KeyAndNavRouter {
             if (context.isDefaultPrevented()) return true;
         } finally {
             context.end();
+        }
+        if (!event.isPressedOrRepeat()) {
+            return switch (event.action()) {
+                case CONFIRM -> focus != null && keyEvent(new KeyEvent(KeyAction.UP, PhysicalKey.ENTER,
+                        LogicalKey.named(PhysicalKey.ENTER), null, false, null, 0, event.timestampNanos()), true);
+                case CANCEL -> focus != null && keyEvent(new KeyEvent(KeyAction.UP, PhysicalKey.ESCAPE,
+                        LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, event.timestampNanos()), true);
+                default -> false;
+            };
         }
         manager.validateFocus();
         focus = manager.currentFocus();
@@ -245,6 +294,15 @@ final class KeyAndNavRouter {
             if (context.isDefaultPrevented()) return true;
         } finally {
             context.end();
+        }
+        if (!event.isPressedOrRepeat()) {
+            return switch (event.action()) {
+                case CONFIRM -> focus != null && deliverSyntheticKey(focus, new KeyEvent(KeyAction.UP,
+                        PhysicalKey.ENTER, LogicalKey.named(PhysicalKey.ENTER), null, false, null, 0, event.timestampNanos()));
+                case CANCEL -> focus != null && deliverSyntheticKey(focus, new KeyEvent(KeyAction.UP,
+                        PhysicalKey.ESCAPE, LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, event.timestampNanos()));
+                default -> false;
+            };
         }
         manager.validateGroupCursors(frame);
         focus = manager.groupTarget(group);

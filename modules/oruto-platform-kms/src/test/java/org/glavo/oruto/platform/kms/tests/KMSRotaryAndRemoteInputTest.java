@@ -35,6 +35,7 @@ final class KMSRotaryAndRemoteInputTest {
             });
 
             assertEquals(ControllerKind.ROTARY, KMSRotaryAndRemoteInput.classifyDevice(true, false, false));
+            assertEquals(ControllerKind.GAMEPAD, KMSRotaryAndRemoteInput.classifyDevice(false, true, false, false));
             assertEquals(ControllerKind.REMOTE, KMSRotaryAndRemoteInput.classifyDevice(false, true, false));
             assertNull(KMSRotaryAndRemoteInput.classifyDevice(false, true, true));
 
@@ -51,6 +52,8 @@ final class KMSRotaryAndRemoteInputTest {
             ev.set(ValueLayout.JAVA_INT_UNALIGNED, 20L, -3);
             var parsed = KMSRotaryAndRemoteInput.parseInputEvent(ev, true);
             assertNotNull(parsed);
+            assertTrue(parsed.timestampNanos() > 10_000_000_000L,
+                    "parseInputEvent must use monotonic System.nanoTime() rather than wall-clock seconds");
             input.dispatchEvent("event9", parsed);
             assertEquals(List.of(-3f), deltas);
 
@@ -72,6 +75,34 @@ final class KMSRotaryAndRemoteInputTest {
             input.detachNode("event9");
             assertEquals(List.of(dial.id()), disconnected);
             assertEquals(List.of(remote.id()), input.connectedControllers().stream().map(ControllerInfo::id).toList());
+
+            // Gamepad registration and SYN_REPORT dispatch via shared LinuxEvdevGamepadMapper.
+            var buttons = new ArrayList<org.glavo.oruto.spi.controller.GamepadButton>();
+            var axes = new ArrayList<org.glavo.oruto.spi.controller.GamepadAxis>();
+            input.setListener(new ControllerListener() {
+                @Override public void onButtonChanged(long id, org.glavo.oruto.spi.controller.GamepadButton b,
+                                                      boolean p, long ts) {
+                    if (p) buttons.add(b);
+                }
+                @Override public void onAxisChanged(long id, org.glavo.oruto.spi.controller.GamepadAxis a,
+                                                    float v, long ts) {
+                    axes.add(a);
+                }
+            });
+            byte[] keyBits = new byte[96];
+            byte[] absBits = new byte[8];
+            keyBits[0x130 / 8] |= (byte) (1 << (0x130 % 8));
+            absBits[0] |= 0x03;
+            input.registerGamepadDevice("event11", "KMS Pad", 3, 0, 0, 0, keyBits, absBits, -1);
+            input.calibrateAxis("event11", 1, 0, 255);
+            input.dispatchEvent("event11", new KMSRotaryAndRemoteInput.RawInputEvent(
+                    KMSRotaryAndRemoteInput.EV_KEY, 0x130, 1, 100L));
+            input.dispatchEvent("event11", new KMSRotaryAndRemoteInput.RawInputEvent(
+                    KMSRotaryAndRemoteInput.EV_ABS, 1, 255, 100L));
+            input.dispatchEvent("event11", new KMSRotaryAndRemoteInput.RawInputEvent(
+                    KMSRotaryAndRemoteInput.EV_SYN, KMSRotaryAndRemoteInput.SYN_REPORT, 0, 100L));
+            assertEquals(List.of(org.glavo.oruto.spi.controller.GamepadButton.SOUTH), buttons);
+            assertEquals(List.of(org.glavo.oruto.spi.controller.GamepadAxis.LEFT_Y), axes);
         }
     }
 }

@@ -149,6 +149,18 @@ public final class InputDispatcher {
         }
     }
 
+    /// Routes a raw gamepad button event along the active focus chain before UI navigation synthesis.
+    /// Returns {@code true} when any listener called {@link RoutedEventContext#preventDefault()}.
+    public boolean dispatch(GamepadButtonEvent event) {
+        return dispatchEvent(event, null);
+    }
+
+    /// Routes a raw gamepad axis event along the active focus chain before UI navigation synthesis.
+    /// Returns {@code true} when any listener called {@link RoutedEventContext#preventDefault()}.
+    public boolean dispatch(GamepadAxisEvent event) {
+        return dispatchEvent(event, null);
+    }
+
     /// Current receiver for a pointer, if captured.
     public @Nullable FocusTarget capturedTarget(int pointerId) {
         runtime.checkThread();
@@ -281,6 +293,8 @@ public final class InputDispatcher {
         try {
             delivered = pending instanceof PointerEvent event ? pointers.pointerEvent(event, gestureArena)
                     : pending instanceof UINavigationEvent intent ? keys.navigation(intent)
+                    : pending instanceof GamepadButtonEvent button ? keys.gamepadButton(button)
+                    : pending instanceof GamepadAxisEvent axis ? keys.gamepadAxis(axis)
                     : keys.keyEvent((KeyEvent) Objects.requireNonNull(pending), keyRequireConsumption);
         } finally {
             activePose = null;

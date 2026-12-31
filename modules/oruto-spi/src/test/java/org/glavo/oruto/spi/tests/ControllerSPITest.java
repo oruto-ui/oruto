@@ -99,4 +99,62 @@ class ControllerSPITest {
         assertEquals(0, custom.evaluateAxis(GamepadAxis.RIGHT_Y, keys, values, hats));
         assertEquals(0, custom.evaluateAxis(GamepadAxis.LEFT_TRIGGER, keys, new float[0], hats));
     }
+
+    /// GamepadState snapshots, AUTO_BY_GLYPH resolution, tuning profile, and haptic cues.
+    @Test void statePolicyAndProfile() {
+        var s = GamepadState.neutral(42L, 10L)
+                .withButton(GamepadButton.SOUTH, true, 11L)
+                .withAxis(GamepadAxis.RIGHT_TRIGGER, 0.75f, 12L);
+        assertTrue(s.isPressed(GamepadButton.SOUTH));
+        assertFalse(s.isPressed(GamepadButton.EAST));
+        assertEquals(0.75f, s.axis(GamepadAxis.RIGHT_TRIGGER));
+        assertEquals(ConfirmButtonPolicy.EAST_CONFIRM,
+                ConfirmButtonPolicy.AUTO_BY_GLYPH.resolve(ControllerGlyphStyle.NINTENDO));
+        assertEquals(ConfirmButtonPolicy.SOUTH_CONFIRM,
+                ConfirmButtonPolicy.AUTO_BY_GLYPH.resolve(ControllerGlyphStyle.XBOX));
+        assertEquals(ConfirmButtonPolicy.SOUTH_CONFIRM,
+                ConfirmButtonPolicy.AUTO_BY_GLYPH.resolve(ControllerGlyphStyle.PLAYSTATION));
+        assertEquals(ConfirmButtonPolicy.SOUTH_CONFIRM,
+                ConfirmButtonPolicy.AUTO_BY_GLYPH.resolve(ControllerGlyphStyle.STEAM_DECK));
+        assertEquals(0.20f, ControllerInputProfile.DEFAULT.leftStickDeadzone());
+        assertEquals(0.35f, ControllerInputProfile.DEFAULT.modalityWakeDeadzone());
+        assertEquals(18, HapticCue.CONFIRM.durationMillis());
+    }
+
+    /// Bluetooth bus-type fallback and custom copy-on-write mapping registration.
+    @Test void bluetoothFallbackAndCustomRegistration() {
+        var btRow = GameControllerDb.withBuiltins().findByIds(5, 0x054c, 0x0ce6, 0x100, "Linux");
+        assertNotNull(btRow, "Bluetooth DualSense must fall back to USB mapping");
+        int vid = 0x12ab;
+        int pid = 0x34cd;
+        String guid = GameControllerDb.sdlGuid(5, vid, pid, 0x0100);
+        GameControllerDb.registerMapping(guid + ",Custom BT Pad,platform:Linux,a:b0,b:b1,leftx:a0,lefty:a1");
+        var custom = GameControllerDb.withBuiltins().findByIds(5, vid, pid, 0x0100, "Linux");
+        assertNotNull(custom);
+        assertEquals("Custom BT Pad", custom.name());
+    }
+
+    /// Shared pure-Java Linux evdev gamepad mapper decodes buttons and axes.
+    @Test void linuxEvdevMapper() {
+        byte[] keyBits = new byte[96];
+        byte[] absBits = new byte[8];
+        keyBits[0x130 / 8] |= (byte) (1 << (0x130 % 8));
+        keyBits[0x131 / 8] |= (byte) (1 << (0x131 % 8));
+        absBits[0] |= 0x03; // ABS_X, ABS_Y
+        var mapper = new LinuxEvdevGamepadMapper(3, 0, 0, 0, keyBits, absBits);
+        mapper.key(0x130, true);
+        mapper.absolute(1, 255, 0, 255);
+        var pressed = new ArrayList<GamepadButton>();
+        var axes = new ArrayList<GamepadAxis>();
+        mapper.report(new ControllerTransitions(7L), 100L, new ControllerListener() {
+            @Override public void onButtonChanged(long id, GamepadButton b, boolean p, long ts) {
+                if (p) pressed.add(b);
+            }
+            @Override public void onAxisChanged(long id, GamepadAxis a, float v, long ts) {
+                axes.add(a);
+            }
+        });
+        assertEquals(List.of(GamepadButton.SOUTH), pressed);
+        assertEquals(List.of(GamepadAxis.LEFT_Y), axes);
+    }
 }

@@ -14,6 +14,9 @@ import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.controller.ControllerInfo;
 import org.glavo.oruto.spi.controller.ControllerKind;
 import org.glavo.oruto.spi.controller.ControllerListener;
+import org.glavo.oruto.spi.controller.ControllerTransitions;
+import org.glavo.oruto.spi.controller.GameControllerDb;
+import org.glavo.oruto.spi.controller.LinuxEvdevGamepadMapper;
 import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -21,16 +24,26 @@ import org.jetbrains.annotations.Unmodifiable;
 
 import static java.lang.foreign.ValueLayout.*;
 
-/// Pure-Java FFM Linux {@code evdev} reader for rotary encoders ({@code REL_DIAL}) and
+/// Pure-Java FFM Linux {@code evdev} reader for gamepads, rotary encoders ({@code REL_DIAL}), and
 /// IR/Bluetooth remote controls, integrated into the KMS non-blocking {@code poll} loop.
 @NotNullByDefault
 public final class KMSRotaryAndRemoteInput implements ControllerCapability, AutoCloseable {
+    /// Linux {@code EV_SYN}.
+    public static final int EV_SYN = 0x00;
     /// Linux {@code EV_KEY}.
     public static final int EV_KEY = 0x01;
     /// Linux {@code EV_REL}.
     public static final int EV_REL = 0x02;
+    /// Linux {@code EV_ABS}.
+    public static final int EV_ABS = 0x03;
+    /// Linux {@code SYN_REPORT}.
+    public static final int SYN_REPORT = 0x00;
     /// Linux {@code REL_DIAL}.
     public static final int REL_DIAL = 0x07;
+    /// Linux {@code EVIOCGID} ioctl request.
+    private static final long EVIOCGID = 0x80084502L;
+    /// Linux {@code EVIOCGNAME(256)} ioctl request.
+    private static final long EVIOCGNAME_256 = 0x81004506L;
 
     /// Linux key codes mapped to semantic remote navigation intents.
     public static final int KEY_ESC = 1;
@@ -63,20 +76,30 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     @NotNullByDefault
     public record RawInputEvent(int type, int code, int value, long timestampNanos) {}
 
-    /// Tracked open evdev node backing one rotary encoder or remote control.
+    /// Tracked open evdev node backing one gamepad, rotary encoder, or remote control.
     @NotNullByDefault
     private static final class EvdevDevice {
         /// Device descriptor.
         final ControllerInfo info;
         /// Open evdev descriptor, or `-1` in synthetic unit-test mode.
         final int fd;
+        /// Optional gamepad mapper for {@link ControllerKind#GAMEPAD} nodes.
+        final @Nullable LinuxEvdevGamepadMapper gamepadMapper;
+        /// Transition deduplicator for gamepad reports.
+        final @Nullable ControllerTransitions transitions;
+        /// Calibrated minimum values for {@code EV_ABS} axes.
+        final int[] absMin = new int[64];
+        /// Calibrated maximum values for {@code EV_ABS} axes.
+        final int[] absMax = new int[64];
         /// Previous rotary timestamp for velocity estimation.
         long lastRotaryNanos = Long.MIN_VALUE;
 
         /// Creates a device record.
-        EvdevDevice(ControllerInfo info, int fd) {
+        EvdevDevice(ControllerInfo info, int fd, @Nullable LinuxEvdevGamepadMapper gamepadMapper) {
             this.info = info;
             this.fd = fd;
+            this.gamepadMapper = gamepadMapper;
+            this.transitions = gamepadMapper == null ? null : new ControllerTransitions(info.id());
         }
     }
 
@@ -93,7 +116,7 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     /// Active downstream listener.
     private @Nullable ControllerListener listener;
 
-    /// Creates a live KMS rotary/remote input capability backed by {@code session}.
+    /// Creates a live KMS gamepad/rotary/remote input capability backed by {@code session}.
     KMSRotaryAndRemoteInput(Arena arena, KMSSession session) {
         this.session = session;
         this.readBuffer = arena.allocate(24L * 32L, 8L);
@@ -108,6 +131,13 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     /// Classifies an {@code evdev} node based on advertised capability bits.
     public static @Nullable ControllerKind classifyDevice(boolean hasRelDial, boolean hasRemoteKeys,
                                                          boolean isFullKeyboard) {
+        return classifyDevice(hasRelDial, false, hasRemoteKeys, isFullKeyboard);
+    }
+
+    /// Classifies an {@code evdev} node across rotary encoders, gamepads, and remote controls.
+    public static @Nullable ControllerKind classifyDevice(boolean hasRelDial, boolean hasGamepadButtons,
+                                                         boolean hasRemoteKeys, boolean isFullKeyboard) {
+        if (hasGamepadButtons) return ControllerKind.GAMEPAD;
         if (hasRelDial) return ControllerKind.ROTARY;
         if (hasRemoteKeys && !isFullKeyboard) return ControllerKind.REMOTE;
         return null;
@@ -129,45 +159,72 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
         };
     }
 
-    /// Decodes a single Linux {@code struct input_event} (24 bytes on 64-bit, 16 bytes on 32-bit).
+    /// Decodes a single Linux {@code struct input_event} (24 bytes on 64-bit, 16 bytes on 32-bit),
+    /// stamping it in the monotonic {@link System#nanoTime()} domain instead of kernel {@code CLOCK_REALTIME}.
     public static @Nullable RawInputEvent parseInputEvent(MemorySegment segment, boolean sixtyFourBit) {
+        return parseInputEvent(segment, sixtyFourBit, System.nanoTime());
+    }
+
+    /// Decodes a single Linux {@code struct input_event} with an explicit monotonic timestamp.
+    public static @Nullable RawInputEvent parseInputEvent(MemorySegment segment, boolean sixtyFourBit,
+                                                          long monotonicTimestampNanos) {
         long size = sixtyFourBit ? 24L : 16L;
         if (segment.byteSize() < size) return null;
-        long sec;
-        long usec;
         int type;
         int code;
         int value;
         if (sixtyFourBit) {
-            sec = segment.get(JAVA_LONG_UNALIGNED, 0L);
-            usec = segment.get(JAVA_LONG_UNALIGNED, 8L);
             type = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 16L));
             code = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 18L));
             value = segment.get(JAVA_INT_UNALIGNED, 20L);
         } else {
-            sec = Integer.toUnsignedLong(segment.get(JAVA_INT_UNALIGNED, 0L));
-            usec = Integer.toUnsignedLong(segment.get(JAVA_INT_UNALIGNED, 4L));
             type = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 8L));
             code = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 10L));
             value = segment.get(JAVA_INT_UNALIGNED, 12L);
         }
-        long nanos = sec * 1_000_000_000L + usec * 1_000L;
-        return new RawInputEvent(type, code, value, nanos);
+        return new RawInputEvent(type, code, value, monotonicTimestampNanos);
     }
 
-    /// Registers a synthetic or probed device node (used by hotplug and unit tests).
+    /// Registers a synthetic or probed rotary/remote device node (used by hotplug and unit tests).
     public ControllerInfo registerDevice(String nodeName, String name, int vendorId, int productId,
                                          ControllerKind kind, int fd) {
         detachNode(nodeName);
         long id = nextId.getAndIncrement();
         var info = new ControllerInfo(id, name, vendorId, productId,
                 Integer.toHexString(vendorId) + ":" + Integer.toHexString(productId),
-                kind, ControllerGlyphStyle.GENERIC, false, false, false, -1, false, "kms-evdev");
-        var dev = new EvdevDevice(info, fd);
+                kind, ControllerGlyphStyle.infer(vendorId, productId, name, false),
+                false, false, false, -1, false, "kms-evdev");
+        var dev = new EvdevDevice(info, fd, null);
         byNode.put(nodeName, dev);
         byId.put(id, dev);
         if (listener != null) listener.onConnected(info);
         return info;
+    }
+
+    /// Registers a gamepad device backed by the shared pure-Java {@link LinuxEvdevGamepadMapper}.
+    public ControllerInfo registerGamepadDevice(String nodeName, String name, int busType, int vendorId,
+                                                int productId, int version, byte[] keyBits, byte[] absBits,
+                                                int fd) {
+        detachNode(nodeName);
+        long id = nextId.getAndIncrement();
+        var guid = GameControllerDb.sdlGuid(busType, vendorId, productId, version);
+        var info = new ControllerInfo(id, name, vendorId, productId, guid,
+                ControllerKind.GAMEPAD, ControllerGlyphStyle.infer(vendorId, productId, name, false),
+                false, false, false, -1, false, "kms-evdev");
+        var mapper = new LinuxEvdevGamepadMapper(busType, vendorId, productId, version, keyBits, absBits);
+        var dev = new EvdevDevice(info, fd, mapper);
+        byNode.put(nodeName, dev);
+        byId.put(id, dev);
+        if (listener != null) listener.onConnected(info);
+        return info;
+    }
+
+    /// Sets calibration limits for one {@code EV_ABS} axis on a registered gamepad node.
+    public void calibrateAxis(String nodeName, int axisCode, int min, int max) {
+        @Nullable var dev = byNode.get(nodeName);
+        if (dev == null || axisCode < 0 || axisCode >= dev.absMin.length) return;
+        dev.absMin[axisCode] = min;
+        dev.absMax[axisCode] = max;
     }
 
     /// Handles hotplug arrival notifications from {@link KMSInput}.
@@ -186,6 +243,7 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
             long types = evBits.get(JAVA_LONG_UNALIGNED, 0L);
             boolean hasRel = (types & (1L << EV_REL)) != 0;
             boolean hasKey = (types & (1L << EV_KEY)) != 0;
+            boolean hasAbs = (types & (1L << EV_ABS)) != 0;
             boolean hasRelDial = false;
             if (hasRel) {
                 var relBits = local.allocate(8L);
@@ -193,11 +251,16 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
                     hasRelDial = (relBits.get(JAVA_LONG_UNALIGNED, 0L) & (1L << REL_DIAL)) != 0;
                 }
             }
+            byte[] keyBytes = new byte[96];
             boolean hasRemoteKeys = false;
             boolean isFullKeyboard = false;
+            boolean hasGamepadButtons = false;
             if (hasKey) {
                 var keyBits = local.allocate(96L);
                 if (KMSCall.ioctl.result(fd, 0x80604521L, keyBits) >= 0) {
+                    keyBytes = keyBits.toArray(JAVA_BYTE);
+                    hasGamepadButtons = LinuxEvdevGamepadMapper.isGamepadOrJoystick(
+                            evBits.toArray(JAVA_BYTE), keyBytes);
                     hasRemoteKeys = testBit(keyBits, KEY_OK) || testBit(keyBits, KEY_SELECT)
                             || testBit(keyBits, KEY_BACK) || testBit(keyBits, KEY_MENU)
                             || testBit(keyBits, KEY_CHANNELUP) || testBit(keyBits, KEY_CHANNELDOWN);
@@ -206,9 +269,53 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
                             && testBit(keyBits, 30) && testBit(keyBits, 44);
                 }
             }
-            @Nullable ControllerKind kind = classifyDevice(hasRelDial, hasRemoteKeys, isFullKeyboard);
+            @Nullable ControllerKind kind = classifyDevice(hasRelDial, hasGamepadButtons, hasRemoteKeys, isFullKeyboard);
             if (kind == null) {
                 session.release(fd);
+                return;
+            }
+            if (kind == ControllerKind.GAMEPAD) {
+                byte[] absBytes = new byte[8];
+                if (hasAbs) {
+                    var absBits = local.allocate(8L);
+                    if (KMSCall.ioctl.result(fd, 0x80084523L, absBits) >= 0) {
+                        absBytes = absBits.toArray(JAVA_BYTE);
+                    }
+                }
+                int busType = 0;
+                int vendorId = 0;
+                int productId = 0;
+                int version = 0;
+                var idData = local.allocate(8L, 2L);
+                if (KMSCall.ioctl.result(fd, EVIOCGID, idData) >= 0) {
+                    busType = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 0L));
+                    vendorId = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 2L));
+                    productId = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 4L));
+                    version = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 6L));
+                }
+                String label = nodeName;
+                var nameBuf = local.allocate(257L);
+                if (KMSCall.ioctl.result(fd, EVIOCGNAME_256, nameBuf) >= 0) {
+                    String decoded = nameBuf.getString(0L);
+                    if (!decoded.isEmpty()) label = decoded;
+                }
+                registerGamepadDevice(nodeName, label, busType, vendorId, productId, version,
+                        keyBytes, absBytes, fd);
+                var dev = byNode.get(nodeName);
+                if (dev != null && dev.gamepadMapper != null) {
+                    var absInfo = local.allocate(24L, 4L);
+                    for (int axis = 0; axis < 64; axis++) {
+                        if (!LinuxEvdevGamepadMapper.testBit(absBytes, axis)) continue;
+                        if (KMSCall.ioctl.result(fd, 0x80184540L + axis, absInfo) >= 0) {
+                            int value = absInfo.get(JAVA_INT_UNALIGNED, 0L);
+                            int min = absInfo.get(JAVA_INT_UNALIGNED, 4L);
+                            int max = absInfo.get(JAVA_INT_UNALIGNED, 8L);
+                            dev.absMin[axis] = min;
+                            dev.absMax[axis] = max;
+                            dev.gamepadMapper.absolute(axis, value, min, max);
+                        }
+                    }
+                }
                 return;
             }
             registerDevice(nodeName, nodeName, 0, 0, kind, fd);
@@ -239,6 +346,17 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     public void dispatchEvent(String nodeName, RawInputEvent event) {
         @Nullable var dev = byNode.get(nodeName);
         if (dev == null || listener == null) return;
+        if (dev.gamepadMapper != null && dev.transitions != null) {
+            if (event.type() == EV_KEY) {
+                dev.gamepadMapper.key(event.code(), event.value() != 0);
+            } else if (event.type() == EV_ABS && event.code() >= 0 && event.code() < dev.absMin.length) {
+                dev.gamepadMapper.absolute(event.code(), event.value(),
+                        dev.absMin[event.code()], dev.absMax[event.code()]);
+            } else if (event.type() == EV_SYN && event.code() == SYN_REPORT) {
+                dev.gamepadMapper.report(dev.transitions, event.timestampNanos(), listener);
+            }
+            return;
+        }
         if (event.type() == EV_REL && event.code() == REL_DIAL && event.value() != 0) {
             float velocity = 0f;
             if (dev.lastRotaryNanos != Long.MIN_VALUE && event.timestampNanos() > dev.lastRotaryNanos) {
@@ -265,7 +383,7 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
         return fds.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    /// Drains pending non-blocking events across all open rotary/remote descriptors.
+    /// Drains pending non-blocking events across all open gamepad, rotary, and remote descriptors.
     void pollReady() {
         if (readBuffer == null || listener == null) return;
         boolean sixtyFour = ValueLayout.ADDRESS.byteSize() == 8L;
@@ -276,8 +394,9 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
             while (true) {
                 long n = KMSCall.read.length(dev.fd, readBuffer, readBuffer.byteSize());
                 if (n <= 0) break;
+                long now = System.nanoTime();
                 for (long off = 0; off + eventSize <= n; off += eventSize) {
-                    @Nullable var ev = parseInputEvent(readBuffer.asSlice(off, eventSize), sixtyFour);
+                    @Nullable var ev = parseInputEvent(readBuffer.asSlice(off, eventSize), sixtyFour, now);
                     if (ev != null) dispatchEvent(entry.getKey(), ev);
                 }
             }

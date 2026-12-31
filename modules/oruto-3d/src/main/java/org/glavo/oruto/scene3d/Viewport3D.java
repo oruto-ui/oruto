@@ -27,6 +27,8 @@ public final class Viewport3D extends AbstractWidgetSpec<Viewport3D> {
     private final @Nullable Boolean panEnabled;
     /// Optional zoom enable toggle.
     private final @Nullable Boolean zoomEnabled;
+    /// Optional gamepad orbit enable toggle.
+    private final @Nullable Boolean gamepadOrbitEnabled;
     /// Optional hardware GPU preference toggle.
     private final @Nullable Boolean preferHardwareGPU;
     /// Optional explicit render scale factor.
@@ -48,6 +50,7 @@ public final class Viewport3D extends AbstractWidgetSpec<Viewport3D> {
             @Nullable Boolean orbitEnabled,
             @Nullable Boolean panEnabled,
             @Nullable Boolean zoomEnabled,
+            @Nullable Boolean gamepadOrbitEnabled,
             @Nullable Boolean preferHardwareGPU,
             @Nullable Float renderScaleFactor,
             @Nullable Boolean pointerLockOnOrbit,
@@ -62,6 +65,7 @@ public final class Viewport3D extends AbstractWidgetSpec<Viewport3D> {
         this.orbitEnabled = orbitEnabled;
         this.panEnabled = panEnabled;
         this.zoomEnabled = zoomEnabled;
+        this.gamepadOrbitEnabled = gamepadOrbitEnabled;
         this.preferHardwareGPU = preferHardwareGPU;
         this.renderScaleFactor = renderScaleFactor;
         this.pointerLockOnOrbit = pointerLockOnOrbit;
@@ -72,13 +76,13 @@ public final class Viewport3D extends AbstractWidgetSpec<Viewport3D> {
     /// Creates a viewport displaying a static 3D {@code scene}.
     public static Viewport3D of(Scene3D scene) {
         return new Viewport3D(WidgetModifiers.EMPTY, Objects.requireNonNull(scene, "scene"),
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a viewport driven by a reactive {@link Scene3D} signal.
     public static Viewport3D controlled(ReadableSignal<Scene3D> scene) {
         return new Viewport3D(WidgetModifiers.EMPTY, null, Objects.requireNonNull(scene, "scene"),
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates an interactive orbit viewport backed by {@code controller} and {@code sceneBuilder}.
@@ -86,69 +90,76 @@ public final class Viewport3D extends AbstractWidgetSpec<Viewport3D> {
         return new Viewport3D(WidgetModifiers.EMPTY, null, null,
                 Objects.requireNonNull(controller, "controller"),
                 Objects.requireNonNull(sceneBuilder, "sceneBuilder"),
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected Viewport3D withModifiers(WidgetModifiers next) {
         return new Viewport3D(next, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, zoomEnabled, preferHardwareGPU, renderScaleFactor,
+                orbitEnabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
                 pointerLockOnOrbit, onPick, onCameraChanged);
     }
 
     /// Returns a copy toggling interactive orbit dragging.
     public Viewport3D orbitEnabled(boolean enabled) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                enabled, panEnabled, zoomEnabled, preferHardwareGPU, renderScaleFactor,
+                enabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
                 pointerLockOnOrbit, onPick, onCameraChanged);
     }
 
     /// Returns a copy toggling interactive panning.
     public Viewport3D panEnabled(boolean enabled) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, enabled, zoomEnabled, preferHardwareGPU, renderScaleFactor,
+                orbitEnabled, enabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
                 pointerLockOnOrbit, onPick, onCameraChanged);
     }
 
     /// Returns a copy toggling interactive zooming.
     public Viewport3D zoomEnabled(boolean enabled) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, enabled, preferHardwareGPU, renderScaleFactor,
+                orbitEnabled, panEnabled, enabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
+                pointerLockOnOrbit, onPick, onCameraChanged);
+    }
+
+    /// Returns a copy toggling direct gamepad camera controls while focused.
+    public Viewport3D gamepadOrbitEnabled(boolean enabled) {
+        return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
+                orbitEnabled, panEnabled, zoomEnabled, enabled, preferHardwareGPU, renderScaleFactor,
                 pointerLockOnOrbit, onPick, onCameraChanged);
     }
 
     /// Returns a copy preferring hardware GPU 3D rendering when available.
     public Viewport3D preferHardwareGPU(boolean enabled) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, zoomEnabled, enabled, renderScaleFactor,
+                orbitEnabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, enabled, renderScaleFactor,
                 pointerLockOnOrbit, onPick, onCameraChanged);
     }
 
     /// Returns a copy overriding the backing render scale factor.
     public Viewport3D renderScaleFactor(float scale) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, zoomEnabled, preferHardwareGPU, scale,
+                orbitEnabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, scale,
                 pointerLockOnOrbit, onPick, onCameraChanged);
     }
 
     /// Returns a copy opting into relative pointer lock while orbiting.
     public Viewport3D pointerLockOnOrbit(boolean enabled) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, zoomEnabled, preferHardwareGPU, renderScaleFactor,
+                orbitEnabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
                 enabled, onPick, onCameraChanged);
     }
 
     /// Returns a copy registering a ray-picking listener.
     public Viewport3D onPick(@Nullable Consumer<@Nullable PickHit3D> listener) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, zoomEnabled, preferHardwareGPU, renderScaleFactor,
+                orbitEnabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
                 pointerLockOnOrbit, listener, onCameraChanged);
     }
 
     /// Returns a copy registering a camera-change listener.
     public Viewport3D onCameraChanged(@Nullable Runnable listener) {
         return new Viewport3D(modifiers, staticScene, sceneSignal, orbitController, sceneBuilder,
-                orbitEnabled, panEnabled, zoomEnabled, preferHardwareGPU, renderScaleFactor,
+                orbitEnabled, panEnabled, zoomEnabled, gamepadOrbitEnabled, preferHardwareGPU, renderScaleFactor,
                 pointerLockOnOrbit, onPick, listener);
     }
 
@@ -165,6 +176,7 @@ public final class Viewport3D extends AbstractWidgetSpec<Viewport3D> {
         if (orbitEnabled != null) view.orbitEnabled(orbitEnabled);
         if (panEnabled != null) view.panEnabled(panEnabled);
         if (zoomEnabled != null) view.zoomEnabled(zoomEnabled);
+        if (gamepadOrbitEnabled != null) view.gamepadOrbitEnabled(gamepadOrbitEnabled);
         if (preferHardwareGPU != null) view.preferHardwareGPU(preferHardwareGPU);
         if (renderScaleFactor != null) view.renderScaleFactor(renderScaleFactor);
         if (pointerLockOnOrbit != null) view.pointerLockOnOrbit(pointerLockOnOrbit);

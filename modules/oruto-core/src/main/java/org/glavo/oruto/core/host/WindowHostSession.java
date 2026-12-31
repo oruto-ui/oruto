@@ -188,7 +188,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 () -> closed, pump::presentedVisualPose, this::presentedHits);
         envCoordinator = new SessionEnvironmentCoordinator(this, host, ownerWindow, surface, ui, presenter,
                 pump, clipboard, this::input, this::whenIdle, () -> closed, () -> active,
-                () -> windowFocused, this::dismissPopup, () -> modality, () -> glyphs);
+                () -> windowFocused, this::dismissPopup, () -> modality, () -> glyphs, () -> router.policy);
         envCoordinator.configure(surface.metrics(), false);
         @Nullable HostAccessibility createdAccessibility = null;
         boolean listenerInstalled = false;
@@ -911,8 +911,36 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public ControllerGlyphStyle controllerGlyphStyle() { return glyphs; }
     /// Receives prompt changes including active glyph changes.
     public void setInputModalityListener(@Nullable Consumer<InputModality> listener) { requireOpen(); modalityListener = listener; }
-    /// Selects the physical confirm button.
-    public void setConfirmButtonPolicy(ConfirmButtonPolicy policy) { requireOpen(); router.policy = Objects.requireNonNull(policy); }
+    /// Active confirm-button policy.
+    public ConfirmButtonPolicy confirmButtonPolicy() { return router.policy; }
+    /// Selects the physical confirm button policy and syncs {@link Environment#CONFIRM_BUTTON_POLICY}.
+    public void setConfirmButtonPolicy(ConfirmButtonPolicy policy) {
+        requireOpen();
+        router.policy = Objects.requireNonNull(policy);
+        envCoordinator.updateConfirmButtonPolicy(policy);
+    }
+    /// Returns the active controller deadzone, repeat, trigger, and scroll tuning profile.
+    public ControllerInputProfile controllerInputProfile() { return router.profile; }
+    /// Applies a new controller tuning profile across active devices.
+    public void setControllerInputProfile(ControllerInputProfile profile) {
+        requireOpen();
+        router.setProfile(Objects.requireNonNull(profile));
+    }
+    /// Returns the latest immutable controller input state snapshot for {@code controllerId}, or {@code null}.
+    public @Nullable GamepadState gamepadState(long controllerId) {
+        requireOpen();
+        return router.state(controllerId);
+    }
+    /// Plays a semantic haptic cue on {@code controllerId} when supported by its backing driver.
+    public boolean triggerHaptic(long controllerId, HapticCue cue) {
+        requireOpen();
+        return router.triggerHaptic(controllerId, cue);
+    }
+    /// Plays a semantic haptic cue on the last active controller when supported.
+    public boolean triggerHaptic(HapticCue cue) {
+        requireOpen();
+        return router.triggerHaptic(cue);
+    }
     /// Observes input in addition to built-in navigation.
     public void setControllerListener(@Nullable ControllerListener listener) { requireOpen(); router.observer = listener; }
     /// Disables defaults for application-controlled gameplay.
@@ -931,6 +959,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Stops repeated navigation before closing surfaces.
     private void detachControllers() {
         router.reset();
+        router.clearSlots();
         mirrorCoordinator.detachRemotePads(registration == null);
         controllerScope.close();
         pads.remove(router);

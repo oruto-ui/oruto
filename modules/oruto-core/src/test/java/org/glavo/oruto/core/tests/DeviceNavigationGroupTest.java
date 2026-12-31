@@ -219,10 +219,15 @@ final class DeviceNavigationGroupTest {
             assertTrue(session.runtime().focusManager().isGroupEditing(CHANNELS));
             assertTrue(session.runtime().focusManager().isGroupEditing(PARAMS));
 
-            // Hotplug Rotary 1 under a brand-new controllerId (202L): slot 1 must rebind to PARAMS.
+            // Hotplug Rotary 1 under a brand-new controllerId (202L): disconnect exits edit mode safely,
+            // and slot 1 rebinds cleanly to PARAMS on reconnect.
             host.controllers.disconnect(102L);
+            assertFalse(session.runtime().focusManager().isGroupEditing(PARAMS),
+                    "Disconnecting the active rotary must exit its group edit mode");
             host.controllers.connect(rotary(202L, "Rotary B Replacement"));
             flush(host, session);
+            listener.onRotaryDelta(202L, 1f, 0f, host.nowNanos += 10_000_000L);
+            listener.onNavigationAction(202L, UINavigationAction.CONFIRM, false, host.nowNanos += 10_000_000L);
             listener.onRotaryDelta(202L, 3.0f, 0f, host.nowNanos += 10_000_000L);
             flush(host, session);
             assertEquals(1.75f, vol.continuous, 1e-4f, "Reconnected slot 1 must keep editing PARAMS");

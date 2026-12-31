@@ -16,6 +16,8 @@ import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusedValueKey;
 import org.glavo.oruto.core.focus.NavigationGroupId;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.GamepadAxisEvent;
+import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -185,6 +187,28 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Registers a key event listener for {@code phase}.
     public final S onKey(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
         return withModifiers(modifiers.withKeyListener(phase, listener));
+    }
+
+    /// Registers a raw gamepad button listener for target and bubbling phases.
+    public final S onGamepadButton(Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
+        return withModifiers(modifiers.withGamepadButtonListener(EventPhase.AT_TARGET, listener)
+                .withGamepadButtonListener(EventPhase.BUBBLING, listener));
+    }
+
+    /// Registers a raw gamepad button listener for {@code phase}.
+    public final S onGamepadButton(EventPhase phase, Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
+        return withModifiers(modifiers.withGamepadButtonListener(phase, listener));
+    }
+
+    /// Registers a raw gamepad axis listener for target and bubbling phases.
+    public final S onGamepadAxis(Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
+        return withModifiers(modifiers.withGamepadAxisListener(EventPhase.AT_TARGET, listener)
+                .withGamepadAxisListener(EventPhase.BUBBLING, listener));
+    }
+
+    /// Registers a raw gamepad axis listener for {@code phase}.
+    public final S onGamepadAxis(EventPhase phase, Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
+        return withModifiers(modifiers.withGamepadAxisListener(phase, listener));
     }
 
     /// Registers a bubbling bring-into-view handler.

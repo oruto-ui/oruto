@@ -11,6 +11,8 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.GamepadAxisEvent;
+import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -21,6 +23,7 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.ScaleGestureRecognizer;
 import org.glavo.oruto.core.input.ScaleUpdateEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.spi.controller.GamepadButton;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -89,6 +92,8 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
     private boolean panEnabled = true;
     /// Interactive zoom enable toggle.
     private boolean zoomEnabled = true;
+    /// Enables focused dual-stick and trigger camera manipulation.
+    private boolean gamepadOrbitEnabled = true;
     /// When true, publishes hardware 3D frames with lazy software fallback; when false, forces software rasterization.
     private boolean preferHardwareGpu = true;
     /// Optional explicit render scale override ({@code NaN} uses inherited {@link Environment#RENDER_SCALE}).
@@ -148,6 +153,8 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
         }
         onPointer(EventPhase.AT_TARGET, this::handlePointer);
         onKey(EventPhase.AT_TARGET, this::handleKey);
+        onGamepadAxis(EventPhase.AT_TARGET, this::handleGamepadAxis);
+        onGamepadButton(EventPhase.AT_TARGET, this::handleGamepadButton);
     }
 
     /// Creates a viewport displaying a static {@link Scene3D}.
@@ -190,6 +197,18 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
         checkMutation();
         this.zoomEnabled = value;
         return this;
+    }
+
+    /// Enables or disables direct dual-stick and trigger gamepad camera controls while focused.
+    public Viewport3DWidget gamepadOrbitEnabled(boolean value) {
+        checkMutation();
+        this.gamepadOrbitEnabled = value;
+        return this;
+    }
+
+    /// Returns whether direct gamepad camera controls are enabled.
+    public boolean gamepadOrbitEnabled() {
+        return gamepadOrbitEnabled;
     }
 
     /// Selects hardware GPU 3D composition (with lazy software fallback) or forces pure-Java software Z-buffer rasterization.
@@ -607,6 +626,73 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
             cameraChanged();
             cx.preventDefault();
             cx.stopPropagation();
+        }
+    }
+
+    /// Consumes focused dual-stick and trigger axes for camera pan/orbit/zoom without stealing focus.
+    private void handleGamepadAxis(RoutedEventContext<GamepadAxisEvent> cx) {
+        if (orbitController == null || !gamepadOrbitEnabled) return;
+        var ev = cx.event();
+        float value = ev.value();
+        boolean changed = false;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        @Nullable var entry = hits == null ? null : hits.entry(this, null);
+        float w = entry == null || entry.worldBounds().isEmpty() ? 480f : entry.worldBounds().width();
+        float h = entry == null || entry.worldBounds().isEmpty() ? 300f : entry.worldBounds().height();
+        switch (ev.axis()) {
+            case LEFT_X -> {
+                if (panEnabled) {
+                    if (Math.abs(value) > 0.001f) { orbitController.pan(value * 16f, 0f, w, h); changed = true; }
+                    cx.preventDefault();
+                } else if (orbitEnabled) {
+                    if (Math.abs(value) > 0.001f) { orbitController.orbit(value * 12f, 0f, 0.008f); changed = true; }
+                    cx.preventDefault();
+                }
+            }
+            case LEFT_Y -> {
+                if (panEnabled) {
+                    if (Math.abs(value) > 0.001f) { orbitController.pan(0f, value * 16f, w, h); changed = true; }
+                    cx.preventDefault();
+                } else if (orbitEnabled) {
+                    if (Math.abs(value) > 0.001f) { orbitController.orbit(0f, value * 12f, 0.008f); changed = true; }
+                    cx.preventDefault();
+                }
+            }
+            case RIGHT_X -> {
+                if (orbitEnabled) {
+                    if (Math.abs(value) > 0.001f) { orbitController.orbit(value * 14f, 0f, 0.008f); changed = true; }
+                    cx.preventDefault();
+                }
+            }
+            case RIGHT_Y -> {
+                if (orbitEnabled) {
+                    if (Math.abs(value) > 0.001f) { orbitController.orbit(0f, value * 14f, 0.008f); changed = true; }
+                    cx.preventDefault();
+                }
+            }
+            case LEFT_TRIGGER -> {
+                if (zoomEnabled) {
+                    if (value > 0.05f) { orbitController.zoom(1f + value * 0.12f); changed = true; }
+                    cx.preventDefault();
+                }
+            }
+            case RIGHT_TRIGGER -> {
+                if (zoomEnabled) {
+                    if (value > 0.05f) { orbitController.zoom(1f / (1f + value * 0.12f)); changed = true; }
+                    cx.preventDefault();
+                }
+            }
+        }
+        if (changed) cameraChanged();
+    }
+
+    /// Consumes L3 ({@link GamepadButton#LEFT_STICK}) to reset the camera while leaving back/menu unconsumed.
+    private void handleGamepadButton(RoutedEventContext<GamepadButtonEvent> cx) {
+        if (orbitController == null || !gamepadOrbitEnabled) return;
+        var ev = cx.event();
+        if (ev.button() == GamepadButton.LEFT_STICK) {
+            if (ev.pressed()) resetView();
+            cx.preventDefault();
         }
     }
 

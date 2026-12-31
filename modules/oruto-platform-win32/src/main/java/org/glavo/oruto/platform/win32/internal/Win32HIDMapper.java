@@ -9,8 +9,6 @@ import static java.lang.foreign.ValueLayout.*;
 /// Win32 Raw Input identity and HID logical ranges.
 @NotNullByDefault
 public final class Win32HIDMapper {
-    /// Shared immutable mappings.
-    private static final GameControllerDb DB = GameControllerDb.withBuiltins();
     /// Standard DirectInput axis order, indexed by Generic Desktop usage minus X.
     private static final GameControllerDb.Mapping GENERIC = Objects.requireNonNull(new GameControllerDb()
             .load("00000000000000000000000000000000,HID Gamepad,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,"
@@ -25,7 +23,7 @@ public final class Win32HIDMapper {
     @NotNullByDefault public record Device(int vendor, int product, int version) {
         /// Selects positional control bindings.
         public GameControllerDb.Mapping mapping() {
-            @Nullable var row = DB.findByIds(3, vendor, product, version, "Windows");
+            @Nullable var row = GameControllerDb.withBuiltins().findByIds(3, vendor, product, version, "Windows");
             return row == null ? GENERIC : row;
         }
     }
