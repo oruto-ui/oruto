@@ -11,7 +11,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import org.glavo.oruto.spi.host.HostEventLoop;
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

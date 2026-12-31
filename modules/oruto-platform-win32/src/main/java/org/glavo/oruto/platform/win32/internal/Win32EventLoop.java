@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;

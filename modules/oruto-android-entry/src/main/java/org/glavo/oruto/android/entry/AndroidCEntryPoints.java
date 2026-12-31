@@ -1,7 +1,6 @@
 package org.glavo.oruto.android.entry;
 
-import org.glavo.oruto.platform.android.internal.AndroidNativeSessionManager;
-import org.glavo.oruto.platform.android.internal.NativeBridgeCallbacks;
+import org.glavo.oruto.platform.android.internal.bridge.AndroidNativeEntryBridge;
 import org.graalvm.nativeimage.IsolateThread;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
 import org.graalvm.nativeimage.c.type.CCharPointer;
@@ -25,9 +24,9 @@ public final class AndroidCEntryPoints {
         try {
             long addr = callbacksPtr.rawValue();
             if (addr == 0L) return 0L;
-            var bridge = NativeBridgeCallbacks.fromNativeAddress(addr);
+            var bridge = AndroidNativeEntryBridge.fromNativeAddress(addr);
             String rawArgs = appArgsUtf8.isNull() ? "" : CTypeConversion.toJavaString(appArgsUtf8);
-            return AndroidNativeSessionManager.start(bridge, AndroidNativeSessionManager.parseAppArgs(rawArgs));
+            return AndroidNativeEntryBridge.start(bridge, AndroidNativeEntryBridge.parseAppArgs(rawArgs));
         } catch (Throwable ignored) {
             return 0L;
         }
@@ -41,7 +40,7 @@ public final class AndroidCEntryPoints {
         try {
             long addr = windowPtr.rawValue();
             if (addr == 0L) return;
-            AndroidNativeSessionManager.surfaceCreated(handle, addr, width, height, scale,
+            AndroidNativeEntryBridge.surfaceCreated(handle, addr, width, height, scale,
                     insetLeft, insetTop, insetRight, insetBottom);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
@@ -54,7 +53,7 @@ public final class AndroidCEntryPoints {
                                       int width, int height, float scale,
                                       float insetLeft, float insetTop, float insetRight, float insetBottom) {
         try {
-            AndroidNativeSessionManager.surfaceChanged(handle, width, height, scale,
+            AndroidNativeEntryBridge.surfaceChanged(handle, width, height, scale,
                     insetLeft, insetTop, insetRight, insetBottom);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
@@ -65,7 +64,7 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_surface_destroyed")
     public static void surfaceDestroyed(IsolateThread thread, long handle) {
         try {
-            AndroidNativeSessionManager.surfaceDestroyed(handle);
+            AndroidNativeEntryBridge.surfaceDestroyed(handle);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -76,7 +75,7 @@ public final class AndroidCEntryPoints {
     public static void safeInsetsChanged(IsolateThread thread, long handle,
                                          float insetLeft, float insetTop, float insetRight, float insetBottom) {
         try {
-            AndroidNativeSessionManager.safeInsetsChanged(handle, insetLeft, insetTop, insetRight, insetBottom);
+            AndroidNativeEntryBridge.safeInsetsChanged(handle, insetLeft, insetTop, insetRight, insetBottom);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -86,7 +85,7 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_lifecycle")
     public static void lifecycle(IsolateThread thread, long handle, int state) {
         try {
-            AndroidNativeSessionManager.lifecycle(handle, state);
+            AndroidNativeEntryBridge.lifecycle(handle, state);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -98,7 +97,7 @@ public final class AndroidCEntryPoints {
         try {
             long addr = batchPtr.rawValue();
             if (addr == 0L) return;
-            AndroidNativeSessionManager.motionBatch(handle, addr);
+            AndroidNativeEntryBridge.motionBatch(handle, addr);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -109,7 +108,7 @@ public final class AndroidCEntryPoints {
     public static void keyEvent(IsolateThread thread, long handle, int action, int keyCode,
                                 int unicodeChar, int metaState, int repeatCount, long eventTimeNanos) {
         try {
-            AndroidNativeSessionManager.keyEvent(handle, action, keyCode, unicodeChar,
+            AndroidNativeEntryBridge.keyEvent(handle, action, keyCode, unicodeChar,
                     metaState, repeatCount, eventTimeNanos);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
@@ -122,7 +121,7 @@ public final class AndroidCEntryPoints {
                                         CCharPointer nameUtf8, int vendorId, int productId, int hasRumble) {
         try {
             String name = nameUtf8.isNull() ? "Gamepad" : CTypeConversion.toJavaString(nameUtf8);
-            AndroidNativeSessionManager.gamepadConnected(handle, controllerId, name, vendorId, productId, hasRumble != 0);
+            AndroidNativeEntryBridge.gamepadConnected(handle, controllerId, name, vendorId, productId, hasRumble != 0);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -132,7 +131,7 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_gamepad_disconnected")
     public static void gamepadDisconnected(IsolateThread thread, long handle, long controllerId) {
         try {
-            AndroidNativeSessionManager.gamepadDisconnected(handle, controllerId);
+            AndroidNativeEntryBridge.gamepadDisconnected(handle, controllerId);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -143,7 +142,7 @@ public final class AndroidCEntryPoints {
     public static void gamepadButton(IsolateThread thread, long handle, long controllerId,
                                      int action, int keyCode, long eventTimeNanos) {
         try {
-            AndroidNativeSessionManager.gamepadButton(handle, controllerId, action, keyCode, eventTimeNanos);
+            AndroidNativeEntryBridge.gamepadButton(handle, controllerId, action, keyCode, eventTimeNanos);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -161,7 +160,7 @@ public final class AndroidCEntryPoints {
                 axes[i] = axesPtr.read(i);
                 values[i] = valuesPtr.read(i);
             }
-            AndroidNativeSessionManager.gamepadMotion(handle, controllerId, axes, values, eventTimeNanos);
+            AndroidNativeEntryBridge.gamepadMotion(handle, controllerId, axes, values, eventTimeNanos);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -173,7 +172,7 @@ public final class AndroidCEntryPoints {
                                 CCharPointer utf8, int argA, int argB) {
         try {
             String text = utf8.isNull() ? "" : CTypeConversion.toJavaString(utf8);
-            AndroidNativeSessionManager.imeEvent(handle, kind, text, argA, argB);
+            AndroidNativeEntryBridge.imeEvent(handle, kind, text, argA, argB);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -191,7 +190,7 @@ public final class AndroidCEntryPoints {
     public static void appearanceWithAccent(IsolateThread thread, long handle,
                                             int colorScheme, int highContrast, int reducedMotion, int accentArgb) {
         try {
-            AndroidNativeSessionManager.appearance(handle, colorScheme, highContrast != 0,
+            AndroidNativeEntryBridge.appearance(handle, colorScheme, highContrast != 0,
                     reducedMotion != 0, accentArgb);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
@@ -202,7 +201,7 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_back_pressed")
     public static int backPressed(IsolateThread thread, long handle) {
         try {
-            return AndroidNativeSessionManager.backPressed(handle) ? 1 : 0;
+            return AndroidNativeEntryBridge.backPressed(handle) ? 1 : 0;
         } catch (Throwable ignored) {
             return 0;
         }
@@ -213,7 +212,7 @@ public final class AndroidCEntryPoints {
     public static void clipboardReply(IsolateThread thread, long handle, long reqId, CCharPointer utf8OrNull) {
         try {
             String text = utf8OrNull.isNull() ? null : CTypeConversion.toJavaString(utf8OrNull);
-            AndroidNativeSessionManager.clipboardReply(handle, reqId, text);
+            AndroidNativeEntryBridge.clipboardReply(handle, reqId, text);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -231,7 +230,7 @@ public final class AndroidCEntryPoints {
                     paths[i] = entry.isNull() ? "" : CTypeConversion.toJavaString(entry);
                 }
             }
-            AndroidNativeSessionManager.fileDialogReply(handle, reqId, paths);
+            AndroidNativeEntryBridge.fileDialogReply(handle, reqId, paths);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -241,7 +240,7 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_open_uri_reply")
     public static void openURIReply(IsolateThread thread, long handle, long reqId, int opened) {
         try {
-            AndroidNativeSessionManager.openURIReply(handle, reqId, opened != 0);
+            AndroidNativeEntryBridge.openURIReply(handle, reqId, opened != 0);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }
@@ -251,7 +250,7 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_destroy")
     public static void destroy(IsolateThread thread, long handle) {
         try {
-            AndroidNativeSessionManager.destroy(handle);
+            AndroidNativeEntryBridge.destroy(handle);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }

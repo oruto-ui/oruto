@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.web;
 
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;

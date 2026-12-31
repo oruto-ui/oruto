@@ -33,4 +33,4 @@ includeIn(
     "oruto-tui", "oruto-tui-widgets", "oruto-tui-native", "oruto-output-spout"
 )
 includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke", "oruto-font-conformance")
-include(":examples:common", ":examples:gallery", ":examples:chat", ":examples:android-demo")
+include(":examples:common", ":examples:gallery", ":examples:chat", ":examples:android-demo", ":examples:tui-demo")

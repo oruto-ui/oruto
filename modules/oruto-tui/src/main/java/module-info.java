@@ -6,7 +6,6 @@ module org.glavo.oruto.tui {
     requires transitive org.glavo.oruto.text;
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.core;
-    requires transitive org.glavo.oruto.theme;
 
     uses org.glavo.oruto.tui.spi.TerminalTransportProvider;
 

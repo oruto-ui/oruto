@@ -22,7 +22,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Tests Slice 106B core declarative specs and CoreUI static factories.
+/// Tests Slice 106B core declarative widget specs and short-name factories.
 @NotNullByDefault
 final class CoreSpecsTest {
     @Test

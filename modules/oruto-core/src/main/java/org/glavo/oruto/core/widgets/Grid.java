@@ -83,11 +83,6 @@ public final class Grid extends AbstractWidgetSpec<Grid> {
         return GridCell.of(child, placement);
     }
 
-    /// Wraps {@code child} with {@code placement} metadata for inclusion in {@link #cells}.
-    public static GridCell cellSpec(WidgetSpec child, GridPlacement placement) {
-        return GridCell.of(child, placement);
-    }
-
     @Override
     protected Grid withModifiers(WidgetModifiers next) {
         return new Grid(next, columns, rows, autoColumns, autoRows, columnGap, rowGap, autoFlow,

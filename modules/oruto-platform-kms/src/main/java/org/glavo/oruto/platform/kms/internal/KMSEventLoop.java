@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.kms.internal;
 
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import java.lang.foreign.*;
 import java.util.*;

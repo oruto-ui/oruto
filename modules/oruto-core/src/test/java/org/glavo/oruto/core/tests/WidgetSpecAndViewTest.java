@@ -3,7 +3,6 @@ package org.glavo.oruto.core.tests;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.BuildContext;
-import org.glavo.oruto.core.component.ComponentSpec;
 import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSource;
@@ -15,7 +14,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests WidgetSource, WidgetSpec, View records, ComponentSpec, and Widget.checkBeforeMount.
+/// Tests WidgetSource, WidgetSpec, View records, and Widget.checkBeforeMount.
 @NotNullByDefault
 final class WidgetSpecAndViewTest {
     /// Sample immutable record View component.
@@ -59,9 +58,9 @@ final class WidgetSpecAndViewTest {
     }
 
     @Test
-    void componentSpecMaterializesFreshSubtreePerMount() {
+    void viewOfMaterializesFreshSubtreePerMount() {
         var builds = new AtomicInteger();
-        var spec = ComponentSpec.build(cx -> {
+        var spec = View.of(cx -> {
             builds.incrementAndGet();
             return BoxWidget.create().child(TextWidget.of("Spec"));
         });

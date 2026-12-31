@@ -1,4 +1,4 @@
-package org.glavo.oruto.tui.demo;
+package org.glavo.oruto.example.tui;
 
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;

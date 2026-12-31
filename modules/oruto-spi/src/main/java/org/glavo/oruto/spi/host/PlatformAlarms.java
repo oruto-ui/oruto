@@ -1,4 +1,4 @@
-package org.glavo.oruto.spi.internal;
+package org.glavo.oruto.spi.host;
 
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;

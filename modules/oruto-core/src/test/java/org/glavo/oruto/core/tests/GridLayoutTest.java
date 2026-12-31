@@ -287,7 +287,7 @@ final class GridLayoutTest {
     }
 
     @Test
-    void gridSpecIsReusableAndSupportsCoreUIFactories() {
+    void gridIsReusableAcrossMultipleMounts() {
         var reusable = Grid.of(GridTrack.px(80f), GridTrack.fr(1f))
                 .rows(GridTrack.px(30f))
                 .gap(4f)

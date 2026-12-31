@@ -320,21 +320,24 @@ class AotMetadataGuardrailsTest {
         }
     }
 
-    /// Maps a JPMS module name to its repository-relative directory.
+    /// Maps a JPMS module name to its repository-relative directory and validates it exists on disk.
     private static String moduleDirForJpms(String jpms) {
-        if (jpms.equals("org.glavo.oruto.example.android")) {
-            return "examples/android-demo";
-        }
-        if (jpms.startsWith("org.glavo.oruto.example.")) {
-            return "examples/" + jpms.substring("org.glavo.oruto.example.".length());
-        }
-        if (jpms.equals("org.glavo.oruto.scene3d")) {
-            return "modules/oruto-3d";
-        }
-        if (jpms.equals("org.glavo.oruto.tui.nativeio")) {
-            return "modules/oruto-tui-native";
-        }
-        return "modules/oruto-" + jpms.substring("org.glavo.oruto.".length()).replace('.', '-');
+        String rel = switch (jpms) {
+            case "org.glavo.oruto.example.android" -> "examples/android-demo";
+            case "org.glavo.oruto.example.tui" -> "examples/tui-demo";
+            case "org.glavo.oruto.scene3d" -> "modules/oruto-3d";
+            case "org.glavo.oruto.charts.scene3d" -> "modules/oruto-charts-3d";
+            case "org.glavo.oruto.tui.nativeio" -> "modules/oruto-tui-native";
+            default -> {
+                if (jpms.startsWith("org.glavo.oruto.example.")) {
+                    yield "examples/" + jpms.substring("org.glavo.oruto.example.".length());
+                }
+                yield "modules/oruto-" + jpms.substring("org.glavo.oruto.".length()).replace('.', '-');
+            }
+        };
+        assertTrue(Files.isDirectory(repoRoot().resolve(rel)),
+                "Resolved module directory does not exist for " + jpms + ": " + rel);
+        return rel;
     }
 
     /// Extracts module directory leaf name from a normalized relative metadata path.

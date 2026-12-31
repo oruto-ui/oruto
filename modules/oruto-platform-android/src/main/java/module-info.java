@@ -5,7 +5,7 @@ module org.glavo.oruto.platform.android {
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.platform.android;
-    exports org.glavo.oruto.platform.android.internal to org.glavo.oruto.android.entry;
+    exports org.glavo.oruto.platform.android.internal.bridge to org.glavo.oruto.android.entry;
 
     uses org.glavo.oruto.platform.android.AndroidAppEntryPoint;
 

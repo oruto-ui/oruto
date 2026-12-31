@@ -1,6 +1,6 @@
 package org.glavo.oruto.tui;
 
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;

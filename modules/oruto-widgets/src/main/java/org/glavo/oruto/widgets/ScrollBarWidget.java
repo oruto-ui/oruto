@@ -8,6 +8,7 @@ import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.scene.*;
@@ -30,11 +31,11 @@ public final class ScrollBarWidget extends ThemedControl<ScrollBarWidget> {
     private double grab;
 
     /// Binds live range data.
-    private ScrollBarWidget(ScrollOrientation axis, ReadableSignal<Double> content, ReadableSignal<Double> viewport,
+    private ScrollBarWidget(ScrollAxis axis, ReadableSignal<Double> content, ReadableSignal<Double> viewport,
                       ReadableSignal<Double> offset, Consumer<Double> change) {
         super(new Behavior(), new Skin());
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
-        vertical = axis == ScrollOrientation.VERTICAL;
+        vertical = axis == ScrollAxis.VERTICAL;
         this.content = content;
         this.viewport = viewport;
         this.offset = offset;
@@ -44,7 +45,7 @@ public final class ScrollBarWidget extends ThemedControl<ScrollBarWidget> {
     /// Creates a vertical track with reactive extents.
     public static ScrollBarWidget vertical(ReadableSignal<Double> content, ReadableSignal<Double> viewport,
                                      ReadableSignal<Double> offset, Consumer<Double> change) {
-        return new ScrollBarWidget(ScrollOrientation.VERTICAL, content, viewport, offset, change);
+        return new ScrollBarWidget(ScrollAxis.VERTICAL, content, viewport, offset, change);
     }
 
     /// Creates a vertical track with fixed extents.
@@ -56,7 +57,7 @@ public final class ScrollBarWidget extends ThemedControl<ScrollBarWidget> {
     /// Creates a horizontal track with reactive extents.
     public static ScrollBarWidget horizontal(ReadableSignal<Double> content, ReadableSignal<Double> viewport,
                                      ReadableSignal<Double> offset, Consumer<Double> change) {
-        return new ScrollBarWidget(ScrollOrientation.HORIZONTAL, content, viewport, offset, change);
+        return new ScrollBarWidget(ScrollAxis.HORIZONTAL, content, viewport, offset, change);
     }
 
     /// Creates a horizontal track with fixed extents.

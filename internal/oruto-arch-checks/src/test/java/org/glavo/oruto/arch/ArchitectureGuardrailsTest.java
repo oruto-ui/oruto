@@ -72,7 +72,8 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.terminal", "org.glavo.oruto.theme.spectrum2", "org.glavo.oruto.theme.material3",
                 "org.glavo.oruto.theme.fluent2",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.gpu.web", "org.glavo.oruto.example.gallery",
-                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.android"), modules);
+                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.android",
+                "org.glavo.oruto.example.tui"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 
@@ -108,11 +109,20 @@ class ArchitectureGuardrailsTest {
         assertNotNull(widgets);
         assertFalse(widgets.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.svg")),
                 "org.glavo.oruto.widgets must not require org.glavo.oruto.svg");
-        var m3 = descriptors.get("org.glavo.oruto.theme.material3");
-        assertNotNull(m3);
-        assertFalse(m3.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.widgets.editor")
-                        || r.name().equals("org.glavo.oruto.widgets.collection")),
-                "org.glavo.oruto.theme.material3 must not require editor or collection extensions");
+        var forbiddenThemeExtensions = Set.of(
+                "org.glavo.oruto.widgets.editor",
+                "org.glavo.oruto.widgets.collection",
+                "org.glavo.oruto.widgets.docking",
+                "org.glavo.oruto.widgets.osk",
+                "org.glavo.oruto.widgets.svg"
+        );
+        for (String themeModule : List.of("org.glavo.oruto.theme.material3",
+                "org.glavo.oruto.theme.fluent2", "org.glavo.oruto.theme.spectrum2")) {
+            var themeDesc = descriptors.get(themeModule);
+            assertNotNull(themeDesc, themeModule);
+            assertFalse(themeDesc.requires().stream().anyMatch(r -> forbiddenThemeExtensions.contains(r.name())),
+                    themeModule + " must not require optional widget extension modules");
+        }
         var charts = descriptors.get("org.glavo.oruto.charts");
         assertNotNull(charts);
         assertFalse(charts.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.scene3d")),

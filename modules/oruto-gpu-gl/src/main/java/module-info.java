@@ -1,5 +1,4 @@
 /// OpenGL 3.3 Core and OpenGL ES 3.0 device providers using pure-Java FFM.
-@SuppressWarnings("module")
 module org.glavo.oruto.gpu.gl {
     requires static org.jetbrains.annotations;
     requires org.glavo.oruto.shader;

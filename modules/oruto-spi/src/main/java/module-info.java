@@ -15,15 +15,6 @@ module org.glavo.oruto.spi {
     exports org.glavo.oruto.spi.gpu;
     exports org.glavo.oruto.spi.controller;
     exports org.glavo.oruto.spi.host;
-    exports org.glavo.oruto.spi.internal to
-            org.glavo.oruto.core,
-            org.glavo.oruto.platform.xdg,
-            org.glavo.oruto.platform.kms,
-            org.glavo.oruto.platform.win32,
-            org.glavo.oruto.platform.android,
-            org.glavo.oruto.platform.swing,
-            org.glavo.oruto.platform.web,
-            org.glavo.oruto.tui;
     exports org.glavo.oruto.spi.output;
     exports org.glavo.oruto.spi.surface;
     exports org.glavo.oruto.spi.resource;

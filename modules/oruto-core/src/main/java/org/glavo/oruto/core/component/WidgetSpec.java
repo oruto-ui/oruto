@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.component;
 
+import java.util.Objects;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -10,6 +11,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 public non-sealed interface WidgetSpec extends WidgetSource {
     /// Adapts a fresh-instance widget factory into a reusable {@link WidgetSpec}.
     static WidgetSpec fromFactory(Supplier<? extends WidgetSource> factory) {
-        return ComponentSpec.of(factory);
+        Objects.requireNonNull(factory, "factory");
+        return () -> Objects.requireNonNull(factory.get(), "factory result").materialize();
     }
 }

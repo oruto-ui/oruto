@@ -5,7 +5,7 @@ plugins {
 description = "Widget-free terminal UI platform host, ANSI cell differ, and scene renderer"
 
 dependencies {
-    for (module in listOf("base", "spi", "font", "text", "scene", "core", "theme")) {
+    for (module in listOf("base", "spi", "font", "text", "scene", "core")) {
         api(project(":oruto-$module"))
     }
 }

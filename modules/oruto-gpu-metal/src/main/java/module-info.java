@@ -1,5 +1,4 @@
 /// Metal device provider using system frameworks.
-@SuppressWarnings("module")
 module org.glavo.oruto.gpu.metal {
     requires static org.jetbrains.annotations;
     requires org.glavo.oruto.shader;

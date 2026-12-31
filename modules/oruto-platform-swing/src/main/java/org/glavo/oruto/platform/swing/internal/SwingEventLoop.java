@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.swing.internal;
 
 import org.glavo.oruto.spi.host.HostEventLoop;
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import java.awt.EventQueue;
 import javax.swing.Timer;
 import org.jetbrains.annotations.NotNullByDefault;

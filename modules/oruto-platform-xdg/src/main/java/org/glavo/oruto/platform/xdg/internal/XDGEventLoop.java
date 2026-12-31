@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal;
 
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import java.util.List;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import java.lang.foreign.Arena;

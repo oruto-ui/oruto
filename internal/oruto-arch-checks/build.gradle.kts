@@ -32,11 +32,19 @@ val abiClasses = configurations.create("abiClasses") {
     isTransitive = false
 }
 
+val ffmBackendModules = listOf(
+    "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android",
+    "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv",
+    "media-system", "tui-native", "terminal-pty", "image-system"
+)
+val ffmAbiModules = listOf("win32-abi")
+
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
-    abiClasses(project(path = ":oruto-win32-abi", configuration = "architectureClasses"))
-    for (module in listOf("platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android",
-            "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty", "image-system")) {
+    for (module in ffmAbiModules) {
+        abiClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+    }
+    for (module in ffmBackendModules) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
@@ -44,7 +52,7 @@ dependencies {
             "charts", "charts-3d", "3d", "canvas", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui", "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (example in listOf("common", "gallery", "chat", "android-demo")) {
+    for (example in listOf("common", "gallery", "chat", "android-demo", "tui-demo")) {
         coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
     }
     browserClasses(project(path = ":examples:gallery", configuration = "wasmArchitectureClasses"))
@@ -70,6 +78,9 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     @get:Classpath
     abstract val browser: ConfigurableFileCollection
 
+    @get:Input
+    abstract val ffmModules: ListProperty<String>
+
     @get:Internal
     abstract val rootDir: Property<String>
 
@@ -78,6 +89,7 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
         "-Doruto.desktopBridges=${desktopBridges.asPath}",
         "-Doruto.backends=${backends.asPath}",
         "-Doruto.abi=${abiHelpers.asPath}",
+        "-Doruto.ffmModules=${ffmModules.get().joinToString(",")}",
         "-Doruto.browser=${browser.singleFile}",
         "-Doruto.root=${rootDir.get()}"
     )
@@ -88,6 +100,7 @@ classPaths.directories.from(coreClasses)
 classPaths.desktopBridges.from(desktopBridgeClasses)
 classPaths.backends.from(platformClasses)
 classPaths.abiHelpers.from(abiClasses)
+classPaths.ffmModules.set((ffmAbiModules + ffmBackendModules).map { "oruto-$it" })
 classPaths.browser.from(browserClasses)
 classPaths.rootDir.set(rootProject.projectDir.absolutePath)
 

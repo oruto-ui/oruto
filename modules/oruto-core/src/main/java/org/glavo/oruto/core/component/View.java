@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.component;
 
+import java.util.Objects;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -9,7 +10,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 public interface View extends WidgetSpec {
     /// Adapts a {@link BuildContext} builder lambda into a reusable {@link View}.
     static View of(Function<BuildContext, ? extends WidgetSource> builder) {
-        return ComponentSpec.build(builder);
+        Objects.requireNonNull(builder, "builder");
+        return cx -> Objects.requireNonNull(builder.apply(cx), "builder result");
     }
 
     /// Builds the view's subtree once per mount.

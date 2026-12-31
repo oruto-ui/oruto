@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.host;
 
 import java.util.function.BooleanSupplier;
-import org.glavo.oruto.spi.internal.PlatformAlarms;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
 import java.util.*;

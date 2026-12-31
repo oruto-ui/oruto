@@ -61,7 +61,7 @@ final class ModuleShrinkabilityGuardrailsTest {
         }
     }
 
-    /// Verifies all 7 Slice 91D deployment-profile shrinkability invariants.
+    /// Verifies deployment-profile shrinkability invariants across core, theme, widget, extension, and TUI modules.
     @Test
     void enforcesDeploymentProfileClosures() throws IOException {
         var closures = closures();
@@ -86,6 +86,8 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.canvas", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
+        assertExcludes(closures, "org.glavo.oruto.widgets.osk",
+                "org.glavo.oruto.widgets");
         assertExcludes(closures, "org.glavo.oruto.canvas",
                 "org.glavo.oruto.widgets", "org.glavo.oruto.svg", "org.glavo.oruto.scene3d");
         assertExcludes(closures, "org.glavo.oruto.charts",

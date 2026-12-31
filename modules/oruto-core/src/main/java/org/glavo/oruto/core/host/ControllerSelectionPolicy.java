@@ -82,16 +82,6 @@ public final class ControllerSelectionPolicy {
         return new ControllerSelectionPolicy(null, null, copy, includeHostNative);
     }
 
-    /// Returns the single replacement driver for legacy callers, or null to retain native input.
-    @Nullable ControllerProvider replacement(boolean hasNative) {
-        if (this == HOST_ONLY || this == DISABLED) return null;
-        var available = discoverAvailable();
-        if (selector != null) return selector.apply(available, HostEnvironmentInfo.current());
-        if (available.isEmpty()) return null;
-        var best = available.getFirst();
-        return !hasNative || best.suppressesOsDrivers() ? best : null;
-    }
-
     /// Resolves the effective capability for this policy, wrapping multiple drivers in a composite when needed.
     @Nullable ControllerCapability resolveDrivers(@Nullable ControllerCapability nativeInput, HostEventLoop eventLoop) {
         if (this == DISABLED) return null;

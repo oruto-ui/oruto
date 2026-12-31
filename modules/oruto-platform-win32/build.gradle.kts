@@ -8,63 +8,60 @@ val demoJar = tasks.register<Jar>("demoJar") {
     from(demo.output)
 }
 
+val galleryApiDeps = listOf(
+    ":oruto-core",
+    ":oruto-widgets",
+    ":oruto-webview",
+    ":oruto-media",
+    ":oruto-terminal",
+    ":oruto-app",
+    ":oruto-platform-web",
+    ":oruto-render-cpu",
+    ":oruto-render-gpu",
+    ":oruto-gpu-d3d11"
+)
+val galleryRuntimeDeps = listOf(
+    ":oruto-widgets-svg",
+    ":oruto-widgets-collection",
+    ":oruto-widgets-editor",
+    ":oruto-i18n",
+    ":oruto-theme-spectrum2",
+    ":oruto-theme-material3",
+    ":oruto-theme-fluent2",
+    ":oruto-charts",
+    ":oruto-charts-3d",
+    ":oruto-3d",
+    ":oruto-print",
+    ":oruto-devtools"
+)
+
 dependencies {
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-font"))
     implementation(project(":oruto-image"))
     implementation(project(":oruto-image-png"))
-    testImplementation(project(":oruto-core"))
-    testImplementation(project(":oruto-widgets"))
-    testRuntimeOnly(project(":oruto-widgets-svg"))
-    testRuntimeOnly(project(":oruto-widgets-collection"))
-    testRuntimeOnly(project(":oruto-widgets-editor"))
-    testImplementation(project(":oruto-webview"))
-    testImplementation(project(":oruto-media"))
-    testImplementation(project(":oruto-terminal"))
-    testRuntimeOnly(project(":oruto-app"))
-    testRuntimeOnly(project(":oruto-i18n"))
-    testRuntimeOnly(project(":oruto-theme-spectrum2"))
-    testRuntimeOnly(project(":oruto-theme-material3"))
-    testRuntimeOnly(project(":oruto-charts"))
-    testRuntimeOnly(project(":oruto-charts-3d"))
-    testRuntimeOnly(project(":oruto-3d"))
-    testRuntimeOnly(project(":oruto-print"))
-    testRuntimeOnly(project(":oruto-devtools"))
-    testRuntimeOnly(project(":oruto-platform-web"))
-    testImplementation(project(":oruto-render-cpu"))
+    for (dep in galleryApiDeps) {
+        testImplementation(project(dep))
+    }
+    for (dep in galleryRuntimeDeps) {
+        testRuntimeOnly(project(dep))
+    }
     testImplementation(project(":oruto-test"))
     testImplementation(files(demoJar))
     testImplementation(project(":examples:gallery")) { isTransitive = false }
-    testImplementation(project(":oruto-render-gpu"))
-    testImplementation(project(":oruto-gpu-d3d11"))
 
     // The desktop application composes the backend and renderer outside the published module.
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
     add(demo.implementationConfigurationName, project(":examples:gallery")) { isTransitive = false }
     add(demo.implementationConfigurationName, files(tasks.jar))
     add(demo.implementationConfigurationName, project(":oruto-win32-abi"))
-    add(demo.implementationConfigurationName, project(":oruto-core"))
-    add(demo.implementationConfigurationName, project(":oruto-widgets"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-widgets-svg"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-widgets-collection"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-widgets-editor"))
-    add(demo.implementationConfigurationName, project(":oruto-webview"))
-    add(demo.implementationConfigurationName, project(":oruto-media"))
-    add(demo.implementationConfigurationName, project(":oruto-terminal"))
-    add(demo.implementationConfigurationName, project(":oruto-app"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-i18n"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-theme-spectrum2"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-theme-material3"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-charts"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-charts-3d"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-3d"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-print"))
-    add(demo.runtimeOnlyConfigurationName, project(":oruto-devtools"))
-    add(demo.implementationConfigurationName, project(":oruto-platform-web"))
-    add(demo.implementationConfigurationName, project(":oruto-render-cpu"))
-    add(demo.implementationConfigurationName, project(":oruto-render-gpu"))
-    add(demo.implementationConfigurationName, project(":oruto-gpu-d3d11"))
+    for (dep in galleryApiDeps) {
+        add(demo.implementationConfigurationName, project(dep))
+    }
+    for (dep in galleryRuntimeDeps) {
+        add(demo.runtimeOnlyConfigurationName, project(dep))
+    }
 }
 
 val nativeAccess = "--enable-native-access=org.glavo.oruto.platform.win32"
