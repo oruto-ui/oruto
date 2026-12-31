@@ -16,7 +16,7 @@ oruto_android_jni.c (liboruto_android_jni.so, -landroid -llog)
         │  Stable C11 ABI (android/native/include/oruto_android_bridge.h)
         ▼
 oruto-android-entry (@CEntryPoint exports inside GraalVM Isolate liboruto_app.so)
-        │  AndroidNativeSessionManager + NativeBridgeCallbacks
+        │  AndroidNativeEntryBridge (narrow qualified-export facade)
         ▼
 oruto-platform-android (dedicated Oruto-Android-UI ALooper + AChoreographer thread)
         │  ANativeWindow_acquire / release / setBuffersGeometry / lock / unlockAndPost

@@ -24,7 +24,7 @@ catalog.loadPrimary(Locale.ENGLISH, "Hello", (family, face) -> {
                 fonts.outlineResolver(), fonts.colorResolver());
         var chain = fonts.resolveChain(List.of(family), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.ENGLISH);
         app.start("oruto", "./", "auto", resources, (session, window, presenter) ->
-                session.mount(TextWidget.of("Hello").fontFamily(family),
+                session.mount(Text.of("Hello").fontFamily(family).materialize(),
                         Environment.empty().with(Environment.FONT_MANAGER, fonts).with(TextWidget.FONTS, chain)));
     } catch (RuntimeException | Error failure) {
         app.close();

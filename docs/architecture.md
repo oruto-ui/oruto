@@ -8,7 +8,7 @@
 
 ### 1.1 Architectural Invariants
 
-1. **Pure-Java Engine, Zero Bundled Native Binaries**: Font parsing, shaping and layout, built-in image codecs, 2D/3D software rasterization, layout, shader IR compilation, and reactive UI state are pure Java. Official native backends bind system libraries directly via Java 25 FFM and never bundle `.dll`, `.so`, or `.dylib` files.
+1. **Pure-Java Engine, Zero Bundled Native Binaries**: Font parsing, shaping and layout, pure-Java image codec plugins, 2D/3D software rasterization, layout, shader IR compilation, and reactive UI state are pure Java. Official native backends bind system libraries directly via Java 25 FFM and never bundle `.dll`, `.so`, or `.dylib` files.
 2. **Strict Module Isolation (Enforced by `:oruto-arch-checks`)**:
    - **Core & SPI modules**: Depend only on `java.base` (zero `java.desktop`), avoid runtime reflection, and stay `Linker`-free. Safe `MemorySegment`, `Arena`, and `ValueLayout` operations are allowed; `Linker`, `SymbolLookup`, `FunctionDescriptor`, `AddressLayout`, and `MemorySegment.reinterpret` are forbidden.
    - **Swing embedding** lives in the optional `oruto-platform-swing` bridge. Only this adapter exposes `java.desktop` and it has a separate `checksDesktopBridges()` guardrail.
@@ -51,20 +51,23 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, and `:examples:android-demo`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, `./gradlew :examples:android-demo:run`, or `./gradlew :oruto-tui-widgets:runTuiDemo`.
+Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, `:examples:android-demo`, and `:examples:tui-demo`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, `./gradlew :examples:android-demo:run`, or `./gradlew :examples:tui-demo:runTuiDemo`.
 
 ```text
-Core & Linker-Free (44 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
+Core & Linker-Free (48 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
   font             ──► base
-  image            ──► base
+  image            ──► base                            (pure contracts & ImageCodecRegistry SPI)
+  image-png        ──► image                           (pure-Java PNG Third Edition + APNG codec)
+  image-qoi        ──► image                           (pure-Java QOI codec)
+  image-jpeg       ──► image                           (pure-Java JPEG + EXIF + Ultra HDR gain map codec)
   text             ──► base, font
   scene            ──► base, spi                       (shared resource, stats & renderer provider SPIs)
   svg              ──► base, scene
-  shader           ──► base
-  print            ──► base, font, scene, spi
+  shader           (standalone; pure-Java shader IR, bundles & target codegen)
+  print            ──► base, font, scene
   render-cpu       ──► scene                           (provides SoftwareRendererProvider)
   render-gpu       ──► scene, spi                      (provides GPUSceneRendererProvider)
   core             ──► base, font, text, image, scene (+ static optional svg for OpenType SVG glyphs)
@@ -73,10 +76,11 @@ Core & Linker-Free (44 modules and the gallery Wasm source set guarded by :oruto
   widgets-svg      ──► widgets, svg
   widgets-collection ──► widgets
   widgets-editor   ──► widgets
-  widgets-docking  ──► widgets (optional cross-window docking workspace & JSON state codec)
+  widgets-osk      ──► core, theme                     (optional on-screen keyboard & pluggable IME bar)
+  widgets-docking  ──► widgets                         (optional cross-window docking workspace & JSON state codec)
   theme-spectrum2  ──► widgets
   theme-material3  ──► widgets (transitive image via core)
-  theme-fluent2    ──► widgets (optional Microsoft Fluent 2 skins & elevation borders)
+  theme-fluent2    ──► widgets                         (optional Microsoft Fluent 2 skins & reactive surfaces)
   3d               ──► base, spi, scene, core            (JPMS: org.glavo.oruto.scene3d)
   canvas           ──► core                              (optional R-Tree 2D interactive canvas & minimap)
   charts           ──► base, scene, text, core, theme
@@ -85,31 +89,32 @@ Core & Linker-Free (44 modules and the gallery Wasm source set guarded by :oruto
   media            ──► core, spi
   terminal         ──► core
   webview          ──► core, spi
-  test             ──► core, render-cpu, image
-  app              ──► base, spi, font, text, image, scene, core, theme (discovers renderers & OT-SVG via ServiceLoader)
-  app-wasm         ──► app, render-cpu, render-gpu, platform-wasm (compile-only Web Image API)
+  test             ──► core, image (+ impl render-cpu, image-png)
+  app              ──► base, spi, font, text, image, scene, core, theme (discovers renderers via ServiceLoader)
+  app-wasm         ──► app, platform-wasm (+ impl render-cpu, render-gpu; compile-only Web Image API)
   android-entry    ──► platform-android (compile-only GraalVM nativeimage)
-  tui              ──► base, spi, font, text, scene, core, theme
-  tui-widgets      ──► tui, widgets                      (TUI widget skins & interactive showcase)
+  tui              ──► base, spi, font, text, scene, core
+  tui-widgets      ──► tui, widgets                      (TUI themes & widget skins)
   gpu-web          ──► spi
-  platform-web     ──► spi, image, shader, gpu-web
+  platform-web     ──► spi, image, shader, gpu-web (+ impl image-png)
   platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
-  examples/common  ──► i18n, app
+  examples/common  ──► i18n, app (+ runtime image-png, image-qoi)
   examples/chat    ──► examples/common, widgets, widgets-editor (+ runtime render-cpu, render-gpu)
   examples/android-demo ──► examples/common, widgets, widgets-editor, theme-material3, platform-android
+  examples/tui-demo ──► tui-widgets (+ runtime tui-native, win32-abi)
   examples/gallery ──► app, core, i18n, widgets, widgets-svg, widgets-collection, widgets-editor,
-                       theme-spectrum2, theme-material3, charts, charts-3d, 3d, print,
+                       theme-spectrum2, theme-material3, theme-fluent2, charts, charts-3d, 3d, print,
                        devtools, media, terminal, webview, render-cpu, render-gpu, platform-web,
-                       font, text, image, spi
+                       font, text, image, image-png, image-qoi, spi
   gallery (wasm)   ──► gallery classes, app-wasm (compile-only Web Image API)
 
 Optional Desktop Bridge:
   platform-swing   ──► app, java.desktop
 
-Native FFM Backends (15 modules guarded by :oruto-arch-checks):
-  platform-win32   ──► spi, win32-abi, font, image
+Native FFM Backends (17 modules guarded by :oruto-arch-checks):
+  platform-win32   ──► spi, win32-abi, font, image (+ impl image-png)
   platform-macos   ──► spi
-  platform-xdg     ──► spi, image
+  platform-xdg     ──► spi, image (+ impl image-png)
   platform-sdl3    ──► spi
   platform-kms     ──► spi
   platform-android ──► spi
@@ -123,15 +128,16 @@ Native FFM Backends (15 modules guarded by :oruto-arch-checks):
   media-mpv        ──► media                       (optional desktop gallery runtime)
   media-system     ──► media                       (optional desktop gallery runtime)
   terminal-pty     ──► terminal, win32-abi         (optional desktop gallery runtime)
+  image-system     ──► image                       (optional WIC / ImageIO / AImageDecoder / Linux codec fallback)
 
 Supporting & Internal Projects:
-  win32-abi        (Windows x86 stdcall calling-convention helper; guarded by :oruto-arch-checks checksAbiHelpers())
+  win32-abi        (Windows x86 stdcall calling-convention helper; guarded by :oruto-arch-checks checksABIHelpers())
   bom              (Gradle platform BOM aligning all published modules)
-  internal/oruto-arch-checks, internal/oruto-benchmarks, internal/oruto-wasm-smoke
+  internal/oruto-arch-checks, internal/oruto-benchmarks, internal/oruto-wasm-smoke, internal/oruto-font-conformance
 ```
 
 - **Closed Seams**: `scene`, `render-*`, and `print` consume positioned `GlyphRun`s and `FontResourceId`s without depending on `oruto-text` or `oruto-core`. Optional host and surface extensions are exposed via type-safe `queryCapability(Class<C>)` lookups so base SPIs stay minimal.
-- **JPMS Naming Exceptions**: Two modules intentionally deviate from their Gradle artifact leaf names due to Java identifier syntax rules: `oruto-3d` publishes `org.glavo.oruto.scene3d` (identifiers cannot start with a digit) and `oruto-tui-native` publishes `org.glavo.oruto.tui.nativeio` (`native` is a reserved keyword).
+- **JPMS Naming Exceptions**: Three modules intentionally deviate from their Gradle artifact leaf names: `oruto-3d` publishes `org.glavo.oruto.scene3d` (identifiers cannot start with a digit), `oruto-tui-native` publishes `org.glavo.oruto.tui.nativeio` (`native` is a reserved keyword), and `oruto-charts-3d` publishes `org.glavo.oruto.charts.scene3d` (matching `oruto-3d`'s package namespace).
 
 ### 2.3 Deployment & Shrinkability Profiles
 
@@ -151,13 +157,12 @@ Supporting & Internal Projects:
 | :--- | :--- | :--- | :--- |
 | **Windows (`x64`), Linux (`x64`/`AArch64`), macOS (`AArch64`)** | Java 25 JVM | Native FFM (`PlatformHost` × `GPUBackend`) | **Tier 1** |
 | **Browser-Presented JVM (`platform-web`)** | Java 25 JVM | Pure-Java HTTP/WS (TCP/UDS; WebGPU / WebGL2 / Raster) | **Tier 1** |
-| **SDL3 desktop (`platform-sdl3`)** | Java 25 JVM on Haiku, Windows (including 32-bit JVMs with the default C ABI), Linux/BSD and macOS | SDL 3.2+ with CPU rendering | Optional native host |
+| **SDL3 desktop (`platform-sdl3`)** | Java 25 JVM on Haiku, Windows (including 32-bit JVMs with the default C ABI), Linux/BSD and macOS | SDL 3.2+ with CPU rendering | **Tier 2** *(Optional native host)* |
 | **Linux/FreeBSD Console (`platform-kms`) & Terminals (`tui`)** | Java 25 JVM | DRM/KMS (`libdrm`/GBM/EGL) and ANSI/VT cell-diff (`tui-native`) | **Tier 1** |
 | **Standalone Native Binaries, BSD, Windows `ARM64`, macOS `x64`** | GraalVM 25 `native-image` / JVM | Zero-reflection FFM + `reachability-metadata.json` | **Tier 2** |
 | **32-Bit & Older Desktop Windows / macOS Fallbacks** | Java 25 JVM (`stdcall` FFM on Win32 x86) | `oruto-win32-abi` + classic OS API probes + `render-cpu` / OpenGL 3.3 WGL | **Tier 2** |
 | **Android API 26+ (`arm64-v8a`, `x86_64`)** | GraalVM 25 `native-image` (`--shared`) | `platform-android` FFM (`ALooper`/`AChoreographer`/`ANativeWindow`) + `android-entry` JNI shim | **Tier 2** |
 | **Browser-Local (`platform-wasm`, `app-wasm`)** | GraalVM Web Image (WasmGC + JS) | Single canvas; WebGPU, WebGL2, or CPU (Canvas 2D) | **Tier 3** *(Experimental)* |
-| **Embedded (`SDL3`)** | Embedded JVM | Pluggable SPI adapters | **Tier 3** *(Planned)* |
 
 ---
 
@@ -179,7 +184,7 @@ Each `OrutoSession` owns its UI state and resource lifetime. Sessions may share 
 - **Gesture Arena**: Per-pointer arbitration coordinates Tap, DirectionalDrag, LongPress, SerialTap, Scale and drag-and-drop. Exclusive captures protect direct manipulation. Winning gestures cancel interruptible presses. Mount identity and surface generation guard deferred callbacks.
 - **Professional Desktop Infrastructure & Optional Modules**: First-class observable `UIAction` synchronizes `ActionButton`, `Menu`, `CommandBar`, `CommandPalette`, and `AppMenuItem` (with `AppMenuRole` relocation on macOS via `MacOSMenuRelocator`). `ShortcutOverrideEvent` lets focused controls (including `TerminalView`) preempt window-scoped shortcuts alongside `AcceleratorConflictPolicy`. `org.glavo.oruto.core.undo` supplies reactive `UndoCommand`/`UndoStack`/`UndoGroup` (with `FocusedValues` switching and `UndoActions`). Form controls add three-state `TextValidator` / `InputMask` (IME-safe with blur fixup) and `NumberField` `WheelFocusPolicy.STRONG_FOCUS` / `adaptiveStep`, paired with `SortFilterProxy` and `GroupedListProxy` in `oruto-widgets-collection`. Optional isolated modules `oruto-widgets-docking` (immutable `DockLayout`, `MovableContent` cross-window tear-off, zero-reflection `DockStateCodec` with multi-monitor clamping) and `oruto-canvas` (`oruto-core`-only R-Tree `SpatialIndex`, LOD, `ignoreTransform`, multi-viewport `CanvasView` & `CanvasMinimap`) stay strictly excluded from core/app/widgets closures via `ModuleShrinkabilityGuardrailsTest`.
 - **Compositor Scroll Expressions & Inertia (`oruto-scene`, `oruto-core`)**: Strongly-typed, reflection-free `ScrollExpression` graphs drive `ScrollTransformTrack` and `ScrollOpacityTrack` directly inside `EvaluatedPose.sample(scene, now)` with zero idle frame wakeups and synchronized hit testing, backing `Widget.scrollDriven*` and `ParallaxBox`. `InertiaModifier` hooks directly into `ScrollDriver` to customize fling endpoints and spring settle curves.
-- **Tree Protocols, Keyboard Discovery & Lookless Controls**: Bubbling `BringIntoViewRequested` coordinates `FocusManager`, scroll viewports, `Disclosure`, `Accordion`, and `Tabs`; opt-in `EffectiveViewportChanged` computes clipped visibility for sparse subscribers (backing `VideoView.pauseWhenOffscreen`). Structured `KeyboardAccelerator` declarations unify scoped routing, tooltips, menu labels, and `SemanticNode.acceleratorKey()`, paired with `Alt`-activated `AccessKey` / `KeyTip` overlays (also rendered in `oruto-tui`). `oruto-widgets` adds `CommandBar` / `CommandBarFlyout`, `TeachingTip`, `Tabs` anti-misclick close-width lock and sliding pill indicator, `NumberField` `BigDecimal` arithmetic evaluation, and top-level unclipped dual-ring focus visuals with owner-subtree theme inheritance for native popups. `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium`: `STANDARD`, `OLED`, `E_PAPER`). `Theme` supports typed immutable extensions (`extension`, `withExtension`) and custom appearance resolvers (`withAppearanceResolver`), paired with cross-platform `SystemAppearance.accentColor`, `transparencyEnabled`, `dynamicScrollbars`, and corresponding `Environment` keys. `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts. `oruto-theme-material3` provides a pure-Java CAM16/HCT dynamic color engine, 9 official MD3 scheme variants, `ImageSeedExtractor`, 46-role color tokens, shape/type/elevation/motion scales, 18 MD3 control skins, `M3StateLayer`/`M3Ripple`, and 13 signature components including `M3AdaptiveNavigationScaffold` and gesture-driven `M3BottomSheet`. Optional `oruto-theme-fluent2` delivers Light/Dark/High-Contrast and dynamic-accent themes with `AdaptivePolicy.FLUENT_2`, 1px top-light gradient `Fluent2ElevationBorder` strokes, and `Fluent2Acrylic` fallback surfaces.
+- **Tree Protocols, Keyboard Discovery & Lookless Controls**: Bubbling `BringIntoViewRequested` coordinates `FocusManager`, scroll viewports, `Disclosure`, `Accordion`, and `Tabs`; opt-in `EffectiveViewportChanged` computes clipped visibility for sparse subscribers (backing `VideoView.pauseWhenOffscreen`). Structured `KeyboardAccelerator` declarations unify scoped routing, tooltips, menu labels, and `SemanticNode.acceleratorKey()`, paired with `Alt`-activated `AccessKey` / `KeyTip` overlays (also rendered in `oruto-tui`). `oruto-widgets` adds `CommandBar` / `CommandBarFlyout`, `TeachingTip`, `Tabs` anti-misclick close-width lock and sliding pill indicator, `NumberField` `BigDecimal` arithmetic evaluation, `ButtonMatrix` / `ButtonMatrixWidget` (high-density single-`Control` `SubPart` grid with row width weights, `SEPARATED`/`CONNECTED` styles, `NONE`/`SINGLE`/`MULTIPLE` selection, hold-to-repeat, and per-cell `PartDisplayListCache` partial invalidation), and top-level unclipped dual-ring focus visuals with owner-subtree theme inheritance for native popups. Optional `oruto-widgets-osk` provides a theme-aware, `oruto-widgets`-independent on-screen keyboard (`OSKKeyboard`, `OSKHost`, `OSKLayouts`, `OSKTriggerPolicy`) with a pluggable `OSKInputMethodEngine` candidate bar, gamepad/rotary navigation, and e-paper awareness. `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium`: `STANDARD`, `OLED`, `E_PAPER`). `Theme` supports typed immutable extensions (`extension`, `withExtension`) and custom appearance resolvers (`withAppearanceResolver`), paired with cross-platform `SystemAppearance.accentColor`, `transparencyEnabled`, `dynamicScrollbars`, and corresponding `Environment` keys. `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts. `oruto-theme-material3` provides a pure-Java CAM16/HCT dynamic color engine, 9 official MD3 scheme variants, `ImageSeedExtractor`, 46-role color tokens, shape/type/elevation/motion scales, 18 MD3 control skins, `M3StateLayer`/`M3Ripple`, and 13 signature components including `M3AdaptiveNavigationScaffold` and gesture-driven `M3BottomSheet`. Optional `oruto-theme-fluent2` delivers Light/Dark/High-Contrast and dynamic-accent themes with `AdaptivePolicy.FLUENT_2`, the full 20-control skin suite, 1px top-light gradient `Fluent2ElevationBorder` strokes, reactive `Fluent2Surface` / `Fluent2Acrylic` (Mica/Acrylic live auto-degradation on unfocused, battery-saver, or disabled-transparency states), 8-step `Fluent2TypeScale` / `Fluent2Text`, and WinUI 3 declarative components (`Fluent2Card`, `Fluent2SettingsCard`, `Fluent2InfoBar`, `Fluent2Expander`, `Fluent2NavItem`).
 
 #### Adaptive navigation and panes
 
@@ -217,7 +222,11 @@ For a one-, two- or three-pane layout, build a `ListDetailPane` inside the scaff
 ### 4.3 Pluggable Image Codecs (`oruto-image`, `oruto-image-*`)
 
 - `oruto-image` is a pure-contract, codec-free API and SPI module defining `PixelBuffer`, `ImageFormat`, `ImageHeader`, `ImageFrame`, `DecodeOptions`, `EncodeOptions`, `GainMapComposer`, `ImageCodecRegistry`, and `ImageCodecProvider` (ordered deterministically by descending `priority()` then ascending `id()`).
-- Concrete codecs live in independent plugin modules (`oruto-image-png`, `oruto-image-qoi`, and future format plugins) supporting both `ServiceLoader` discovery (`ImageCodecRegistry.createDefault()`) and explicit zero-`ServiceLoader` AOT registration (`ImageCodecRegistry.builder().register(...)`).
+- Concrete codecs live in four independent plugin modules supporting both `ServiceLoader` discovery (`ImageCodecRegistry.createDefault()`) and explicit zero-`ServiceLoader` AOT registration (`ImageCodecRegistry.builder().register(...)`):
+  - **`oruto-image-png`** *(pure Java, priority `100`)*: Full W3C PNG Third Edition (`mDCv`/`cLLi` HDR static metadata, `pHYs`, bounded `tEXt`/`zTXt`/`iTXt`) and complete APNG animation decode/encode.
+  - **`oruto-image-qoi`** *(pure Java, priority `100`)*: Fast lossless QOI decode/encode.
+  - **`oruto-image-jpeg`** *(pure Java, priority `100`)*: Baseline/progressive DCT decode (with 1/2, 1/4, 1/8 scaled IDCT), YCbCr/grayscale/CMYK conversion, baseline encode, EXIF orientation, multi-segment ICC, and ISO 21496-1 / MPF Ultra HDR gain-map extraction feeding `GainMapComposer`.
+  - **`oruto-image-system`** *(optional FFM, priority `-100`)*: Zero-bundle fallback backed by Windows WIC, macOS ImageIO, Android `AImageDecoder`, and optional Linux `GdkPixbuf` loaders for formats such as BMP, ICO, GIF, WebP, AVIF, HEIF, and JPEG XL (automatically deferring to pure-Java codecs when present).
 - Supports progressive `IncrementalDecodeSession` decoding, pixel-bomb limits, cancellation, and zero-copy auxiliary container slices (motion video, HDR gain maps, thumbnails, depth maps, alpha mattes). `oruto-core` resolves bitmap emoji decoders via `ImageCodecRegistry` so pure-vector and TUI builds can omit all image codecs cleanly.
 
 ---
@@ -254,7 +263,7 @@ Pen samples retain tip or eraser identity, normalized pressure, tilt on each axi
 A focused window can request unbounded mouse motion through `PointerLockCapability`. `WindowHostSession` tracks confirmation and revocation, suppresses cursor changes while locked and releases the constraint on focus loss or teardown. `Viewport3D.pointerLockOnOrbit(true)` opts into relative orbit and pan during mouse drags. Ordinary position-based dragging remains available when locking is unavailable or denied.
 
 - **Pointers, Keyboards, & Controllers**: Unified `PointerEvent` and `KeyEvent` streams route against versioned `HitTestSnapshot`s. `ControllerRouter` normalizes positional gamepad buttons, axes, deadzones, stick repeaters, and SDL `GameControllerDb` mappings across zero-bundle, zero-idle-poll Win32 (`XInput`/`RawInput`/`GameInput`), macOS (`GameController`), Linux/BSD (`evdev`/`inotify`), and Web drivers. Reactive `Environment.INPUT_MODALITY` updates focus rings and glyph hints; `ServiceLoader` `ControllerProvider`s allow external plugins to override OS drivers.
-- **Focus Architecture**: A single-writer `FocusManager` per window validates `FocusTarget(Widget, @Nullable PartId)` against `HitTestSnapshot`, maintaining `FOCUSED`, `FOCUS_VISIBLE`, `FOCUS_WITHIN`, and `EDITED` states. It supports sequential `Tab` order, 2D spatial traversal, explicit `FocusNeighbors`, `FocusBoundaryPolicy` (`WRAP`/`CLAMP`/`EXIT_TO_PARENT`), `VirtualFocusHost`, automatic scroll reveal, `FocusScope` traps/memory/inertness, `MountGuard` restoration, `OverlayCapability` non-activating overlays, and IME sync.
+- **Focus Architecture**: A single-writer `FocusManager` per window validates `FocusTarget(Widget, @Nullable PartId)` against `HitTestSnapshot`, maintaining `FOCUSED`, `FOCUS_VISIBLE`, `FOCUS_WITHIN`, and `EDITED` states. It supports sequential `Tab` order, 2D spatial traversal, explicit `FocusNeighbors`, `FocusBoundaryPolicy` (`WRAP`/`CLAMP`/`EXIT_TO_PARENT`), `VirtualFocusHost`, automatic scroll reveal, `FocusScope` traps/memory/inertness, `MountGuard` restoration, `OverlayCapability` non-activating overlays, and IME sync. Device-bound navigation groups (`NavigationGroupId`, `NavigationInputChannel`, `RightStickBindingMode`, `DeviceMatcher`, `DeviceNavigationBindings`) allow multiple gamepads, rotary encoders, or dual-stick channels to drive independent subtrees with non-clobbering `EDITED` state and color-coded multi-ring focus overlays.
 
 ---
 
@@ -332,10 +341,11 @@ Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared librar
 - **Explicit Memory Accounting**: Separately bounded across Java heap, `mmap` font slices, LRU glyph/path/GPU atlases, and swapchain surfaces.
 - **9-Patch Images & Subtree Snapshots**: `NinePatch` / `Canvas.drawNinePatch(...)` expands directly to standard `Canvas.drawImage(...)` calls (zero new `DisplayListSink` opcodes), relying on `OrutoUIShaders.safeUV()` / `sampleImage()` texel-center clamping for magnified cropped slices and declarative `ImageWidget.ofNinePatch(...)` / `Box.ninePatchBackground(...)`. Subtree snapshots use a two-layer API: `oruto-core` exports vector-only `UIRuntime.captureSubtreeScene(...)` (producing an origin-shifted, pose-frozen `WidgetSnapshot` reused by `DragPreview.snapshot(...)`), while `oruto-app` layers `snapshotWidget(...)`, `snapshotWidgetPNG(...)`, and `snapshotWidgetToImage(...)` over alpha-aware `SoftwareRendererProvider.renderToBuffer(...)`.
 - **Opt-In Static Subtree Raster Cache**: Widgets opt in via `Widget.cacheStaticRaster(true)` / `RasterCachePolicy.STATIC_SUBTREE`, projected onto `LayerSpec` hints. `CPURenderer` caches eligible layers in a lazily allocated, managed-heap LRU bitmap cache (default 16 MiB budget, 2048px / 8 MiB entry cap, 2-frame stability threshold, grayscale text AA, bypassed for rotation/shear/non-uniform scale/HDR/wide-gamut/lenses/composition slots/external surfaces) and drops all retained storage to `0 B` on `trimScratchMemory()` / `hibernate()`.
+- **Multi-Rect Damage & Sub-Control Part Caching**: `DisplayList.diffDamage(DisplayList, Consumer<Rect>)` computes fine-grained multi-rectangle diffs (with containment deduplication and bounded `DamageRegion` residual splitting so crossing hairlines or narrow updates do not explode into full-viewport repaints). Controls invalidate individual parts via `Widget.invalidatePaint(Rect)`, `Control.invalidatePaint(PartId)`, and per-part `PartDisplayListCache`, while `CartesianChart` isolates background, crosshair, tooltip, and `ModeBar` layers into independent child display lists.
 
 ### 8.2 Guardrails, Packaging, and Runtime Tuning
 
-- **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache` (neither `check` nor `.github/workflows/ci.yml` invokes `native-image`). Covers all published modules (core, the optional `oruto-platform-swing` bridge, 15 native backends, and `oruto-win32-abi` via `checksAbiHelpers()`). Enforces module isolation, bans `invokeWithArguments` and uncached downcalls in native backends, validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` across all 15 native backends and classpath resources, and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
+- **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache` (neither `check` nor `.github/workflows/ci.yml` invokes `native-image`). Covers all published modules (48 core/linker-free modules, the optional `oruto-platform-swing` bridge, 17 native backends, and `oruto-win32-abi` via `checksABIHelpers()`). Enforces module isolation, bans `invokeWithArguments` and uncached downcalls across all 18 FFM modules (`oruto.ffmModules`), validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` across all 17 native backends and classpath resources, and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
 - **Opt-In GraalVM 25 Native Binary**: With `GRAALVM_HOME` set (or via `.github/workflows/native-image.yml` on dispatch / `v*` tags), run:
   ```sh
   ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4
@@ -378,4 +388,3 @@ Slices 107A–107D bring modern CSS-grade document layout and editorial typograp
 - **Typography**: Apple AAT, broader language dictionaries, and further shaping and raster parity work.
 - **Graphics & Output**: planar `NV12`/`P010` YUV underlays, and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
 - **Desktop & Focus**: Cross-boundary `NativeViewHost` focus handoff, general `FocusPolicy.NEVER_ACTIVATE`, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
-- **Tier-3 Targets**: SDL3 SPI adapter.
