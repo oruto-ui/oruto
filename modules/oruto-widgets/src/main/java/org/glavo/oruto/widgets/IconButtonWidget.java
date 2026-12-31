@@ -73,7 +73,13 @@ public final class IconButtonWidget extends FormControl<IconButtonWidget> {
     /// Sets the square target size.
     public IconButtonWidget size(ControlSize value) { checkMutation(); size = value; markDirty(DirtyDomain.LAYOUT); return this; }
     /// Sets the surface shape.
-    public IconButtonWidget shape(IconButtonShape value) { checkMutation(); shape = value; markDirty(DirtyDomain.PAINT); return this; }
+    public IconButtonWidget shape(IconButtonShape value) {
+        checkMutation();
+        shape = java.util.Objects.requireNonNull(value);
+        hitShape(shape == IconButtonShape.CIRCLE ? org.glavo.oruto.core.input.HitShape.inscribedCircle() : null);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
     /// Configures constant selection.
     public IconButtonWidget selected(boolean value) { return selected(Signal.of(value)); }
     /// Binds a selected highlight.

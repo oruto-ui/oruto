@@ -15,9 +15,11 @@ import org.glavo.oruto.core.focus.FocusHandle;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusedValueKey;
 import org.glavo.oruto.core.focus.NavigationGroupId;
+import org.glavo.oruto.base.geometry.Insets;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GamepadAxisEvent;
 import org.glavo.oruto.core.input.GamepadButtonEvent;
+import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -40,7 +42,7 @@ public final class WidgetModifiers {
     public static final WidgetModifiers EMPTY = new WidgetModifiers(
             null, null, null, null, false, false, null, null, null, Map.of(),
             null, false, List.of(), false, null, null, null, null,
-            List.of(), List.of(), List.of(), List.of(), null, null, null, null
+            List.of(), List.of(), List.of(), List.of(), null, null, null, null, null, null
     );
 
     /// Single immutable keyboard accelerator binding entry.
@@ -145,6 +147,10 @@ public final class WidgetModifiers {
     private final @Nullable Consumer<ShortcutOverrideEvent> onShortcutOverride;
     /// Optional pre-mount fixed size override.
     private final @Nullable org.glavo.oruto.base.geometry.Size fixedSize;
+    /// Optional non-rectangular hit mask evaluated in local bounds coordinates.
+    private final @Nullable HitShape hitShape;
+    /// Optional device-agnostic outward logical hit expansion.
+    private final @Nullable Insets hitInsets;
 
     /// Full immutable constructor.
     private WidgetModifiers(
@@ -173,7 +179,9 @@ public final class WidgetModifiers {
             @Nullable Consumer<BringIntoViewEvent> onBringIntoView,
             @Nullable Consumer<EffectiveViewport> onEffectiveViewportChanged,
             @Nullable Consumer<ShortcutOverrideEvent> onShortcutOverride,
-            @Nullable org.glavo.oruto.base.geometry.Size fixedSize
+            @Nullable org.glavo.oruto.base.geometry.Size fixedSize,
+            @Nullable HitShape hitShape,
+            @Nullable Insets hitInsets
     ) {
         this.styleSheet = styleSheet;
         this.disabled = disabled;
@@ -201,6 +209,8 @@ public final class WidgetModifiers {
         this.onEffectiveViewportChanged = onEffectiveViewportChanged;
         this.onShortcutOverride = onShortcutOverride;
         this.fixedSize = fixedSize;
+        this.hitShape = hitShape;
+        this.hitInsets = hitInsets;
     }
 
     /// Returns a copy replacing only the specified fields via a shared factory helper.
@@ -234,7 +244,7 @@ public final class WidgetModifiers {
                 tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
-                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize);
+                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets);
     }
 
     /// Returns a copy with {@code styleSheet}.
@@ -459,7 +469,7 @@ public final class WidgetModifiers {
                 tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, List.copyOf(next), gamepadAxisListeners,
-                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize);
+                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets);
     }
 
     /// Returns a copy appending a raw gamepad axis listener.
@@ -471,7 +481,7 @@ public final class WidgetModifiers {
                 tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, List.copyOf(next),
-                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize);
+                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets);
     }
 
     /// Returns a copy with {@code onBringIntoView}.
@@ -508,6 +518,24 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
                 onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with non-rectangular local {@code hitShape}.
+    public WidgetModifiers withHitShape(@Nullable HitShape shape) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
+                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, shape, hitInsets);
+    }
+
+    /// Returns a copy with device-agnostic outward logical {@code hitInsets}.
+    public WidgetModifiers withHitInsets(@Nullable Insets expansion) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
+                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, expansion);
     }
 
     /// Applies all configured modifiers to a freshly materialized {@code target} widget.
@@ -551,5 +579,7 @@ public final class WidgetModifiers {
         if (onBringIntoView != null) target.onBringIntoView(onBringIntoView);
         if (onEffectiveViewportChanged != null) target.onEffectiveViewportChanged(onEffectiveViewportChanged);
         if (onShortcutOverride != null) target.onShortcutOverride(onShortcutOverride);
+        if (hitShape != null) target.hitShape(hitShape);
+        if (hitInsets != null) target.hitInsets(hitInsets);
     }
 }

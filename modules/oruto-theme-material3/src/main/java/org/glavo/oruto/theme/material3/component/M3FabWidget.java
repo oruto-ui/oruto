@@ -67,6 +67,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
         semanticName(Objects.requireNonNull(name));
         focusable(true);
         this.icon.style(s -> s.bind(StyleKey.FOREGROUND, this::contentColor));
+        hitShape(org.glavo.oruto.core.input.HitShape.roundedRect(resolveRadius()));
         style(s -> s
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(resolveRadius()))
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(containerColor())));
@@ -122,6 +123,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     public M3FabWidget size(M3FabSize size) {
         checkMutation();
         fabSize = Objects.requireNonNull(size);
+        hitShape(org.glavo.oruto.core.input.HitShape.roundedRect(resolveRadius()));
         markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.LAYOUT);
         return this;

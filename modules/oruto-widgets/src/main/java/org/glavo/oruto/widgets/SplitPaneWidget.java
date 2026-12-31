@@ -283,6 +283,7 @@ public final class SplitPaneWidget extends ContainerWidget {
             this.index = index;
             part = PartId.of("Divider " + (index+1));
             style(s -> s.cursor(pane.horizontal ? CursorShape.RESIZE_EW : CursorShape.RESIZE_NS));
+            hitInsets(pane.horizontal ? Insets.horizontal(4f) : Insets.vertical(4f));
         }
 
         @Override public boolean isTabStop(@Nullable PartId id) { return id == part; }

@@ -284,7 +284,7 @@ public final class HitTestSnapshot {
         int start = targetOut.size();
         index.put(widget, new Position(start, context));
         targetOut.add(new HitTestEntry(widget, widget.mountId(), null, world, clip, policy, disabled,
-                widget.touchSlopEnabled()));
+                widget.touchSlopEnabled(), widget.hitShape(), widget.hitInsets()));
         if (widget instanceof Control<?, ?> control) {
             try {
                 var declarations = control.subParts();
@@ -299,7 +299,7 @@ public final class HitTestSnapshot {
                     targetOut.add(new HitTestEntry(widget, widget.mountId(), part.id(), bounds, clip, policy,
                             disabled || widget.isPartDisabled(part.id())
                             || (control.partPseudoStateMask(part.id()) & PseudoState.DISABLED.mask()) != 0,
-                            part.touchSlopEnabled()));
+                            part.touchSlopEnabled(), part.hitShape(), part.hitInsets()));
                 }
             } catch (RuntimeException failure) {
                 throw new PartFailure(widget, failure);
@@ -627,20 +627,42 @@ public final class HitTestSnapshot {
         if (bounds.isEmpty() || !geometry.accepts(x, y, pose)) return false;
         long local = geometry.inverse(x, y, pose);
         float lx = VisualGeometry.x(local), ly = VisualGeometry.y(local);
-        if (bounds.contains(lx, ly)) return true;
-        return kind == PointerKind.TOUCH && entry.touchSlopEnabled()
-                && entry.policy() != HitTestPolicy.MODAL_BARRIER && slop(bounds, lx, ly)
-                && Float.isFinite(VisualGeometry.x(geometry.visibleCenter(bounds, pose)));
+        if (directContains(entry, lx, ly)) return true;
+        if (entry.policy() == HitTestPolicy.MODAL_BARRIER
+                || !Float.isFinite(VisualGeometry.x(geometry.visibleCenter(bounds, pose)))) {
+            return false;
+        }
+        return expandedContains(entry, lx, ly)
+                || kind == PointerKind.TOUCH && entry.touchSlopEnabled() && slop(bounds, lx, ly);
     }
 
-    /// Static trees need only one rectangle and the pre-intersected clip.
+    /// Static trees need only bounds, optional local HitShape/hitInsets, and the pre-intersected clip.
     private static boolean staticInside(HitTestEntry entry, float x, float y, PointerKind kind) {
         var bounds = entry.worldBounds();
         if (!entry.clipBounds().contains(x, y) || bounds.isEmpty()) return false;
-        if (bounds.contains(x, y)) return true;
-        return kind == PointerKind.TOUCH && entry.touchSlopEnabled()
-                && entry.policy() != HitTestPolicy.MODAL_BARRIER && bounds.intersects(entry.clipBounds())
-                && slop(bounds, x, y);
+        if (directContains(entry, x, y)) return true;
+        if (entry.policy() == HitTestPolicy.MODAL_BARRIER || !bounds.intersects(entry.clipBounds())) {
+            return false;
+        }
+        return expandedContains(entry, x, y)
+                || kind == PointerKind.TOUCH && entry.touchSlopEnabled() && slop(bounds, x, y);
+    }
+
+    /// Tests unexpanded bounds and optional local {@link HitShape} mask without allocating.
+    private static boolean directContains(HitTestEntry entry, float lx, float ly) {
+        var bounds = entry.worldBounds();
+        if (!bounds.contains(lx, ly)) return false;
+        @Nullable var shape = entry.hitShape();
+        return shape == null || shape.contains(lx - bounds.x(), ly - bounds.y(), bounds.width(), bounds.height());
+    }
+
+    /// Tests device-agnostic outward {@link org.glavo.oruto.base.geometry.Insets} expansion without allocating.
+    private static boolean expandedContains(HitTestEntry entry, float lx, float ly) {
+        @Nullable var insets = entry.hitInsets();
+        if (insets == null || insets.isZero()) return false;
+        var b = entry.worldBounds();
+        return lx >= b.x() - insets.left() && lx < b.maxX() + insets.right()
+                && ly >= b.y() - insets.top() && ly < b.maxY() + insets.bottom();
     }
 
     /// Expands the target in its own logical space.
@@ -656,30 +678,72 @@ public final class HitTestSnapshot {
         return hitIndex(x, y, kind, beforeExclusive, null);
     }
 
-    /// Direct hits win over unrelated touch-slop hits. Slop distances are compared in screen space.
+    /// Enforces 3-tier hit precedence: direct geometry ({@link HitShape}/bounds) > explicit {@code hitInsets} > touch slop.
     public int hitIndex(float x, float y, PointerKind kind, int beforeExclusive, @Nullable EvaluatedPose pose) {
         int best = -1;
+        int bestTier = 3;
         double distance = Double.POSITIVE_INFINITY;
         for (int i = beforeExclusive - 1; i >= 0; i--) {
             var e = entries.get(i);
-            if (e.policy() == HitTestPolicy.PASSTHROUGH || !inside(i, x, y, kind, pose)) continue;
+            if (e.policy() == HitTestPolicy.PASSTHROUGH) continue;
             var b = e.worldBounds();
-            if (kind != PointerKind.TOUCH || !e.touchSlopEnabled() || e.policy() == HitTestPolicy.MODAL_BARRIER
-                    || (visual(i) == null ? b.contains(x, y) : inside(i, x, y, PointerKind.MOUSE, pose))) {
+            if (b.isEmpty()) continue;
+            @Nullable var geometry = visual(i);
+            float lx;
+            float ly;
+            if (geometry == null) {
+                if (!e.clipBounds().contains(x, y)) continue;
+                lx = x;
+                ly = y;
+            } else {
+                if (!geometry.accepts(x, y, pose)) continue;
+                long local = geometry.inverse(x, y, pose);
+                lx = VisualGeometry.x(local);
+                ly = VisualGeometry.y(local);
+            }
+            if (directContains(e, lx, ly)) {
                 if (best >= 0 && e.policy() != HitTestPolicy.MODAL_BARRIER
-                        && isAncestorOrOwningWidget(e, entries.get(best))) continue;
+                        && isAncestorOrOwningWidget(e, entries.get(best))) {
+                    continue;
+                }
                 return i;
             }
-            @Nullable var geometry = visual(i);
-            long center = geometry == null ? VisualGeometry.pair(b.centerX(), b.centerY())
-                    : geometry.forward(b.centerX(), b.centerY(), pose);
-            float cx = VisualGeometry.x(center), cy = VisualGeometry.y(center);
-            if (covered(i, cx, cy, null, pose)) continue;
-            double dx = x - cx, dy = y - cy;
-            double squared = dx * dx + dy * dy;
-            if (squared < distance) {
-                best = i;
-                distance = squared;
+            if (e.policy() == HitTestPolicy.MODAL_BARRIER) continue;
+            boolean visible = geometry == null
+                    ? b.intersects(e.clipBounds())
+                    : Float.isFinite(VisualGeometry.x(geometry.visibleCenter(b, pose)));
+            if (!visible) continue;
+            if (bestTier >= 1 && expandedContains(e, lx, ly)) {
+                long center = geometry == null ? VisualGeometry.pair(b.centerX(), b.centerY())
+                        : geometry.forward(b.centerX(), b.centerY(), pose);
+                if (!covered(i, VisualGeometry.x(center), VisualGeometry.y(center), null, pose)) {
+                    float nx = Math.clamp(lx, b.x(), b.maxX());
+                    float ny = Math.clamp(ly, b.y(), b.maxY());
+                    long nearest = geometry == null ? VisualGeometry.pair(nx, ny)
+                            : geometry.forward(nx, ny, pose);
+                    double dx = x - VisualGeometry.x(nearest);
+                    double dy = y - VisualGeometry.y(nearest);
+                    double squared = dx * dx + dy * dy;
+                    if (bestTier > 1 || squared < distance) {
+                        best = i;
+                        bestTier = 1;
+                        distance = squared;
+                    }
+                }
+                continue;
+            }
+            if (bestTier >= 2 && kind == PointerKind.TOUCH && e.touchSlopEnabled() && slop(b, lx, ly)) {
+                long center = geometry == null ? VisualGeometry.pair(b.centerX(), b.centerY())
+                        : geometry.forward(b.centerX(), b.centerY(), pose);
+                float cx = VisualGeometry.x(center), cy = VisualGeometry.y(center);
+                if (covered(i, cx, cy, null, pose)) continue;
+                double dx = x - cx, dy = y - cy;
+                double squared = dx * dx + dy * dy;
+                if (bestTier > 2 || squared < distance) {
+                    best = i;
+                    bestTier = 2;
+                    distance = squared;
+                }
             }
         }
         return best;

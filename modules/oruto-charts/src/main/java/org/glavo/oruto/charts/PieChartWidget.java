@@ -200,15 +200,12 @@ public final class PieChartWidget extends Widget implements OverlayPainter {
     }
 
     private @Nullable SliceArc hitSlice(float lx, float ly) {
-        float dx = lx - lastCenterX;
-        float dy = ly - lastCenterY;
-        float dist = (float) Math.hypot(dx, dy);
-        if (dist < lastInnerR || dist > lastOuterR + 12f) return null;
-        double ang = Math.atan2(dy, dx);
-        double twoPi = Math.PI * 2.0;
+        float outer = lastOuterR + 12f;
         for (var arc : lastArcs) {
-            double norm = (((ang - arc.startRad()) % twoPi) + twoPi) % twoPi + arc.startRad();
-            if (norm >= arc.startRad() && norm <= arc.endRad()) return arc;
+            var shape = org.glavo.oruto.core.input.HitShape.annulus(
+                    lastCenterX, lastCenterY, lastInnerR, outer,
+                    (float) arc.startRad(), (float) (arc.endRad() - arc.startRad()));
+            if (shape.contains(lx, ly, 0f, 0f)) return arc;
         }
         return null;
     }

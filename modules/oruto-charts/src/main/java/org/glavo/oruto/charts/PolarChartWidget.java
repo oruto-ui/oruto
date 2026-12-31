@@ -132,8 +132,8 @@ public final class PolarChartWidget extends Widget implements OverlayPainter {
         float ly = cx.localY();
         switch (e.action()) {
             case MOVE -> {
-                float dist = (float) Math.hypot(lx - lastCx, ly - lastCy);
-                if (dist > lastRadius + 30f || lastSpokeCount <= 0) {
+                var plot = org.glavo.oruto.core.input.HitShape.circle(lastCx, lastCy, lastRadius + 30f);
+                if (!plot.contains(lx, ly, 0f, 0f) || lastSpokeCount <= 0) {
                     hoveredSpoke.set(null);
                     return;
                 }

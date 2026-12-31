@@ -75,6 +75,7 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
         focusable(false);
         touchSlopEnabled(false);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        hitShape(org.glavo.oruto.core.input.HitShape.inscribedCircle());
     }
 
     /// Creates an avatar with auto-extracted initials and a deterministic OKLCH two-stop gradient derived from `name`.
@@ -149,6 +150,7 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
     public AvatarWidget shape(AvatarShape value) {
         checkMutation();
         shape = Objects.requireNonNull(value);
+        hitShape(shape == AvatarShape.CIRCLE ? org.glavo.oruto.core.input.HitShape.inscribedCircle() : null);
         markDirty(DirtyDomain.PAINT);
         return this;
     }

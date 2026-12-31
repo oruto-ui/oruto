@@ -390,11 +390,14 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
             float low = (float) ((c.lower() - c.min) / (c.max - c.min) * length);
             float high = (float) ((c.upper() - c.min) / (c.max - c.min) * length);
             float top = area.centerY() - radius;
-            var trackPart = new SubPart(TRACK, track, false, false, SemanticRole.GROUP, "Track", null, null, null);
+            var trackPart = new SubPart(TRACK, track, false, false, SemanticRole.GROUP, "Track", null, null, null)
+                    .withHitInsets(org.glavo.oruto.base.geometry.Insets.symmetric(4f, 6f));
             var lowerPart = new SubPart(LOWER_THUMB, new Rect(low, top, radius * 2, radius * 2), true, true,
-                    SemanticRole.SLIDER, "Lower", c.min, c.upper(), c.lower());
+                    SemanticRole.SLIDER, "Lower", c.min, c.upper(), c.lower())
+                    .withHitShape(org.glavo.oruto.core.input.HitShape.inscribedCircle());
             var upperPart = new SubPart(UPPER_THUMB, new Rect(high, top, radius * 2, radius * 2), true, true,
-                    SemanticRole.SLIDER, "Upper", c.lower(), c.max, c.upper());
+                    SemanticRole.SLIDER, "Upper", c.lower(), c.max, c.upper())
+                    .withHitShape(org.glavo.oruto.core.input.HitShape.inscribedCircle());
             if (c.lower() == c.upper() && c.upper() >= c.max()) {
                 return List.of(trackPart, upperPart, lowerPart);
             }

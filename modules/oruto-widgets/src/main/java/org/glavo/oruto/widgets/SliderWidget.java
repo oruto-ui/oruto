@@ -100,6 +100,7 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
         local = external == null ? Signal.ofDouble(snap(initial)) : null;
         source = external == null ? java.util.Objects.requireNonNull(local) : external;
         change = java.util.Objects.requireNonNull(listener, "listener");
+        hitInsets(Insets.symmetric(4f, 6f));
         focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, java.util.List.of(
                 org.glavo.oruto.core.focus.GamepadHint.of(org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Adjust"),
                 org.glavo.oruto.core.focus.GamepadHint.of(org.glavo.oruto.spi.controller.UINavigationAction.LEFT, "Decrease"),

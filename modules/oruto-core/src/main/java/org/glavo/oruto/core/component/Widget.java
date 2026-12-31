@@ -47,6 +47,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.AccessKeyManager;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GestureRecognizer;
+import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
@@ -108,6 +109,10 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<HitTestPolicy> POLICY = new PropertyKey<>();
     /// Optional slop registration.
     private static final PropertyKey<Boolean> SLOP = new PropertyKey<>();
+    /// Optional non-rectangular hit mask evaluated in local bounds coordinates.
+    private static final PropertyKey<HitShape> HIT_SHAPE = new PropertyKey<>();
+    /// Optional device-agnostic outward logical hit expansion.
+    private static final PropertyKey<org.glavo.oruto.base.geometry.Insets> HIT_INSETS = new PropertyKey<>();
     /// Optional focusable registration.
     private static final PropertyKey<Boolean> FOCUSABLE = new PropertyKey<>();
     /// Optional focus scope registration.
@@ -649,6 +654,31 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Whether the widget itself accepts expanded touch hits.
     public final boolean touchSlopEnabled() {
         return Boolean.TRUE.equals(property(SLOP));
+    }
+
+    /// Sets an immutable non-rectangular hit mask evaluated in local bounds coordinates.
+    public final Widget hitShape(@Nullable HitShape shape) {
+        return setProperty(HIT_SHAPE, shape);
+    }
+
+    /// Returns the optional local {@link HitShape}, or {@code null} for rectangular bounds.
+    public final @Nullable HitShape hitShape() {
+        return property(HIT_SHAPE);
+    }
+
+    /// Sets device-agnostic outward logical hit expansion (null or zero clears expansion).
+    public final Widget hitInsets(@Nullable org.glavo.oruto.base.geometry.Insets expansion) {
+        return setProperty(HIT_INSETS, expansion == null || expansion.isZero() ? null : expansion);
+    }
+
+    /// Sets uniform device-agnostic outward logical hit expansion on all four edges.
+    public final Widget hitInsets(float all) {
+        return hitInsets(org.glavo.oruto.base.geometry.Insets.all(all));
+    }
+
+    /// Returns the optional outward logical {@link org.glavo.oruto.base.geometry.Insets}, or {@code null}.
+    public final @Nullable org.glavo.oruto.base.geometry.Insets hitInsets() {
+        return property(HIT_INSETS);
     }
 
     /// Enables or disables interaction for this subtree.

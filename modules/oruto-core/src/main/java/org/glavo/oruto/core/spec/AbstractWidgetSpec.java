@@ -2,6 +2,7 @@ package org.glavo.oruto.core.spec;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import org.glavo.oruto.base.geometry.Insets;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableFloatSignal;
@@ -18,6 +19,7 @@ import org.glavo.oruto.core.focus.NavigationGroupId;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GamepadAxisEvent;
 import org.glavo.oruto.core.input.GamepadButtonEvent;
+import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -224,5 +226,20 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Registers a shortcut-override negotiation handler.
     public final S onShortcutOverride(@Nullable Consumer<ShortcutOverrideEvent> handler) {
         return withModifiers(modifiers.withOnShortcutOverride(handler));
+    }
+
+    /// Sets a non-rectangular local {@link HitShape} mask.
+    public final S hitShape(@Nullable HitShape shape) {
+        return withModifiers(modifiers.withHitShape(shape));
+    }
+
+    /// Sets device-agnostic outward logical {@link Insets} hit expansion.
+    public final S hitInsets(@Nullable Insets expansion) {
+        return withModifiers(modifiers.withHitInsets(expansion));
+    }
+
+    /// Sets uniform device-agnostic outward logical hit expansion on all four edges.
+    public final S hitInsets(float all) {
+        return withModifiers(modifiers.withHitInsets(Insets.all(all)));
     }
 }
