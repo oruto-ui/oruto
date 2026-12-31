@@ -261,12 +261,12 @@ final class LinePlacer {
         var font = Objects.requireNonNull(item.font());
         var metrics = font.face().metrics();
         float scale = style.fontSize() / metrics.unitsPerEm();
-        float anchor = baseline + layout.baselineShift(item);
         int count = end - start;
         int[] ids = new int[count], clusters = new int[count], ends = new int[count], components = new int[count];
         float[] x = new float[count], y = new float[count];
         GlyphOrientation orientation = b.orientations[visual(b, start, rtl)];
         boolean rotated = orientation == GlyphOrientation.ROTATED_90_CW;
+        float anchor = baseline + layout.baselineShift(item, rotated);
         float minX = Float.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minY;
         float origin = pen;
         for (int j = 0; j < count; j++) {

@@ -230,8 +230,8 @@ final class ParagraphLayout {
     }
 
     /// Resolves cross-axis baseline displacement for measurement and placement.
-    float baselineShift(Item item) {
-        return ParagraphInlinePlacer.baselineShift(this, item);
+    float baselineShift(Item item, boolean rotated) {
+        return ParagraphInlinePlacer.baselineShift(this, item, rotated);
     }
 
     /// Measures a shaped range, including partial runs after wrapping.

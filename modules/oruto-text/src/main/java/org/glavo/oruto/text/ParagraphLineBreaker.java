@@ -671,11 +671,25 @@ final class ParagraphLineBreaker {
                         height = Math.max(height, (metrics.ascent() - metrics.descent())
                                 * style.fontSize() / metrics.unitsPerEm());
                     }
-                    float mid = layout.constraints.writingMode().isVertical() ? 0
+                    boolean vertical = layout.constraints.writingMode().isVertical();
+                    float mid = vertical ? 0
                             : (metrics.ascent() + metrics.descent()) * (style.fontSize() / metrics.unitsPerEm()) / 2;
-                    if (item != null) mid -= layout.baselineShift(item);
-                    before = Math.max(before, Math.max(0f, height / 2 + mid));
-                    after = Math.max(after, Math.max(0f, height / 2 - mid));
+                    if (vertical && item != null) {
+                        // Reserve the widest cross-axis shift possible for the item's orientation policy.
+                        float maxShift = switch (style.textOrientation()) {
+                            case SIDEWAYS -> Math.abs(layout.baselineShift(item, true));
+                            case UPRIGHT -> Math.abs(layout.baselineShift(item, false));
+                            case MIXED, CJK_SMART -> Math.max(
+                                    Math.abs(layout.baselineShift(item, false)),
+                                    Math.abs(layout.baselineShift(item, true)));
+                        };
+                        before = Math.max(before, Math.max(0f, height / 2 + maxShift));
+                        after = Math.max(after, Math.max(0f, height / 2 + maxShift));
+                    } else {
+                        if (item != null) mid -= layout.baselineShift(item, false);
+                        before = Math.max(before, Math.max(0f, height / 2 + mid));
+                        after = Math.max(after, Math.max(0f, height / 2 - mid));
+                    }
                 }
             }
             index++;

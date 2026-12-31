@@ -119,10 +119,10 @@ final class ParagraphInlinePlacer {
     }
 
     /// Resolves the cross-axis baseline displacement for line measurement and placement.
-    static float baselineShift(ParagraphLayout layout, ParagraphLayout.Item item) {
+    static float baselineShift(ParagraphLayout layout, ParagraphLayout.Item item, boolean rotated) {
         var font = Objects.requireNonNull(item.font());
         return layout.constraints.baseline().shift(font.face(), item.script(),
-                layout.constraints.writingMode().isVertical(),
+                layout.constraints.writingMode().isVertical(), rotated,
                 Objects.requireNonNull(item.style()).fontSize() / font.face().unitsPerEm());
     }
 

@@ -1,10 +1,12 @@
 package org.glavo.oruto.example.gallery.tests;
 
 import org.glavo.oruto.example.gallery.DemoFonts;
+import org.glavo.oruto.font.BaselineTag;
 import org.glavo.oruto.font.FontException;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.TextAlign;
+import org.glavo.oruto.text.TextBaseline;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutConstraints;
 import org.glavo.oruto.text.TextLayoutEngine;
@@ -167,6 +169,58 @@ final class DemoFontsTest {
             assertEquals(imported, catalog.getFirst());
             assertEquals("Other", catalog.get(1).name());
             assertEquals("Gallery Sans CJK", catalog.getLast().name());
+        }
+    }
+
+    /// Mixed Latin, punctuation, and CJK runs using GallerySansCJK-Regular's BASE table stay aligned.
+    @Test void cjkBaseTableAlignsWithLatinBaseline() throws IOException {
+        var cjkFace = FontFace.parse(MemorySegment.ofArray(subset("GallerySansCJK-Regular")));
+        assertTrue(cjkFace.hasBaselineTable());
+        assertEquals(BaselineTag.IDEOGRAPHIC, cjkFace.defaultBaseline("hani", false));
+
+        byte[] mongolianBytes = Files.readAllBytes(Path.of(
+                "../common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf"));
+        var mongolianFace = FontFace.parse(MemorySegment.ofArray(mongolianBytes));
+
+        var engine = new TextLayoutEngine();
+        var horiz = new TextLayoutConstraints(800f, WritingMode.HORIZONTAL_TB, TextDirection.LTR,
+                TextAlign.START, 0, 64).withBaseline(TextBaseline.AUTO);
+        var vert = new TextLayoutConstraints(800f, WritingMode.VERTICAL_RL, TextDirection.LTR,
+                TextAlign.START, 0, 64).withBaseline(TextBaseline.AUTO);
+
+        try (var cjkOnly = initial()) {
+            var chain = cjkOnly.chain(Locale.SIMPLIFIED_CHINESE);
+            for (var sample : List.of(
+                    new java.util.AbstractMap.SimpleEntry<>("Oruto \u5c55\u5385", 28f),
+                    new java.util.AbstractMap.SimpleEntry<>("WEBGL2 \u00b7 \u7a7a\u95f2 \u00b7 \u96f6\u5524\u9192", 11f))) {
+                var style = TextStyle.builder(chain, sample.getValue()).build();
+                var result = engine.layout(TextParagraph.of(sample.getKey(), style), horiz);
+                assertFalse(result.positionedGlyphRuns().isEmpty());
+                for (var run : result.positionedGlyphRuns()) {
+                    assertEquals(result.firstBaseline(), run.y(), 1e-4f, sample.getKey());
+                }
+            }
+
+            var vStyle = TextStyle.builder(chain, 24f).build();
+            var vResult = engine.layout(TextParagraph.of("Oruto \u5c55\u5385", vStyle), vert);
+            var uprightRun = vResult.positionedGlyphRuns().stream()
+                    .filter(r -> r.glyphRun().orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0)
+                    .findFirst().orElseThrow();
+            assertEquals(vResult.firstBaseline(), uprightRun.x(), 1e-4f);
+        }
+
+        try (var mixed = new DemoFonts(List.of(mongolianFace, cjkFace), new ResourceLifecycleTracker())) {
+            var chain = mixed.chain(Locale.SIMPLIFIED_CHINESE);
+            for (var sample : List.of(
+                    new java.util.AbstractMap.SimpleEntry<>("Oruto \u5c55\u5385", 28f),
+                    new java.util.AbstractMap.SimpleEntry<>("WEBGL2 \u00b7 \u7a7a\u95f2 \u00b7 \u96f6\u5524\u9192", 11f))) {
+                var style = TextStyle.builder(chain, sample.getValue()).build();
+                var result = engine.layout(TextParagraph.of(sample.getKey(), style), horiz);
+                assertFalse(result.positionedGlyphRuns().isEmpty());
+                for (var run : result.positionedGlyphRuns()) {
+                    assertEquals(result.firstBaseline(), run.y(), 1e-4f, sample.getKey());
+                }
+            }
         }
     }
 }

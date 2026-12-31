@@ -389,12 +389,15 @@ public final class FontFace {
         return table;
     }
 
-    /// Default baseline for a script or its DFLT fallback, if present.
+    /// Returns the script's dominant baseline tag (or its {@code DFLT} fallback) declared by {@code BASE}, if present.
+    /// This identifies the script's natural baseline rather than shifting the glyph coordinate origin.
     public @Nullable BaselineTag defaultBaseline(String openTypeScriptTag, boolean vertical) {
         return baseData == null ? null : baselines().defaultBaseline(openTypeScriptTag, vertical);
     }
 
-    /// Unhinted coordinate in design units at this instance's variation settings.
+    /// Returns the unhinted {@code BASE} coordinate in design units at this instance's variation settings,
+    /// relative to the axis origin ({@code y = 0} for horizontal {@code HorizAxis}; left em-box edge {@code x = 0}
+    /// for vertical {@code VertAxis}), rather than relative to {@link #defaultBaseline(String, boolean)}.
     public java.util.OptionalInt baselineOffset(BaselineTag baseline, String openTypeScriptTag, boolean vertical) {
         return baseData == null ? java.util.OptionalInt.empty()
                 : baselines().baseline(baseline, openTypeScriptTag, vertical, coords);
