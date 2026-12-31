@@ -4,9 +4,11 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
@@ -69,6 +71,12 @@ public final class InputDispatcher {
     public void setPointerFilter(@Nullable Predicate<PointerEvent> filter) {
         runtime.checkThread();
         pointers.setPointerFilter(filter);
+    }
+
+    /// Registers an {@link EffectScope}-bound listener invoked when a pointer press lands outside {@code widget}.
+    public Subscription onOutsidePointerPress(EffectScope scope, Widget widget, Consumer<PointerEvent> listener) {
+        runtime.checkThread();
+        return pointers.registerOutsidePress(scope, widget, listener);
     }
 
     /// Pointer arbitration for this writer.

@@ -71,6 +71,7 @@ import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
+import org.glavo.oruto.core.spec.WidgetDirective;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleInspection;
@@ -350,6 +351,20 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
             setup.accept(activeScope);
         }
         return this;
+    }
+
+    /// Attaches a reusable zero-wrapper {@link WidgetDirective} directly to this widget.
+    public final Widget use(WidgetDirective directive) {
+        Objects.requireNonNull(directive, "directive").attach(this);
+        return this;
+    }
+
+    /// Returns the logical parent widget, crossing portal boundaries back to the owning portal.
+    public final @Nullable Widget logicalParent() {
+        if (this instanceof MovableContent mc && mc.logicalOwner() != null) {
+            return mc.logicalOwner();
+        }
+        return parent;
     }
 
     /// Runs {@link #onActivate(EffectScope)} and all registered {@link #whenActive(Consumer)} callbacks.

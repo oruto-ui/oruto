@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
@@ -367,6 +368,21 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     public InputDispatcher inputDispatcher() {
         checkThread();
         return input;
+    }
+
+    /// Registers an {@link EffectScope}-bound listener invoked when a pointer press lands outside
+    /// {@code widget}'s subtree (including logical portal descendants) while active and unblocked.
+    public org.glavo.oruto.base.reactive.Subscription onOutsidePointerPress(
+            EffectScope scope, Widget widget, Consumer<org.glavo.oruto.core.input.PointerEvent> listener) {
+        checkThread();
+        return input.onOutsidePointerPress(scope, widget, listener);
+    }
+
+    /// Registers an {@link EffectScope}-bound action invoked when a pointer press lands outside {@code widget}.
+    public org.glavo.oruto.base.reactive.Subscription onOutsidePointerPress(
+            EffectScope scope, Widget widget, Runnable action) {
+        Objects.requireNonNull(action, "action");
+        return onOutsidePointerPress(scope, widget, _ -> action.run());
     }
 
     /// In-app drag and drop coordinator.

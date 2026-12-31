@@ -281,4 +281,9 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     public final S whenActive(Consumer<EffectScope> setup) {
         return withModifiers(modifiers.withWhenActive(setup));
     }
+
+    /// Attaches a reusable zero-wrapper {@link WidgetDirective} to the materialized widget.
+    public final S use(WidgetDirective directive) {
+        return withModifiers(modifiers.withDirective(directive));
+    }
 }

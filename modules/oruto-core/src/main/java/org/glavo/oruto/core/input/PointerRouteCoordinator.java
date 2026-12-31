@@ -3,7 +3,10 @@ package org.glavo.oruto.core.input;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UIRuntime;
@@ -61,8 +64,30 @@ final class PointerRouteCoordinator {
     private @Nullable PartId lastClickPart;
     /// Surface on which the previous press was routed.
     private long clickSurface;
+    /// Scope-bound listener notified when a pointer press lands outside {@link #widget}.
+    @NotNullByDefault
+    private static final class OutsidePressEntry {
+        /// Lifetime governing automatic unregistration and pause gating.
+        final EffectScope scope;
+        /// Target widget defining the "inside" subtree.
+        final Widget widget;
+        /// Listener invoked when an unblocked outside press occurs.
+        final Consumer<PointerEvent> listener;
+        /// False once removed via unsubscribe or scope disposal.
+        boolean active = true;
+
+        /// Creates a live outside-press registration.
+        OutsidePressEntry(EffectScope scope, Widget widget, Consumer<PointerEvent> listener) {
+            this.scope = scope;
+            this.widget = widget;
+            this.listener = listener;
+        }
+    }
+
     /// Small list of active pointers. Integer IDs are never boxed.
     private final List<Capture> captures = new ArrayList<>();
+    /// Scope-bound outside-press observers checked only on uncaptured pointer downs.
+    private final ArrayList<OutsidePressEntry> outsidePressObservers = new ArrayList<>();
     /// Pointer cursor shared across synchronous routes.
     private final RoutedEventContext<PointerEvent> pointer = new RoutedEventContext<>();
     /// Tracks whether the most recent routePointer call had default prevented.
@@ -82,6 +107,30 @@ final class PointerRouteCoordinator {
     PointerRouteCoordinator(InputDispatcher dispatcher, UIRuntime runtime) {
         this.dispatcher = dispatcher;
         this.runtime = runtime;
+    }
+
+    /// Registers an {@link EffectScope}-bound listener invoked on unblocked presses outside {@code widget}.
+    Subscription registerOutsidePress(EffectScope scope, Widget widget, Consumer<PointerEvent> listener) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(widget, "widget");
+        Objects.requireNonNull(listener, "listener");
+        if (scope.isDisposed()) {
+            throw new IllegalStateException("EffectScope is disposed");
+        }
+        var entry = new OutsidePressEntry(scope, widget, listener);
+        outsidePressObservers.add(entry);
+        Subscription cleanup = scope.onDispose(() -> removeOutsidePress(entry));
+        return () -> {
+            removeOutsidePress(entry);
+            cleanup.unsubscribe();
+        };
+    }
+
+    /// Removes an outside-press observer entry idempotently.
+    private void removeOutsidePress(OutsidePressEntry entry) {
+        if (!entry.active) return;
+        entry.active = false;
+        outsidePressObservers.remove(entry);
     }
 
     /// Installs or clears the pre-routing pointer filter.
@@ -329,6 +378,21 @@ final class PointerRouteCoordinator {
                 @Nullable Widget owner = target;
                 while (owner != null && owner != overlay) owner = owner.parent();
                 if (owner == null) overlay.onOutsidePress();
+            }
+            if (!outsidePressObservers.isEmpty()) {
+                var snapshot = List.copyOf(outsidePressObservers);
+                for (int i = 0; i < snapshot.size(); i++) {
+                    var entry = snapshot.get(i);
+                    if (!entry.active || entry.scope.isDisposed() || entry.scope.isPaused()
+                            || !entry.widget.isMounted() || !entry.widget.isSubtreeActive()
+                            || frame.isBlocked(entry.widget, null, pose)) {
+                        continue;
+                    }
+                    // Follow logicalParent() so presses inside portaled descendants count as inside.
+                    @Nullable Widget owner = target;
+                    while (owner != null && owner != entry.widget) owner = owner.logicalParent();
+                    if (owner == null) entry.listener.accept(event);
+                }
             }
         }
         boolean transform = event.action() == PointerAction.MAGNIFY || event.action() == PointerAction.ROTATE;
