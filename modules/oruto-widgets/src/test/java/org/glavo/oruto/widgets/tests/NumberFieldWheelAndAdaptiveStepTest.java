@@ -59,7 +59,7 @@ final class NumberFieldWheelAndAdaptiveStepTest {
             ui.focusManager().requestFocus(new FocusTarget(field.input(), null), false);
             ui.commitFrame(16_000_000L);
 
-            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.UP, null, 0, 0L));
+            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.UP, null, null, false, null, 0, 0L));
             assertEquals(51.0, field.value());
         }
 
@@ -71,7 +71,7 @@ final class NumberFieldWheelAndAdaptiveStepTest {
             ui.focusManager().requestFocus(new FocusTarget(hundred.input(), null), false);
             ui.commitFrame(16_000_000L);
 
-            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.UP, null, 0, 0L));
+            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.UP, null, null, false, null, 0, 0L));
             assertEquals(110.0, hundred.value());
 
             var down = NumberFieldWidget.of(100).step(1).adaptiveStep(true);
@@ -80,7 +80,7 @@ final class NumberFieldWheelAndAdaptiveStepTest {
             ui.focusManager().requestFocus(new FocusTarget(down.input(), null), false);
             ui.commitFrame(48_000_000L);
 
-            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.DOWN, null, 0, 0L));
+            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.DOWN, null, null, false, null, 0, 0L));
             assertEquals(99.0, down.value());
         }
     }

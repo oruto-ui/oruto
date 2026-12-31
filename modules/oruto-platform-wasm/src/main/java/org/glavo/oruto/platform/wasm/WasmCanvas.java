@@ -269,9 +269,17 @@ public final class WasmCanvas implements AutoCloseable {
             }
             case "key" -> {
                 String text = event.get("text", String.class);
+                int hid = JSObject.hasOwn(event, "hidUsageCode") ? event.get("hidUsageCode", Integer.class) : 0;
+                @Nullable String logical = JSObject.hasOwn(event, "logicalCharacter")
+                        ? event.get("logicalCharacter", String.class) : null;
+                @Nullable String shifted = JSObject.hasOwn(event, "shiftedLogicalCharacter")
+                        ? event.get("shiftedLogicalCharacter", String.class) : null;
+                boolean altGraph = JSObject.hasOwn(event, "altGraph") && event.get("altGraph", Boolean.class);
                 window.key(new HostKeyEvent(HostKeyAction.valueOf(event.get("action", String.class)),
                         event.get("code", Integer.class), 0, text.isEmpty() ? null : text,
-                        event.get("modifiers", Integer.class), host.nanoTime()));
+                        event.get("modifiers", Integer.class), host.nanoTime(),
+                        hid, logical != null && !logical.isEmpty() ? logical : null,
+                        shifted != null && !shifted.isEmpty() ? shifted : null, altGraph));
             }
         }
     }

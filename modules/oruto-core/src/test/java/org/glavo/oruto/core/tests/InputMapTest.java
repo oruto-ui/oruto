@@ -60,18 +60,18 @@ final class InputMapTest {
             ui.focusManager().requestFocus(new FocusTarget(b1, null), false);
 
             // Unbind tombstone suppresses CONTROL_DEFAULT Enter activation.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ENTER, null, 0, 2L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ENTER, null, null, false, null, 0, 2L));
             assertEquals(0, clicks.get());
 
             // Space still falls through to CONTROL_DEFAULT.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, " ", 0, 3L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, null, null, false, " ", 0, 3L));
             assertEquals(1, clicks.get());
 
             // Specificity: exact Ctrl+Shift+Left (+100) beats Ctrl+ANY(Shift)+Left (+1).
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null,
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, null, false, null,
                     KeyEvent.CTRL | KeyEvent.SHIFT, 4L));
             assertEquals(100, customHits.get());
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null,
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, null, false, null,
                     KeyEvent.CTRL, 5L));
             assertEquals(101, customHits.get());
         }
@@ -98,7 +98,7 @@ final class InputMapTest {
             ui.commitFrame(1L);
             ui.focusManager().requestFocus(new FocusTarget(btn, null), false);
 
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.K, null, KeyEvent.CTRL, 2L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.K, null, null, false, null, KeyEvent.CTRL, 2L));
             assertEquals(1, controlHits.get());
             assertEquals(0, windowHits.get(), "bindWithOverride must claim ShortcutOverrideEvent before window accelerator");
         }
@@ -115,17 +115,17 @@ final class InputMapTest {
 
             // Emacs Ctrl+A jumps to line start (0).
             input.select(5, 5);
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, KeyEvent.CTRL, 2L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, null, false, null, KeyEvent.CTRL, 2L));
             assertEquals(0, input.selectionStartUTF16());
             assertEquals(0, input.selectionEndUTF16());
 
             // Emacs Ctrl+E jumps to end of line.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.E, null, KeyEvent.CTRL, 3L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.E, null, null, false, null, KeyEvent.CTRL, 3L));
             assertEquals(11, input.selectionStartUTF16());
 
             // Emacs Ctrl+K kills to end of line from caret 5.
             input.select(5, 5);
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.K, null, KeyEvent.CTRL, 4L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.K, null, null, false, null, KeyEvent.CTRL, 4L));
             assertEquals("hello", input.text());
         }
 
@@ -137,7 +137,7 @@ final class InputMapTest {
             ui.commitFrame(1L);
             ui.focusManager().requestFocus(new FocusTarget(macInput, null), false);
             macInput.select(7, 7);
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.ALT, 5L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, null, false, null, KeyEvent.ALT, 5L));
             assertTrue(macInput.selectionStartUTF16() <= 4, "Alt+Left should jump left by a word on MACOS preset");
         }
     }

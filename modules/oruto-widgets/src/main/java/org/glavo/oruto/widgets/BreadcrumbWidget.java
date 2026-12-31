@@ -38,7 +38,8 @@ public final class BreadcrumbWidget extends Component {
             if (i == 1 && items.size() > limit) {
                 int end = items.size() - limit + 1;
                 var menu = items.subList(i, end).stream()
-                        .map(item -> new MenuItem(item.label(), "", item.action() == null, item.action())).toList();
+                        .map(item -> item.action() == null ? MenuItem.disabled(item.label())
+                                : MenuItem.of(item.label(), item.action())).toList();
                 parts.add(MenuWidget.of("...", menu));
                 i = end - 1;
                 continue;

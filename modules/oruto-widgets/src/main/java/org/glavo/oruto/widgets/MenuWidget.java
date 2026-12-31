@@ -29,6 +29,31 @@ public final class MenuWidget extends PopupChoice<MenuWidget> implements HoverBo
         return true;
     }
 
+    @Override String labelAt(int i) {
+        if (boundActions != null && i >= 0 && i < boundActions.size()) {
+            var action = boundActions.get(i);
+            if (action != null) return action.label().peek();
+        }
+        return super.labelAt(i);
+    }
+
+    @Override protected void onMount() {
+        super.onMount();
+        if (boundActions != null) {
+            var actions = boundActions;
+            watchLayout(() -> {
+                for (var action : actions) {
+                    if (action == null) continue;
+                    action.label().get();
+                    action.enabled().get();
+                    action.checkState().get();
+                    action.role().get();
+                    action.accelerator().get();
+                }
+            });
+        }
+    }
+
     @Override int parentIndex(int i) { return i < 0 ? -1 : parents[i]; }
     @Override public boolean isMenuBarItem() { return bar != null; }
     @Override int rootCount() { return roots; }
@@ -83,6 +108,20 @@ public final class MenuWidget extends PopupChoice<MenuWidget> implements HoverBo
             offset = end;
         }
         semanticName(title);
+        if (this.boundActions != null) {
+            var actions = this.boundActions;
+            attachMountEffect(scope -> {
+                for (var action : actions) {
+                    if (action != null && action.isFocusedValueAction()) {
+                        action.bindFocusedValues(scope, runtime().focusManager().focusedValuesSignal(),
+                                task -> {
+                                    if (runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) task.run();
+                                    else runtime().scheduleAfterCommit(task);
+                                });
+                    }
+                }
+            });
+        }
     }
 
     /// Builds a command group with a trigger.
@@ -139,7 +178,6 @@ public final class MenuWidget extends PopupChoice<MenuWidget> implements HoverBo
         var acc = boundActions != null && i >= 0 && i < boundActions.size() && boundActions.get(i) != null
                 ? boundActions.get(i).accelerator().peek()
                 : item.accelerator();
-        if (acc == null && !item.shortcut().isEmpty()) return item.shortcut();
         if (acc == null) return "";
         var etiquette = environment().get(org.glavo.oruto.theme.PlatformEtiquette.KEY);
         return acc.formatDisplay(

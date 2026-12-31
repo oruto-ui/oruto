@@ -141,6 +141,10 @@ public final class AndroidKeyMapper {
                 text = Character.toString(cp);
             }
         }
-        return new HostKeyEvent(hostAction, mapVirtualKey(keyCode), keyCode, text, modifiers, eventTimeNanos);
+        @Nullable String logical = (unicodeChar & COMBINING_ACCENT) == 0 && unicodeChar > 0
+                && Character.isValidCodePoint(unicodeChar) && !Character.isISOControl(unicodeChar)
+                ? Character.toString(unicodeChar) : null;
+        return new HostKeyEvent(hostAction, mapVirtualKey(keyCode), keyCode, text, modifiers, eventTimeNanos,
+                0, logical, null, false);
     }
 }

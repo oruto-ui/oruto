@@ -436,7 +436,7 @@ public final class VtInputParser {
 
     /// Emits a key-down event to the registered listener.
     private void emitKey(int vk, @Nullable String text, int mods, long ts) {
-        listener.onKey(new HostKeyEvent(HostKeyAction.DOWN, vk, 0, text, mods, ts));
+        listener.onKey(new HostKeyEvent(HostKeyAction.DOWN, vk, 0, text, mods, ts, 0, text, null, false));
     }
 
     /// Parses the optional xterm modifier parameter from CSI sequences such as `1;5`.

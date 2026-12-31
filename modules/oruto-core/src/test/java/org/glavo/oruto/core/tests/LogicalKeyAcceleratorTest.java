@@ -73,8 +73,8 @@ final class LogicalKeyAcceleratorTest {
 
     @Test
     void leftAndRightModifiersAndCharacterPatternsMatchPrecisely() {
-        var leftShiftEvent = new KeyEvent(KeyAction.DOWN, PhysicalKey.SHIFT_LEFT, null, KeyEvent.SHIFT, 1L);
-        var rightShiftEvent = new KeyEvent(KeyAction.DOWN, PhysicalKey.SHIFT_RIGHT, null, KeyEvent.SHIFT, 2L);
+        var leftShiftEvent = new KeyEvent(KeyAction.DOWN, PhysicalKey.SHIFT_LEFT, null, null, false, null, KeyEvent.SHIFT, 1L);
+        var rightShiftEvent = new KeyEvent(KeyAction.DOWN, PhysicalKey.SHIFT_RIGHT, null, null, false, null, KeyEvent.SHIFT, 2L);
 
         assertTrue(KeyPattern.down(PhysicalKey.SHIFT_LEFT, ModifierSpec.ANY).matches(leftShiftEvent, KeyEvent.CTRL));
         assertFalse(KeyPattern.down(PhysicalKey.SHIFT_LEFT, ModifierSpec.ANY).matches(rightShiftEvent, KeyEvent.CTRL));

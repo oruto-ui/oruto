@@ -117,8 +117,12 @@ public final class XDGKeymap {
             else if (Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
                     && (cp < 0xd800 || cp > 0xdfff)) text = Character.toString(cp);
         }
+        @Nullable String logical = (cp > 0 && Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
+                && (cp < 0xd800 || cp > 0xdfff)) ? Character.toString(cp) : null;
+        boolean altGraph = (state & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,
-                vk == 0 ? evdev(scan) : vk, scan, text, mask, System.nanoTime());
+                vk == 0 ? evdev(scan) : vk, scan, text, mask, System.nanoTime(),
+                0, logical, null, altGraph);
     }
 
     /// Applies Shift and Caps Lock only to printable keys.

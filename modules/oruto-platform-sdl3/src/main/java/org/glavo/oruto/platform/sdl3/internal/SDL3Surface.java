@@ -124,8 +124,11 @@ abstract class SDL3Surface implements Surface, CursorCapability, HibernationCapa
                 if (target != null) target.onKeyEvent(SDL3InputMapper.key(event, time));
             }
             case EVENT_TEXT_INPUT, EVENT_TEXT_EDITING -> {
-                if (!ime.dispatch(type, event) && type == EVENT_TEXT_INPUT && target != null) target.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0,
-                        SDL3Layouts.text(event), SDL3InputMapper.modifiers(sdl.getModState()), time));
+                if (!ime.dispatch(type, event) && type == EVENT_TEXT_INPUT && target != null) {
+                    String text = SDL3Layouts.text(event);
+                    target.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0,
+                            text, SDL3InputMapper.modifiers(sdl.getModState()), time, 0, null, null, false));
+                }
             }
             default -> {
                 if (target == null) return;

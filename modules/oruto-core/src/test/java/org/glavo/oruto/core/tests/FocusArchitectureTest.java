@@ -8,7 +8,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.core.input.KeyStroke;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -45,7 +45,7 @@ final class FocusArchitectureTest {
 
     /// Sends an unhandled physical navigation command.
     private static void key(UIRuntime ui, PhysicalKey key, int modifiers) {
-        ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, modifiers, 0));
+        ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, null, false, null, modifiers, 0));
     }
 
     /// Reads the current hit bounds rather than guessing the control's position.
@@ -102,7 +102,7 @@ final class FocusArchitectureTest {
         var c = Button.of("c");
         var other = Button.of("d");
         var count = new AtomicInteger();
-        var stroke = new KeyStroke(PhysicalKey.F, KeyEvent.CTRL);
+        var stroke = KeyboardAccelerator.of(PhysicalKey.F, KeyEvent.CTRL);
         var pane = FocusHandle.create().onShortcut(stroke, count::incrementAndGet);
         var last = FocusHandle.create();
         var scope = RowWidget.create().children(a, b, c).focusHandle(pane).focusScope(FocusScopeConfig.pane());

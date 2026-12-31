@@ -113,7 +113,8 @@ public final class XDGKeyboard implements AutoCloseable {
     public HostKeyEvent key(int evdev, boolean down) {
         int code = evdev + 8;
         if (xkb == null || state.equals(NULL)) return XDGKeymap.x11Key(code, 0, rawMask, down);
-        int vk = XDGKeymap.keysym(xkb.i("xkb_state_key_get_one_sym", state, code));
+        int sym = xkb.i("xkb_state_key_get_one_sym", state, code);
+        int vk = XDGKeymap.keysym(sym);
         @Nullable String text = null;
         if (down && (modifiers & 14) == 0) {
             int count = xkb.i("xkb_state_key_get_utf8", state, code, buffer, buffer.byteSize());
@@ -122,8 +123,13 @@ public final class XDGKeyboard implements AutoCloseable {
                 if (!Character.isISOControl(value.codePointAt(0))) text = value;
             }
         }
+        int cp = (sym >>> 24) == 1 ? sym & 0xffffff : sym <= 255 ? sym : 0;
+        @Nullable String logical = Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
+                && cp > 0 && (cp < 0xd800 || cp > 0xdfff) ? Character.toString(cp) : null;
+        boolean altGraph = (rawMask & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,
-                vk != 0 ? vk : XDGKeymap.evdev(evdev), evdev, text, modifiers, System.nanoTime());
+                vk != 0 ? vk : XDGKeymap.evdev(evdev), evdev, text, modifiers, System.nanoTime(),
+                0, logical, null, altGraph);
     }
 
     /// Retires a previous layout before a replacement.

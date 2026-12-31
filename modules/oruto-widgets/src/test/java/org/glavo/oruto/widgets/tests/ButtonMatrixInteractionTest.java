@@ -52,8 +52,8 @@ final class ButtonMatrixInteractionTest {
     }
 
     private static void key(HeadlessTestPlatform h, PhysicalKey key, long ts) {
-        h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, 0, ts));
-        h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, key, null, 0, ts + 1));
+        h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, null, false, null, 0, ts));
+        h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, key, null, null, false, null, 0, ts + 1));
     }
 
     @Test

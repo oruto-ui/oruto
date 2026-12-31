@@ -227,8 +227,8 @@ public final class TabsWidget<K> extends Component implements org.glavo.oruto.co
                 var key = selected.get();
                 var entries = new ArrayList<MenuItem>();
                 for (var item : itemsSource.get()) {
-                    entries.add(new MenuItem(item.label(), "", item.disabled(), () -> select(item.key()),
-                            item.key().equals(key), List.of()));
+                    entries.add(new MenuItem(item.label(), item.disabled(), () -> select(item.key()),
+                            item.key().equals(key), List.of(), org.glavo.oruto.theme.ActionRole.DEFAULT, null));
                 }
                 return List.copyOf(entries);
             }), entries -> entries.isEmpty() ? org.glavo.oruto.core.widgets.BoxWidget.create()

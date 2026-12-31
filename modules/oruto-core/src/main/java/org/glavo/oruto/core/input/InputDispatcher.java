@@ -1,6 +1,7 @@
 package org.glavo.oruto.core.input;
 
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusManager;
 import org.glavo.oruto.core.CommitPhase;
@@ -750,7 +751,11 @@ public final class InputDispatcher {
             if (event.action() == KeyAction.DOWN && !(target instanceof TextInputClient editor && editor.hasPreedit())) {
                 for (@Nullable Widget w = target; w != null; w = w.parent()) {
                     var handle = w.focusHandle();
-                    if (handle != null && handle.runShortcut(event)) return true;
+                    int primaryMask = w.environment().get(Environment.PRIMARY_MODIFIER_MASK);
+                    if (handle != null && handle.matchesShortcut(event, primaryMask)) {
+                        if (w != target && isShortcutOverridden(event, target, w)) break;
+                        if (handle.runShortcut(event, primaryMask)) return true;
+                    }
                 }
             }
             traverse(keyboard, Widget::deliverKey);
@@ -972,8 +977,8 @@ public final class InputDispatcher {
 
     /// Dispatches a synthetic key press/release directly to {@code focus} without altering primary focus.
     private boolean activateTarget(FocusTarget focus, PhysicalKey key, UINavigationEvent event) {
-        var down = new KeyEvent(KeyAction.DOWN, key, null, 0, event.timestampNanos());
-        var up = new KeyEvent(KeyAction.UP, key, null, 0, event.timestampNanos());
+        var down = new KeyEvent(KeyAction.DOWN, key, LogicalKey.named(key), null, false, null, 0, event.timestampNanos());
+        var up = new KeyEvent(KeyAction.UP, key, LogicalKey.named(key), null, false, null, 0, event.timestampNanos());
         boolean consumed = deliverSyntheticKey(focus, down);
         deliverSyntheticKey(focus, up);
         return consumed;
@@ -994,10 +999,26 @@ public final class InputDispatcher {
         }
     }
 
+    /// Bubbles a {@link ShortcutOverrideEvent} from {@code target} up to (excluding) {@code owner}.
+    private static boolean isShortcutOverridden(KeyEvent event, Widget target, Widget owner) {
+        var overrideEvent = new ShortcutOverrideEvent(event, target);
+        for (@Nullable Widget cur = target; cur != null && cur != owner; cur = cur.parent()) {
+            var handler = cur.shortcutOverrideHandler();
+            if (handler != null) {
+                handler.accept(overrideEvent);
+                if (overrideEvent.isOverridden()) return true;
+            }
+            if (cur instanceof Control<?, ?> control && control.claimsInputMapOverride(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Reuses control behavior without changing host input modality.
     private boolean activate(PhysicalKey key, UINavigationEvent event) {
-        boolean consumed = keyEvent(new KeyEvent(KeyAction.DOWN, key, null, 0, event.timestampNanos()), true);
-        keyEvent(new KeyEvent(KeyAction.UP, key, null, 0, event.timestampNanos()));
+        boolean consumed = keyEvent(new KeyEvent(KeyAction.DOWN, key, LogicalKey.named(key), null, false, null, 0, event.timestampNanos()), true);
+        keyEvent(new KeyEvent(KeyAction.UP, key, LogicalKey.named(key), null, false, null, 0, event.timestampNanos()));
         return consumed;
     }
 

@@ -56,7 +56,7 @@ final class DualModeFocusEditTest {
                 assertEquals(lower, manager.currentFocus());
             }
             send(ui, CONFIRM);
-            assertTrue(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 2)));
+            assertTrue(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, null, 0, 2)));
             assertFalse(manager.isEditing());
             assertEquals(lower, manager.currentFocus());
         }

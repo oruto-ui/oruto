@@ -120,8 +120,9 @@ public final class AndroidIME implements IMEInputCapability {
         if (options.mode() == IMEInputMode.PASSWORD) {
             for (int i = 0; i < text.length();) {
                 int cp = text.codePointAt(i);
+                String ch = Character.toString(cp);
                 passwordTextSink.accept(new HostKeyEvent(
-                        HostKeyAction.DOWN, 0, 0, Character.toString(cp), 0, timestampNanos));
+                        HostKeyAction.DOWN, 0, 0, ch, 0, timestampNanos, 0, ch, null, false));
                 i += Character.charCount(cp);
             }
             return;

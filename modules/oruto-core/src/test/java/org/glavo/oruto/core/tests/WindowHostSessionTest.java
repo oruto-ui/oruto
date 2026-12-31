@@ -334,7 +334,7 @@ final class WindowHostSessionTest {
         var popup = session.openPopup(anchor, new Size(60, 40), button);
         popup.runtime().focusManager().requestFocus(new org.glavo.oruto.core.focus.FocusTarget(button), true);
         ((Host) popup.surface()).listener().onKeyEvent(
-                new org.glavo.oruto.spi.surface.HostKeyEvent(org.glavo.oruto.spi.surface.HostKeyAction.DOWN, 27, 1, null, 0, host.nanoTime()));
+                new org.glavo.oruto.spi.surface.HostKeyEvent(org.glavo.oruto.spi.surface.HostKeyAction.DOWN, 27, 1, null, 0, host.nanoTime(), 0x29, null, null, false));
         while (!posted.isEmpty()) posted.removeFirst().run();
         assertTrue(((Host) popup.surface()).closed);
         session.close();
@@ -382,18 +382,18 @@ final class WindowHostSessionTest {
             popup.commit();
 
             long now = host.nanoTime();
-            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "a", 0, now));
-            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "b", 0, now));
-            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 8, 14, null, 0, now));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "a", 0, now, 0, "a", null, false));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "b", 0, now, 0, "b", null, false));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 8, 14, null, 0, now, 0x2A, null, null, false));
             assertEquals("a", popupField.text());
             assertEquals("", ownerField.text());
 
-            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 27, 1, null, 0, now));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 27, 1, null, 0, now, 0x29, null, null, false));
             while (!posted.isEmpty()) posted.removeFirst().run();
             assertTrue(((Host) popup.surface()).closed);
             assertTrue(ownerImeActive[0]);
 
-            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "z", 0, now));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "z", 0, now, 0, "z", null, false));
             assertEquals("z", ownerField.text());
             assertEquals("a", popupField.text());
         }

@@ -303,8 +303,8 @@ class WebView2LiveTest {
                         } else if (stage[0] == 2 && argb == 0xff0000ff && frame.width() == 240) {
                             assertEquals(150, frame.height());
                             stage[0]++;
-                            engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.UNKNOWN, "a", 0, host.nanoTime()));
-                            engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, null, 0, host.nanoTime()));
+                            engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.UNKNOWN, null, null, false, "a", 0, host.nanoTime()));
+                            engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, null, null, false, null, 0, host.nanoTime()));
                             engine.sendIMEEvent(new IMEEvent(IMEEventKind.COMMIT, "b", -1, -1, List.of(), 1, 1));
                         } else if (stage[0] == 3 && argb == 0xff00ff00) {
                             stage[0]++;

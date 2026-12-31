@@ -193,7 +193,7 @@ final class HostCapabilitiesIntegrationTest {
             assertNotNull(host.anchor);
             assertEquals("aAc", field.displayText());
             assertEquals("abc", field.text());
-            var enter = new HostKeyEvent(HostKeyAction.DOWN, 13, 0, null, 0, 0);
+            var enter = new HostKeyEvent(HostKeyAction.DOWN, 13, 0, null, 0, 0, 0x28, null, null, false);
             session.onKeyEvent(enter);
             assertEquals(0, submitted.get());
             assertEquals("aAc", field.text());
@@ -244,7 +244,11 @@ final class HostCapabilitiesIntegrationTest {
             boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
             int primary = mac ? KeyEvent.META : KeyEvent.CTRL;
             Consumer<Integer> shortcut = key ->
-                    session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, key, 0, null, primary, 0));
+                    session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, key, 0, null, primary, 0,
+                            key >= 'A' && key <= 'Z' ? 0x04 + (key - 'A') : 0,
+                            key >= 'A' && key <= 'Z' ? String.valueOf((char) (key + 32)) : null,
+                            key >= 'A' && key <= 'Z' ? String.valueOf((char) key.intValue()) : null,
+                            false));
             shortcut.accept(67);
             assertEquals("ell", host.data.getText());
             shortcut.accept(88);

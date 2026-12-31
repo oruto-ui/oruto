@@ -61,7 +61,7 @@ final class ShortcutOverrideTest {
 
             // Focus overridingChild -> ShortcutOverride wins, window accelerator must not fire.
             ui.focusManager().requestFocus(new FocusTarget(overridingChild, null), false);
-            var ctrlC = new KeyEvent(KeyAction.DOWN, PhysicalKey.C, null, KeyEvent.CTRL, 0L);
+            var ctrlC = new KeyEvent(KeyAction.DOWN, PhysicalKey.C, null, null, false, null, KeyEvent.CTRL, 0L);
             assertTrue(ui.inputDispatcher().dispatchConsumed(ctrlC));
             assertEquals(0, windowHits.get());
             assertEquals(1, childKeys.get());
@@ -96,7 +96,7 @@ final class ShortcutOverrideTest {
             ui.mount(new EnvironmentProvider(env, root));
             ui.commitFrame(0L);
 
-            var ctrlS = new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, KeyEvent.CTRL, 0L);
+            var ctrlS = new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, null, KeyEvent.CTRL, 0L);
             assertFalse(ui.inputDispatcher().dispatchConsumed(ctrlS));
             assertEquals(0, hitsA.get());
             assertEquals(0, hitsB.get());

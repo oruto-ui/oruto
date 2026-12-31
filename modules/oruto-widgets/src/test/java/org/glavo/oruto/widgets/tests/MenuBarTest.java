@@ -39,7 +39,11 @@ final class MenuBarTest {
     @Test void navigate() {
         try (var app = host()) {
             var calls = new AtomicInteger();
-            var leaf = MenuItem.checkbox("Enabled", "Cmd+E", true, calls::incrementAndGet);
+            var leaf = MenuItem.checkbox("Enabled",
+                    org.glavo.oruto.core.input.KeyboardAccelerator.of(
+                            org.glavo.oruto.core.input.PhysicalKey.E,
+                            org.glavo.oruto.core.input.KeyEvent.META),
+                    true, calls::incrementAndGet);
             app.mount(ColumnWidget.create().children(MenuBarWidget.of(List.of(
                     new MenuBarMenu("File", List.of(MenuItem.of("Save", calls::incrementAndGet))),
                     new MenuBarMenu("View", List.of(MenuItem.submenu("More", List.of(leaf))))))));
@@ -137,7 +141,7 @@ final class MenuBarTest {
     @Test void adaptiveLeadingGutterAndPanelPadding() {
         try (var app = host()) {
             var menu = MenuWidget.of("File", List.of(MenuItem.of("New", () -> {}), MenuItem.separator(),
-                    MenuItem.checkbox("Visible", "", true, () -> {})));
+                    MenuItem.checkbox("Visible", true, () -> {})));
             app.mount(ColumnWidget.create().children(menu));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "File")));
             var parts = menu.subParts();
@@ -155,7 +159,7 @@ final class MenuBarTest {
     private static float flyoutWidth(boolean checked) {
         String command = "A Very Long Submenu Command Label";
         try (var app = HeadlessTestPlatform.create(new Size(720, 320), 1, Color.WHITE)) {
-            var leaf = MenuItem.checkbox(command, "", checked, () -> {});
+            var leaf = MenuItem.checkbox(command, checked, () -> {});
             var branch = MenuItem.submenu("More", List.of(leaf));
             app.mount(ColumnWidget.create().children(MenuBarWidget.of(List.of(new MenuBarMenu("View", List.of(branch))))));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")));

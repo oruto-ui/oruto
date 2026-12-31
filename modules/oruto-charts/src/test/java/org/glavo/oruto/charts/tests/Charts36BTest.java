@@ -343,7 +343,7 @@ final class Charts36BTest {
             assertEquals(1, changes.get());
 
             app.runtime().inputDispatcher().dispatch(new KeyEvent(
-                    KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 40_000_000L));
+                    KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, null, 0, 40_000_000L));
             app.commit();
             assertNull(selSig.peek(), "Escape must clear active selection");
         }

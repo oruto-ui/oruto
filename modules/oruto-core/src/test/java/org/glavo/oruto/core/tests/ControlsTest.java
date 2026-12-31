@@ -43,7 +43,7 @@ final class ControlsTest {
 
     /// Dispatches one keyboard gesture against the active focus.
     private static void press(UIRuntime ui, PhysicalKey key) {
-        ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, 0, 1));
+        ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, null, false, null, 0, 1));
     }
 
     /// Dispatches a sample on the track center line.
@@ -74,8 +74,8 @@ final class ControlsTest {
                     new TextEditTransaction(session, revision, 2, 0, 0, "X", "", 1, 1)));
             assertEquals(revision + 1, field.editRevision());
             press(ui, PhysicalKey.ENTER);
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.REPEAT, PhysicalKey.ENTER, null, 0, 2));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ENTER, null, 0, 3));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.REPEAT, PhysicalKey.ENTER, null, null, false, null, 0, 2));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ENTER, null, null, false, null, 0, 3));
             assertEquals("ABC", field.text());
             assertFalse(field.hasPreedit());
             assertEquals(0, submitted.get());
@@ -278,12 +278,12 @@ final class ControlsTest {
         field.style(s -> s.fontSize(20));
         try (var ui = mount(field)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, KeyEvent.CTRL, 1));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, null, false, null, KeyEvent.CTRL, 1));
             assertEquals(0, field.selectionStartUTF16());
             assertEquals(6, field.selectionEndUTF16());
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.HOME, null, 0, 2));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, KeyEvent.SHIFT, 3));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, KeyEvent.SHIFT, 4));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.HOME, null, null, false, null, 0, 2));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, null, false, null, KeyEvent.SHIFT, 3));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, null, false, null, KeyEvent.SHIFT, 4));
             assertEquals(0, field.selectionStartUTF16());
             assertEquals(2, field.selectionEndUTF16());
             assertTrue(field.performAction(null, SemanticAction.SET_TEXT, "line1\r\nline2"));
@@ -345,11 +345,11 @@ final class ControlsTest {
         var field = TextInput.of("hello world").fonts(TestFonts.chain());
         try (var ui = mount(field)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.SHIFT, 1));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, null, false, null, KeyEvent.SHIFT, 1));
             assertEquals(10, field.selectionStartUTF16());
             assertEquals(11, field.selectionEndUTF16());
             // Ctrl+Tab and Alt+Space must not be consumed by keyboard navigation or text insertion.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, "\t", 0, 2));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, null, null, false, "\t", 0, 2));
             assertEquals("hello world", field.text());
             field.select(field.text().length(), field.text().length());
             field.applyIMEEvent(new org.glavo.oruto.spi.ime.IMEEvent(
@@ -358,7 +358,7 @@ final class ControlsTest {
             // Password mode hides word boundaries from Ctrl+Left.
             field.passwordMode(true);
             field.select(field.text().length(), field.text().length());
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.CTRL, 3));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, null, false, null, KeyEvent.CTRL, 3));
             assertEquals(0, field.selectionStartUTF16());
         }
     }

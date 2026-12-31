@@ -105,8 +105,8 @@ final class SubControlPartialDamageTest {
             prev = java.util.Objects.requireNonNull(h.runtime().lastScene());
             calendar.resetDayCellRecordCount();
 
-            h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, 0, 10L));
-            h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.RIGHT, null, 0, 11L));
+            h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, null, false, null, 0, 10L));
+            h.runtime().inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.RIGHT, null, null, false, null, 0, 11L));
             h.commit();
 
             var next = java.util.Objects.requireNonNull(h.runtime().lastScene());

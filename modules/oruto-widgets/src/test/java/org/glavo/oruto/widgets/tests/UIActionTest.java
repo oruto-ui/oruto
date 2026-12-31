@@ -77,4 +77,54 @@ final class UIActionTest {
             assertEquals(AppMenuRole.APPLICATION_SPECIFIC, appItem.role());
         }
     }
+
+    /// Verifies reactive UIAction updates on Menu, CommandBar, CommandPalette, and FocusedValues tracking.
+    @Test void reactiveActionsAndFocusedValues() {
+        var key = org.glavo.oruto.core.focus.FocusedValueKey.<String>of("docId");
+        var invoked = new java.util.ArrayList<String>();
+        var save = UIAction.of("doc.save", "Save", () -> invoked.add("save")).checkable(true);
+        var export = UIAction.forFocusedValue("doc.export", "Export", key, invoked::add);
+
+        var bar = new CommandBarWidget().primaryActions(List.of(save, export));
+        var menu = MenuWidget.ofActions("Doc", List.of(save, export));
+        var palette = org.glavo.oruto.widgets.CommandPaletteWidget.ofActions(List.of(save, export));
+
+        var docA = org.glavo.oruto.core.widgets.BoxWidget.create().fixedSize(60, 40).focusable(true).focusedValue(key, "A");
+        var docB = org.glavo.oruto.core.widgets.BoxWidget.create().fixedSize(60, 40).focusable(true);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(400, 300), 1f, Color.WHITE);
+            ui.mount(new EnvironmentProvider(Environment.empty(), ColumnWidget.create().children(bar, menu, palette, docA, docB)));
+            ui.commitFrame(0L);
+
+            assertFalse(export.isEnabled());
+            assertTrue(ui.focusManager().requestFocus(new org.glavo.oruto.core.focus.FocusTarget(docA), true));
+            ui.commitFrame(16_000_000L);
+            assertTrue(export.isEnabled());
+            assertTrue(export.trigger());
+            assertEquals(List.of("A"), invoked);
+
+            // Moving focus to a widget without the key disables the command automatically.
+            assertTrue(ui.focusManager().requestFocus(new org.glavo.oruto.core.focus.FocusTarget(docB), true));
+            ui.commitFrame(32_000_000L);
+            assertFalse(export.isEnabled());
+            assertFalse(export.trigger());
+            assertEquals(List.of("A"), invoked);
+
+            // Mutating label/enabled/checked updates live Menu and CommandBar children without rebuild.
+            save.label().set("Save Copy");
+            save.checked(true);
+            save.enabled().set(false);
+            ui.commitFrame(48_000_000L);
+            var barBtn = (ActionButtonWidget) bar.children().getFirst();
+            assertEquals("Save Copy", barBtn.label());
+            assertTrue(barBtn.isDisabled());
+            assertEquals(CheckState.CHECKED, save.checkState().peek());
+
+            palette.open();
+            ui.commitFrame(64_000_000L);
+            assertTrue(palette.isOpen());
+            palette.close();
+        }
+    }
 }

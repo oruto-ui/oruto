@@ -59,7 +59,12 @@ public final class MenuBarWidget extends Component {
             var item = items.get(index);
             String id = prefix + "-" + index;
             if (item.action() != null && !item.disabled()) actions.put(id, item.action());
-            return new AppMenuItem(id, item.label(), item.shortcut(), item.disabled(), item.checked(),
+            var acc = item.accelerator();
+            var etiquette = org.glavo.oruto.theme.PlatformEtiquette.current();
+            String shortcut = acc == null ? "" : acc.formatDisplay(
+                    etiquette.primaryModifierMask(),
+                    etiquette.primaryModifierMask() == org.glavo.oruto.core.input.KeyEvent.META);
+            return new AppMenuItem(id, item.label(), shortcut, item.disabled(), item.checked(),
                     item.action() == null && item.children().isEmpty(), descriptors(item.children(), actions, id));
         }).toList();
     }

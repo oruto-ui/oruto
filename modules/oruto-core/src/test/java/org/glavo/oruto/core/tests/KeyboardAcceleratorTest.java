@@ -63,29 +63,29 @@ final class KeyboardAcceleratorTest {
             ui.commitFrame(0L);
 
             // Window accelerator fires without focus.
-            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, "", KeyEvent.CTRL, 1L)));
+            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, "", KeyEvent.CTRL, 1L)));
             assertEquals(1, winCount.get());
 
             // FOCUS_SUBTREE does not fire outside subtree.
-            assertFalse(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.R, "", KeyEvent.CTRL, 2L)));
+            assertFalse(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.R, null, null, false, "", KeyEvent.CTRL, 2L)));
             assertEquals(0, subCount.get());
 
             // FOCUS_SUBTREE fires when focus is inside subtree.
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(subTarget), FocusOrigin.KEYBOARD));
-            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.R, "", KeyEvent.CTRL, 3L)));
+            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.R, null, null, false, "", KeyEvent.CTRL, 3L)));
             assertEquals(1, subCount.get());
 
             // Inside TextInput: bare 'A' must NOT fire, Ctrl+S still fires.
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(editor), FocusOrigin.KEYBOARD));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, "a", 0, 4L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, null, false, "a", 0, 4L));
             assertEquals(0, bareCount.get());
-            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, "", KeyEvent.CTRL, 5L)));
+            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, "", KeyEvent.CTRL, 5L)));
             assertEquals(2, winCount.get());
 
             // Disabled owner does not fire.
             owner.disabled(true);
             ui.commitFrame(16_000_000L);
-            assertFalse(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, "", KeyEvent.CTRL, 6L)));
+            assertFalse(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, "", KeyEvent.CTRL, 6L)));
             assertEquals(2, winCount.get());
 
             // Modal barrier blocks accelerators outside the modal.
@@ -97,7 +97,7 @@ final class KeyboardAcceleratorTest {
                     modalOwner, modalOverlay);
             ui.mount(modalRoot);
             ui.commitFrame(32_000_000L);
-            assertFalse(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, "", KeyEvent.CTRL, 7L)));
+            assertFalse(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, "", KeyEvent.CTRL, 7L)));
             assertEquals(2, winCount.get());
         }
     }
@@ -124,6 +124,43 @@ final class KeyboardAcceleratorTest {
             } finally {
                 sub.close();
             }
+        }
+    }
+
+    /// Verifies canonical 3-field record semantics, layout matching, and FocusHandle ShortcutOverride preemption.
+    @Test void canonicalRecordAndFocusHandlePreemption() {
+        var acc = KeyboardAccelerator.primaryChar('z');
+        assertEquals(AcceleratorScope.WINDOW, acc.scope());
+        var azerty = new KeyEvent(KeyAction.DOWN, PhysicalKey.W,
+                org.glavo.oruto.core.input.LogicalKey.of('z'),
+                org.glavo.oruto.core.input.LogicalKey.of('Z'),
+                false, null, KeyEvent.CTRL, 1L);
+        assertTrue(acc.matches(azerty, KeyEvent.CTRL));
+        assertEquals("Ctrl+Z", acc.formatDisplay(KeyEvent.CTRL, false));
+
+        var paneHits = new AtomicInteger();
+        var childHits = new AtomicInteger();
+        var child = BoxWidget.create().fixedSize(80, 40).focusable(true);
+        child.onShortcutOverride(ev -> {
+            if (ev.keyEvent().physicalKey() == PhysicalKey.F && (ev.keyEvent().modifiersMask() & KeyEvent.CTRL) != 0) {
+                ev.acceptOverride();
+                childHits.incrementAndGet();
+            }
+        });
+        var pane = BoxWidget.create().child(child)
+                .focusHandle(org.glavo.oruto.core.focus.FocusHandle.create()
+                        .onShortcut(KeyboardAccelerator.primary(PhysicalKey.F), paneHits::incrementAndGet));
+
+        var root = new EnvironmentProvider(
+                Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL), pane);
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(200, 120), 1f, Color.WHITE);
+            ui.mount(root);
+            ui.commitFrame(0L);
+            assertTrue(ui.focusManager().requestFocus(new FocusTarget(child), FocusOrigin.KEYBOARD));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.F, null, null, false, null, KeyEvent.CTRL, 2L));
+            assertEquals(1, childHits.get());
+            assertEquals(0, paneHits.get());
         }
     }
 }

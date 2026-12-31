@@ -29,7 +29,7 @@ final class NumberFieldExpressionTest {
             field.input().requestText(text);
             ui.commitFrame(16_000_000L);
             ui.inputDispatcher().dispatch(new KeyEvent(
-                    KeyAction.DOWN, PhysicalKey.ENTER, "", 0, 16_000_000L));
+                    KeyAction.DOWN, PhysicalKey.ENTER, null, null, false, "", 0, 16_000_000L));
             ui.commitFrame(32_000_000L);
             return field.value();
         }

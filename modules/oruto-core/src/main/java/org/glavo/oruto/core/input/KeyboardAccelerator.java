@@ -9,36 +9,19 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// and semantics.
 @NotNullByDefault
 public record KeyboardAccelerator(
-        PhysicalKey key,
-        int modifiersMask,
-        boolean usePrimaryModifier,
-        AcceleratorScope scope,
+        KeyTarget target,
         ModifierSpec modifierSpec,
-        KeyTarget target) {
+        AcceleratorScope scope) {
     /// Validates required fields.
     public KeyboardAccelerator {
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(modifierSpec, "modifierSpec");
         Objects.requireNonNull(target, "target");
-    }
-
-    /// Preserves exact 5-argument callers matching by {@link PhysicalKey}.
-    public KeyboardAccelerator(PhysicalKey key, int modifiersMask, boolean usePrimaryModifier,
-                               AcceleratorScope scope, ModifierSpec modifierSpec) {
-        this(key, modifiersMask, usePrimaryModifier, scope, modifierSpec, KeyTarget.physical(key));
-    }
-
-    /// Preserves exact 4-argument callers by deriving an exact {@link ModifierSpec}.
-    public KeyboardAccelerator(PhysicalKey key, int modifiersMask, boolean usePrimaryModifier, AcceleratorScope scope) {
-        this(key, modifiersMask, usePrimaryModifier, scope,
-                ModifierSpec.exact(modifiersMask, usePrimaryModifier), KeyTarget.physical(key));
+        Objects.requireNonNull(modifierSpec, "modifierSpec");
+        Objects.requireNonNull(scope, "scope");
     }
 
     /// Creates a window-scoped shortcut using the platform primary modifier (`Ctrl` or `Cmd`).
     public static KeyboardAccelerator primary(PhysicalKey key) {
-        return new KeyboardAccelerator(key, 0, true, AcceleratorScope.WINDOW,
-                ModifierSpec.PRIMARY, KeyTarget.physical(key));
+        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.PRIMARY, AcceleratorScope.WINDOW);
     }
 
     /// Creates a window-scoped layout-dependent shortcut using the platform primary modifier.
@@ -49,71 +32,58 @@ public record KeyboardAccelerator(
     /// Creates a window-scoped layout-dependent character shortcut.
     public static KeyboardAccelerator character(char ch, ModifierSpec modifierSpec) {
         Objects.requireNonNull(modifierSpec, "modifierSpec");
-        var logical = LogicalKey.of(ch);
-        var target = KeyTarget.logical(logical);
-        PhysicalKey fallback = fallbackPhysicalKey(Character.toLowerCase(ch));
-        return new KeyboardAccelerator(fallback, modifierSpec.requiredMask(0),
-                modifierSpec.usePrimaryModifier(), AcceleratorScope.WINDOW, modifierSpec, target);
+        return new KeyboardAccelerator(KeyTarget.logical(LogicalKey.of(ch)), modifierSpec, AcceleratorScope.WINDOW);
     }
 
     /// Creates a window-scoped shortcut using `Primary+Shift`.
     public static KeyboardAccelerator primaryShift(PhysicalKey key) {
-        return new KeyboardAccelerator(key, KeyEvent.SHIFT, true, AcceleratorScope.WINDOW,
-                ModifierSpec.PRIMARY_SHIFT, KeyTarget.physical(key));
+        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.PRIMARY_SHIFT, AcceleratorScope.WINDOW);
     }
 
     /// Creates a window-scoped shortcut using `Primary+Alt`.
     public static KeyboardAccelerator primaryAlt(PhysicalKey key) {
-        return new KeyboardAccelerator(key, KeyEvent.ALT, true, AcceleratorScope.WINDOW,
-                ModifierSpec.PRIMARY_ALT, KeyTarget.physical(key));
+        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.PRIMARY_ALT, AcceleratorScope.WINDOW);
     }
 
     /// Creates a window-scoped shortcut with explicit modifier flags.
     public static KeyboardAccelerator of(PhysicalKey key, int modifiersMask) {
-        return new KeyboardAccelerator(key, modifiersMask, false, AcceleratorScope.WINDOW,
-                ModifierSpec.exact(modifiersMask, false), KeyTarget.physical(key));
+        return new KeyboardAccelerator(KeyTarget.physical(key),
+                ModifierSpec.exact(modifiersMask, false), AcceleratorScope.WINDOW);
     }
 
     /// Creates a window-scoped shortcut backed by a three-state {@link ModifierSpec}.
     public static KeyboardAccelerator of(PhysicalKey key, ModifierSpec modifierSpec) {
-        return new KeyboardAccelerator(key, modifierSpec.requiredMask(0), modifierSpec.usePrimaryModifier(),
-                AcceleratorScope.WINDOW, modifierSpec, KeyTarget.physical(key));
+        return new KeyboardAccelerator(KeyTarget.physical(key), modifierSpec, AcceleratorScope.WINDOW);
     }
 
     /// Creates a window-scoped unmodified shortcut (for function or navigation keys).
     public static KeyboardAccelerator of(PhysicalKey key) {
-        return new KeyboardAccelerator(key, 0, false, AcceleratorScope.WINDOW,
-                ModifierSpec.NONE, KeyTarget.physical(key));
+        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.NONE, AcceleratorScope.WINDOW);
     }
 
     /// Returns a copy targeting {@code scope}.
     public KeyboardAccelerator withScope(AcceleratorScope scope) {
-        return this.scope == scope ? this
-                : new KeyboardAccelerator(key, modifiersMask, usePrimaryModifier, scope, modifierSpec, target);
+        return this.scope == scope ? this : new KeyboardAccelerator(target, modifierSpec, scope);
     }
 
     /// Returns a copy overriding the Shift modifier match state.
     public KeyboardAccelerator withShift(ModifierMatch match) {
-        var next = modifierSpec.withShift(match);
-        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next, target);
+        return new KeyboardAccelerator(target, modifierSpec.withShift(match), scope);
     }
 
     /// Returns a copy overriding the Ctrl modifier match state.
     public KeyboardAccelerator withCtrl(ModifierMatch match) {
-        var next = modifierSpec.withCtrl(match);
-        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next, target);
+        return new KeyboardAccelerator(target, modifierSpec.withCtrl(match), scope);
     }
 
     /// Returns a copy overriding the Alt modifier match state.
     public KeyboardAccelerator withAlt(ModifierMatch match) {
-        var next = modifierSpec.withAlt(match);
-        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next, target);
+        return new KeyboardAccelerator(target, modifierSpec.withAlt(match), scope);
     }
 
     /// Returns a copy overriding the Meta modifier match state.
     public KeyboardAccelerator withMeta(ModifierMatch match) {
-        var next = modifierSpec.withMeta(match);
-        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next, target);
+        return new KeyboardAccelerator(target, modifierSpec.withMeta(match), scope);
     }
 
     /// Resolves the exact required modifier bitmask for a host's primary modifier.
@@ -164,17 +134,29 @@ public record KeyboardAccelerator(
     }
 
     private String formatTarget() {
-        if (target instanceof KeyTarget.Logical l && l.key() instanceof LogicalKey.Character ch) {
-            return ch.character().toUpperCase(Locale.ROOT);
-        }
-        return formatKey(key);
+        return switch (target) {
+            case KeyTarget.Physical p -> formatKey(p.key());
+            case KeyTarget.Logical l -> switch (l.key()) {
+                case LogicalKey.Character ch -> ch.character().toUpperCase(Locale.ROOT);
+                case LogicalKey.Named named -> formatKey(named.key());
+            };
+        };
     }
 
     /// Returns whether this accelerator is a bare or Shift-only printable key that would collide with text entry.
     public boolean isBarePrintable(int primaryModifierMask) {
         int mods = effectiveModifiers(primaryModifierMask);
         if ((mods & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return false;
-        if (target instanceof KeyTarget.Logical l && l.key() instanceof LogicalKey.Character) return true;
+        return switch (target) {
+            case KeyTarget.Physical p -> isBarePrintablePhysical(p.key());
+            case KeyTarget.Logical l -> switch (l.key()) {
+                case LogicalKey.Character ignored -> true;
+                case LogicalKey.Named named -> isBarePrintablePhysical(named.key());
+            };
+        };
+    }
+
+    private static boolean isBarePrintablePhysical(PhysicalKey key) {
         String name = key.name();
         if (name.length() == 1 || name.startsWith("DIGIT_") || key == PhysicalKey.SPACE) return true;
         return switch (key) {
@@ -184,25 +166,6 @@ public record KeyboardAccelerator(
                     NUMPAD_8, NUMPAD_9, NUMPAD_DECIMAL, NUMPAD_COMMA, NUMPAD_ADD, NUMPAD_SUBTRACT,
                     NUMPAD_MULTIPLY, NUMPAD_DIVIDE, NUMPAD_EQUAL -> true;
             default -> false;
-        };
-    }
-
-    private static PhysicalKey fallbackPhysicalKey(char c) {
-        if (c >= 'a' && c <= 'z') return PhysicalKey.values()[c - 'a'];
-        if (c >= '0' && c <= '9') return PhysicalKey.values()[PhysicalKey.DIGIT_0.ordinal() + (c - '0')];
-        return switch (c) {
-            case '-' -> PhysicalKey.MINUS;
-            case '=', '+' -> PhysicalKey.EQUAL;
-            case '[' -> PhysicalKey.BRACKET_LEFT;
-            case ']' -> PhysicalKey.BRACKET_RIGHT;
-            case '\\' -> PhysicalKey.BACKSLASH;
-            case ';' -> PhysicalKey.SEMICOLON;
-            case '\'' -> PhysicalKey.QUOTE;
-            case '`' -> PhysicalKey.BACKQUOTE;
-            case ',' -> PhysicalKey.COMMA;
-            case '.' -> PhysicalKey.PERIOD;
-            case '/', '?' -> PhysicalKey.SLASH;
-            default -> PhysicalKey.UNKNOWN;
         };
     }
 

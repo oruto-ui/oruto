@@ -112,7 +112,7 @@ public class WebViewCoreTest {
             assertNotNull(session.resolveExternalPixelFrame(channel.popupId()));
             var osr = (OSRWebViewHostWidget) view.children().getFirst();
             assertEquals(CursorShape.TEXT, osr.cursorShape(false, false));
-            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 2));
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 2, 0x04, "a", "A", false));
             assertNotNull(engine.lastKey());
             for (var kind : List.of(IMEEventKind.UPDATE_PREEDIT, IMEEventKind.COMMIT)) {
                 var event = new IMEEvent(kind,"abc",-1,-1,List.of(),3,3);

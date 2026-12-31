@@ -77,8 +77,8 @@ final class TerminalShortcutOverrideTest {
 
             ui.focusManager().requestFocus(new FocusTarget(terminal, null), false);
 
-            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.C, null, KeyEvent.CTRL, 0L));
-            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.Z, null, KeyEvent.CTRL, 0L));
+            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.C, null, null, false, null, KeyEvent.CTRL, 0L));
+            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.Z, null, null, false, null, KeyEvent.CTRL, 0L));
 
             assertEquals(0, copyHits.get(), "Window Ctrl+C accelerator must not steal terminal interrupt");
             assertEquals(0, undoHits.get(), "Window Ctrl+Z accelerator must not steal terminal suspend");

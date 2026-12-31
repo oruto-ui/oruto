@@ -32,10 +32,10 @@ final class ModifierMatchAcceleratorTest {
     void acceleratorWithAnyShiftMatchesBothAndOmitsAnyInLabels() {
         var acc = KeyboardAccelerator.primary(PhysicalKey.PERIOD).withShift(ModifierMatch.ANY);
 
-        assertTrue(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, ".", KeyEvent.CTRL, 1L), KeyEvent.CTRL));
-        assertTrue(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, ">",
+        assertTrue(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, null, null, false, ".", KeyEvent.CTRL, 1L), KeyEvent.CTRL));
+        assertTrue(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, null, null, false, ">",
                 KeyEvent.CTRL | KeyEvent.SHIFT, 2L), KeyEvent.CTRL));
-        assertFalse(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, ".",
+        assertFalse(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, null, null, false, ".",
                 KeyEvent.CTRL | KeyEvent.ALT, 3L), KeyEvent.CTRL));
 
         assertEquals("Ctrl+.", acc.formatDisplay(KeyEvent.CTRL, false));

@@ -1,10 +1,15 @@
 package org.glavo.oruto.widgets;
 
 import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.focus.FocusedValueKey;
+import org.glavo.oruto.core.focus.FocusedValues;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.spi.host.AppMenuItem;
@@ -42,17 +47,116 @@ public final class UIAction {
     private final Signal<@Nullable String> statusTip = Signal.of(null);
     /// Underlying command handler.
     private final Runnable handler;
+    /// Optional binding connecting this command to a typed {@link FocusedValueKey}.
+    private final @Nullable FocusedValueBinding<?> focusedBinding;
+
+    /// Tracks active target resolution and reference count for focused-value commands.
+    @NotNullByDefault
+    private static final class FocusedValueBinding<T> {
+        /// Key queried from {@link FocusedValues}.
+        final FocusedValueKey<T> key;
+        /// Optional predicate further gating execution when a value is present.
+        final @Nullable Predicate<T> canExecute;
+        /// Command body invoked with the resolved focused target.
+        final Consumer<T> consumer;
+        /// Most recently resolved target value.
+        @Nullable T current;
+        /// Active scope attachment count preventing premature clearing when sibling widgets unmount.
+        int attachments;
+
+        FocusedValueBinding(FocusedValueKey<T> key, @Nullable Predicate<T> canExecute, Consumer<T> consumer) {
+            this.key = key;
+            this.canExecute = canExecute;
+            this.consumer = consumer;
+        }
+
+        boolean update(FocusedValues values, BooleanSignal enabled, @Nullable Consumer<Runnable> defer) {
+            @Nullable T next = values.get(key);
+            current = next;
+            boolean ok = next != null && (canExecute == null || canExecute.test(next));
+            if (enabled.peek() != ok) {
+                if (defer != null) defer.accept(() -> enabled.set(ok));
+                else enabled.set(ok);
+            }
+            return ok;
+        }
+
+        boolean invoke() {
+            @Nullable T target = current;
+            if (target == null) return false;
+            if (canExecute != null && !canExecute.test(target)) return false;
+            consumer.accept(target);
+            return true;
+        }
+    }
 
     /// Constructs a command backed by reactive signals.
-    private UIAction(String id, String label, Runnable handler) {
+    private UIAction(String id, String label, Runnable handler, @Nullable FocusedValueBinding<?> focusedBinding) {
         this.id = Objects.requireNonNull(id, "id");
         this.label = Signal.of(Objects.requireNonNull(label, "label"));
         this.handler = Objects.requireNonNull(handler, "handler");
+        this.focusedBinding = focusedBinding;
     }
 
     /// Creates a new observable command.
     public static UIAction of(String id, String label, Runnable handler) {
-        return new UIAction(id, label, handler);
+        return new UIAction(id, label, handler, null);
+    }
+
+    /// Creates an observable command that enables automatically when the active focus chain exposes {@code key}.
+    /// Bind explicitly with {@link #bindFocusedValues(EffectScope, ReadableSignal)} or mount in a reactive control.
+    public static <T> UIAction forFocusedValue(
+            String id, String label, FocusedValueKey<T> key, Consumer<T> handler) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(handler, "handler");
+        var binding = new FocusedValueBinding<>(key, null, handler);
+        var action = new UIAction(id, label, binding::invoke, binding);
+        action.enabled.set(false);
+        return action;
+    }
+
+    /// Creates an observable command gated by both {@code key} presence and {@code canExecute}.
+    public static <T> UIAction forFocusedValue(
+            String id, String label, FocusedValueKey<T> key, Predicate<T> canExecute, Consumer<T> handler) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(canExecute, "canExecute");
+        Objects.requireNonNull(handler, "handler");
+        var binding = new FocusedValueBinding<>(key, canExecute, handler);
+        var action = new UIAction(id, label, binding::invoke, binding);
+        action.enabled.set(false);
+        return action;
+    }
+
+    /// Reports whether this command tracks a {@link FocusedValueKey}.
+    public boolean isFocusedValueAction() {
+        return focusedBinding != null;
+    }
+
+    /// Connects a focused-value command to {@code focusedValues} for the lifetime of {@code scope}.
+    public UIAction bindFocusedValues(EffectScope scope, ReadableSignal<FocusedValues> focusedValues) {
+        return bindFocusedValues(scope, focusedValues, null);
+    }
+
+    /// Connects a focused-value command to {@code focusedValues}, optionally deferring signal writes
+    /// when invoked inside a restricted commit phase.
+    public UIAction bindFocusedValues(EffectScope scope, ReadableSignal<FocusedValues> focusedValues,
+                                      @Nullable Consumer<Runnable> defer) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(focusedValues, "focusedValues");
+        if (focusedBinding == null) return this;
+        var binding = focusedBinding;
+        binding.attachments++;
+        scope.effect(() -> binding.update(focusedValues.get(), enabled, defer));
+        scope.onDispose(() -> {
+            if (--binding.attachments == 0) {
+                binding.current = null;
+                if (enabled.peek()) {
+                    if (defer != null) defer.accept(() -> enabled.set(false));
+                    else enabled.set(false);
+                }
+            }
+        });
+        return this;
     }
 
     /// Returns the stable command identifier.
@@ -171,11 +275,11 @@ public final class UIAction {
         return true;
     }
 
-    /// Snapshots this command into a {@link MenuItem}.
+    /// Creates a point-in-time immutable {@link MenuItem} snapshot of this command.
+    /// Prefer {@link MenuWidget#ofActions} / {@link Menu#ofActions} for live reactive updates.
     public MenuItem toMenuItem() {
         return new MenuItem(
                 label.peek(),
-                "",
                 !enabled.peek(),
                 this::trigger,
                 checkState.peek() == CheckState.CHECKED,
@@ -184,7 +288,8 @@ public final class UIAction {
                 accelerator.peek());
     }
 
-    /// Snapshots this command into a {@link CommandBarItem}.
+    /// Creates a point-in-time immutable {@link CommandBarItem} snapshot of this command.
+    /// Prefer {@link CommandBarWidget#primaryActions} / {@link CommandBar#ofActions} for live reactive updates.
     public CommandBarItem toCommandBarItem() {
         return new CommandBarItem(
                 label.peek(),
@@ -199,7 +304,8 @@ public final class UIAction {
                 false);
     }
 
-    /// Snapshots this command into a {@link CommandItem} for {@link CommandPaletteWidget}.
+    /// Creates a point-in-time immutable {@link CommandItem} snapshot of this command.
+    /// Prefer {@link CommandPaletteWidget#ofActions} / {@link CommandPalette#ofActions} for live reactive updates.
     public CommandItem toCommandItem(PlatformEtiquette etiquette) {
         Objects.requireNonNull(etiquette, "etiquette");
         var acc = accelerator.peek();
@@ -218,7 +324,7 @@ public final class UIAction {
                 this::trigger);
     }
 
-    /// Snapshots this command into an {@link AppMenuItem} suitable for native OS menu relocation.
+    /// Creates a point-in-time immutable {@link AppMenuItem} snapshot suitable for native OS menu relocation.
     public AppMenuItem toAppMenuItem(PlatformEtiquette etiquette) {
         Objects.requireNonNull(etiquette, "etiquette");
         var acc = accelerator.peek();

@@ -22,8 +22,12 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class CommandBarWidget extends ContainerWidget {
     /// Configured primary commands in bar order.
     private @Unmodifiable List<CommandBarItem> primary = List.of();
+    /// Optional live observable primary actions aligned 1:1 with {@link #primary} (null denotes separator).
+    private @Nullable @Unmodifiable List<@Nullable UIAction> primaryActionsList;
     /// Secondary commands always hosted inside the overflow menu.
     private @Unmodifiable List<CommandBarItem> secondary = List.of();
+    /// Optional live observable secondary actions (null denotes separator).
+    private @Nullable @Unmodifiable List<@Nullable UIAction> secondaryActionsList;
     /// Label layout mode for primary command buttons.
     private CommandBarLabelPosition labelPosition = CommandBarLabelPosition.BESIDE;
     /// Optional explicit override forcing or hiding the overflow trigger.
@@ -38,6 +42,13 @@ public final class CommandBarWidget extends ContainerWidget {
     private int overflowedPrimaryCount;
     /// Overflowed primary items paired with {@link #secondary} from the latest layout pass.
     private @Unmodifiable List<CommandBarItem> lastOverflowItems = List.of();
+    /// Overflowed primary actions paired with {@link #secondaryActionsList} from the latest layout pass.
+    private @Unmodifiable List<@Nullable UIAction> lastOverflowActions = List.of();
+
+    /// Returns the live overflow {@link UIAction}s from the latest layout pass when configured with actions.
+    public @Unmodifiable List<@Nullable UIAction> overflowActions() {
+        return lastOverflowActions;
+    }
 
     /// Creates an empty command bar.
     public CommandBarWidget() {
@@ -47,7 +58,22 @@ public final class CommandBarWidget extends ContainerWidget {
     /// Replaces primary commands displayed directly on the bar when space permits.
     public CommandBarWidget primaryCommands(List<CommandBarItem> items) {
         checkMutation();
+        primaryActionsList = null;
         primary = List.copyOf(Objects.requireNonNull(items, "items"));
+        rebuildChildren();
+        return this;
+    }
+
+    /// Replaces primary commands with live observable {@link UIAction}s (`null` denotes a separator).
+    public CommandBarWidget primaryActions(List<@Nullable UIAction> actions) {
+        checkMutation();
+        Objects.requireNonNull(actions, "actions");
+        primaryActionsList = java.util.Collections.unmodifiableList(new ArrayList<>(actions));
+        var items = new ArrayList<CommandBarItem>(actions.size());
+        for (var action : actions) {
+            items.add(action == null ? CommandBarItem.separator() : action.toCommandBarItem());
+        }
+        primary = List.copyOf(items);
         rebuildChildren();
         return this;
     }
@@ -55,7 +81,22 @@ public final class CommandBarWidget extends ContainerWidget {
     /// Replaces secondary commands always placed in the overflow menu.
     public CommandBarWidget secondaryCommands(List<CommandBarItem> items) {
         checkMutation();
+        secondaryActionsList = null;
         secondary = List.copyOf(Objects.requireNonNull(items, "items"));
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Replaces secondary overflow commands with live observable {@link UIAction}s (`null` denotes a separator).
+    public CommandBarWidget secondaryActions(List<@Nullable UIAction> actions) {
+        checkMutation();
+        Objects.requireNonNull(actions, "actions");
+        secondaryActionsList = java.util.Collections.unmodifiableList(new ArrayList<>(actions));
+        var items = new ArrayList<CommandBarItem>(actions.size());
+        for (var action : actions) {
+            items.add(action == null ? CommandBarItem.separator() : action.toCommandBarItem());
+        }
+        secondary = List.copyOf(items);
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -103,8 +144,9 @@ public final class CommandBarWidget extends ContainerWidget {
     private void rebuildChildren() {
         primaryWidgets.clear();
         var all = new ArrayList<Widget>(primary.size() + 1);
-        for (var item : primary) {
-            Widget widget = createWidget(item);
+        for (int i = 0; i < primary.size(); i++) {
+            @Nullable UIAction live = primaryActionsList != null ? primaryActionsList.get(i) : null;
+            Widget widget = live != null ? createActionWidget(live) : createWidget(primary.get(i));
             primaryWidgets.add(widget);
             all.add(widget);
         }
@@ -112,6 +154,17 @@ public final class CommandBarWidget extends ContainerWidget {
         children(all.toArray(Widget[]::new));
         active = List.copyOf(all);
         markDirty(DirtyDomain.LAYOUT);
+    }
+
+    /// Constructs a reactively bound widget for one primary {@link UIAction}.
+    private Widget createActionWidget(UIAction action) {
+        var btn = ActionButtonWidget.of(action)
+                .controlStyle(ControlStyle.QUIET)
+                .size(ControlSize.S);
+        if (labelPosition == CommandBarLabelPosition.COLLAPSED) {
+            return TooltipWidget.of(btn, action.label().peek());
+        }
+        return btn;
     }
 
     /// Constructs the widget representing one primary command or separator.
@@ -248,6 +301,22 @@ public final class CommandBarWidget extends ContainerWidget {
             if (overflowMetrics == null) overflowMetrics = cx.layout(overflowMenu, childLimits, false);
             activeList.add(overflowMenu);
             activeMetrics.add(overflowMetrics);
+        }
+        // Keep overflowMenu populated with live UIActions when backed by action lists.
+        if (primaryActionsList != null || secondaryActionsList != null) {
+            var overflowActs = new ArrayList<@Nullable UIAction>();
+            for (int i = 0; i < n; i++) {
+                if (overflowed[i]) {
+                    overflowActs.add(primaryActionsList != null ? primaryActionsList.get(i) : null);
+                }
+            }
+            if (!overflowActs.isEmpty() && secondaryActionsList != null && !secondaryActionsList.isEmpty()) {
+                overflowActs.add(null);
+            }
+            if (secondaryActionsList != null) overflowActs.addAll(secondaryActionsList);
+            lastOverflowActions = java.util.Collections.unmodifiableList(overflowActs);
+        } else {
+            lastOverflowActions = List.of();
         }
         active = List.copyOf(activeList);
 

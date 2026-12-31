@@ -433,11 +433,17 @@ final class ControlsPage {
         FloatSignal progress = Signal.ofFloat(0.64f);
 
         var menu = MenuWidget.of(m.ctMenu(), List.of(
-                new MenuItem(m.ctMenuNew(), "Ctrl+N", false, () -> report(state, m.ctMenuNew())),
-                new MenuItem(m.ctMenuDup(), "Ctrl+D", false, () -> report(state, m.ctMenuDup())),
+                MenuItem.of(m.ctMenuNew(),
+                        org.glavo.oruto.core.input.KeyboardAccelerator.primary(org.glavo.oruto.core.input.PhysicalKey.N),
+                        () -> report(state, m.ctMenuNew())),
+                MenuItem.of(m.ctMenuDup(),
+                        org.glavo.oruto.core.input.KeyboardAccelerator.primary(org.glavo.oruto.core.input.PhysicalKey.D),
+                        () -> report(state, m.ctMenuDup())),
                 MenuItem.separator(),
-                new MenuItem(m.ctMenuArchive(), "", true, () -> {}),
-                new MenuItem(m.ctMenuExport(), "Ctrl+E", false, () -> report(state, m.ctMenuExport()))));
+                MenuItem.disabled(m.ctMenuArchive()),
+                MenuItem.of(m.ctMenuExport(),
+                        org.glavo.oruto.core.input.KeyboardAccelerator.primary(org.glavo.oruto.core.input.PhysicalKey.E),
+                        () -> report(state, m.ctMenuExport()))));
 
         var open = Signal.ofBoolean(false);
         var trigger = ActionButtonWidget.of(m.ctQuickSettings(), () -> open.set(!open.peek()))
@@ -455,10 +461,12 @@ final class ControlsPage {
 
         var ctxTarget = GalleryComponents.subtlePanel(GalleryComponents.text(m.ctContext(), 12.5f, 500, true).maxLines(1));
         var ctxMenu = new ContextMenuWidget(ctxTarget, List.of(
-                new MenuItem(m.ctCtxInspect(), "", false, () -> report(state, m.ctCtxInspect())),
-                new MenuItem(m.ctCtxCopy(), "Ctrl+C", false, () -> report(state, m.ctCtxCopy())),
+                MenuItem.of(m.ctCtxInspect(), () -> report(state, m.ctCtxInspect())),
+                MenuItem.of(m.ctCtxCopy(),
+                        org.glavo.oruto.core.input.KeyboardAccelerator.primary(org.glavo.oruto.core.input.PhysicalKey.C),
+                        () -> report(state, m.ctCtxCopy())),
                 MenuItem.separator(),
-                new MenuItem(m.ctCtxReset(), "", false, () -> state.lastControlEvent.set(""))));
+                MenuItem.of(m.ctCtxReset(), () -> state.lastControlEvent.set(""))));
 
         var disclosure = DisclosureWidget.of(m.ctDisclosure(),
                 GalleryComponents.subtlePanel(GalleryComponents.text(m.ctDisclosureBody(), 12f, 400, true).maxLines(3)))

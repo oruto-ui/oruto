@@ -357,7 +357,7 @@ final class VirtualTableTest {
             pointer(host, PointerAction.DOWN, 40, 15, 0, 100_000_000L);
             pointer(host, PointerAction.MOVE, 240, 15, 0, 110_000_000L);
             host.runtime().inputDispatcher().dispatch(
-                    new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 120_000_000L));
+                    new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, null, 0, 120_000_000L));
             pointer(host, PointerAction.UP, 240, 15, 0, 130_000_000L);
             host.commit();
             assertEquals(List.of("a", "b", "c"), table.columnOrder());

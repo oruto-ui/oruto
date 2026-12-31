@@ -17,10 +17,4 @@ public record HostKeyEvent(
         @Nullable String logicalCharacter,
         @Nullable String shiftedLogicalCharacter,
         boolean altGraph
-) {
-    /// Preserves existing 6-argument callers with no HID usage or layout-resolved characters.
-    public HostKeyEvent(HostKeyAction action, int virtualKeyCode, int scanCode,
-                        @Nullable String text, int modifiersMask, long timestampNanos) {
-        this(action, virtualKeyCode, scanCode, text, modifiersMask, timestampNanos, 0, null, null, false);
-    }
-}
+) {}

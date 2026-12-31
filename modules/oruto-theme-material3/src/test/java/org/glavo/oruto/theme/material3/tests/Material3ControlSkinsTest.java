@@ -118,7 +118,7 @@ final class Material3ControlSkinsTest {
         var badge = BadgeWidget.of("New", Tone.POSITIVE);
         var chip = TagWidget.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
         var combo = ComboBoxWidget.controlled(List.of("One", "Two"), s -> s, Signal.of("One"), ignored -> {});
-        var menu = MenuWidget.of("Menu", List.of(new MenuItem("Item", "", false, () -> {})));
+        var menu = MenuWidget.of("Menu", List.of(MenuItem.of("Item", () -> {})));
         var scrollBar = ScrollBarWidget.vertical(300, 100, Signal.of(50.0), ignored -> {});
 
         filledBtn.setPseudoState(PseudoState.PRESSED, true);

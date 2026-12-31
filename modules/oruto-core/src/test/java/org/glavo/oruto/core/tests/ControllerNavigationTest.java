@@ -69,7 +69,7 @@ class ControllerNavigationTest {
                 host.drainPending();
                 assertTrue(scroll.scrollY() > 0);
                 pad.setAxis(1, GamepadAxis.RIGHT_Y, 0);
-                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, null, 0, time[0]));
+                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, null, 0, time[0], 0x04, "a", "A", false));
                 assertEquals(InputModality.MOUSE_KEYBOARD, session.inputModality());
                 pad.emitNavigationAction(1, UINavigationAction.MENU);
                 assertEquals(InputModality.GAMEPAD, session.inputModality());

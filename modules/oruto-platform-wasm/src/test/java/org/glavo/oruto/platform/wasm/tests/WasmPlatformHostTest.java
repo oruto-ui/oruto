@@ -190,7 +190,7 @@ class WasmPlatformHostTest implements SurfaceEventListener {
         assertNull(window.queryCapability(IMEInputCapability.class));
         var pointer = new HostPointerEvent(7, HostPointerKind.TOUCH, HostPointerAction.DOWN,
                 3.5f, 4, 0, 0, 1, 1, 0, 123);
-        var key = new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 456);
+        var key = new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 456, 0x04, "a", "A", false);
         window.setFocused(true);
         window.pointer(pointer);
         window.key(key);

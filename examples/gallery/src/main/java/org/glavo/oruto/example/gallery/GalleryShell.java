@@ -417,7 +417,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Marks the automatic choice independently of the resolved locale.
     private MenuItem languageItem(String label, @Nullable Locale locale, MenuChecks checks) {
         boolean checked = checks.automatic() ? locale == null : state.locale.peek().equals(locale);
-        return MenuItem.checkbox(label, "", checked, () -> state.selectLanguage(locale));
+        return MenuItem.checkbox(label, checked, () -> state.selectLanguage(locale));
     }
 
     /// Builds the application menus for the current locale and preferences.
@@ -432,14 +432,14 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 languageItem("العربية", Locale.forLanguageTag("ar"), checks),
                 languageItem("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", Locale.forLanguageTag("mn-Mong"), checks))));
         viewItems.add(MenuItem.submenu(m.menuFont(), List.of(
-                MenuItem.checkbox(m.fontSystemDefault(), "", checks.family().equals("system-ui"),
+                MenuItem.checkbox(m.fontSystemDefault(), checks.family().equals("system-ui"),
                         () -> state.selectUIFont("system-ui")),
                 MenuItem.separator(),
-                MenuItem.checkbox(m.fontSans(), "", checks.family().equals("sans-serif"),
+                MenuItem.checkbox(m.fontSans(), checks.family().equals("sans-serif"),
                         () -> state.selectUIFont("sans-serif")),
-                MenuItem.checkbox(m.fontSerif(), "", checks.family().equals("serif"),
+                MenuItem.checkbox(m.fontSerif(), checks.family().equals("serif"),
                         () -> state.selectUIFont("serif")),
-                MenuItem.checkbox(m.fontMono(), "", checks.family().equals("monospace"),
+                MenuItem.checkbox(m.fontMono(), checks.family().equals("monospace"),
                         () -> state.selectUIFont("monospace")),
                 MenuItem.separator(),
                 MenuItem.of(m.fontLoadFile(), () -> picker.load().accept(primary -> {
@@ -465,7 +465,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 new MenuBarMenu(m.menuFile(), fileItems),
                 new MenuBarMenu(m.menuView(), viewItems),
                 new MenuBarMenu(m.menuRenderer(), renderers.options().apply(checks.backend()).stream().map(option ->
-                        MenuItem.checkbox(state.backendLabel(option), "", option.id().equalsIgnoreCase(checks.backend()),
+                        MenuItem.checkbox(state.backendLabel(option), option.id().equalsIgnoreCase(checks.backend()),
                                 () -> selectRenderer(option, () -> {}))).toList()),
                 new MenuBarMenu(m.menuHelp(), List.of(
                         MenuItem.of(m.menuShortcuts(), () -> state.page.set(GalleryState.PAGE_DESIGN))))));

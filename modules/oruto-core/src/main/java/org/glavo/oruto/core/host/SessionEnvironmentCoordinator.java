@@ -647,7 +647,8 @@ final class SessionEnvironmentCoordinator {
         if (!isWindowFocused.getAsBoolean()) return null;
         @Nullable var frame = ui.lastHitTestSnapshot();
         if (frame != null && !frame.overlays().isEmpty() && shouldSendEscape()) {
-            var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, host.nanoTime());
+            var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE,
+                    org.glavo.oruto.core.input.LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, host.nanoTime());
             if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
         }
         // A handler may unmount a subtree or register another handler during dispatch.

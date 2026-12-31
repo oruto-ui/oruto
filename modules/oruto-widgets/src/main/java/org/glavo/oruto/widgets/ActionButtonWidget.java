@@ -69,6 +69,14 @@ public final class ActionButtonWidget extends FormControl<ActionButtonWidget> {
         if (acc != null) {
             button.accelerator(acc, action::isEnabled, action::trigger);
         }
+        if (action.isFocusedValueAction()) {
+            button.attachMountEffect(scope ->
+                    action.bindFocusedValues(scope, button.runtime().focusManager().focusedValuesSignal(),
+                            task -> {
+                                if (button.runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) task.run();
+                                else button.runtime().scheduleAfterCommit(task);
+                            }));
+        }
         return button;
     }
 

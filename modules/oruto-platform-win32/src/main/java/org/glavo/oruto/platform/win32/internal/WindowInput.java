@@ -100,9 +100,12 @@ public final class WindowInput {
         if (Character.isISOControl(ch) || Character.isLowSurrogate(ch) && first == 0) return;
         String text = Character.isLowSurrogate(ch) ? new String(new char[]{first, ch}) : String.valueOf(ch);
         // AltGr may be reported as Ctrl+Alt, but WM_CHAR already contains committed printable text.
-        int mask = modifiers();
+        int rawModifiers = modifiers();
+        int mask = rawModifiers;
         if ((mask & 6) == 6) mask &= ~6;
-        listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, scanCode, text, mask, System.nanoTime()));
+        int hid = Win32Keymap.hidUsageFromSet1(scanCode);
+        listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, scanCode, text, mask, System.nanoTime(),
+                hid, text, null, (rawModifiers & 6) == 6 && scanCode == 0x138));
     }
 
     /// Converts signed client or wheel screen coordinates to device-independent units.

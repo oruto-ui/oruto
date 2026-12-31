@@ -69,11 +69,13 @@ final class ActionRoleTest {
     /// Destructive menu items carry role and paint with negative palette ink.
     @Test void menuItemDestructiveRole() {
         var deleted = new AtomicBoolean();
-        var item = MenuItem.destructive("Delete", "Del", () -> deleted.set(true));
+        var item = MenuItem.destructive("Delete",
+                org.glavo.oruto.core.input.KeyboardAccelerator.of(org.glavo.oruto.core.input.PhysicalKey.DELETE),
+                () -> deleted.set(true));
         assertEquals(ActionRole.DESTRUCTIVE, item.role());
         assertEquals(ActionRole.DEFAULT, item.withRole(ActionRole.DEFAULT).role());
 
-        var legacy = new MenuItem("Open", "", false, () -> {});
+        var legacy = MenuItem.of("Open", () -> {});
         assertEquals(ActionRole.DEFAULT, legacy.role());
 
         var menu = MenuWidget.of("Edit", List.of(legacy, item));

@@ -291,7 +291,8 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         /// Adds the same modifier snapshot used for ordinary host keyboard events.
         @Override public boolean preempt(HostKeyEvent event) {
             return super.preempt(new HostKeyEvent(event.action(), event.virtualKeyCode(), event.scanCode(), event.text(),
-                    event.modifiersMask() | input.modifiers(), event.timestampNanos()));
+                    event.modifiersMask() | input.modifiers(), event.timestampNanos(),
+                    event.hidUsageCode(), event.logicalCharacter(), event.shiftedLogicalCharacter(), event.altGraph()));
         }
         /// Gives the child focus.
         @Override protected void focus() { SetFocus.pointer(child); }

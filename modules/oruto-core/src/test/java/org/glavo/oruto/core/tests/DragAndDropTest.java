@@ -366,7 +366,7 @@ final class DragAndDropTest {
             // Cancel via Escape
             pointer(ui, PointerAction.DOWN, s.x(), s.y());
             pointer(ui, PointerAction.MOVE, t.x(), t.y());
-            assertTrue(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 0L)));
+            assertTrue(ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, null, 0, 0L)));
             assertFalse(ui.dragManager().isDragging().peek());
             assertEquals(1, left.get());
             assertEquals(DragResult.CANCELLED, ends.getLast());

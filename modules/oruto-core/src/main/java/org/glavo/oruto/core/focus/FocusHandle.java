@@ -4,7 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.input.KeyStroke;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +19,7 @@ public final class FocusHandle {
     /// Direct focus with a visible ring.
     private final BooleanSignal visible = Signal.ofBoolean(false);
     /// Bindings resolved from the focused leaf outward.
-    private final Map<KeyStroke, Runnable> shortcuts = new LinkedHashMap<>();
+    private final Map<KeyboardAccelerator, Runnable> shortcuts = new LinkedHashMap<>();
     /// The current attachment.
     private @Nullable Widget owner;
 
@@ -77,16 +77,24 @@ public final class FocusHandle {
         if (owner != null && owner.isMounted() && within.peek()) owner.focusManager().clearFocus();
     }
 
-    /// Replaces the local action for a stroke.
-    public FocusHandle onShortcut(KeyStroke stroke, Runnable action) {
-        shortcuts.put(Objects.requireNonNull(stroke), Objects.requireNonNull(action));
+    /// Replaces the local action for a keyboard accelerator.
+    public FocusHandle onShortcut(KeyboardAccelerator accelerator, Runnable action) {
+        shortcuts.put(Objects.requireNonNull(accelerator), Objects.requireNonNull(action));
         return this;
     }
 
-    /// Executes a matching local action.
-    public boolean runShortcut(KeyEvent event) {
+    /// Reports whether any registered local shortcut matches {@code event}.
+    public boolean matchesShortcut(KeyEvent event, int primaryModifierMask) {
+        for (var accelerator : shortcuts.keySet()) {
+            if (accelerator.matches(event, primaryModifierMask)) return true;
+        }
+        return false;
+    }
+
+    /// Executes a matching local action using {@code primaryModifierMask}.
+    public boolean runShortcut(KeyEvent event, int primaryModifierMask) {
         for (var entry : shortcuts.entrySet()) {
-            if (entry.getKey().matches(event)) {
+            if (entry.getKey().matches(event, primaryModifierMask)) {
                 entry.getValue().run();
                 return true;
             }

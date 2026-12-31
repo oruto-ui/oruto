@@ -50,7 +50,7 @@ final class FocusAndErrorRecoveryTest {
 
     /// Sends an unhandled physical navigation command.
     private static void key(UIRuntime ui, PhysicalKey key, int modifiers) {
-        ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, modifiers, 0));
+        ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, null, false, null, modifiers, 0));
     }
 
     /// Reads the current hit bounds rather than guessing the control's position.

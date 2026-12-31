@@ -119,8 +119,10 @@ final class NavigationAndOverlayControlsTest {
         try (var app = host()) {
             var calls = new AtomicInteger();
             var menu = MenuWidget.of("Actions", List.of(MenuItem.of("Start", () -> {}),
-                    MenuItem.separator(), new MenuItem("Disabled", "", true, () -> fail()),
-                    new MenuItem("Accept", "Ctrl+K", false, calls::incrementAndGet)));
+                    MenuItem.separator(), MenuItem.disabled("Disabled"),
+                    MenuItem.of("Accept",
+                            org.glavo.oruto.core.input.KeyboardAccelerator.primary(org.glavo.oruto.core.input.PhysicalKey.K),
+                            calls::incrementAndGet)));
             app.mount(RowWidget.create().children(menu.testTag("menu"), Button.of("Outside").testTag("outside")));
             app.click(app.requireByTestTag("menu"));
             app.pressKey(DOWN, 0, null);

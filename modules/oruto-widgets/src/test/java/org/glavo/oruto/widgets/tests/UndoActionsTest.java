@@ -54,7 +54,7 @@ final class UndoActionsTest {
             assertFalse(undoBtn.isDisabled());
 
             // Ctrl+Z triggers Undo.
-            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.Z, null, KeyEvent.CTRL, 0L));
+            ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.Z, null, null, false, null, KeyEvent.CTRL, 0L));
             ui.commitFrame(32_000_000L);
             ui.commitFrame(33_000_000L);
             assertEquals(0, value[0]);
@@ -64,7 +64,7 @@ final class UndoActionsTest {
 
             // Ctrl+Shift+Z triggers Redo.
             ui.inputDispatcher().dispatchConsumed(
-                    new KeyEvent(KeyAction.DOWN, PhysicalKey.Z, null, KeyEvent.CTRL | KeyEvent.SHIFT, 0L));
+                    new KeyEvent(KeyAction.DOWN, PhysicalKey.Z, null, null, false, null, KeyEvent.CTRL | KeyEvent.SHIFT, 0L));
             ui.commitFrame(48_000_000L);
             assertEquals(42, value[0]);
         } finally {

@@ -103,6 +103,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     /// The selected index, or -1 for commands.
     int selectedIndex() { return -1; }
 
+    /// Returns the live display label for entry {@code index}.
+    String labelAt(int index) { return labels.get(index); }
+
     /// Current highlight, separate from the accepted selection.
     public final int highlightedIndex() { return active; }
 
@@ -313,7 +316,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         typedAt = time;
         for (int i = 0; i < labels.size(); i++) {
             int index = (active + i + (fresh ? 1 : 0)) % labels.size();
-            if (parentIndex(index) == parentIndex(active) && !disabledAt(index) && labels.get(index).toLowerCase(Locale.ROOT).startsWith(prefix)) {
+            if (parentIndex(index) == parentIndex(active) && !disabledAt(index) && labelAt(index).toLowerCase(Locale.ROOT).startsWith(prefix)) {
                 highlight(index);
                 return;
             }
@@ -590,7 +593,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         boolean branches = hasBranchItem(parent);
         for (int i = 0; i < labels.size(); i++) {
             if (parentIndex(i) != parent || separator(i)) continue;
-            String text = labels.get(i);
+            String text = labelAt(i);
             float trailing = s != null ? s.trailingGutter(self(), branches, i) : branches ? 26f : 12f;
             String shortcut = hint(i);
             if (!shortcut.isEmpty()) {
@@ -733,7 +736,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             var mode = c.environment().get(Environment.WRITING_MODE);
             for (int i = 0; i < c.labels.size(); i++) {
                 if (c.separator(i)) continue;
-                String text = c.labels.get(i) + c.hint(i);
+                String text = c.labelAt(i) + c.hint(i);
                 @Nullable var label = c.menuItemLabel(text);
                 float inline = label == null ? text.length() * 8 : mode.isVertical()
                         ? label.extent().height() : label.extent().width();
@@ -755,7 +758,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 int i = slot.index();
                 if (c.separator(i)) continue;
                 result.add(new SubPart(c.ids.get(i), slot.rect(), false, true,
-                        c.combo ? SemanticRole.LIST_ITEM : SemanticRole.MENU_ITEM, c.labels.get(i), null, null, null));
+                        c.combo ? SemanticRole.LIST_ITEM : SemanticRole.MENU_ITEM, c.labelAt(i), null, null, null));
             }
             return List.copyOf(result);
         }
@@ -873,7 +876,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         protected final boolean isActiveItem(C c, int index) { return c.inPath(index); }
 
         /// Display label of row `index`.
-        protected final String itemLabel(C c, int index) { return c.labels.get(index); }
+        protected final String itemLabel(C c, int index) { return c.labelAt(index); }
 
         /// Optional shortcut hint of row `index`.
         protected final String itemHint(C c, int index) { return c.hint(index); }
@@ -935,7 +938,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                     ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0, r.height() - lead - trailing))
                     : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
                             Math.max(0, r.width() - lead - trailing), r.height());
-            drawStart(canvas, labelArea, c.menuItemLabel(c.labels.get(i)), ink, vertical, rtl);
+            drawStart(canvas, labelArea, c.menuItemLabel(c.labelAt(i)), ink, vertical, rtl);
         }
 
         /// Paints the panel outline after the clipped rows.

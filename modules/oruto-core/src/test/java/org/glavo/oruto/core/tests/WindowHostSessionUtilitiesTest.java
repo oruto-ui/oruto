@@ -175,7 +175,7 @@ class WindowHostSessionUtilitiesTest {
             session.mount(Button.of("Root"));
             runtime.inputDispatcher().setKeyFilter(key -> keys.add(key.physicalKey()));
             for (int i = 1; i <= 12; i++) {
-                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 111 + i, 0, null, 0, i));
+                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 111 + i, 0, null, 0, i, 0x39 + i, null, null, false));
                 assertEquals(PhysicalKey.valueOf("F" + i), keys.get(i - 1));
             }
         }
@@ -192,12 +192,12 @@ class WindowHostSessionUtilitiesTest {
             session.mount(field);
             assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
             field.select(0, 0);
-            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'A', 0, null, primary, 1));
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'A', 0, null, primary, 1, 0x04, "a", "A", false));
             assertEquals(0, field.selectionStartUTF16());
             assertEquals(8, field.selectionEndUTF16());
-            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'C', 0, null, primary, 2));
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'C', 0, null, primary, 2, 0x06, "c", "C", false));
             assertEquals("readonly", host.written.get());
-            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'X', 0, null, primary, 3));
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'X', 0, null, primary, 3, 0x1B, "x", "X", false));
             assertEquals("readonly", field.text());
         }
     }

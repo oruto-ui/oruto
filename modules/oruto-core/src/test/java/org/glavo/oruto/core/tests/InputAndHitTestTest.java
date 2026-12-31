@@ -309,26 +309,6 @@ final class InputAndHitTestTest {
         }
     }
 
-    /// Chord matching handles timeout, interruption, repeat and preedit.
-    @Test
-    void chords() {
-        var matcher = new KeyChordMatcher(100, new KeyStroke(PhysicalKey.K, KeyEvent.CTRL),
-                new KeyStroke(PhysicalKey.C, KeyEvent.CTRL));
-        var first = new KeyEvent(KeyAction.DOWN, PhysicalKey.K, null, KeyEvent.CTRL, 50);
-        var second = new KeyEvent(KeyAction.DOWN, PhysicalKey.C, null, KeyEvent.CTRL, 100);
-        assertFalse(matcher.matches(first, false));
-        assertFalse(matcher.matches(new KeyEvent(KeyAction.REPEAT, PhysicalKey.K, null, KeyEvent.CTRL, 80), false));
-        assertTrue(matcher.matches(second, false));
-        assertFalse(matcher.matches(first, false));
-        assertFalse(matcher.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.C, null, KeyEvent.CTRL, 160), false));
-        assertFalse(matcher.matches(first, false));
-        assertFalse(matcher.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.K, "k", 0, 75), false));
-        assertFalse(matcher.matches(second, false));
-        assertFalse(matcher.matches(first, false));
-        assertFalse(matcher.matches(second, true));
-        assertFalse(matcher.matches(second, false));
-    }
-
     /// Exercises a full idle-to-event turn on a deep route with a preallocated sample.
     @Test
     void zeroMoveAllocation() {

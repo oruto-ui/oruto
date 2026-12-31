@@ -242,9 +242,16 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
                 host.track(peer, this, events, event);
                 events.onPointerEvent(event);
             }
-            case "key" -> events.onKeyEvent(new HostKeyEvent(HostKeyAction.valueOf(m.text("action", "DOWN")),
-                    m.integer("virtualKeyCode"), m.integer("scanCode"), m.fields().get("text") instanceof String s ? s : null,
-                    m.integer("modifiersMask"), host.nanoTime()));
+            case "key" -> {
+                @Nullable String text = m.fields().get("text") instanceof String s ? s : null;
+                @Nullable String logical = m.fields().get("logicalCharacter") instanceof String s ? s : null;
+                @Nullable String shifted = m.fields().get("shiftedLogicalCharacter") instanceof String s ? s : null;
+                int hid = m.integer("hidUsageCode");
+                boolean altGraph = m.fields().get("altGraph") instanceof Boolean b && b;
+                events.onKeyEvent(new HostKeyEvent(HostKeyAction.valueOf(m.text("action", "DOWN")),
+                        m.integer("virtualKeyCode"), m.integer("scanCode"), text,
+                        m.integer("modifiersMask"), host.nanoTime(), hid, logical, shifted, altGraph));
+            }
             default -> input.receive(peer, m);
         }
     }

@@ -352,7 +352,7 @@ final class Charts36ATest {
             ChartTestSupport.pointer(app, PointerAction.DOWN, midX - 40f, midY - 20f, 0f, 1, 1, 1_100_000_000L);
             ChartTestSupport.pointer(app, PointerAction.MOVE, midX + 20f, midY + 20f, 0f, 0, 1, 1_120_000_000L);
             app.runtime().inputDispatcher().dispatch(new KeyEvent(
-                    KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 1_140_000_000L));
+                    KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, null, 0, 1_140_000_000L));
             app.commit();
             assertEquals(boxZoomed, sharedX.peek(), "Escape must cancel drag without changing range");
 

@@ -214,20 +214,20 @@ final class CollectionsPage {
                         (item, index) -> gridTile(state, item),
                         172f, 74f, 10f, 10f, 0, 0f, 48, state.gridSelection);
                 return new ContextMenuWidget(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
-                        new MenuItem(m.coStar(), "", false, () -> {
+                        MenuItem.of(m.coStar(), () -> {
                             @Nullable var entry = selectedEntry(state);
                             if (entry != null) state.toggleStar(entry.id());
                         }),
                         MenuItem.separator(),
-                        new MenuItem(m.coClearSel(), "", false, state.gridSelection::clear)));
+                        MenuItem.of(m.coClearSel(), state.gridSelection::clear)));
             }
             return new ContextMenuWidget(table, List.of(
-                    new MenuItem(m.coStar(), "", false, () -> {
+                    MenuItem.of(m.coStar(), () -> {
                         @Nullable var entry = selectedEntry(state);
                         if (entry != null) state.toggleStar(entry.id());
                     }),
                     MenuItem.separator(),
-                    new MenuItem(m.coClearSel(), "", false, state.tableSelection::clear)));
+                    MenuItem.of(m.coClearSel(), state.tableSelection::clear)));
         });
         var inspector = inspectorPane(state);
 

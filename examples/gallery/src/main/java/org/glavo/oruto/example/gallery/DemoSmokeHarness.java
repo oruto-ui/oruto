@@ -66,11 +66,11 @@ final class DemoSmokeHarness {
         long first = session.presentedCommitVersion();
         if (tools != null) {
             if (!tools.isOpen()) throw new IllegalStateException("Inspector did not open");
-            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 123, 0, null, 0, host.nanoTime()));
+            session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 123, 0, null, 0, host.nanoTime(), 0x45, null, null, false));
             session.commit();
             if (tools.isOpen()) throw new IllegalStateException("F12 did not close inspector");
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'D', 0, null,
-                    KeyEvent.ALT | KeyEvent.SHIFT, host.nanoTime()));
+                    KeyEvent.ALT | KeyEvent.SHIFT, host.nanoTime(), 0x07, "d", "D", false));
             session.commit();
             if (!tools.isOpen()) throw new IllegalStateException("Alt+Shift+D did not open inspector");
             tools.triggerHotRemount();

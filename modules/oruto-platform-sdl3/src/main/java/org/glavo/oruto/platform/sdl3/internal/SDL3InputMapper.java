@@ -125,12 +125,15 @@ public final class SDL3InputMapper {
     public static HostKeyEvent key(MemorySegment event, long time) {
         int scan = event.get(JAVA_INT, 24);
         int sym = event.get(JAVA_INT, 28);
+        short rawMods = event.get(JAVA_SHORT, 32);
         var action = event.get(JAVA_INT, 0) == EVENT_KEY_UP ? HostKeyAction.UP
                 : event.get(JAVA_BYTE, 37) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
         @Nullable String logical = (sym >= 0x20 && sym <= 0x7E) ? Character.toString((char) sym) : null;
+        @Nullable String shifted = (sym >= 'a' && sym <= 'z') ? Character.toString((char) (sym - 32)) : null;
+        boolean altGraph = (rawMods & 0x4000) != 0; // SDL_KMOD_MODE
         int hid = scan >= 4 && scan <= 0xFF ? scan : 0;
         return new HostKeyEvent(action, virtualKey(scan, sym), scan, null,
-                modifiers(event.get(JAVA_SHORT, 32)), time, hid, logical, null, false);
+                modifiers(rawMods), time, hid, logical, shifted, altGraph);
     }
 
     /// Maps a pointer or boundary event, suppressing SDL's synthetic touch and pen mouse events.

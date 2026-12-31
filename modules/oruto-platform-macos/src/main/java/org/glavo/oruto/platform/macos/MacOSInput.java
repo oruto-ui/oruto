@@ -78,7 +78,7 @@ final class MacOSInput {
             case "cut:", "copy:", "paste:", "selectAll:" -> {
                 int key = switch (name) { case "cut:" -> 88; case "copy:" -> 67; case "paste:" -> 86; default -> 65; };
                 for (var action : List.of(HostKeyAction.DOWN,HostKeyAction.UP))
-                    surface.listener.onKeyEvent(new HostKeyEvent(action,key,0,null,8,System.nanoTime()));
+                    surface.listener.onKeyEvent(new HostKeyEvent(action,key,0,null,8,System.nanoTime(),0,null,null,false));
             }
             case "draggingEntered:", "draggingUpdated:", "draggingExited:", "performDragOperation:" -> {
                 return drag(name,event);
@@ -113,7 +113,15 @@ final class MacOSInput {
             }
         }
         var action = !down ? HostKeyAction.UP : !flags && flag(event,"isARepeat") ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
-        surface.listener.onKeyEvent(new HostKeyEvent(action,code,scan,chars,mods,System.nanoTime()));
+        @Nullable String logical = null;
+        if (!flags) {
+            String raw = text(ptr(event, "charactersIgnoringModifiers"));
+            if (raw.codePointCount(0, raw.length()) == 1) {
+                int cp = raw.codePointAt(0);
+                if (!Character.isISOControl(cp) && (cp < 0xf700 || cp > 0xf8ff)) logical = raw;
+            }
+        }
+        surface.listener.onKeyEvent(new HostKeyEvent(action,code,scan,chars,mods,System.nanoTime(),0,logical,null,false));
     }
     /// Transforms AppKit window coordinates to flipped logical points.
     private MemorySegment local(Arena a,MemorySegment event,String selector) {

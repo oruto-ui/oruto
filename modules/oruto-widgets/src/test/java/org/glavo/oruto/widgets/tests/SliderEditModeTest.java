@@ -42,7 +42,7 @@ final class SliderEditModeTest {
             send(ui, CANCEL);
             assertFalse(slider.isOverlay());
             send(ui, CONFIRM);
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, 3));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, null, 0, 3));
             assertEquals(0, slider.pseudoStateMask() & PseudoState.EDITED.mask());
         }
     }

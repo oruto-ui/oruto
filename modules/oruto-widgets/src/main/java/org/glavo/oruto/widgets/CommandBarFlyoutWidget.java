@@ -64,9 +64,21 @@ public final class CommandBarFlyoutWidget extends ContainerWidget {
         return this;
     }
 
+    /// Configures primary compact icon commands backed by live observable {@link UIAction}s.
+    public CommandBarFlyoutWidget primaryActions(List<@Nullable UIAction> actions) {
+        bar.primaryActions(actions);
+        return this;
+    }
+
     /// Configures secondary commands placed inside the flyout's overflow menu.
     public CommandBarFlyoutWidget secondaryCommands(List<CommandBarItem> items) {
         bar.secondaryCommands(items);
+        return this;
+    }
+
+    /// Configures secondary overflow commands backed by live observable {@link UIAction}s.
+    public CommandBarFlyoutWidget secondaryActions(List<@Nullable UIAction> actions) {
+        bar.secondaryActions(actions);
         return this;
     }
 

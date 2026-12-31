@@ -158,12 +158,12 @@ final class VtParserProtocolTest {
         try (var session = new TerminalSession(w)) {
             w.send("\033[5n\033[6n\033[?996n\033[?2031h\033[?1;1004;1006;1002;2004h\033[6 q");
             session.colorScheme(TerminalColorScheme.LIGHT);
-            session.sendKey(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, 0, 0));
+            session.sendKey(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, null, false, null, 0, 0));
             session.sendFocus(true);
             session.sendMouse(0, 4, 3, true, KeyEvent.CTRL);
             session.pasteText("text");
             w.send("\033[>3u\033[>7u\033[<u");
-            session.sendKey(new KeyEvent(KeyAction.UP, PhysicalKey.A, null, KeyEvent.CTRL, 0));
+            session.sendKey(new KeyEvent(KeyAction.UP, PhysicalKey.A, null, null, false, null, KeyEvent.CTRL, 0));
             assertEquals("\033[0n\033[1;1R\033[?997;1n\033[?997;2n\033OD\033[I\033[<16;5;4m"
                     + "\033[200~text\033[201~\033[97;5:3u", w.replies.toString());
             assertEquals(TerminalCursorStyle.STEADY_BAR, session.snapshot().cursorStyle());

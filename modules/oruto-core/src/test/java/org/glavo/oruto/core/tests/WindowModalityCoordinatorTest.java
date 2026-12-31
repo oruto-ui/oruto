@@ -167,7 +167,7 @@ final class WindowModalityCoordinatorTest {
             assertEquals(1, recM[0].attentionCount.get());
 
             // Key event and close request on blocked MainA are dropped.
-            mainA.session().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 30, "a", 0, 210L));
+            mainA.session().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 30, "a", 0, 210L, 0x04, "a", "A", false));
             assertEquals(0, probeA.keyDowns.get());
             mainA.session().onCloseRequested();
             assertTrue(mainA.isOpen());

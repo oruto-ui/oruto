@@ -19,6 +19,8 @@ import org.glavo.oruto.scene.OpticalGlassSpec;
 public final class CommandPaletteWidget extends Component {
     /// Searchable source in default display order.
     private final ReadableSignal<List<CommandItem>> commands;
+    /// Optional reactive action catalog (when present, {@link #commands} reads live action signals).
+    private final @Nullable ReadableSignal<List<UIAction>> actions;
     /// Owns the focus trap and restoration guard.
     private final ModalWidget modal;
     /// Optional window shortcut host.
@@ -37,10 +39,27 @@ public final class CommandPaletteWidget extends Component {
     private @Nullable OpticalGlassSpec glass;
 
     /// Binds an external command list and presentation state.
-    private CommandPaletteWidget(ReadableSignal<List<CommandItem>> commands, ReadableBooleanSignal open, Consumer<Boolean> change) {
+    private CommandPaletteWidget(ReadableSignal<List<CommandItem>> commands,
+                                 @Nullable ReadableSignal<List<UIAction>> actions,
+                                 ReadableBooleanSignal open, Consumer<Boolean> change) {
         this.commands = commands;
+        this.actions = actions;
         modal = ModalWidget.controlled(open, change, Session::new).framed(false).topAnchor(.12f);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        if (actions != null) {
+            var source = actions;
+            attachMountEffect(scope -> scope.effect(() -> {
+                for (var action : source.get()) {
+                    if (action.isFocusedValueAction()) {
+                        action.bindFocusedValues(scope, runtime().focusManager().focusedValuesSignal(),
+                                task -> {
+                                    if (runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) task.run();
+                                    else runtime().scheduleAfterCommit(task);
+                                });
+                    }
+                }
+            }));
+        }
     }
 
     /// Snapshots a fixed catalog.
@@ -53,7 +72,44 @@ public final class CommandPaletteWidget extends Component {
     /// Delegates presentation state to the caller.
     public static CommandPaletteWidget controlled(ReadableSignal<List<CommandItem>> items,
             ReadableBooleanSignal open, Consumer<Boolean> change) {
-        return new CommandPaletteWidget(items, open, change);
+        return new CommandPaletteWidget(items, null, open, change);
+    }
+    /// Creates a launcher observing a fixed list of live {@link UIAction}s.
+    public static CommandPaletteWidget ofActions(List<UIAction> actions) {
+        return ofActions(Signal.of(List.copyOf(Objects.requireNonNull(actions, "actions"))));
+    }
+    /// Creates a launcher observing a reactive list of live {@link UIAction}s.
+    public static CommandPaletteWidget ofActions(ReadableSignal<List<UIAction>> actions) {
+        var open = Signal.ofBoolean(false);
+        return controlledActions(actions, open, open::set);
+    }
+    /// Creates a controlled launcher observing live {@link UIAction} signals.
+    public static CommandPaletteWidget controlledActions(ReadableSignal<List<UIAction>> actions,
+            ReadableBooleanSignal open, Consumer<Boolean> change) {
+        Objects.requireNonNull(actions, "actions");
+        var items = Signal.computed(() -> {
+            var list = actions.get();
+            var etiquette = PlatformEtiquette.current();
+            var out = new ArrayList<CommandItem>(list.size());
+            for (var action : list) {
+                var acc = action.accelerator().get();
+                String shortcut = acc == null ? null : acc.formatDisplay(
+                        etiquette.primaryModifierMask(),
+                        etiquette.primaryModifierMask() == KeyEvent.META);
+                out.add(new CommandItem(
+                        action.id(),
+                        action.label().get(),
+                        action.tooltip().get(),
+                        null,
+                        shortcut,
+                        action.icon().get(),
+                        List.of(),
+                        !action.enabled().get(),
+                        action::trigger));
+            }
+            return List.copyOf(out);
+        });
+        return new CommandPaletteWidget(items, actions, open, change);
     }
     /// Starts a fresh search.
     public void open() { modal.open(); }

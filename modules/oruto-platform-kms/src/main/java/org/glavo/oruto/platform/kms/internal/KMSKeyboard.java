@@ -73,7 +73,8 @@ final class KMSKeyboard implements AutoCloseable {
             if (down && (mods & 14) == 0 && (vk == 32 || vk >= 48 && vk <= 57 || vk >= 65 && vk <= 90))
                 value = Character.toString((mods & 1) == 0 ? Character.toLowerCase(vk) : vk);
         }
-        return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP, vk, scan, value, mods, System.nanoTime());
+        return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP, vk, scan, value, mods,
+                System.nanoTime(), 0, value, null, false);
     }
 
     /// Evdev scan code to the host virtual key namespace.

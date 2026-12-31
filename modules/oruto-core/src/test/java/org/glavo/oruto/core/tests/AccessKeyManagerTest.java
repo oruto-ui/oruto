@@ -28,24 +28,24 @@ final class AccessKeyManagerTest {
             var ak = ui.accessKeyManager();
 
             // Alt+Tab must NOT activate.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, "", KeyEvent.ALT, 1L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, "", KeyEvent.ALT, 2L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, "", 0, 3L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, null, null, false, "", KeyEvent.ALT, 1L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, null, null, false, "", KeyEvent.ALT, 2L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, null, null, false, "", 0, 3L));
             assertFalse(ak.isActive());
 
             // Ctrl+Alt+E (AltGr) must NOT activate.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, "", KeyEvent.CTRL | KeyEvent.ALT, 4L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, "", KeyEvent.CTRL, 5L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, null, null, false, "", KeyEvent.CTRL | KeyEvent.ALT, 4L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, null, null, false, "", KeyEvent.CTRL, 5L));
             assertFalse(ak.isActive());
 
             // Standalone Alt down+up activates.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, "", KeyEvent.ALT, 6L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, "", 0, 7L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, null, null, false, "", KeyEvent.ALT, 6L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, null, null, false, "", 0, 7L));
             assertTrue(ak.isActive());
             assertEquals(1, ak.activeTips().size());
 
             // Escape exits.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, "", 0, 8L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, null, false, "", 0, 8L));
             assertFalse(ak.isActive());
         }
     }
@@ -71,22 +71,22 @@ final class AccessKeyManagerTest {
             ak.activate();
             assertEquals(3, ak.activeTips().size());
 
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.F, "f", 0, 1L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.F, null, null, false, "f", 0, 1L));
             assertEquals("F", ak.prefixSignal().peek());
             assertEquals(2, ak.activeTips().size());
 
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.BACKSPACE, "", 0, 2L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.BACKSPACE, null, null, false, "", 0, 2L));
             assertEquals("", ak.prefixSignal().peek());
             assertEquals(3, ak.activeTips().size());
 
             // Drill into nested scope via "S", then invoke "X".
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, "s", 0, 3L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, "s", 0, 3L));
             ui.commitFrame(16_000_000L);
             assertTrue(ak.isActive());
             assertEquals(1, ak.activeTips().size());
             assertEquals("X", ak.activeTips().getFirst().sequence());
 
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.X, "x", 0, 4L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.X, null, null, false, "x", 0, 4L));
             assertEquals(1, innerCount.get());
             assertFalse(ak.isActive());
         }

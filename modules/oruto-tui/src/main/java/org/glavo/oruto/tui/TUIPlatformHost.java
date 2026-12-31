@@ -385,7 +385,8 @@ public final class TUIPlatformHost implements PlatformHost {
             @Nullable TUISurface surface = primarySurface;
             @Nullable SurfaceEventListener listener = surface == null ? null : surface.listener;
             if (listener != null && !text.isEmpty()) {
-                listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, text, 0, timestampNanos));
+                listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, text, 0, timestampNanos,
+                        0, null, null, false));
             }
         }
 

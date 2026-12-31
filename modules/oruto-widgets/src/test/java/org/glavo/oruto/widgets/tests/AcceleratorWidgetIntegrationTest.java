@@ -40,7 +40,7 @@ final class AcceleratorWidgetIntegrationTest {
             ui.commitFrame(0L);
 
             assertEquals("Ctrl+S", tooltip.effectiveShortcut());
-            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, "", KeyEvent.CTRL, 1L)));
+            assertTrue(ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.S, null, null, false, "", KeyEvent.CTRL, 1L)));
             assertEquals(1, clicks.get());
 
             tooltip.showAccelerator(false);

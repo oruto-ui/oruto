@@ -433,8 +433,11 @@ public final class OSKKeyboard extends Component {
         }
         var rt = runtime();
         long now = rt.deadlines().nowNanos();
-        rt.inputDispatcher().dispatchOrEnqueue(new KeyEvent(KeyAction.DOWN, key, text, modifiers, now));
-        rt.inputDispatcher().dispatchOrEnqueue(new KeyEvent(KeyAction.UP, key, text, modifiers, now));
+        @Nullable var logical = text != null && !text.isEmpty()
+                ? org.glavo.oruto.core.input.LogicalKey.of(text)
+                : org.glavo.oruto.core.input.LogicalKey.named(key);
+        rt.inputDispatcher().dispatchOrEnqueue(new KeyEvent(KeyAction.DOWN, key, logical, null, false, text, modifiers, now));
+        rt.inputDispatcher().dispatchOrEnqueue(new KeyEvent(KeyAction.UP, key, logical, null, false, text, modifiers, now));
     }
 
     /// Arms one-shot auto-repeat timers for repeatable keys using {@link org.glavo.oruto.core.DeadlineScheduler}.

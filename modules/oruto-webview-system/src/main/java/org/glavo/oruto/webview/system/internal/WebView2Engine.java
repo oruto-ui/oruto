@@ -291,8 +291,10 @@ public abstract class WebView2Engine implements WebViewEngine {
         int flags = number(args, 5);
         var action = (number(args, 3) & 1) != 0 ? HostKeyAction.UP
                 : (flags & 0x40000000) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
-        if (slot != null && slot.preempt(new HostKeyEvent(action, number(args, 4), flags >>> 16 & 255,
-                null, (flags >>> 29 & 1) * 4, System.nanoTime()))) check(com("ipi", args, 8, 1));
+        int scan = flags >>> 16 & 255;
+        int mods = (flags >>> 29 & 1) * 4;
+        if (slot != null && slot.preempt(new HostKeyEvent(action, number(args, 4), scan,
+                null, mods, System.nanoTime(), 0, null, null, false))) check(com("ipi", args, 8, 1));
     }
     /// Supplies application bytes directly from memory.
     private void resource(MemorySegment args) {

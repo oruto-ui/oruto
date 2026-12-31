@@ -280,8 +280,11 @@ public final class HeadlessTestPlatform implements AutoCloseable {
 
     /// Sends one key press and release to the live focus target.
     public void pressKey(PhysicalKey key, int modifiers, @Nullable String text) {
-        runtime.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, text, modifiers, now));
-        runtime.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, key, null, modifiers, now));
+        @Nullable var logical = text != null && !text.isEmpty()
+                ? org.glavo.oruto.core.input.LogicalKey.of(text)
+                : org.glavo.oruto.core.input.LogicalKey.named(key);
+        runtime.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, logical, null, false, text, modifiers, now));
+        runtime.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, key, logical, null, false, null, modifiers, now));
         commit();
     }
 

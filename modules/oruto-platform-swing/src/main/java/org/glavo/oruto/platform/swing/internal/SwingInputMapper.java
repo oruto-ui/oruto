@@ -100,8 +100,11 @@ final class SwingInputMapper extends MouseAdapter implements KeyListener, FocusL
         int position = code * 8 + event.getKeyLocation();
         var action = !down ? HostKeyAction.UP : pressed.get(position) ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
         pressed.set(position, down);
+        char ch = event.getKeyChar();
+        @Nullable String logical = ch != KeyEvent.CHAR_UNDEFINED && !Character.isISOControl(ch)
+                ? String.valueOf(ch) : null;
         listener.onKeyEvent(new HostKeyEvent(action, code, event.getKeyLocation(), null,
-                SwingKeyMapper.modifiers(event), System.nanoTime()));
+                SwingKeyMapper.modifiers(event), System.nanoTime(), 0, logical, null, event.isAltGraphDown()));
         if (code == KeyEvent.VK_TAB) event.consume();
     }
 
@@ -124,7 +127,7 @@ final class SwingInputMapper extends MouseAdapter implements KeyListener, FocusL
                 || Character.isLowSurrogate(c) && pending == 0) return;
         String text = Character.isLowSurrogate(c) ? new String(new char[]{pending, c}) : String.valueOf(c);
         listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, text,
-                SwingKeyMapper.modifiers(event), System.nanoTime()));
+                SwingKeyMapper.modifiers(event), System.nanoTime(), 0, text, null, event.isAltGraphDown()));
     }
 
     /// Restores the Oruto focus scope.

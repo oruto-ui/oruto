@@ -223,9 +223,11 @@ public final class HitTestSnapshot {
 
     /// Reuses the frozen geometry and keeps each control's parts next to its owner.
     private void collectDocument(Widget widget, List<HitTestEntry> document) {
-        int i = Objects.requireNonNull(positions.get(widget)).index();
+        @Nullable var pos = positions.get(widget);
+        if (pos == null) return;
+        int i = pos.index();
         while (i < entries.size() && entries.get(i).widget() == widget) document.add(entries.get(i++));
-        for (var child : widget.children()) collectDocument(child, document);
+        for (var child : widget.activeChildren()) collectDocument(child, document);
     }
 
     /// Navigation and accessibility order, independent of local viewport elevation.
