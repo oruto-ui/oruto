@@ -26,20 +26,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class SwingKeyAndCursorMapperTest {
     /// Navigation, modifiers and punctuation retain distinct common key codes.
     @Test void physicalKeys() {
-        for (int code : new int[]{VK_SHIFT, VK_CONTROL, VK_ALT, VK_BACK_SPACE, VK_TAB,
+        for (int code : new int[]{VK_BACK_SPACE, VK_TAB,
                 VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_A, VK_Z, VK_0, VK_9, VK_SPACE}) {
             assertEquals(code, SwingKeyMapper.virtualKey(code, KEY_LOCATION_STANDARD));
         }
         for (int code = VK_F1; code <= VK_F12; code++) {
             assertEquals(code, SwingKeyMapper.virtualKey(code, KEY_LOCATION_STANDARD));
         }
+        assertEquals(160, SwingKeyMapper.virtualKey(VK_SHIFT, KEY_LOCATION_LEFT));
+        assertEquals(161, SwingKeyMapper.virtualKey(VK_SHIFT, KEY_LOCATION_RIGHT));
+        assertEquals(160, SwingKeyMapper.virtualKey(VK_SHIFT, KEY_LOCATION_STANDARD));
+        assertEquals(162, SwingKeyMapper.virtualKey(VK_CONTROL, KEY_LOCATION_LEFT));
+        assertEquals(163, SwingKeyMapper.virtualKey(VK_CONTROL, KEY_LOCATION_RIGHT));
+        assertEquals(162, SwingKeyMapper.virtualKey(VK_CONTROL, KEY_LOCATION_STANDARD));
+        assertEquals(164, SwingKeyMapper.virtualKey(VK_ALT, KEY_LOCATION_LEFT));
+        assertEquals(165, SwingKeyMapper.virtualKey(VK_ALT, KEY_LOCATION_RIGHT));
+        assertEquals(164, SwingKeyMapper.virtualKey(VK_ALT, KEY_LOCATION_STANDARD));
+        assertEquals(165, SwingKeyMapper.virtualKey(VK_ALT_GRAPH, KEY_LOCATION_STANDARD));
         assertEquals(91, SwingKeyMapper.virtualKey(VK_META, KEY_LOCATION_LEFT));
         assertEquals(92, SwingKeyMapper.virtualKey(VK_META, KEY_LOCATION_RIGHT));
         assertEquals(13, SwingKeyMapper.virtualKey(VK_ENTER, KEY_LOCATION_NUMPAD));
         assertEquals(46, SwingKeyMapper.virtualKey(VK_DELETE, KEY_LOCATION_STANDARD));
         assertEquals(190, SwingKeyMapper.virtualKey(VK_PERIOD, KEY_LOCATION_STANDARD));
         assertEquals(188, SwingKeyMapper.virtualKey(VK_COMMA, KEY_LOCATION_STANDARD));
-        assertEquals('6', SwingKeyMapper.virtualKey(VK_NUMPAD6, KEY_LOCATION_NUMPAD));
+        assertEquals(102, SwingKeyMapper.virtualKey(VK_NUMPAD6, KEY_LOCATION_NUMPAD));
         assertEquals(0, SwingKeyMapper.virtualKey(VK_UNDEFINED, KEY_LOCATION_UNKNOWN));
     }
 

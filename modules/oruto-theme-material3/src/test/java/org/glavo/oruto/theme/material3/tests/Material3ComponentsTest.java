@@ -622,7 +622,7 @@ final class Material3ComponentsTest {
         resources.registerBorrowed(ResourceKey.of(new FontResourceId(1)), () -> {});
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      resources, RenderThreadingMode.INLINE)) {
             session.mount(scaffold, env());
             assertEquals(WindowSizeClass.LARGE, scaffold.activeSizeClass());

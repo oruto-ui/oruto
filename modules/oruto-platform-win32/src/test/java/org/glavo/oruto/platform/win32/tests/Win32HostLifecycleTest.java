@@ -214,11 +214,12 @@ class Win32HostLifecycleTest {
             var window = host.createWindow(new WindowDescriptor("Fence", new Size(96, 64), false, true));
             tracker.registerOwned(ResourceKey.of(id), () -> states.add(window.lifecycleState()));
             var ui = new UIRuntime();
-            var session = new WindowHostSession(host, window, ui, (target, scene, damage) -> {
-                if (!cpu.present(target, scene, damage)) return false;
-                frames.add(scene.commitVersion());
-                return true;
-            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD);
+            var session = new WindowHostSession(host, window, ui,
+                    (target, scene, pose, damage, presentationId) -> {
+                        if (!cpu.present(target, scene, pose, damage, presentationId)) return false;
+                        frames.add(scene.commitVersion());
+                        return true;
+                    }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD);
             long last;
             try (session) {
                 session.mount(ImageWidget.of(id, new Size(8, 8)));

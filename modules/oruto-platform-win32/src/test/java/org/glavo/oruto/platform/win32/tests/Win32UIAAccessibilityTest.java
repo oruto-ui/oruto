@@ -102,7 +102,7 @@ class Win32UIAAccessibilityTest {
             var bridge = (Win32UIA) Objects.requireNonNull(window.queryCapability(AccessibilityCapability.class));
             var out = arena.allocate(24, 8);
             MemorySegment button;
-            try (var session = new WindowHostSession(host, window, ui, (target, scene, damage) -> true,
+            try (var session = new WindowHostSession(host, window, ui, (_, _, _, _, _) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var clicks = Signal.ofInt(0);
                 var input = TextInput.of("hello");

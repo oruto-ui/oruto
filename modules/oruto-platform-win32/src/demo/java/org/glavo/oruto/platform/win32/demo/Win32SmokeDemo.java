@@ -98,11 +98,12 @@ public final class Win32SmokeDemo {
             var presenter = new DemoPresenter(window, resources, d3d11 ? new D3D11GPUBackend() : null);
             // DXGI may synchronously send messages to the owner thread during presentation.
             var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
-            try (fonts; presenter; var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {
-                if (!presenter.present(surface, scene, damage)) return false;
-                if (surface == window) completed.add(scene.commitVersion());
-                return true;
-            }, tracker, mode)) {
+            try (fonts; presenter; var session = new WindowHostSession(host, window, runtime,
+                    (surface, scene, pose, damage, presentationId) -> {
+                        if (!presenter.present(surface, scene, pose, damage, presentationId)) return false;
+                        if (surface == window) completed.add(scene.commitVersion());
+                        return true;
+                    }, tracker, mode)) {
                 var clicks = new AtomicInteger();
                 var button = Button.of("Advance", clicks::incrementAndGet);
                 var root = RowWidget.create().children(

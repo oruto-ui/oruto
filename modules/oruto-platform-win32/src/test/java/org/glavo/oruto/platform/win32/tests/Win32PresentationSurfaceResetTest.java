@@ -48,7 +48,7 @@ class Win32PresentationSurfaceResetTest {
             var handles = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class));
             long parent = handles.nativeHandle();
             try (var session = new org.glavo.oruto.core.host.WindowHostSession(host, window,
-                    new org.glavo.oruto.core.UIRuntime(), (surface, scene, damage) -> true,
+                    new org.glavo.oruto.core.UIRuntime(), (_, _, _, _, _) -> true,
                     new org.glavo.oruto.spi.resource.ResourceLifecycleTracker(),
                     org.glavo.oruto.core.host.RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 session.runOnPresentBarrier(() -> assertTrue(reset.resetPresentationSurface()));

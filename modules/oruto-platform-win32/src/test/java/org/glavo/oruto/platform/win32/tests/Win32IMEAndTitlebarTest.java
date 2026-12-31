@@ -114,7 +114,7 @@ final class Win32IMEAndTitlebarTest {
             var ui = new UIRuntime();
             var submits = new AtomicInteger();
             var field = TextInput.create().onSubmit(submits::incrementAndGet);
-            try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
+            try (var session = new WindowHostSession(host, window, ui, (_, _, _, _, _) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 session.mount(field);
                 ui.runEventBatch(() -> assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true)));
