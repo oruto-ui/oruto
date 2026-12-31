@@ -176,6 +176,10 @@ final class WidgetCatalogTest {
                         assertEquals(0, runtime.activeTickers());
                         var m3Btn = findWidgetByTag(runtime.root(), "catalog.entry.m3-fab");
                         assertNotNull(m3Btn);
+                        platform.click(platform.requireByTestTag("catalog.entry.m3-fab"));
+                        settleAnimations(clock, host, platform);
+                        assertTrue(platform.requireByTestTag("catalog.entry.m3-fab").hasFlag(SemanticFlag.SELECTED),
+                                "Active directory entry must expose SemanticFlag.SELECTED");
 
                         // Scroll the directory to bring Fluent 2 into view after expanding 20 Material 3 entries.
                         var fluentCat = findWidgetByTag(runtime.root(), "catalog.cat.fluent2");
@@ -209,6 +213,9 @@ final class WidgetCatalogTest {
                         settleAnimations(clock, host, platform);
                         var previewBtn = findWidgetOfType(runtime.root(), ActionButtonWidget.class);
                         assertNotNull(previewBtn, "Expected ActionButtonWidget inside detail stage preview");
+                        platform.click(platform.requireByTestTag("catalog.previewOptions"));
+                        host.drainPending();
+                        platform.commit();
                         var disabledToggle = platform.findAll(n -> n.role() == SemanticRole.SWITCH
                                 && n.name().equals("Disabled")).getFirst();
                         platform.click(disabledToggle);

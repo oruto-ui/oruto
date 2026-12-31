@@ -793,3 +793,6 @@ cat-compare-cta = Compare 4 Themes
 cat-exclusive-notice = Previewing in { $pack }
 cat-expand-detail = Full Matrix
 cat-compact-card = Compact Card
+cat-preview-options = Preview Options
+cat-theme-prefix = Theme: { $name }
+cat-density = Density

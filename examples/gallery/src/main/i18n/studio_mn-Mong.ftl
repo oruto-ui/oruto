@@ -790,3 +790,6 @@ cat-compare-cta = 4 ᠬᠡᠪ ᠬᠠᠷᠢᠴᠠᠭᠤᠯᠬᠤ
 cat-exclusive-notice = { $pack } ᠬᠡᠪ ᠢᠶᠡᠷ ᠦᠵᠡᠵᠦ ᠪᠠᠢᠨ᠎ᠠ
 cat-expand-detail = ᠪᠦᠷᠢᠨ ᠬᠦᠰᠦᠨᠦᠭᠲᠦ
 cat-compact-card = ᠲᠣᠪᠴᠢ ᠬᠠᠭᠤᠳᠠᠰᠤ
+cat-preview-options = ᠤᠷᠢᠳᠴᠢᠯᠠᠨ ᠦᠵᠡᠬᠦ ᠰᠣᠩᠭᠣᠯᠲᠠ
+cat-theme-prefix = ᠬᠡᠪ: { $name }
+cat-density = ᠨᠢᠭᠲᠠᠷᠠᠯ

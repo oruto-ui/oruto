@@ -386,7 +386,7 @@ final class OverviewPage {
             }
             double dt = Math.clamp((nanos - lastNanos) * 1e-9, 0d, 0.25d);
             lastNanos = nanos;
-            pendingPhase = (float) ((state.heroPhase.peek() + dt * 2.1) % (Math.PI * 2.0));
+            pendingPhase = (float) ((state.heroPhase.peek() + dt * 0.7) % (Math.PI * 2.0));
             runtime().scheduleAfterCommit(applyPhase);
         }
 
@@ -427,8 +427,8 @@ final class OverviewPage {
             float barW = Math.max(4f, (w - gap * (BAR_COUNT + 1)) / BAR_COUNT);
             float maxBarH = h * 0.34f;
             for (int i = 0; i < BAR_COUNT; i++) {
-                double wave = 0.5 + 0.5 * Math.sin(phase + i * 0.42);
-                double pulse = 0.45 + 0.55 * Math.cos(phase * 0.7 - i * 0.23);
+                double wave = 0.5 + 0.5 * Math.sin(phase * 3.0 + i * 0.42);
+                double pulse = 0.45 + 0.55 * Math.cos(phase * 2.0 - i * 0.23);
                 float barH = (float) Math.max(8d, maxBarH * (0.18 + 0.82 * wave * pulse));
                 float x = gap + i * (barW + gap);
                 canvas.fillRect(new Rect(x, h - barH, barW, barH), BAR_BRUSHES[i & 3]);

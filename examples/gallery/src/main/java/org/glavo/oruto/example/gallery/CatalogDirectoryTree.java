@@ -842,22 +842,26 @@ final class CatalogDirectoryTree {
 
         @Override
         public float intrinsic(TreeRowButton c, IntrinsicKind kind, float crossExtent) {
-            var theme = Theme.from(c.environment());
+            var env = c.environment();
+            var theme = Theme.from(env);
             boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
             if (!inline) return Math.max(28f, theme.height(ControlSize.S));
+            float startInset = GalleryComponents.m3Tokens(env) != null ? 14f : 10f;
             var label = shapeLabel(c, owner.selected.peek() ? 600f : 400f, Float.POSITIVE_INFINITY);
             @Nullable var sub = shapeSubtitle(c);
             float subReserve = sub == null ? 0f : 6f + sub.extent().width() + 10f;
-            return 10f + label.extent().width() + subReserve + 8f;
+            return startInset + label.extent().width() + subReserve + 8f;
         }
 
         @Override
         public LayoutMetrics measure(TreeRowButton c, LayoutContext cx, BoxConstraints limits) {
-            var theme = Theme.from(c.environment());
+            var env = c.environment();
+            var theme = Theme.from(env);
             float height = Math.max(28f, theme.height(ControlSize.S));
+            float startInset = GalleryComponents.m3Tokens(env) != null ? 14f : 10f;
             @Nullable var sub = shapeSubtitle(c);
             float subReserve = sub == null ? 0f : 6f + sub.extent().width() + 10f;
-            float chrome = 10f + subReserve + 8f;
+            float chrome = startInset + subReserve + 8f;
             float maxLabel = Float.isFinite(limits.maxWidth())
                     ? Math.max(0f, limits.maxWidth() - chrome) : Float.POSITIVE_INFINITY;
             float weight = owner.selected.peek() ? 600f : 400f;
@@ -932,10 +936,17 @@ final class CatalogDirectoryTree {
             }
 
             if (selected && !disabled) {
-                float barH = Math.max(8f, box.height() - 10f);
-                float barX = rtl ? box.maxX() - 2.5f : box.x();
-                var bar = RoundedRect.of(barX, box.centerY() - barH * 0.5f, 2.5f, barH, 1.25f);
-                canvas.fillRoundedRect(bar, Brush.solid(p.accent()));
+                if (fluent) {
+                    float barH = Math.min(16f, Math.max(6f, box.height() - 12f));
+                    float barX = rtl ? box.maxX() - 6f : box.x() + 3f;
+                    var bar = RoundedRect.of(barX, box.centerY() - barH * 0.5f, 3f, barH, 1.5f);
+                    canvas.fillRoundedRect(bar, Brush.solid(p.accent()));
+                } else if (tokens == null) {
+                    float barH = Math.max(8f, box.height() - 10f);
+                    float barX = rtl ? box.maxX() - 2.5f : box.x();
+                    var bar = RoundedRect.of(barX, box.centerY() - barH * 0.5f, 2.5f, barH, 1.25f);
+                    canvas.fillRoundedRect(bar, Brush.solid(p.accent()));
+                }
             }
 
             var currentFonts = env.get(TextWidget.FONTS);
@@ -943,8 +954,9 @@ final class CatalogDirectoryTree {
                 subtitleLayout = shapeSubtitle(c);
             }
             @Nullable var sub = subtitleLayout;
+            float startInset = tokens != null ? 14f : 10f;
             float subReserve = sub == null ? 0f : 6f + sub.extent().width() + 10f;
-            float chrome = 10f + subReserve + 8f;
+            float chrome = startInset + subReserve + 8f;
             float maxLabel = Math.max(0f, box.width() - chrome);
             float desiredWeight = selected ? 600f : 400f;
             if (labelLayout == null || cachedWeight != desiredWeight
@@ -974,8 +986,8 @@ final class CatalogDirectoryTree {
 
             var shapedLabel = labelLayout;
             float labelX = rtl
-                    ? box.maxX() - 10f - shapedLabel.extent().width()
-                    : box.x() + 10f;
+                    ? box.maxX() - startInset - shapedLabel.extent().width()
+                    : box.x() + startInset;
             float labelY = box.centerY() - shapedLabel.extent().height() * 0.5f;
             canvas.withClip(pill, clip -> clip.drawGlyphRuns(shapedLabel.glyphRuns(), labelX, labelY, Brush.solid(textColor)));
 

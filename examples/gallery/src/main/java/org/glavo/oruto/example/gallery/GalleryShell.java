@@ -86,6 +86,10 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     CaptureUtility utility, EditorPage.FileActions files, FontActions picker,
                     Renderers renderers, @Nullable DesktopActions desktop,
                     Supplier<WidgetSpec> graphics, Consumer<Scene> exportChart) {
+    /// Hysteresis lower threshold entering compact layout (avoids oscillation around 900dp).
+    private static final float COMPACT_ENTER_WIDTH = 888f;
+    /// Hysteresis upper threshold exiting compact layout (avoids oscillation around 900dp).
+    private static final float COMPACT_EXIT_WIDTH = 912f;
     /// Physical viewport width breakpoint collapsing the sidebar rail into a navigation drawer.
     private static final float COMPACT_BREAKPOINT = 900f;
     /// Maximum readable width for scrollable horizontal showcase pages.
@@ -303,69 +307,64 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var navDrawer = Drawer.controlled(state.navDrawerOpen, state.navDrawerOpen::set, m.appTitle(),
                 () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
-        var responsiveBody = BreakpointSwitch.ofCompact(COMPACT_BREAKPOINT, compact -> {
-            // Create menus per responsive branch so switching compact/wide never re-attaches a live child.
-            var menus = Switch.of(checks, current -> buildMenuBar(m, current));
-            var controls = headerControls(tools, m, launcherController, compact);
-            var header = buildHeader(state.vertical() ? Box.create() : menus,
-                    state.vertical() ? Box.create() : controls, m, compact);
-            var workspace = buildWorkspace(overlays, compact);
-            Flex body;
-            if (state.vertical()) {
-                var stripItems = new ArrayList<WidgetSpec>();
-                stripItems.add(navToggle(m, compact));
-                stripItems.add(menus);
-                stripItems.add(Flex.grow(1f, Box.create()));
-                stripItems.add(controls);
-                var strip = Box.of(Flex.inline(stripItems).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER))
-                        .padding(4f, 8f)
-                        .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), false))));
-                Flex center;
-                if (compact) {
-                    center = Flex.block(strip, chromeDivider(true),
-                            Flex.grow(1f, workspace),
-                            chromeDivider(true), buildStatusBar(m))
-                            .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-                } else {
-                    center = Flex.block(strip, chromeDivider(true), collapsibleRail(m, true),
-                            Flex.grow(1f, workspace),
-                            chromeDivider(true), buildStatusBar(m))
-                            .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-                }
-                var topTitle = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, header);
-                body = Flex.column(topTitle, Flex.grow(1f, center), utility.promptBar())
-                        .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-            } else {
-                var center = compact
-                        ? workspace
-                        : Flex.inline(collapsibleRail(m, false), Flex.grow(1f, workspace))
-                                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-                body = Flex.column(header, Flex.grow(1f, center),
-                        chromeDivider(false), buildStatusBar(m), utility.promptBar())
-                        .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-            }
-            return () -> {
-                var widget = body.materialize();
-                widget.focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
-                        org.glavo.oruto.core.focus.GamepadHint.of(
-                                org.glavo.oruto.spi.controller.UINavigationAction.PAGE_PREV, "Prev Page"),
-                        org.glavo.oruto.core.focus.GamepadHint.of(
-                                org.glavo.oruto.spi.controller.UINavigationAction.PAGE_NEXT, "Next Page")));
-                widget.onNavigation(cx -> {
-                    if (cx.isDefaultPrevented()) return;
-                    int step = switch (cx.event().action()) {
-                        case PAGE_PREV -> -1;
-                        case PAGE_NEXT -> 1;
-                        default -> 0;
-                    };
-                    if (step == 0) return;
-                    state.page.set(Math.floorMod(state.page.peek() + step, GalleryState.PAGE_COUNT));
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                });
-                return widget;
-            };
-        });
+        var compactMode = Signal.ofBoolean(false);
+        var compactSignal = Signal.computed(compactMode::get);
+        var menus = Switch.of(checks, current -> buildMenuBar(m, current));
+        var controls = headerControls(tools, m, launcherController, compactMode);
+        var header = buildHeader(state.vertical() ? Box.create() : menus,
+                state.vertical() ? Box.create() : controls, m, compactMode);
+        var workspace = buildWorkspace(overlays, compactMode);
+
+        Flex body;
+        if (state.vertical()) {
+            var strip = Box.of(Flex.inline(
+                    Switch.of(compactSignal, c -> navToggle(m, c)),
+                    menus,
+                    Flex.grow(1f, Box.create()),
+                    controls).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER))
+                    .padding(4f, 8f)
+                    .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), false))));
+            var railSlot = Switch.of(compactSignal, c -> c ? Box.create().size(0f, 0f) : collapsibleRail(m, true));
+            var center = Flex.block(strip, chromeDivider(true), railSlot,
+                    Flex.grow(1f, workspace),
+                    chromeDivider(true), buildStatusBar(m))
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            var topTitle = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, header);
+            body = Flex.column(topTitle, Flex.grow(1f, center), utility.promptBar())
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        } else {
+            var railSlot = Switch.of(compactSignal, c -> c ? Box.create().size(0f, 0f) : collapsibleRail(m, false));
+            var center = Flex.inline(railSlot, Flex.grow(1f, workspace))
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            body = Flex.column(header, Flex.grow(1f, center),
+                    chromeDivider(false), buildStatusBar(m), utility.promptBar())
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        }
+
+        // Keep Titlebar, workspace, and status bar stably mounted while hysteresis toggles compact slots.
+        WidgetSpec responsiveBody = () -> {
+            var widget = body.materialize();
+            widget.focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                    org.glavo.oruto.core.focus.GamepadHint.of(
+                            org.glavo.oruto.spi.controller.UINavigationAction.PAGE_PREV, "Prev Page"),
+                    org.glavo.oruto.core.focus.GamepadHint.of(
+                            org.glavo.oruto.spi.controller.UINavigationAction.PAGE_NEXT, "Next Page")));
+            widget.onNavigation(cx -> {
+                if (cx.isDefaultPrevented()) return;
+                int step = switch (cx.event().action()) {
+                    case PAGE_PREV -> -1;
+                    case PAGE_NEXT -> 1;
+                    default -> 0;
+                };
+                if (step == 0) return;
+                state.page.set(Math.floorMod(state.page.peek() + step, GalleryState.PAGE_COUNT));
+                cx.preventDefault();
+                cx.stopPropagation();
+            });
+            return new CompactObserver(widget, compactMode, () -> {
+                if (state.navDrawerOpen.peek()) state.navDrawerOpen.set(false);
+            });
+        };
 
         var canvas = Box.of(responsiveBody)
                 .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), true))))
@@ -409,8 +408,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         return dark ? colors.surfaceContainerLowest() : colors.surfaceContainerLow();
     }
 
-    /// Routes the six showcase rooms, wrapping scrollable rooms in a centered ContentStage.
-    private WidgetSpec buildWorkspace(ControlsPage.Overlays overlays, boolean compact) {
+    /// Routes the showcase rooms while keeping workspace mounts stable across compact/wide resizes.
+    private WidgetSpec buildWorkspace(ControlsPage.Overlays overlays, org.glavo.oruto.base.reactive.ReadableBooleanSignal compactMode) {
         var host = session.platformHost();
         var activeFontPicker = picker.active();
         var fontOpener = picker.open();
@@ -427,7 +426,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 case GalleryState.PAGE_GRAPHICS -> graphics.get();
                 case GalleryState.PAGE_PLATFORM -> PlatformWorkspacePage.build(state, host, session, window,
                         fonts, utility, desktop);
-                case GalleryState.PAGE_CATALOG -> WidgetCatalogPage.build(state, fonts, compact);
+                case GalleryState.PAGE_CATALOG -> WidgetCatalogPage.build(state, fonts, compactMode);
                 default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
             if (current == GalleryState.PAGE_DATA
@@ -436,10 +435,53 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     || current == GalleryState.PAGE_CATALOG) {
                 return wrapPageTransition(content);
             }
-            var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compact(compact);
+            var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compactBreakpoint(COMPACT_BREAKPOINT);
             var scroll = state.vertical() ? ScrollView.horizontal(staged) : ScrollView.vertical(staged);
             return wrapPageTransition(scroll.testTag("gallery.workspaceScroll"));
         });
+    }
+
+    /// Observes outer shell width with hysteresis so crossing 900dp never remounts Titlebar or workspace.
+    @NotNullByDefault
+    private static final class CompactObserver extends org.glavo.oruto.core.component.ContainerWidget {
+        /// Wrapped shell root widget.
+        private final Widget content;
+        /// Reactive compact state toggled outside layout commits.
+        private final org.glavo.oruto.base.reactive.BooleanSignal compactMode;
+        /// Callback invoked when widening exits compact mode (closes transient navigation drawer).
+        private final Runnable onExitCompact;
+        /// Whether a deferred compact-mode update is already scheduled.
+        private boolean pending;
+
+        /// Creates a layout observer wrapping {@code content}.
+        CompactObserver(Widget content, org.glavo.oruto.base.reactive.BooleanSignal compactMode, Runnable onExitCompact) {
+            this.content = content;
+            this.compactMode = compactMode;
+            this.onExitCompact = onExitCompact;
+            children(content);
+        }
+
+        /// Measures {@link #content} unchanged and updates compact mode outside layout with hysteresis.
+        @Override
+        public org.glavo.oruto.core.layout.LayoutMetrics measure(
+                org.glavo.oruto.core.layout.LayoutContext cx,
+                org.glavo.oruto.core.layout.BoxConstraints limits) {
+            var measured = cx.layout(content, limits, false);
+            cx.place(content, 0f, 0f);
+            float w = measured.width();
+            boolean current = compactMode.peek();
+            boolean next = current ? w < COMPACT_EXIT_WIDTH : w < COMPACT_ENTER_WIDTH;
+            if (next != current && !pending && isMounted()) {
+                pending = true;
+                runtime().scheduleAfterCommit(() -> {
+                    pending = false;
+                    if (!isMounted()) return;
+                    compactMode.set(next);
+                    if (!next) onExitCompact.run();
+                });
+            }
+            return measured;
+        }
     }
 
     /// Applies compositor-driven fade and subtle directional slide on room switches.
@@ -545,7 +587,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Quick actions share the menu bar's density and writing direction.
     private WidgetSpec headerControls(@Nullable DevToolsSession tools, StudioMessages m,
-                                      CommandPaletteController launcher, boolean compact) {
+                                      CommandPaletteController launcher,
+                                      org.glavo.oruto.base.reactive.ReadableBooleanSignal compactMode) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
@@ -577,25 +620,26 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             return m.menuTheme() + " · " + detail;
         })).placement(placement));
 
-        if (!compact) {
-            Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.density.get()) {
-                case COMPACT -> GalleryIcons.Icon.DENSITY_COMPACT;
-                case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
-                case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
+        Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.density.get()) {
+            case COMPACT -> GalleryIcons.Icon.DENSITY_COMPACT;
+            case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
+            case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
+        };
+        var density = headerButton(densityIcon, m.menuDensity(), () -> {
+            var next = switch (state.density.peek()) {
+                case COMPACT -> Density.COMFORTABLE;
+                case COMFORTABLE -> Density.TOUCH;
+                case TOUCH -> Density.COMPACT;
             };
-            var density = headerButton(densityIcon, m.menuDensity(), () -> {
-                var next = switch (state.density.peek()) {
-                    case COMPACT -> Density.COMFORTABLE;
-                    case COMFORTABLE -> Density.TOUCH;
-                    case TOUCH -> Density.COMPACT;
-                };
-                state.density.set(next);
-                state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
-            }, null, "gallery.density");
-            items.add(Tooltip.of(density, Signal.computed(
-                    () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m)))
-                    .placement(placement));
-        }
+            state.density.set(next);
+            state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
+        }, null, "gallery.density");
+        var densitySlot = Switch.of(Signal.computed(compactMode::get), c -> c
+                ? Box.create().size(0f, 0f)
+                : Tooltip.of(density, Signal.computed(
+                        () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m)))
+                        .placement(placement));
+        items.add(densitySlot);
         if (tools != null) {
             var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle,
                     Signal.computedBoolean(() -> tools.state().open().get()), null);
@@ -629,20 +673,22 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Uses native caption integration when available and shows a drawer toggle when compact.
-    private WidgetSpec buildHeader(WidgetSpec menus, WidgetSpec trailing, StudioMessages m, boolean compact) {
+    private WidgetSpec buildHeader(WidgetSpec menus, WidgetSpec trailing, StudioMessages m,
+                                   org.glavo.oruto.base.reactive.ReadableBooleanSignal compactMode) {
         WidgetSpec emblem = () -> GalleryIcons.brandEmblem(24f);
         var brand = Flex.row(emblem, GalleryComponents.text(state.theme, m.appTitle(), 14f, 700, false).maxLines(1))
                 .gap(8f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
-        WidgetSpec leading;
-        if (state.vertical()) {
-            leading = compact
-                    ? Flex.row(navToggle(m, true), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    : brand;
-        } else if (compact) {
-            leading = Flex.row(navToggle(m, true), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
-        } else {
-            leading = Flex.row(
+        WidgetSpec leading = Switch.of(Signal.computed(compactMode::get), compact -> {
+            if (state.vertical()) {
+                return compact
+                        ? Flex.row(navToggle(m, true), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        : brand;
+            }
+            if (compact) {
+                return Flex.row(navToggle(m, true), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+            }
+            return Flex.row(
                     navToggle(m, false),
                     Box.of(brand).paddingInline(6f),
                     Box.create().size(1f, 18f).background(Signal.computed(() -> Brush.solid(
@@ -651,7 +697,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     menus)
                     .gap(10f)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER);
-        }
+        });
 
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         if (capability != null) {

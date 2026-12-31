@@ -797,3 +797,6 @@ cat-compare-cta = مقارنة 4 سمات
 cat-exclusive-notice = المعاينة بسمة { $pack }
 cat-expand-detail = المصفوفة الكاملة
 cat-compact-card = بطاقة مختصرة
+cat-preview-options = خيارات المعاينة
+cat-theme-prefix = السمة: { $name }
+cat-density = الكثافة

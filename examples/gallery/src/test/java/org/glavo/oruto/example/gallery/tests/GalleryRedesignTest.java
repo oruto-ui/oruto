@@ -600,4 +600,78 @@ final class GalleryRedesignTest {
             Locale.setDefault(Locale.Category.DISPLAY, previous);
         }
     }
+
+    /// Crossing 900dp preserves live workspace mount IDs, prevents hysteresis oscillation, and closes the drawer when widening.
+    @Test void resizeAcrossCompactBreakpointPreservesWorkspaceAndClosesDrawer() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    runtime.configureViewport(new Size(1000f, 800f), 1f, Color.WHITE);
+                    host.drainPending();
+                    platform.commit();
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+
+                    var initialWorkspace = platform.requireByTestTag("gallery.workspaceScroll");
+                    long initialNodeId = initialWorkspace.widgetNodeId();
+
+                    // Shrink into compact mode (< 888dp) and open the compact navigation drawer.
+                    runtime.configureViewport(new Size(850f, 800f), 1f, Color.WHITE);
+                    for (int i = 0; i < 6; i++) {
+                        host.drainPending();
+                        platform.commit();
+                    }
+                    assertEquals(initialNodeId, platform.requireByTestTag("gallery.workspaceScroll").widgetNodeId(),
+                            "Workspace must stay mounted when entering compact mode");
+
+                    platform.click(platform.requireByTestTag("gallery.navToggle"));
+                    for (int i = 0; i < 4; i++) {
+                        host.drainPending();
+                        platform.commit();
+                    }
+
+                    // Sit inside the hysteresis band (904dp < 912dp): stays compact with zero oscillation.
+                    runtime.configureViewport(new Size(904f, 800f), 1f, Color.WHITE);
+                    for (int i = 0; i < 10; i++) {
+                        host.drainPending();
+                        platform.commit();
+                    }
+                    assertEquals(initialNodeId, platform.requireByTestTag("gallery.workspaceScroll").widgetNodeId(),
+                            "Workspace must stay mounted inside hysteresis band");
+
+                    // Widen past exit threshold (>= 912dp): switches to wide rail and closes transient drawer.
+                    runtime.configureViewport(new Size(960f, 800f), 1f, Color.WHITE);
+                    for (int i = 0; i < 10; i++) {
+                        host.drainPending();
+                        platform.commit();
+                    }
+                    assertNull(runtime.lastFailure());
+                    assertEquals(initialNodeId, platform.requireByTestTag("gallery.workspaceScroll").widgetNodeId(),
+                            "Workspace must stay mounted when returning to wide mode");
+                    assertNotNull(platform.findByTestTag("gallery.density"),
+                            "Wide density utility should return once widened past 912dp");
+                }
+            });
+        }
+    }
+
+    /// Integer harmonics used by HeroAuroraCanvas loop seamlessly at 2π with zero discontinuity.
+    @Test void heroWaveHarmonicsAreSeamlessAtTwoPi() {
+        double twoPiMinusEps = Math.PI * 2.0 - 1e-5;
+        for (int i = 0; i < 18; i++) {
+            double h0 = heroBarHeight(0.0, i, 74.8);
+            double h1 = heroBarHeight(twoPiMinusEps, i, 74.8);
+            assertTrue(Math.abs(h1 - h0) < 1e-2,
+                    "Discontinuity on bar " + i + ": h(0)=" + h0 + " vs h(2pi)=" + h1);
+        }
+    }
+
+    /// Mirrors OverviewPage.HeroAuroraCanvas exact integer-harmonic bar formula.
+    private static double heroBarHeight(double phase, int i, double maxBarH) {
+        double wave = 0.5 + 0.5 * Math.sin(phase * 3.0 + i * 0.42);
+        double pulse = 0.45 + 0.55 * Math.cos(phase * 2.0 - i * 0.23);
+        return Math.max(8d, maxBarH * (0.18 + 0.82 * wave * pulse));
+    }
 }

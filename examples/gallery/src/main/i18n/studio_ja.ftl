@@ -790,3 +790,6 @@ cat-compare-cta = 4テーマ比較
 cat-exclusive-notice = { $pack } でプレビュー中
 cat-expand-detail = 全マトリクス
 cat-compact-card = カード表示
+cat-preview-options = プレビュー設定
+cat-theme-prefix = テーマ: { $name }
+cat-density = 密度

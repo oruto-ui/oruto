@@ -790,3 +790,6 @@ cat-compare-cta = 四主题对比
 cat-exclusive-notice = 当前以 { $pack } 预览
 cat-expand-detail = 完整矩阵
 cat-compact-card = 简洁卡片
+cat-preview-options = 预览选项
+cat-theme-prefix = 主题：{ $name }
+cat-density = 密度

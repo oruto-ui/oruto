@@ -3,6 +3,7 @@ package org.glavo.oruto.example.gallery;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.Easing;
@@ -40,6 +41,9 @@ import org.glavo.oruto.widgets.BreadcrumbItem;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.Divider;
 import org.glavo.oruto.widgets.EmptyState;
+import org.glavo.oruto.widgets.Popover;
+import org.glavo.oruto.widgets.PopoverController;
+import org.glavo.oruto.widgets.PopoverPlacement;
 import org.glavo.oruto.widgets.SearchField;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
@@ -69,7 +73,7 @@ final class WidgetCatalogPage {
     private WidgetCatalogPage() {}
 
     /// Builds the full-viewport Widget Catalog workspace with independent directory and stage scrolling.
-    static WidgetSpec build(GalleryState state, DemoFonts fonts, boolean compact) {
+    static WidgetSpec build(GalleryState state, DemoFonts fonts, ReadableBooleanSignal compactMode) {
         var m = state.messages();
         var activeOverlay = Signal.of((@Nullable WidgetSpec) null);
         Runnable clearOverlay = () -> {
@@ -140,13 +144,20 @@ final class WidgetCatalogPage {
         var rightPane = Flex.block(stageBar, GalleryComponents.divider(false), Flex.grow(1f, scopedStage))
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        if (compact || state.vertical()) {
-            var topNav = buildCompactTopNav(state, m, clearOverlay);
-            return Flex.block(topNav, GalleryComponents.divider(false), Flex.grow(1f, rightPane))
-                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        }
-        var directory = buildWideDirectory(state, m, clearOverlay);
-        return Flex.inline(directory, GalleryComponents.divider(true), Flex.grow(1f, rightPane))
+        var isCompact = Signal.computed(() -> compactMode.get() || state.vertical());
+        var topNavSlot = Switch.of(isCompact, c -> c
+                ? Flex.block(buildCompactTopNav(state, m, clearOverlay), GalleryComponents.divider(false))
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                : Box.create().size(0f, 0f));
+        var dirSlot = Switch.of(isCompact, c -> c
+                ? Box.create().size(0f, 0f)
+                : Flex.inline(buildWideDirectory(state, m, clearOverlay), GalleryComponents.divider(true))
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
+
+        return Flex.block(
+                topNavSlot,
+                Flex.grow(1f, Flex.inline(dirSlot, Flex.grow(1f, rightPane))
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH)))
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
@@ -176,7 +187,7 @@ final class WidgetCatalogPage {
         };
     }
 
-    /// Builds the persistent control bar positioned outside the preview {@link ThemeScope}.
+    /// Builds the crisp single-row control bar with a labeled {@code Preview Options} popover.
     private static WidgetSpec buildStageBar(GalleryState state, StudioMessages m,
                                             ReadableSignal<@Nullable ThemePack> autoPack,
                                             ReadableSignal<ThemePack> effectivePack,
@@ -195,8 +206,47 @@ final class WidgetCatalogPage {
             packChoices.add(new Choice<>(p, p.label(m)));
         }
         var packSelected = Signal.computed(() -> findChoice(packChoices, state.catalogThemeOverride.get()));
-        var packPicker = ComboBox.controlled(packChoices, Choice::label, packSelected,
+        var packPicker = ComboBox.controlled(packChoices,
+                choice -> m.catThemePrefix(choice.label()), packSelected,
                 c -> state.catalogThemeOverride.set(c.value()));
+
+        var packSlot = Switch.of(Signal.computed(state.catalogCompareMode::get), compare -> compare
+                ? Box.create().size(0f, 0f)
+                : packPicker);
+
+        var exclusiveNotice = Switch.of(autoPack, forced -> forced == null
+                ? Box.create().size(0f, 0f)
+                : Badge.of(m.catExclusiveNotice(forced.label(m)), Tone.INFORMATIVE));
+
+        var overrideCount = Signal.computed(() -> {
+            int count = 0;
+            if (state.catalogAppearanceOverride.get() != null) count++;
+            if (state.catalogDensityOverride.get() != null) count++;
+            if (state.catalogDisabled.get()) count++;
+            if (state.catalogAnimate.get()) count++;
+            if (state.catalogExpressive.get()) count++;
+            return count;
+        });
+        var hasOverrides = Signal.computedBoolean(() ->
+                state.catalogThemeOverride.get() != null || overrideCount.get() > 0);
+        Runnable resetOverrides = () -> {
+            clearOverlay.run();
+            state.catalogThemeOverride.set(null);
+            state.catalogAppearanceOverride.set(null);
+            state.catalogDensityOverride.set(null);
+            state.catalogDisabled.set(false);
+            state.catalogAnimate.set(false);
+            state.catalogExpressive.set(false);
+        };
+
+        var resetBtn = Switch.of(Signal.computed(hasOverrides::get), dirty -> dirty
+                ? ActionButton.of(m.catReset(), resetOverrides)
+                        .size(ControlSize.S).controlStyle(ControlStyle.QUIET)
+                : Box.create().size(0f, 0f));
+
+        var eventBadge = Switch.of(state.catalogLastEvent, ev -> ev.isEmpty()
+                ? Box.create().size(0f, 0f)
+                : Badge.of(ev, Tone.NEUTRAL));
 
         var appChoices = new ArrayList<Choice<Spectrum2Appearance>>();
         appChoices.add(new Choice<>(null, m.catFollowGlobal()));
@@ -216,56 +266,52 @@ final class WidgetCatalogPage {
         var densityPicker = ComboBox.controlled(densityChoices, Choice::label, densitySelected,
                 c -> state.catalogDensityOverride.set(c.value()));
 
-        var packSlot = Switch.of(Signal.computed(state.catalogCompareMode::get), compare -> compare
-                ? Box.create().size(0f, 0f)
-                : Flex.inline(packPicker, Switch.of(Signal.computed(() -> effectivePack.get() == ThemePack.MATERIAL3),
-                        isM3 -> isM3
-                                ? ToggleSwitch.controlled(m.catExpressive(), state.catalogExpressive,
-                                        state.catalogExpressive::set)
-                                : Box.create().size(0f, 0f)))
-                        .gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER));
+        var popoverController = new PopoverController();
+        var optionsTrigger = ActionButton.of(
+                Signal.computed(() -> {
+                    int active = overrideCount.get();
+                    return active > 0 ? m.catPreviewOptions() + " (" + active + ")" : m.catPreviewOptions();
+                }),
+                popoverController::toggle)
+                .size(ControlSize.S)
+                .controlStyle(ControlStyle.OUTLINE)
+                .testTag("catalog.previewOptions");
 
-        var row1 = Wrap.of(modeSwitch, packSlot, appPicker, densityPicker)
-                .spacing(10f).runSpacing(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var expressiveSlot = Switch.of(Signal.computed(() ->
+                state.catalogCompareMode.get() || effectivePack.get() == ThemePack.MATERIAL3),
+                show -> show
+                        ? ToggleSwitch.controlled(m.catExpressive(), state.catalogExpressive,
+                                state.catalogExpressive::set)
+                        : Box.create().size(0f, 0f));
 
-        var hasOverrides = Signal.computedBoolean(() ->
-                state.catalogThemeOverride.get() != null
-                        || state.catalogAppearanceOverride.get() != null
-                        || state.catalogDensityOverride.get() != null
-                        || state.catalogDisabled.get()
-                        || state.catalogAnimate.get()
-                        || state.catalogExpressive.get());
+        var optionsPopover = Popover.of(popoverController, optionsTrigger, () ->
+                Box.of(Flex.block(
+                        GalleryComponents.studioField(state.theme, m.catAppearance(), appPicker),
+                        GalleryComponents.studioField(state.theme, m.catDensity(), densityPicker),
+                        Divider.horizontal(),
+                        ToggleSwitch.controlled(m.catDisabled(), state.catalogDisabled, state.catalogDisabled::set),
+                        ToggleSwitch.controlled(m.catAnimate(), state.catalogAnimate, state.catalogAnimate::set),
+                        expressiveSlot,
+                        Divider.horizontal(),
+                        ActionButton.of(m.catReset(), resetOverrides)
+                                .size(ControlSize.S)
+                                .controlStyle(ControlStyle.QUIET)
+                                .disabled(Signal.computedBoolean(() -> !hasOverrides.get())))
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                        .width(248f))
+                .placement(PopoverPlacement.BOTTOM_END)
+                .padding(14f, 12f)
+                .maxWidth(280f);
 
-        var resetBtn = Switch.of(Signal.computed(hasOverrides::get), dirty -> dirty
-                ? ActionButton.of(m.catReset(), () -> {
-                    clearOverlay.run();
-                    state.catalogThemeOverride.set(null);
-                    state.catalogAppearanceOverride.set(null);
-                    state.catalogDensityOverride.set(null);
-                    state.catalogDisabled.set(false);
-                    state.catalogAnimate.set(false);
-                    state.catalogExpressive.set(false);
-                }).size(ControlSize.S).controlStyle(ControlStyle.QUIET)
-                : Box.create().size(0f, 0f));
+        var leftCluster = Wrap.of(modeSwitch, packSlot, exclusiveNotice)
+                .spacing(10f).runSpacing(6f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var rightCluster = Flex.inline(eventBadge, resetBtn, optionsPopover)
+                .gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var exclusiveNotice = Switch.of(autoPack, forced -> forced == null
-                ? Box.create().size(0f, 0f)
-                : Badge.of(m.catExclusiveNotice(forced.label(m)), Tone.INFORMATIVE));
-
-        var eventBadge = Switch.of(state.catalogLastEvent, ev -> ev.isEmpty()
-                ? Box.create().size(0f, 0f)
-                : Badge.of(ev, Tone.NEUTRAL));
-
-        var row2 = Wrap.of(
-                ToggleSwitch.controlled(m.catDisabled(), state.catalogDisabled, state.catalogDisabled::set),
-                ToggleSwitch.controlled(m.catAnimate(), state.catalogAnimate, state.catalogAnimate::set),
-                resetBtn,
-                exclusiveNotice,
-                eventBadge)
-                .spacing(12f).runSpacing(6f).crossAxisAlignment(CrossAxisAlignment.CENTER);
-
-        var barContent = Flex.block(row1, row2).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        return Box.of(barContent).padding(16f, 10f)
+        var barContent = Flex.inline(Flex.grow(1f, leftCluster), rightCluster)
+                .gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        return Box.of(barContent).padding(16f, 8f)
                 .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surface())));
     }
 

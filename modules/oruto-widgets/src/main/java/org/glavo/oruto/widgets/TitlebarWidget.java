@@ -24,12 +24,16 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Merged window caption with optional client-owned slots. Configure before mounting.
 @NotNullByDefault
 public final class TitlebarWidget extends Component {
+    /// Tracks the latest live owner per native titlebar capability for atomic handoff across replacements.
+    private static final Map<TitlebarCapability, TitlebarWidget> ACTIVE_OWNERS = new WeakHashMap<>();
     /// Window title.
     private final String title;
     /// Native frame adapter.
@@ -159,19 +163,42 @@ public final class TitlebarWidget extends Component {
         @Nullable var adapter = capability;
         var reserved = adapter == null ? Rect.EMPTY : adapter.captionControlsInset();
         if (adapter != null) {
+            synchronized (ACTIVE_OWNERS) {
+                ACTIVE_OWNERS.put(adapter, this);
+            }
             var guard = cx.mountGuard();
-            cx.runtime().scheduleAfterCommit(() -> {
-                if (!guard.isAlive()) return;
-                adapter.setHitTestHandler(this::hitTest);
-                adapter.setTitlebarMode(TitlebarMode.MERGED);
-                cx.scope().onDispose(() -> {
+            cx.scope().onDispose(() -> {
+                boolean stillOwner;
+                synchronized (ACTIVE_OWNERS) {
+                    stillOwner = ACTIVE_OWNERS.remove(adapter, this);
+                }
+                if (!stillOwner) return;
+                Runnable restore = () -> {
+                    synchronized (ACTIVE_OWNERS) {
+                        if (ACTIVE_OWNERS.containsKey(adapter)) return;
+                    }
                     try {
                         adapter.setHitTestHandler(null);
                         adapter.setTitlebarMode(TitlebarMode.SYSTEM);
                     } catch (IllegalStateException retired) {
                         // A native close can retire the surface before the UI tree.
                     }
-                });
+                };
+                if (cx.runtime().isClosed() || cx.runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) {
+                    restore.run();
+                } else {
+                    // Defer SYSTEM fallback until after the commit finishes so same-commit replacements
+                    // never trigger transient SWP_FRAMECHANGED resize oscillation.
+                    cx.runtime().scheduleAfterCommit(restore);
+                }
+            });
+            cx.runtime().scheduleAfterCommit(() -> {
+                if (!guard.isAlive()) return;
+                synchronized (ACTIVE_OWNERS) {
+                    if (ACTIVE_OWNERS.get(adapter) != this) return;
+                }
+                adapter.setHitTestHandler(this::hitTest);
+                adapter.setTitlebarMode(TitlebarMode.MERGED);
             });
         }
         var activeTheme = Theme.from(env);
