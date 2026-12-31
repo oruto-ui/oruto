@@ -52,6 +52,7 @@ public record CounterView(IntSignal count) implements View {
 ./gradlew :examples:chat:run
 ./gradlew :examples:tui-demo:runTuiDemo
 ./gradlew :examples:android-demo:run
+./gradlew :examples:benchmark:run
 ```
 
 ## Shrinkable Deployment Profiles

@@ -29,6 +29,19 @@ Increase warmup, measurement time, and fork count when comparing small changes. 
 
 (`oruto-benchmarks` also includes `IncrementalCommitBenchmark` for retained UI commit latency.)
 
+### End-to-End Real-World Render Benchmark (`:examples:benchmark`)
+
+While `oruto-benchmarks` isolates individual rasterizer and commit microbenchmarks under JMH, `:examples:benchmark` exercises the full frame pipeline end-to-end across `UIRuntime`, text shaping and glyph-atlas churn, `SceneProjector`, `SceneBatcher`, `CPURenderer`, all GPU backends, swapchain presentation, `DisplayList.diffDamage` partial damage ratios, compositor-only zero-commit motion, and idle zero-wakeup audits:
+
+```powershell
+# Interactive windowed suite on best available backend
+./gradlew :examples:benchmark:run
+
+# Deterministic headless CI run with JSON / Markdown reports and baseline diffing
+./gradlew :examples:benchmark:run --args="--headless --size=1280x720 --report=bench.json --markdown=bench.md"
+./gradlew :examples:benchmark:run --args="--headless --scenes=sdf_cards_opaque,sweep_chart_telemetry --baseline=bench.json --regression-threshold=10"
+```
+
 ---
 
 ## 2. Parallelism, Caching, and Operational Limits

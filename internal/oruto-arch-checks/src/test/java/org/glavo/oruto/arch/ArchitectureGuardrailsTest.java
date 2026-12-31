@@ -73,7 +73,7 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.theme.fluent2",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.gpu.web", "org.glavo.oruto.example.gallery",
                 "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.android",
-                "org.glavo.oruto.example.tui"), modules);
+                "org.glavo.oruto.example.tui", "org.glavo.oruto.example.benchmark"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 

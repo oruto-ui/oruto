@@ -45,7 +45,7 @@ val coreModules = listOf(
     "3d", "canvas", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
     "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web"
 )
-val exampleModules = listOf("common", "gallery", "chat", "android-demo", "tui-demo")
+val exampleModules = listOf("common", "gallery", "chat", "android-demo", "tui-demo", "benchmark")
 
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
