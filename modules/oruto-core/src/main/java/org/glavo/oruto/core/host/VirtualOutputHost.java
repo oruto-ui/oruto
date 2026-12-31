@@ -16,10 +16,11 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
     private final PlatformAlarms alarms = new PlatformAlarms();
     /// Hardware-free input for the owner thread.
     private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
-    /// Exposes deterministic controller injection.
+    /// Exposes deterministic controller, back, wake-lock, and interaction-hints injection.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SystemBackCapability.class) return type.cast(this);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
+        if (type == InteractionHintsCapability.class) return type.cast(hintsCapability);
         return type == org.glavo.oruto.spi.controller.ControllerCapability.class || type == VirtualControllerCapability.class
                 ? type.cast(controllers) : null;
     }
@@ -136,10 +137,37 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
         back = null;
         wakeLocks.releaseAll();
         controllers.setListener(null);
+        hintsCapability.setListener(null);
         requestExit();
         work.clear();
         alarms.clear();
         for (var window : List.copyOf(windows)) window.close();
+    }
+
+    /// Simulated interaction hints capability for deterministic testing.
+    private InteractionHints interactionHints = InteractionHints.DEFAULT;
+    /// Active interaction-hints change observer.
+    private @Nullable java.util.function.Consumer<InteractionHints> interactionHintsListener;
+    /// Capability adapter exposing {@link #interactionHints}.
+    private final InteractionHintsCapability hintsCapability = new InteractionHintsCapability() {
+        /// Returns the latest configured interaction hints.
+        @Override public InteractionHints currentHints() { return interactionHints; }
+        /// Replaces or clears the change observer.
+        @Override public void setListener(@Nullable java.util.function.Consumer<InteractionHints> listener) {
+            interactionHintsListener = listener;
+        }
+    };
+
+    /// Returns the currently configured interaction hints.
+    public InteractionHints interactionHints() { return interactionHints; }
+
+    /// Replaces the interaction hints and notifies any registered session observer on the host thread.
+    public void setInteractionHints(InteractionHints next) {
+        check();
+        Objects.requireNonNull(next, "next");
+        if (interactionHints.equals(next)) return;
+        interactionHints = next;
+        if (interactionHintsListener != null) interactionHintsListener.accept(next);
     }
 
     /// Simulated idle policy shared by all windows.

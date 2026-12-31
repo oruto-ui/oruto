@@ -27,6 +27,17 @@ final class MacOSDesktop implements DesktopLaunchCapability, ClipboardCapability
     private SystemAppearance appearance = SystemAppearance.DEFAULT;
     /// Active session observer.
     private @Nullable Consumer<SystemAppearance> listener;
+    /// Last known interaction hints snapshot.
+    private InteractionHints interactionHints = InteractionHints.DEFAULT;
+    /// Active interaction-hints observer.
+    private @Nullable Consumer<InteractionHints> interactionHintsListener;
+    /// Capability adapter exposing live macOS interaction hints.
+    final InteractionHintsCapability interactionHintsCapability = new InteractionHintsCapability() {
+        /// Returns the latest observed macOS interaction hints.
+        @Override public InteractionHints currentHints() { return interactionHints; }
+        /// Replaces or clears the platform-thread observer.
+        @Override public void setListener(@Nullable Consumer<InteractionHints> value) { interactionHintsListener = value; }
+    };
     /// Outstanding native panels, keyed by the captured block identifier.
     private static final Map<Long,RunnableDialog> PENDING = new ConcurrentHashMap<>();
     /// Process-unique block capture identifier.
@@ -51,7 +62,7 @@ final class MacOSDesktop implements DesktopLaunchCapability, ClipboardCapability
         return NULL;
     });
     /// Captures the startup appearance.
-    MacOSDesktop(MacOSPlatformHost host) { this.host = host; power = new MacOSPower(host); refresh(); }
+    MacOSDesktop(MacOSPlatformHost host) { this.host = host; power = new MacOSPower(host); refresh(); refreshInteractionHints(); }
     /// Refreshes on workspace, system-color, or view appearance notifications.
     void refresh() {
         try (var scope = pool()) {
@@ -68,7 +79,41 @@ final class MacOSDesktop implements DesktopLaunchCapability, ClipboardCapability
                 appearance = next;
                 if (listener != null) listener.accept(next);
             }
+            refreshInteractionHints();
         }
+    }
+
+    /// Refreshes macOS double-click, key-repeat, and caret-blink hints without polling.
+    void refreshInteractionHints() {
+        try (var scope = pool()) {
+            var eventClass = cls("NSEvent");
+            double doubleClick = eventClass.address() != 0 && responds(eventClass, "doubleClickInterval")
+                    ? (double) msg("d", eventClass, "doubleClickInterval") : 0.0;
+            var defaults = ptr(cls("NSUserDefaults"), "standardUserDefaults");
+            long initialRepeat = readLongDefault(defaults, "InitialKeyRepeat");
+            long keyRepeat = readLongDefault(defaults, "KeyRepeat");
+            double blinkOn = readDoubleDefault(defaults, "NSTextInsertionPointBlinkPeriodOn");
+            double blinkOff = readDoubleDefault(defaults, "NSTextInsertionPointBlinkPeriodOff");
+            var next = MacOSInteractionHintsParser.parse(doubleClick, initialRepeat, keyRepeat, blinkOn, blinkOff);
+            if (!next.equals(interactionHints)) {
+                interactionHints = next;
+                if (interactionHintsListener != null) interactionHintsListener.accept(next);
+            }
+        }
+    }
+
+    /// Reads an optional integer default via `objectForKey:` to avoid extra Objective-C message signatures.
+    private static long readLongDefault(MemorySegment defaults, String key) {
+        if (defaults.address() == 0) return 0L;
+        var obj = ptr(defaults, "objectForKey:", str(key));
+        return obj.address() != 0 && responds(obj, "integerValue") ? (long) msg("l", obj, "integerValue") : 0L;
+    }
+
+    /// Reads an optional floating-point default via `objectForKey:` to avoid extra Objective-C message signatures.
+    private static double readDoubleDefault(MemorySegment defaults, String key) {
+        if (defaults.address() == 0) return 0.0;
+        var obj = ptr(defaults, "objectForKey:", str(key));
+        return obj.address() != 0 && responds(obj, "doubleValue") ? (double) msg("d", obj, "doubleValue") : 0.0;
     }
 
     /// Reads `NSColor.controlAccentColor` converted to sRGB using existing Objective-C signatures.
@@ -209,6 +254,7 @@ final class MacOSDesktop implements DesktopLaunchCapability, ClipboardCapability
         setChangeListener(null);
         power.setListener(null);
         listener = null;
+        interactionHintsListener = null;
         try (var scope = pool()) {
             for (long id : List.copyOf(PENDING.keySet())) {
                 @Nullable var d = PENDING.get(id);

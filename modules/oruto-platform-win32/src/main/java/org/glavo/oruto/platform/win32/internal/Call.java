@@ -330,6 +330,10 @@ enum Call {
     GetDeviceCaps(JAVA_INT, ADDRESS, JAVA_INT),
     /// Calculates frame dimensions at the process DPI.
     AdjustWindowRectEx(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
+    /// Reads the current system double-click interval in milliseconds.
+    GetDoubleClickTime(JAVA_INT),
+    /// Reads the current caret blink interval in milliseconds, or -1 for no blinking.
+    GetCaretBlinkTime(JAVA_INT),
     /// Queries metrics at the process DPI.
     GetSystemMetrics(JAVA_INT, JAVA_INT),
     /// Joins the legacy clipboard viewer chain.

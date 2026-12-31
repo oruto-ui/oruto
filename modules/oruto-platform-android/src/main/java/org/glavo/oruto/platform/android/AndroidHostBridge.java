@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
+import org.glavo.oruto.spi.host.InteractionHints;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -55,6 +56,11 @@ public interface AndroidHostBridge {
 
     /// Returns the current dark mode, high contrast and reduced motion preferences.
     SystemAppearance currentAppearance();
+
+    /// Returns the current Android `ViewConfiguration`-derived interaction hints.
+    default InteractionHints currentInteractionHints() {
+        return InteractionHints.DEFAULT;
+    }
 
     /// Requests controller vibration on Android where supported.
     default boolean setControllerRumble(long controllerId, float lowFrequency, float highFrequency, int durationMillis) {

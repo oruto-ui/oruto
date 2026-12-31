@@ -6,6 +6,7 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
+import org.glavo.oruto.spi.host.InteractionHints;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -62,6 +63,9 @@ public final class Environment {
     /// Current host preferences before application overrides.
     public static final EnvironmentKey<SystemAppearance> SYSTEM_APPEARANCE =
             EnvironmentKey.of(() -> SystemAppearance.DEFAULT);
+    /// Current host interaction timing, gesture thresholds, and wheel scroll preferences.
+    public static final EnvironmentKey<InteractionHints> INTERACTION_HINTS =
+            EnvironmentKey.of(() -> InteractionHints.DEFAULT);
     /// Host clipboard when explicitly installed by a window or test environment.
     public static final EnvironmentKey<ClipboardCapability> CLIPBOARD = EnvironmentKey.of(() -> {
         throw new IllegalStateException("No host clipboard");
@@ -139,6 +143,12 @@ public final class Environment {
         var copy = new HashMap<>(values);
         copy.put(key, stored);
         return new Environment(Map.copyOf(copy));
+    }
+
+    /// Returns the effective caret blink interval, forcing {@link java.time.Duration#ZERO} under
+    /// {@link #REDUCED_MOTION} or {@link DisplayMedium#E_PAPER}.
+    public java.time.Duration effectiveCaretBlinkInterval() {
+        return get(INTERACTION_HINTS).effectiveCaretBlinkInterval(get(REDUCED_MOTION), get(DISPLAY_MEDIUM));
     }
 
     /// Reads a retained value or the key's default.

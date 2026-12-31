@@ -14,6 +14,7 @@ import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.GestureArenaEntry;
 import org.glavo.oruto.core.input.GestureArenaState;
 import org.glavo.oruto.core.input.GestureDisposition;
@@ -39,9 +40,6 @@ public final class DragManager {
     public static final float DEFAULT_MOUSE_THRESHOLD_DP = 5f;
     /// Default drag activation distance for direct touch pointers.
     public static final float DEFAULT_TOUCH_THRESHOLD_DP = 8f;
-
-    /// Time within slop required by stationary drag sources.
-    private static final Duration HOLD_DURATION = Duration.ofMillis(500);
 
     /// Candidate belonging to exactly one arena entry.
     @NotNullByDefault
@@ -69,8 +67,13 @@ public final class DragManager {
             start = last = down.snapshot();
             activation = entry.owner().dragActivation();
             float custom = entry.owner().dragThresholdDp();
-            threshold = custom >= 0f ? custom
-                    : down.kind() == PointerKind.TOUCH ? DEFAULT_TOUCH_THRESHOLD_DP : DEFAULT_MOUSE_THRESHOLD_DP;
+            if (custom >= 0f) {
+                threshold = custom;
+            } else {
+                var hints = entry.owner().environment().get(Environment.INTERACTION_HINTS);
+                threshold = down.kind() == PointerKind.TOUCH
+                        ? hints.touchDragDistanceDp() : hints.mouseDragDistanceDp();
+            }
         }
     }
 
@@ -295,7 +298,8 @@ public final class DragManager {
             var candidate = new Armed(entry, down);
             armed.add(candidate);
             if (candidate.activation == DragActivation.LONG_PRESS) {
-                long due = DeadlineScheduler.deadlineAfter(down.timestampNanos(), HOLD_DURATION);
+                Duration hold = entry.owner().environment().get(Environment.INTERACTION_HINTS).dragHoldDuration();
+                long due = DeadlineScheduler.deadlineAfter(down.timestampNanos(), hold);
                 candidate.timer = runtime.deadlines().scheduleAt(entry.owner().mountScope(), due,
                         () -> promote(candidate));
             }

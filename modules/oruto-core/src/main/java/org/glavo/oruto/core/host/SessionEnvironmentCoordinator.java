@@ -41,6 +41,8 @@ import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.host.DisplayInfo;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
+import org.glavo.oruto.spi.host.InteractionHints;
+import org.glavo.oruto.spi.host.InteractionHintsCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
@@ -75,6 +77,10 @@ final class SessionEnvironmentCoordinator {
     private static final SharedCapabilitySubscription<SystemAppearanceCapability, Consumer<SystemAppearance>> APPEARANCE_SUBS =
             new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
                     SystemAppearanceCapability::setListener);
+    /// Shares one native interaction-hints listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<InteractionHintsCapability, Consumer<InteractionHints>> INTERACTION_HINTS_SUBS =
+            new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
+                    InteractionHintsCapability::setListener);
     /// Shares one native power listener across a host's windows and popups.
     private static final SharedCapabilitySubscription<SystemPowerCapability, Consumer<SystemPowerState>> POWER_SUBS =
             new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
@@ -108,6 +114,8 @@ final class SessionEnvironmentCoordinator {
     private final @Nullable SystemPowerCapability power;
     /// Optional host appearance capability.
     private final @Nullable SystemAppearanceCapability appearance;
+    /// Optional host interaction-hints capability.
+    private final @Nullable InteractionHintsCapability interactionHints;
     /// Optional display topology capability.
     private final @Nullable DisplayTopologyCapability topology;
     /// Optional clipboard capability.
@@ -137,6 +145,8 @@ final class SessionEnvironmentCoordinator {
     private @Nullable Runnable unsubscribePower;
     /// Releases this window's share of the appearance listener.
     private @Nullable Runnable unsubscribeAppearance;
+    /// Releases this window's share of the interaction-hints listener.
+    private @Nullable Runnable unsubscribeInteractionHints;
     /// Releases this window's share of the display-topology listener.
     private @Nullable Runnable unsubscribeTopology;
     /// Outstanding clipboard subscriptions owned by this session.
@@ -223,6 +233,7 @@ final class SessionEnvironmentCoordinator {
         power = host.queryCapability(SystemPowerCapability.class);
         powerState = power == null ? SystemPowerState.UNKNOWN : power.currentPowerState();
         appearance = host.queryCapability(SystemAppearanceCapability.class);
+        interactionHints = host.queryCapability(InteractionHintsCapability.class);
     }
 
     /// Registers all shared host capability subscriptions.
@@ -236,8 +247,12 @@ final class SessionEnvironmentCoordinator {
         }));
         unsubscribeAppearance = appearance == null ? () -> {} : APPEARANCE_SUBS.observe(appearance, value ->
                 input.accept(() -> {
-                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(value));
+                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints()));
                     if (appearanceListener != null) appearanceListener.accept(value);
+                }));
+        unsubscribeInteractionHints = interactionHints == null ? () -> {} : INTERACTION_HINTS_SUBS.observe(interactionHints, value ->
+                input.accept(() -> {
+                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(), value));
                 }));
         unsubscribeTopology = topology == null ? () -> {} : TOPOLOGY_SUBS.observe(topology,
                 () -> whenIdle.accept(this::onDisplayTopologyChanged));
@@ -266,6 +281,14 @@ final class SessionEnvironmentCoordinator {
         if (unsubscribeAppearance != null) {
             unsubscribeAppearance.run();
             unsubscribeAppearance = null;
+        }
+    }
+
+    /// Releases this session's interaction-hints registration if active.
+    void unsubscribeInteractionHints() {
+        if (unsubscribeInteractionHints != null) {
+            unsubscribeInteractionHints.run();
+            unsubscribeInteractionHints = null;
         }
     }
 
@@ -485,14 +508,23 @@ final class SessionEnvironmentCoordinator {
         syncPresenterColor(true);
     }
 
-    /// Computes the effective environment including host appearance and e-paper reduced-motion enforcement.
-    private Environment effectiveEnvironment() {
-        return effectiveEnvironment(appearance == null ? null : systemAppearance());
+    /// Current interaction hints reported by the host, falling back to {@link InteractionHints#DEFAULT}.
+    InteractionHints currentInteractionHints() {
+        return interactionHints == null ? InteractionHints.DEFAULT : interactionHints.currentHints();
     }
 
-    /// Applies optional OS appearance defaults, e-paper reduced-motion, and host privacy redaction.
-    private Environment effectiveEnvironment(@Nullable SystemAppearance value) {
+    /// Computes the effective environment including host appearance, interaction hints, and e-paper reduced-motion enforcement.
+    private Environment effectiveEnvironment() {
+        return effectiveEnvironment(appearance == null ? null : systemAppearance(),
+                interactionHints == null ? null : interactionHints.currentHints());
+    }
+
+    /// Applies optional OS appearance defaults, interaction hints, e-paper reduced-motion, and host privacy redaction.
+    private Environment effectiveEnvironment(@Nullable SystemAppearance value, @Nullable InteractionHints hints) {
         Environment result = value == null ? environment : withAppearance(value);
+        if (hints != null && !environment.containsLocal(Environment.INTERACTION_HINTS)) {
+            result = result.with(Environment.INTERACTION_HINTS, hints);
+        }
         if (activeDisplayMedium == DisplayMedium.E_PAPER) {
             result = result.with(Environment.REDUCED_MOTION, true);
         }

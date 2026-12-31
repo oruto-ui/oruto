@@ -214,6 +214,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         } catch (RuntimeException | Error ex) {
             envCoordinator.unsubscribeBack();
             envCoordinator.unsubscribeTopology();
+            envCoordinator.unsubscribeInteractionHints();
             envCoordinator.unsubscribeAppearance();
             envCoordinator.unsubscribePower();
             imeCoordinator.detachFocusListener();
@@ -832,6 +833,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
              Cleanup children = this::closeChildren; accessibility;
              Cleanup back = envCoordinator::unsubscribeBack;
              Cleanup topologySub = envCoordinator::unsubscribeTopology;
+             Cleanup hintsSub = envCoordinator::unsubscribeInteractionHints;
              Cleanup preferences = envCoordinator::unsubscribeAppearance;
              Cleanup energy = envCoordinator::unsubscribePower;
              Cleanup changes = envCoordinator::detachClipboard;

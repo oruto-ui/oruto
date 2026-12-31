@@ -4,6 +4,7 @@ import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
+import org.glavo.oruto.spi.host.InteractionHintsCapability;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -136,6 +137,8 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private @Nullable Win32Clipboard clipboard;
     /// Preferences are queried only when requested by the host application.
     private @Nullable Win32Appearance appearance;
+    /// Interaction preferences are queried only when requested by the host application.
+    private @Nullable Win32InteractionHints interactionHints;
     /// Input-transparent presentation children, independent of application window lifetime.
     final HashMap<Long, Win32Surface> renderChildren = new HashMap<>();
     /// Live user and owned windows.
@@ -304,9 +307,17 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         return appearance;
     }
 
+    /// Returns the shared interaction preferences snapshot and change notifications.
+    public InteractionHintsCapability interactionHints() {
+        requireOpen();
+        if (interactionHints == null) interactionHints = new Win32InteractionHints(displays);
+        return interactionHints;
+    }
+
     /// Refreshes preferences once even when several HWNDs receive the same broadcast.
     void refreshAppearance() {
         if (appearance != null) appearance.refresh();
+        if (interactionHints != null) interactionHints.refresh();
     }
 
     /// Returns an asynchronous shell dialog launcher.
@@ -636,6 +647,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         if (clipboard != null) clipboard.setChangeListener(null);
         displays.setListener(null);
         if (appearance != null) appearance.setListener(null);
+        if (interactionHints != null) interactionHints.setListener(null);
         for (var window : windows.values().toArray(Win32Surface[]::new)) window.close();
         try (var temp = Arena.ofConfined()) {
             var msg = temp.allocate(CURRENT.msg);

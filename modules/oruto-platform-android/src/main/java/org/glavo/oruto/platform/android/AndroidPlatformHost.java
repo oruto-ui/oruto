@@ -16,6 +16,7 @@ import org.glavo.oruto.platform.android.internal.AndroidEventLoop;
 import org.glavo.oruto.platform.android.internal.AndroidFileDialog;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
 import org.glavo.oruto.platform.android.internal.AndroidIME;
+import org.glavo.oruto.platform.android.internal.AndroidInteractionHints;
 import org.glavo.oruto.platform.android.internal.AndroidNativeOps;
 import org.glavo.oruto.platform.android.internal.AndroidSystemBack;
 import org.glavo.oruto.platform.android.internal.AndroidSystemFontProvider;
@@ -27,6 +28,8 @@ import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
+import org.glavo.oruto.spi.host.InteractionHints;
+import org.glavo.oruto.spi.host.InteractionHintsCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
@@ -61,6 +64,8 @@ public final class AndroidPlatformHost implements PlatformHost {
     private final AndroidDesktopLaunch desktopLaunch;
     /// Live appearance preference adapter.
     private final AndroidAppearance appearance;
+    /// Live interaction hints adapter.
+    private final AndroidInteractionHints interactionHints;
     /// System Back gesture/key adapter.
     private final AndroidSystemBack systemBack;
     /// Display topology derived from primary surface metrics.
@@ -116,6 +121,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         this.fileDialog = new AndroidFileDialog(bridge);
         this.desktopLaunch = new AndroidDesktopLaunch(bridge);
         this.appearance = new AndroidAppearance(bridge.currentAppearance());
+        this.interactionHints = new AndroidInteractionHints(bridge.currentInteractionHints());
         this.systemBack = new AndroidSystemBack();
         float scale = bridge.currentDisplayScale();
         float safeScale = Float.isFinite(scale) && scale > 0f ? scale : 1f;
@@ -188,6 +194,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         if (capabilityType == FileDialogCapability.class) return capabilityType.cast(fileDialog);
         if (capabilityType == DesktopLaunchCapability.class) return capabilityType.cast(desktopLaunch);
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(appearance);
+        if (capabilityType == InteractionHintsCapability.class) return capabilityType.cast(interactionHints);
         if (capabilityType == SystemBackCapability.class) return capabilityType.cast(systemBack);
         if (capabilityType == DisplayTopologyCapability.class) return capabilityType.cast(displays);
         if (capabilityType == ControllerCapability.class) return capabilityType.cast(controllers);
@@ -339,6 +346,12 @@ public final class AndroidPlatformHost implements PlatformHost {
     public void onAppearanceChanged(SystemAppearance next) {
         Objects.requireNonNull(next);
         runOrPost(() -> appearance.update(next));
+    }
+
+    /// Forwards updated Android interaction hints onto the platform thread.
+    public void onInteractionHintsChanged(InteractionHints next) {
+        Objects.requireNonNull(next);
+        runOrPost(() -> interactionHints.update(next));
     }
 
     /// Forwards an Android clipboard change notification onto the platform thread.

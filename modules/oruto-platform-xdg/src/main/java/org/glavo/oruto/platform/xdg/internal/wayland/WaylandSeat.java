@@ -184,6 +184,7 @@ final class WaylandSeat implements AutoCloseable {
                 if (focus != null && !focus.isClosed()) focus.events().onKeyEvent(event);
             }
             case 4 -> keyboard.updateMask(number(a, 1), number(a, 2), number(a, 3), number(a, 4));
+            case 5 -> host.onKeyboardRepeatInfo(number(a, 0), number(a, 1));
         }
     }
 

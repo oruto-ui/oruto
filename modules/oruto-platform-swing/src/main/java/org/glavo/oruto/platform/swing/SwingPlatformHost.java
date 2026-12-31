@@ -26,6 +26,8 @@ public final class SwingPlatformHost implements PlatformHost {
     private final PropertyChangeListener graphics = event -> displays.refresh();
     /// Look-and-feel preferences shared by all panels.
     private final SwingAppearance appearance = new SwingAppearance();
+    /// Toolkit interaction preferences shared by all panels.
+    private final SwingInteractionHints interactionHints = new SwingInteractionHints();
     /// Panels awaiting retirement.
     private final Set<SwingWindowSurface> windows = new LinkedHashSet<>();
     /// Host-local surface sequence.
@@ -77,12 +79,16 @@ public final class SwingPlatformHost implements PlatformHost {
     /// Overrides automatic look-and-feel detection until the next change.
     public void setSystemAppearance(SystemAppearance next) { appearance.set(next); }
 
+    /// Overrides automatic toolkit interaction-hints detection until the next change.
+    public void setInteractionHints(InteractionHints next) { interactionHints.set(next); }
+
     /// Offers only services available through Swing and AWT.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == DesktopLaunchCapability.class) return type.cast(desktop);
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        if (type == InteractionHintsCapability.class) return type.cast(interactionHints);
         return null;
     }
 
@@ -92,7 +98,7 @@ public final class SwingPlatformHost implements PlatformHost {
         if (closed) return;
         closed = true;
         displays.setListener(null);
-        try (loop; clipboard; appearance) {
+        try (loop; clipboard; appearance; interactionHints) {
             for (var window : List.copyOf(windows)) window.close();
         }
     }

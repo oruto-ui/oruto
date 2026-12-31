@@ -66,13 +66,15 @@ final class MacOSClasses {
                         return NULL;
                     }
                     if (name.equals("screensChanged:") || name.equals("clipboardChanged:")
-                            || name.equals("powerChanged:") || name.equals("colorsChanged:")) {
+                            || name.equals("powerChanged:") || name.equals("colorsChanged:")
+                            || name.equals("interactionHintsChanged:")) {
                         @Nullable var host = SCREEN_OBSERVERS.get(receiver);
                         if (host != null) {
                             try {
                                 if (name.equals("screensChanged:")) host.displays.refresh();
                                 else if (name.equals("clipboardChanged:")) host.desktop.checkClipboard();
                                 else if (name.equals("colorsChanged:")) host.desktop.refresh();
+                                else if (name.equals("interactionHintsChanged:")) host.desktop.refreshInteractionHints();
                                 else host.loop.post(host.desktop.power::refresh);
                             }
                             catch (Throwable error) { host.report(error); }
@@ -115,7 +117,7 @@ final class MacOSClasses {
         methods(controller, "vppp", "controllerConnected: controllerDisconnected: controllerTick:");
         call("objc_registerClassPair", controller);
         var observer = subclass("NSObject","OrutoScreenObserver");
-        methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: colorsChanged: trayAction: appMenuAction:");
+        methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: colorsChanged: interactionHintsChanged: trayAction: appMenuAction:");
         call("objc_registerClassPair",observer);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));

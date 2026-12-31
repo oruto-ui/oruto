@@ -25,6 +25,19 @@ public final class WaylandHost implements XDGDisplay {
     /// Published desktop geometry.
     private final org.glavo.oruto.platform.xdg.internal.XDGDisplays topology = new org.glavo.oruto.platform.xdg.internal.XDGDisplays();
 
+    /// Optional callback receiving Wayland `wl_keyboard::repeat_info(rate, delay)` updates.
+    private @Nullable java.util.function.BiConsumer<Integer, Integer> keyboardRepeatListener;
+
+    /// Installs or clears the observer receiving `wl_keyboard::repeat_info(rate, delay)` events.
+    public void setKeyboardRepeatListener(@Nullable java.util.function.BiConsumer<Integer, Integer> listener) {
+        keyboardRepeatListener = listener;
+    }
+
+    /// Delivers `wl_keyboard::repeat_info(rate, delay)` to the installed listener, if any.
+    void onKeyboardRepeatInfo(int ratePerSecond, int delayMillis) {
+        if (keyboardRepeatListener != null) keyboardRepeatListener.accept(ratePerSecond, delayMillis);
+    }
+
     /// Current output snapshot.
     @Override public org.glavo.oruto.platform.xdg.internal.XDGDisplays topology() { return topology; }
 

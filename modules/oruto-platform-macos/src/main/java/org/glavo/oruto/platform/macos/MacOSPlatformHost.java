@@ -60,6 +60,8 @@ public final class MacOSPlatformHost implements PlatformHost {
                     sel("screensChanged:"),str("NSApplicationDidChangeScreenParametersNotification"),NULL);
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"addObserver:selector:name:object:",screenObserver,
                     sel("colorsChanged:"),notificationName("NSSystemColorsDidChangeNotification"),NULL);
+            send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"addObserver:selector:name:object:",screenObserver,
+                    sel("interactionHintsChanged:"),notificationName("NSApplicationDidBecomeActiveNotification"),NULL);
         }
     }
     /// Adds responder-chain commands.
@@ -122,6 +124,7 @@ public final class MacOSPlatformHost implements PlatformHost {
         if (type == org.glavo.oruto.spi.controller.ControllerCapability.class)
             return MacOSControllers.isSupported() ? type.cast(controllers) : null;
         if (type == SystemPowerCapability.class) return type.cast(desktop.power);
+        if (type == InteractionHintsCapability.class) return type.cast(desktop.interactionHintsCapability);
         return type.isInstance(desktop) ? type.cast(desktop) : null;
     }
     /// Closes panels before owner resources.

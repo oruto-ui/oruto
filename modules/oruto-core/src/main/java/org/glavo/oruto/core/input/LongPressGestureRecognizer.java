@@ -4,6 +4,8 @@ import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.InteractionHints;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,16 +21,16 @@ public final class LongPressGestureRecognizer implements GestureRecognizer {
     /// Mutable configuration copied by each build.
     @NotNullByDefault
     public static final class Builder {
-        /// Mouse and pen movement tolerance in logical units.
-        private float mouseSlopDp = 5f;
-        /// Touch movement tolerance in logical units.
-        private float touchSlopDp = 8f;
+        /// Mouse and pen movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
+        private float mouseSlopDp = Float.NaN;
+        /// Touch movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
+        private float touchSlopDp = Float.NaN;
         /// Largest accepted pointer button.
         private int maxButton = 1;
         /// Arena tie-breaking priority.
         private int priority = 0;
-        /// Positive delay from the press timestamp.
-        private Duration duration = Duration.ofMillis(500);
+        /// Positive delay from the press timestamp (`null` inherits {@link Environment#INTERACTION_HINTS}).
+        private @Nullable Duration duration;
         /// Receives the accepted hold at the deadline.
         private @Nullable Consumer<LongPressEvent> onLongPressStart;
         /// Receives movement after acceptance.
@@ -101,16 +103,16 @@ public final class LongPressGestureRecognizer implements GestureRecognizer {
         public LongPressGestureRecognizer build() { return new LongPressGestureRecognizer(this); }
     }
 
-    /// Mouse and pen movement tolerance in logical units.
+    /// Mouse and pen movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
     private final float mouseSlopDp;
-    /// Touch movement tolerance in logical units.
+    /// Touch movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
     private final float touchSlopDp;
     /// Largest accepted pointer button.
     private final int maxButton;
     /// Arena tie-breaking priority.
     private final int priority;
-    /// Positive delay from the press timestamp.
-    private final Duration duration;
+    /// Positive delay from the press timestamp (`null` inherits {@link Environment#INTERACTION_HINTS}).
+    private final @Nullable Duration duration;
     /// Receives the accepted hold at the deadline.
     private final @Nullable Consumer<LongPressEvent> onLongPressStart;
     /// Receives movement after acceptance.
@@ -171,10 +173,20 @@ public final class LongPressGestureRecognizer implements GestureRecognizer {
 
     /// Schedules one mount-scoped alarm relative to the input timestamp.
     @Override public void onArenaEnter(GestureArenaEntry entry, PointerEvent down) {
-        var c = new Contact(entry, down, down.kind() == PointerKind.TOUCH ? touchSlopDp : mouseSlopDp);
+        boolean touch = down.kind() == PointerKind.TOUCH;
+        float configuredSlop = touch ? touchSlopDp : mouseSlopDp;
+        @Nullable InteractionHints hints = Float.isNaN(configuredSlop) || duration == null
+                ? entry.owner().environment().get(Environment.INTERACTION_HINTS) : null;
+        float slop = Float.isNaN(configuredSlop)
+                ? (touch ? java.util.Objects.requireNonNull(hints).touchDragDistanceDp()
+                        : java.util.Objects.requireNonNull(hints).mouseDragDistanceDp())
+                : configuredSlop;
+        Duration effectiveDuration = duration != null ? duration
+                : java.util.Objects.requireNonNull(hints).longPressDuration();
+        var c = new Contact(entry, down, slop);
         contacts.add(c);
         var owner = entry.owner();
-        long due = DeadlineScheduler.deadlineAfter(down.timestampNanos(), duration);
+        long due = DeadlineScheduler.deadlineAfter(down.timestampNanos(), effectiveDuration);
         c.timer = owner.runtime().deadlines().scheduleAt(owner.mountScope(), due, () -> {
             if (entry.state() != GestureArenaState.PENDING) return;
             // Resolution revalidates disabled ancestors and modal coverage.

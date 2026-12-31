@@ -10,6 +10,7 @@ import org.glavo.oruto.platform.xdg.internal.xcb.XCBHost;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalAppearance;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog;
+import org.glavo.oruto.platform.xdg.internal.portal.PortalInteractionHints;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import java.io.IOException;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
@@ -40,6 +41,8 @@ public final class XDGPlatformHost implements PlatformHost {
     private final @Nullable DbusConnection bus;
     /// User preference subscription.
     private final PortalAppearance appearance;
+    /// User interaction-hints subscription.
+    private final PortalInteractionHints interactionHints;
     /// Desktop shell actions.
     private final PortalDesktopLaunch desktop;
     /// Event-driven power snapshots.
@@ -74,6 +77,10 @@ public final class XDGPlatformHost implements PlatformHost {
             controllers = createdControllers = new XDGControllers(loop);
             power = createdPower = new XDGPower(loop::post);
             appearance = new PortalAppearance(sessionBus, loop::post);
+            interactionHints = new PortalInteractionHints(sessionBus, loop::post);
+            if (connected instanceof WaylandHost wl) {
+                wl.setKeyboardRepeatListener(interactionHints::updateKeyboardRepeat);
+            }
             dialogs = new PortalFileDialog(sessionBus);
             capture = connected instanceof WaylandHost ?
                     new org.glavo.oruto.platform.xdg.internal.portal.PortalScreenshot(sessionBus, connected.topology()) :
@@ -170,6 +177,7 @@ public final class XDGPlatformHost implements PlatformHost {
         if (type == org.glavo.oruto.spi.host.SystemPowerCapability.class) return type.cast(power);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        if (type == InteractionHintsCapability.class) return type.cast(interactionHints);
         if (type == org.glavo.oruto.spi.clipboard.PrimarySelectionCapability.class) {
             if (display instanceof org.glavo.oruto.platform.xdg.internal.xcb.XCBHost xcb) {
                 return type.cast(xcb.primarySelection());
@@ -190,6 +198,9 @@ public final class XDGPlatformHost implements PlatformHost {
         wake.releaseAll();
         controllers.close();
         power.setListener(null);
+        appearance.setListener(null);
+        interactionHints.setListener(null);
+        if (display instanceof WaylandHost wl) wl.setKeyboardRepeatListener(null);
         if (tray!=null) tray.close();
         if (shortcuts!=null) shortcuts.close();
         display.topology().setListener(null);

@@ -5,6 +5,8 @@ import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.InteractionHints;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,16 +30,16 @@ public final class SerialTapGestureRecognizer implements GestureRecognizer {
     /// Mutable configuration copied by each build.
     @NotNullByDefault
     public static final class Builder {
-        /// Mouse and pen movement tolerance in logical units.
-        private float mouseSlopDp = 5f;
-        /// Touch movement tolerance in logical units.
-        private float touchSlopDp = 8f;
-        /// Maximum distance between mouse or pen taps.
-        private float multiTapMouseSlopDp = 12f;
-        /// Maximum distance between touch taps.
-        private float multiTapTouchSlopDp = 24f;
-        /// Maximum gap between release and the next press.
-        private Duration timeout = Duration.ofMillis(300);
+        /// Mouse and pen movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
+        private float mouseSlopDp = Float.NaN;
+        /// Touch movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
+        private float touchSlopDp = Float.NaN;
+        /// Maximum distance between mouse or pen taps (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
+        private float multiTapMouseSlopDp = Float.NaN;
+        /// Maximum distance between touch taps (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
+        private float multiTapTouchSlopDp = Float.NaN;
+        /// Maximum gap between release and the next press (`null` inherits {@link Environment#INTERACTION_HINTS}).
+        private @Nullable Duration timeout;
         /// Number of taps that completes a series immediately.
         private int maxTaps = 2;
         /// Whether only the final count is reported.
@@ -143,16 +145,16 @@ public final class SerialTapGestureRecognizer implements GestureRecognizer {
         public SerialTapGestureRecognizer build() { return new SerialTapGestureRecognizer(this); }
     }
 
-    /// Mouse and pen movement tolerance in logical units.
+    /// Mouse and pen movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
     private final float mouseSlopDp;
-    /// Touch movement tolerance in logical units.
+    /// Touch movement tolerance in logical units (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
     private final float touchSlopDp;
-    /// Maximum distance between mouse or pen taps.
+    /// Maximum distance between mouse or pen taps (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
     private final float multiTapMouseSlopDp;
-    /// Maximum distance between touch taps.
+    /// Maximum distance between touch taps (`NaN` inherits {@link Environment#INTERACTION_HINTS}).
     private final float multiTapTouchSlopDp;
-    /// Maximum gap between release and the next press.
-    private final Duration timeout;
+    /// Maximum gap between release and the next press (`null` inherits {@link Environment#INTERACTION_HINTS}).
+    private final @Nullable Duration timeout;
     /// Number of taps that completes a series immediately.
     private final int maxTaps;
     /// Whether only the final count is reported.
@@ -242,22 +244,46 @@ public final class SerialTapGestureRecognizer implements GestureRecognizer {
                 && frame != null && !frame.isBlocked(owner, event.partId(), runtime.visualPose());
     }
 
+    /// Resolves the active multi-tap timeout from explicit builder config or the owner's environment hints.
+    private Duration resolveTimeout(Widget owner, @Nullable InteractionHints hints) {
+        if (timeout != null) return timeout;
+        return (hints != null ? hints : owner.environment().get(Environment.INTERACTION_HINTS)).doubleClickInterval();
+    }
+
     /// A later touch may have a different pointer id.
-    private boolean matches(SerialTapEvent prior, GestureArenaEntry entry, PointerEvent down) {
-        float tolerance = down.kind() == PointerKind.TOUCH ? multiTapTouchSlopDp : multiTapMouseSlopDp;
+    private boolean matches(SerialTapEvent prior, GestureArenaEntry entry, PointerEvent down,
+                            @Nullable InteractionHints hints) {
+        boolean touch = down.kind() == PointerKind.TOUCH;
+        float configuredTolerance = touch ? multiTapTouchSlopDp : multiTapMouseSlopDp;
+        float tolerance = Float.isNaN(configuredTolerance)
+                ? (touch
+                        ? (hints != null ? hints : entry.owner().environment().get(Environment.INTERACTION_HINTS)).touchDoubleClickDistanceDp()
+                        : (hints != null ? hints : entry.owner().environment().get(Environment.INTERACTION_HINTS)).mouseDoubleClickDistanceDp())
+                : configuredTolerance;
+        Duration effectiveTimeout = resolveTimeout(entry.owner(), hints);
         return prior.owner() == entry.owner() && prior.partId() == entry.partId()
                 && prior.kind() == down.kind() && prior.button() == down.button()
                 && down.timestampNanos() >= prior.timestampNanos()
-                && down.timestampNanos() <= DeadlineScheduler.deadlineAfter(prior.timestampNanos(), timeout)
+                && down.timestampNanos() <= DeadlineScheduler.deadlineAfter(prior.timestampNanos(), effectiveTimeout)
                 && Math.hypot(down.x() - prior.x(), down.y() - prior.y()) <= tolerance;
     }
 
     /// Takes over the previous deadline before any press callback.
     @Override public void onArenaEnter(GestureArenaEntry entry, PointerEvent down) {
+        boolean touch = down.kind() == PointerKind.TOUCH;
+        float configuredSlop = touch ? touchSlopDp : mouseSlopDp;
         @Nullable var prior = previous;
-        boolean continues = prior != null && valid(prior) && matches(prior, entry, down);
-        var c = new Contact(entry, down, down.kind() == PointerKind.TOUCH ? touchSlopDp : mouseSlopDp,
-                continues ? prior : null);
+        boolean priorValid = prior != null && valid(prior);
+        boolean needsHints = Float.isNaN(configuredSlop)
+                || (priorValid && (timeout == null || Float.isNaN(touch ? multiTapTouchSlopDp : multiTapMouseSlopDp)));
+        @Nullable InteractionHints hints = needsHints
+                ? entry.owner().environment().get(Environment.INTERACTION_HINTS) : null;
+        float slop = Float.isNaN(configuredSlop)
+                ? (touch ? Objects.requireNonNull(hints).touchDragDistanceDp()
+                        : Objects.requireNonNull(hints).mouseDragDistanceDp())
+                : configuredSlop;
+        boolean continues = priorValid && matches(Objects.requireNonNull(prior), entry, down, hints);
+        var c = new Contact(entry, down, slop, continues ? prior : null);
         contacts.add(c);
         if (continues) cancelPending();
         else flush();
@@ -297,7 +323,7 @@ public final class SerialTapGestureRecognizer implements GestureRecognizer {
             var runtime = owner.runtime();
             runtime.inputDispatcher().gestureArena().watchSeries(this);
             if (exclusive) {
-                long due = DeadlineScheduler.deadlineAfter(event.timestampNanos(), timeout);
+                long due = DeadlineScheduler.deadlineAfter(event.timestampNanos(), resolveTimeout(owner, null));
                 timer = runtime.deadlines().scheduleAt(owner.mountScope(), due, this::flush);
             }
         }

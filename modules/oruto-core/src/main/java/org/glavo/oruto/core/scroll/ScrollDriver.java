@@ -17,6 +17,8 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ScrollPhase;
+import org.glavo.oruto.core.input.ScrollSource;
+import org.glavo.oruto.spi.host.InteractionHints;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -433,7 +435,8 @@ public final class ScrollDriver {
                 if (sign != 0) cx.consumeScrollDelta(0, sign * usedX);
                 else cx.consumeScrollDelta(usedX, usedY);
             } else {
-                discreteWheel(cx, dx, dy, sign);
+                boolean scaleWheel = event.scrollSource() == ScrollSource.WHEEL && !event.preciseScroll();
+                discreteWheel(cx, dx, dy, sign, scaleWheel);
             }
         }
         // A frame can carry both the last movement and the finger lift.
@@ -480,12 +483,43 @@ public final class ScrollDriver {
         }
     }
 
+    /// Clamps consumed travel back into the original signed delta domain.
+    private static double clampConsumed(double consumed, double raw) {
+        if (raw == 0 || !Double.isFinite(consumed)) return 0;
+        return raw > 0 ? Math.clamp(consumed, 0, raw) : Math.clamp(consumed, raw, 0);
+    }
+
     /// Consumes only actual travel, except that each discrete stop owns its wheel notch.
-    private void discreteWheel(RoutedEventContext<PointerEvent> cx, double dx, double dy, double sign) {
+    private void discreteWheel(RoutedEventContext<PointerEvent> cx, double dx, double dy, double sign,
+                               boolean scaleWheel) {
         var px = snapX.get();
         var py = snapY.get();
-        double x = wheelTarget(horizontal, px, sign == 0 ? dx : sign * dy);
-        double y = wheelTarget(vertical, py, sign == 0 ? dy : 0);
+        double rawX = sign == 0 ? dx : sign * dy;
+        double rawY = sign == 0 ? dy : 0;
+        double effX = rawX, effY = rawY;
+        double scaleX = 1.0, scaleY = 1.0;
+        if (scaleWheel) {
+            var hints = owner.environment().get(Environment.INTERACTION_HINTS);
+            int lines = hints.wheelScrollLines();
+            if (lines == InteractionHints.WHEEL_SCROLL_PAGE) {
+                if (horizontal != null && rawX != 0 && horizontal.viewportExtent() > 0) {
+                    effX = Math.copySign(horizontal.viewportExtent() * 0.9, rawX);
+                    scaleX = effX / rawX;
+                }
+                if (vertical != null && rawY != 0 && vertical.viewportExtent() > 0) {
+                    effY = Math.copySign(vertical.viewportExtent() * 0.9, rawY);
+                    scaleY = effY / rawY;
+                }
+            } else if (lines != 3) {
+                double factor = lines / 3.0;
+                effX = rawX * factor;
+                effY = rawY * factor;
+                scaleX = factor;
+                scaleY = factor;
+            }
+        }
+        double x = wheelTarget(horizontal, px, effX);
+        double y = wheelTarget(vertical, py, effY);
         double movedX = x - offset(horizontal), movedY = y - offset(vertical);
         if (movedX != 0 || movedY != 0) {
             wheelMoved();
@@ -498,8 +532,10 @@ public final class ScrollDriver {
             } else {
                 apply(x, y, 0, 0, false);
             }
-            if (sign != 0) cx.consumeScrollDelta(0, discreteX ? dy : sign * movedX);
-            else cx.consumeScrollDelta(discreteX ? dx : movedX, discreteY ? dy : movedY);
+            double consumedX = discreteX ? rawX : clampConsumed(movedX / scaleX, rawX);
+            double consumedY = discreteY ? rawY : clampConsumed(movedY / scaleY, rawY);
+            if (sign != 0) cx.consumeScrollDelta(0, discreteX ? dy : sign * consumedX);
+            else cx.consumeScrollDelta(consumedX, consumedY);
         }
     }
 

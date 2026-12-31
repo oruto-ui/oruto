@@ -7,6 +7,7 @@ import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
 import org.glavo.oruto.platform.win32.internal.Win32SystemFonts;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.font.SystemFontProvider;
+import org.glavo.oruto.spi.host.InteractionHintsCapability;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
@@ -62,6 +63,7 @@ public final class Win32PlatformHost implements PlatformHost {
         if (capabilityType == org.glavo.oruto.spi.host.DesktopLaunchCapability.class) return capabilityType.cast(desktop);
         if (capabilityType == org.glavo.oruto.spi.controller.ControllerCapability.class) return capabilityType.cast(loop.controllers());
         if (capabilityType == org.glavo.oruto.spi.host.SystemPowerCapability.class) return capabilityType.cast(loop.power());
+        if (capabilityType == InteractionHintsCapability.class) return capabilityType.cast(loop.interactionHints());
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(loop.appearance());
         if (capabilityType == FileDialogCapability.class) return capabilityType.cast(loop.dialogs());
         return capabilityType == ClipboardCapability.class ? capabilityType.cast(loop.clipboard()) : null;
