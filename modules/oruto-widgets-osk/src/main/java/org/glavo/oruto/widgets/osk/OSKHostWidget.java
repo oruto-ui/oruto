@@ -14,11 +14,16 @@ import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusEvent;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.InputModality;
+import org.glavo.oruto.core.input.NavigationActionPhase;
+import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.widgets.SafeAreaWidget;
+import org.glavo.oruto.spi.controller.HapticCue;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -37,6 +42,8 @@ public final class OSKHostWidget extends ContainerWidget {
     private final BooleanSignal visible = Signal.ofBoolean(false);
     /// Active trigger policy controlling automatic opening.
     private OSKTriggerPolicy triggerPolicy = OSKTriggerPolicy.AUTO_WHEN_NO_NATIVE_IME;
+    /// Controls whether gamepad focus opens the tray immediately or waits for CONFIRM.
+    private OSKGamepadTriggerMode gamepadTriggerMode = OSKGamepadTriggerMode.ON_CONFIRM;
     /// Maps focused input modes to keyboard layouts.
     private Function<IMEInputMode, OSKLayout> layoutResolver = OSKLayouts::forInputMode;
     /// Currently focused editable client within {@link #content}.
@@ -52,6 +59,7 @@ public final class OSKHostWidget extends ContainerWidget {
         children(content, safeTray);
         onFocusIn(this::handleFocusIn);
         onFocusOut(this::handleFocusOut);
+        onNavigation(EventPhase.CAPTURING, this::handleNavigation);
     }
 
     /// Creates an {@link OSKHostWidget} wrapping {@code content}.
@@ -63,6 +71,18 @@ public final class OSKHostWidget extends ContainerWidget {
     public OSKHostWidget triggerPolicy(OSKTriggerPolicy policy) {
         this.triggerPolicy = Objects.requireNonNull(policy);
         return this;
+    }
+
+    /// Sets how gamepad focus triggers the keyboard tray (defaults to {@link OSKGamepadTriggerMode#ON_CONFIRM}).
+    public OSKHostWidget gamepadTriggerMode(OSKGamepadTriggerMode mode) {
+        checkMutation();
+        this.gamepadTriggerMode = Objects.requireNonNull(mode, "mode");
+        return this;
+    }
+
+    /// Returns the active gamepad trigger mode.
+    public OSKGamepadTriggerMode gamepadTriggerMode() {
+        return gamepadTriggerMode;
     }
 
     /// Installs pluggable pure-Java input method engines (first engine is active initially).
@@ -176,16 +196,50 @@ public final class OSKHostWidget extends ContainerWidget {
         return false;
     }
 
-    /// Evaluates {@link #triggerPolicy} against the active session and input modality.
+    /// Intercepts gamepad navigation at the host boundary to open on CONFIRM or drive the visible keyboard.
+    private void handleNavigation(RoutedEventContext<UINavigationEvent> ctx) {
+        var event = ctx.event();
+        if (!visible.peek()) {
+            @Nullable var client = activeClient();
+            if (client == null || triggerPolicy == OSKTriggerPolicy.MANUAL) {
+                return;
+            }
+            if (environment().get(Environment.INPUT_MODALITY) != InputModality.GAMEPAD) {
+                return;
+            }
+            if (event.action() == org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM
+                    && event.phase() == NavigationActionPhase.PRESSED) {
+                var mode = client.isPassword() ? IMEInputMode.PASSWORD : client.imeInputOptions().mode();
+                keyboard.setLayout(layoutResolver.apply(mode));
+                show();
+                keyboard.activateGamepadCursor();
+                @Nullable var session = environment().get(WindowHostSession.CURRENT);
+                if (session != null) {
+                    session.triggerHaptic(event.controllerId(), HapticCue.CONFIRM);
+                }
+                ctx.preventDefault();
+                ctx.stopPropagation();
+            }
+            return;
+        }
+        if (keyboard.handleGamepadNavigation(event)) {
+            ctx.preventDefault();
+            ctx.stopPropagation();
+        }
+    }
+
+    /// Evaluates {@link #triggerPolicy} and {@link #gamepadTriggerMode} against the active session and modality.
     private boolean shouldAutoShow() {
+        var modality = environment().get(Environment.INPUT_MODALITY);
         return switch (triggerPolicy) {
             case ALWAYS -> true;
             case MANUAL -> false;
-            case TOUCH_OR_GAMEPAD -> {
-                var modality = environment().get(Environment.INPUT_MODALITY);
-                yield modality == InputModality.TOUCH || modality == InputModality.GAMEPAD;
-            }
+            case TOUCH_OR_GAMEPAD -> modality == InputModality.TOUCH
+                    || (modality == InputModality.GAMEPAD && gamepadTriggerMode == OSKGamepadTriggerMode.ON_FOCUS);
             case AUTO_WHEN_NO_NATIVE_IME -> {
+                if (modality == InputModality.GAMEPAD && gamepadTriggerMode == OSKGamepadTriggerMode.ON_CONFIRM) {
+                    yield false;
+                }
                 @Nullable var session = environment().get(WindowHostSession.CURRENT);
                 yield session == null || !session.hasNativeIME();
             }
