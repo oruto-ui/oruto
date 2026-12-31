@@ -8,7 +8,6 @@ import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.*;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -33,10 +32,8 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
         return new VulkanSharedRenderTarget(this, desc);
     }
 
-    /// Distinct from the Direct3D generation range.
-    private static final AtomicLong GENERATION = new AtomicLong(1L << 48);
     /// Primary graphics timeline.
-    private final QueueKey key = new QueueKey(GENERATION.incrementAndGet(), 0);
+    private final QueueKey key = new QueueKey(QueueKey.nextGeneration(), 0);
     /// Dispatch table owner.
     final VKLoader vk;
     /// Physical adapter.

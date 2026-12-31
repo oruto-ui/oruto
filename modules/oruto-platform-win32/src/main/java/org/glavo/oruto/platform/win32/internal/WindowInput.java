@@ -27,6 +27,8 @@ public final class WindowInput {
     private float y;
     /// Buffered high surrogate from WM_CHAR.
     private char high;
+    /// Tracks whether the right Alt (AltGr, extended Set-1 scancode 0x138) is currently held.
+    private boolean rightAltDown;
 
     /// Maintains state for one HWND.
     WindowInput(Win32Surface window) {
@@ -60,10 +62,16 @@ public final class WindowInput {
                 var action = (message & 1) != 0 ? HostKeyAction.UP
                         : (lParam & 0x40000000L) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
                 int scan = (int) (lParam >>> 16) & 0x1ff;
+                if (scan == 0x138) {
+                    rightAltDown = (message & 1) == 0;
+                } else if ((mask & 4) == 0) {
+                    rightAltDown = false;
+                }
                 int hid = Win32Keymap.hidUsageFromSet1(scan);
-                boolean altGraph = (mask & 6) == 6 && scan == 0x138;
+                boolean altGraph = (mask & 6) == 6 && (rightAltDown || scan == 0x138);
+                @Nullable String logical = resolveLogicalCharacter((int) wParam);
                 listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, scan,
-                        null, mask, System.nanoTime(), hid, null, null, altGraph));
+                        null, mask, System.nanoTime(), hid, logical, null, altGraph));
             }
             case 0x0106 -> {
                 // TranslateMessage posts WM_SYSCHAR with KF_ALTDOWN set; keep Alt+Space for system menu.
@@ -104,8 +112,19 @@ public final class WindowInput {
         int mask = rawModifiers;
         if ((mask & 6) == 6) mask &= ~6;
         int hid = Win32Keymap.hidUsageFromSet1(scanCode);
+        boolean altGraph = (rawModifiers & 6) == 6 && (rightAltDown || scanCode == 0x138);
         listener.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, scanCode, text, mask, System.nanoTime(),
-                hid, text, null, (rawModifiers & 6) == 6 && scanCode == 0x138));
+                hid, text, null, altGraph));
+    }
+
+    /// Resolves an unshifted layout-aware logical character without mutating Win32 dead-key state.
+    private static @Nullable String resolveLogicalCharacter(int virtualKey) {
+        if (virtualKey <= 0 || !MapVirtualKeyW.available()) return null;
+        int mapped = MapVirtualKeyW.number(virtualKey, 2); // MAPVK_VK_TO_CHAR
+        if (mapped == 0 || (mapped & 0x80000000) != 0) return null; // Ignore unmapped and dead keys.
+        int cp = mapped & 0xFFFF;
+        if (Character.isISOControl(cp) || !Character.isValidCodePoint(cp)) return null;
+        return Character.toString(Character.toLowerCase(cp));
     }
 
     /// Converts signed client or wheel screen coordinates to device-independent units.

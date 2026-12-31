@@ -10,7 +10,6 @@ import org.glavo.oruto.spi.surface.Surface;
 import java.lang.foreign.*;
 import java.nio.file.*;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.*;
 import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 import static java.lang.foreign.MemorySegment.NULL;
@@ -32,10 +31,8 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, Shar
         return new MetalSharedRenderTarget(this, desc);
     }
 
-    /// Device generation allocator.
-    private static final AtomicLong NEXT = new AtomicLong();
     /// Primary queue identity.
-    private final QueueKey key = new QueueKey(NEXT.incrementAndGet(), 0);
+    private final QueueKey key = new QueueKey(QueueKey.nextGeneration(), 0);
     /// Device and queue owned for this generation.
     final MemorySegment device, queue;
     /// Shared textures are supported on unified-memory devices.

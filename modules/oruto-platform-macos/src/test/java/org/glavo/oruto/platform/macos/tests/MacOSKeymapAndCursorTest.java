@@ -43,6 +43,16 @@ class MacOSKeymapAndCursorTest {
         assertArrayEquals(new int[]{13,9,32,8,27,46,36,35,33,34,37,39,40,38,16,17,18,91},
                 java.util.stream.IntStream.of(36,48,49,51,53,117,115,119,116,121,123,124,125,126,56,59,58,55)
                         .map(MacOSKeymap::key).toArray());
+        assertEquals(0xE1, MacOSKeymap.hidUsage(56));
+        assertEquals(0xE5, MacOSKeymap.hidUsage(60));
+        assertEquals(0xE0, MacOSKeymap.hidUsage(59));
+        assertEquals(0xE4, MacOSKeymap.hidUsage(62));
+        assertEquals(0xE2, MacOSKeymap.hidUsage(58));
+        assertEquals(0xE6, MacOSKeymap.hidUsage(61));
+        assertEquals(0xE3, MacOSKeymap.hidUsage(55));
+        assertEquals(0xE7, MacOSKeymap.hidUsage(54));
+        assertEquals(0x68, MacOSKeymap.hidUsage(105)); // F13
+        assertEquals(0x6F, MacOSKeymap.hidUsage(90));  // F20
     }
     /// Cursor selectors and combined appearance variants.
     @Test void appearance() {

@@ -126,10 +126,11 @@ public final class XDGKeyboard implements AutoCloseable {
         int cp = (sym >>> 24) == 1 ? sym & 0xffffff : sym <= 255 ? sym : 0;
         @Nullable String logical = Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
                 && cp > 0 && (cp < 0xd800 || cp > 0xdfff) ? Character.toString(cp) : null;
+        @Nullable String shifted = (modifiers & 1) != 0 ? logical : null;
         boolean altGraph = (rawMask & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,
                 vk != 0 ? vk : XDGKeymap.evdev(evdev), evdev, text, modifiers, System.nanoTime(),
-                0, logical, null, altGraph);
+                XDGKeymap.hidUsage(evdev), logical, shifted, altGraph);
     }
 
     /// Retires a previous layout before a replacement.

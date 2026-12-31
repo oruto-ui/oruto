@@ -7,15 +7,12 @@ import java.io.ByteArrayOutputStream;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-writer command stream. Only loss and completion cross the presentation boundary.
 @NotNullByDefault
 public final class WebGPUDevice implements GPUDevice {
-    /// Independent queue namespace.
-    private static final AtomicLong NEXT = new AtomicLong(1L << 50);
     /// Ordered transport shared with the platform thread.
     final WebGPUTransport transport;
     /// Canvas format negotiated for this generation.
@@ -23,7 +20,7 @@ public final class WebGPUDevice implements GPUDevice {
     /// Device limits.
     private final GPUCapabilities caps;
     /// Retirement key.
-    private final QueueKey queue = new QueueKey(NEXT.incrementAndGet(), 0);
+    private final QueueKey queue = new QueueKey(QueueKey.nextGeneration(), 0);
     /// Reusable packet builder.
     final Commands commands = new Commands();
     /// Last allocated resource ID. Zero denotes the canvas or an unbound sample.

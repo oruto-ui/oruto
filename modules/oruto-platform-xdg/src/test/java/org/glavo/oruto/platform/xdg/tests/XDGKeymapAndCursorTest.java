@@ -64,6 +64,13 @@ final class XDGKeymapAndCursorTest {
         assertEquals(190, XDGKeymap.evdev(52));
         assertEquals(188, XDGKeymap.keysym(','));
         assertEquals(190, XDGKeymap.keysym('.'));
+        assertEquals(0xE4, XDGKeymap.hidUsage(97));
+        assertEquals(0xE6, XDGKeymap.hidUsage(100));
+        assertEquals(0x68, XDGKeymap.hidUsage(183));
+        assertEquals(124, XDGKeymap.keysym(0xffca));
+        assertEquals(135, XDGKeymap.keysym(0xffd5));
+        assertEquals("a", XDGKeymap.x11Key(38, 'a', 4, true).logicalCharacter());
+        assertEquals(0x04, XDGKeymap.x11Key(38, 'a', 4, true).hidUsageCode());
         assertEquals(1, XDGKeymap.modifiers(1));
         assertEquals(2, XDGKeymap.modifiers(4));
         assertEquals(4, XDGKeymap.modifiers(8));

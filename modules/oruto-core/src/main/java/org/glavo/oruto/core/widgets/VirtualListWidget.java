@@ -132,6 +132,17 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
                 estimatedItemExtent, estimatedItemExtent, 32, AnchorGravity.START);
     }
 
+    /// Creates a list backed by an incremental {@link ListDeltaSource} with explicit overscan,
+    /// realization budget, and anchor gravity.
+    public static <T> VirtualListWidget<T> of(ListDeltaSource<T> source, Function<? super T, ?> keyExtractor,
+                                         BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder,
+                                         float estimatedItemExtent, float overscanExtent,
+                                         int maxRealizationsPerCommit, AnchorGravity anchorGravity) {
+        Objects.requireNonNull(source, "source");
+        return new VirtualListWidget<>(source.itemsSignal(), source, keyExtractor, builder,
+                estimatedItemExtent, overscanExtent, maxRealizationsPerCommit, anchorGravity);
+    }
+
     /// Creates a start-anchored list with one estimated row of overscan and a budget of 32.
     public VirtualListWidget(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
                        BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
@@ -475,7 +486,8 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         applyFullSnapshot(source, List.copyOf(source));
     }
 
-    /// Applies contiguous tail appends or in-place updates without rebuilding {@link #extents} or touching unrelated slots.
+    /// Applies incremental tail appends, mid-list insertions/removals/moves, and in-place updates
+    /// while preserving measured heights and bindings for untouched rows.
     private boolean tryApplyIncrementalDelta(ListDelta<T> delta) {
         var nextValues = delta.snapshot();
         boolean tailOnly = true;
@@ -486,21 +498,34 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
                 case ListChange.Inserted<T> ins -> {
                     updatesOnly = false;
                     if (ins.index() != simSize) tailOnly = false;
+                    if (ins.index() > simSize) return false;
                     simSize += ins.items().size();
+                }
+                case ListChange.Removed<T> rem -> {
+                    updatesOnly = false;
+                    tailOnly = false;
+                    if (rem.index() + rem.count() > simSize) return false;
+                    simSize -= rem.count();
+                }
+                case ListChange.Moved<T> mov -> {
+                    updatesOnly = false;
+                    tailOnly = false;
+                    if (mov.fromIndex() + mov.count() > simSize || mov.toIndex() + mov.count() > simSize) return false;
                 }
                 case ListChange.Replaced<T> rep -> {
                     tailOnly = false;
-                    if (rep.index() + rep.items().size() > values.size()) return false;
+                    if (rep.index() + rep.items().size() > simSize) return false;
                 }
                 case ListChange.Updated<T> upd -> {
                     tailOnly = false;
-                    if (upd.index() + upd.count() > values.size()) return false;
+                    if (upd.index() + upd.count() > simSize) return false;
                 }
                 default -> {
                     return false;
                 }
             }
         }
+        if (simSize != nextValues.size()) return false;
         if (updatesOnly) {
             values = nextValues;
             indexed = nextValues;
@@ -542,7 +567,64 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
             if (oldSize == 0 && pinned) clamp();
             return true;
         }
-        return false;
+        // Only patch incrementally when same-key replacements and non-colliding inserts hold;
+        // otherwise fall back to full snapshot rebuild without partially mutating extents.
+        if (delta.changes().size() == 1) {
+            var single = delta.changes().getFirst();
+            if (single instanceof ListChange.Inserted<T> ins) {
+                for (T item : ins.items()) {
+                    if (extents.indexOf(key.apply(item)) != null) return false;
+                }
+            }
+        } else {
+            // Validate multi-change deltas conservatively against key replacement and duplicate inserts.
+            var seen = new HashMap<Object, Boolean>();
+            for (var change : delta.changes()) {
+                if (change instanceof ListChange.Replaced<T>) return false;
+                if (change instanceof ListChange.Inserted<T> ins) {
+                    for (T item : ins.items()) {
+                        Object id = Objects.requireNonNull(key.apply(item));
+                        if (extents.indexOf(id) != null || seen.put(id, Boolean.TRUE) != null) return false;
+                    }
+                }
+            }
+        }
+        int oldSize = extents.size();
+        @Nullable ScrollAnchor lock = requested || pinned ? null : anchor();
+        VariableExtentIndex updated = extents;
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    var newKeys = new ArrayList<Object>(ins.items().size());
+                    var newExtents = new float[ins.items().size()];
+                    for (int i = 0; i < ins.items().size(); i++) {
+                        newKeys.add(Objects.requireNonNull(key.apply(ins.items().get(i))));
+                        newExtents[i] = estimate;
+                    }
+                    updated = updated.insertAt(ins.index(), newKeys, newExtents);
+                }
+                case ListChange.Removed<T> rem -> updated = updated.removeRange(rem.index(), rem.count());
+                case ListChange.Moved<T> mov -> updated = updated.moveRange(mov.fromIndex(), mov.toIndex(), mov.count());
+                case ListChange.Replaced<T> _, ListChange.Updated<T> _ -> {}
+                default -> {
+                    return false;
+                }
+            }
+        }
+        extents = updated;
+        values = nextValues;
+        indexed = nextValues;
+        if (lock != null) restore(lock);
+        if (oldSize == 0 && pinned) clamp();
+        Signal.batch(() -> {
+            for (var entry : active.entrySet()) {
+                @Nullable Integer index = extents.indexOf(entry.getKey());
+                if (index == null) continue;
+                var row = entry.getValue();
+                updateRow(row.binding(), values.get(index), index);
+            }
+        });
+        return true;
     }
 
     /// Rebuilds the extent index carrying measured heights by business key and syncs active bindings.

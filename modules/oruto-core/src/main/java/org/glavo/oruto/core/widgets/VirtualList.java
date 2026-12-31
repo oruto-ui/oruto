@@ -34,8 +34,13 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     /// Default estimated row extent.
     public static final float DEFAULT_ITEM_EXTENT = 40f;
 
+    /// Default realization budget per commit.
+    private static final int DEFAULT_MAX_REALIZATIONS = 32;
+
     /// Reactive item source.
     private final ReadableSignal<List<T>> items;
+    /// Optional incremental delta source enabling targeted extent and row updates.
+    private final @Nullable ListDeltaSource<T> deltaSource;
     /// Stable business key extractor.
     private final Function<? super T, ?> keyOf;
     /// Row builder returning a reusable {@link WidgetSpec}.
@@ -59,6 +64,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     private VirtualList(
             WidgetModifiers modifiers,
             ReadableSignal<List<T>> items,
+            @Nullable ListDeltaSource<T> deltaSource,
             Function<? super T, ?> keyOf,
             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> builder,
             float estimatedItemExtent,
@@ -71,6 +77,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     ) {
         super(modifiers);
         this.items = Objects.requireNonNull(items, "items");
+        this.deltaSource = deltaSource;
         this.keyOf = Objects.requireNonNull(keyOf, "keyOf");
         this.builder = Objects.requireNonNull(builder, "builder");
         this.estimatedItemExtent = estimatedItemExtent;
@@ -87,7 +94,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
                                             Function<? super T, ?> keyOf,
                                             Function<? super T, ? extends WidgetSpec> itemBuilder) {
         Objects.requireNonNull(itemBuilder, "itemBuilder");
-        return new VirtualList<>(WidgetModifiers.EMPTY, items, keyOf,
+        return new VirtualList<>(WidgetModifiers.EMPTY, items, null, keyOf,
                 (sig, _) -> itemBuilder.apply(sig.peek()), DEFAULT_ITEM_EXTENT,
                 DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, 0, AnchorGravity.START, null, List.of());
     }
@@ -96,7 +103,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     public static <T> VirtualList<T> of(ReadableSignal<List<T>> items,
                                             Function<? super T, ?> keyOf,
                                             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
-        return new VirtualList<>(WidgetModifiers.EMPTY, items, keyOf, itemBuilder,
+        return new VirtualList<>(WidgetModifiers.EMPTY, items, null, keyOf, itemBuilder,
                 DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, 0, AnchorGravity.START, null, List.of());
     }
 
@@ -104,45 +111,45 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     public static <T> VirtualList<T> of(ListDeltaSource<T> source,
                                             Function<? super T, ?> keyOf,
                                             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
-        return new VirtualList<>(WidgetModifiers.EMPTY,
-                Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
+        Objects.requireNonNull(source, "source");
+        return new VirtualList<>(WidgetModifiers.EMPTY, source.itemsSignal(), source,
                 keyOf, itemBuilder, DEFAULT_ITEM_EXTENT,
                 DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, 0, AnchorGravity.START, null, List.of());
     }
 
     @Override
     protected VirtualList<T> withModifiers(WidgetModifiers next) {
-        return new VirtualList<>(next, items, keyOf, builder, estimatedItemExtent,
+        return new VirtualList<>(next, items, deltaSource, keyOf, builder, estimatedItemExtent,
                 minItemExtent, maxItemExtent, overscan, anchorGravity, controller, geometryObservers);
     }
 
     /// Returns a copy with updated estimated row height.
     public VirtualList<T> estimatedItemExtent(float extent) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, extent,
+        return new VirtualList<>(modifiers, items, deltaSource, keyOf, builder, extent,
                 extent, extent, overscan, anchorGravity, controller, geometryObservers);
     }
 
     /// Returns a copy configuring variable row extent bounds and overscan buffer.
     public VirtualList<T> extentRange(float minExtent, float maxExtent) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+        return new VirtualList<>(modifiers, items, deltaSource, keyOf, builder, estimatedItemExtent,
                 minExtent, maxExtent, overscan, anchorGravity, controller, geometryObservers);
     }
 
     /// Returns a copy setting the overscan buffer in logical units.
     public VirtualList<T> overscan(int overscan) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+        return new VirtualList<>(modifiers, items, deltaSource, keyOf, builder, estimatedItemExtent,
                 minItemExtent, maxItemExtent, overscan, anchorGravity, controller, geometryObservers);
     }
 
     /// Returns a copy setting the scroll anchor gravity.
     public VirtualList<T> anchorGravity(AnchorGravity gravity) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+        return new VirtualList<>(modifiers, items, deltaSource, keyOf, builder, estimatedItemExtent,
                 minItemExtent, maxItemExtent, overscan, gravity, controller, geometryObservers);
     }
 
     /// Returns a copy binding a vertical {@link ScrollController}.
     public VirtualList<T> controller(@Nullable ScrollController controller) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+        return new VirtualList<>(modifiers, items, deltaSource, keyOf, builder, estimatedItemExtent,
                 minItemExtent, maxItemExtent, overscan, anchorGravity, controller, geometryObservers);
     }
 
@@ -151,18 +158,20 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
                                                          BiConsumer<U, U> onChange) {
         var next = new ArrayList<GeometryObserver<?>>(geometryObservers);
         next.add(new GeometryObserver<>(Objects.requireNonNull(transform), Objects.requireNonNull(onChange)));
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+        return new VirtualList<>(modifiers, items, deltaSource, keyOf, builder, estimatedItemExtent,
                 minItemExtent, maxItemExtent, overscan, anchorGravity, controller, List.copyOf(next));
     }
 
     @Override
     protected Widget createWidget() {
-        var list = (minItemExtent != maxItemExtent || overscan != 0 || anchorGravity != AnchorGravity.START)
-                ? new VirtualListWidget<>(items, keyOf,
-                        (sig, idx) -> builder.apply(sig, idx).materialize(),
-                        minItemExtent, maxItemExtent, overscan, anchorGravity)
-                : VirtualListWidget.of(items, keyOf,
-                        (sig, idx) -> builder.apply(sig, idx).materialize(), estimatedItemExtent);
+        float overscanExtent = overscan > 0 ? overscan : estimatedItemExtent;
+        BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> rowBuilder =
+                (sig, idx) -> builder.apply(sig, idx).materialize();
+        var list = deltaSource != null
+                ? VirtualListWidget.of(deltaSource, keyOf, rowBuilder,
+                        estimatedItemExtent, overscanExtent, DEFAULT_MAX_REALIZATIONS, anchorGravity)
+                : new VirtualListWidget<>(items, keyOf, rowBuilder,
+                        estimatedItemExtent, overscanExtent, DEFAULT_MAX_REALIZATIONS, anchorGravity);
         if (controller != null) list.controller(controller);
         for (var observer : geometryObservers) observer.attach(list);
         return list;

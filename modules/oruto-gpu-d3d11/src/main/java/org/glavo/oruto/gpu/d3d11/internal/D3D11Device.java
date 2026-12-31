@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
@@ -89,8 +88,6 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
         return new D3D11SharedRenderTarget(this, desc);
     }
 
-    /// Distinct lifetimes for independent devices.
-    private static final AtomicLong GENERATIONS = new AtomicLong();
     /// Device and immediate context.
     private final COM device, immediate;
     /// Permanent device removal indicator.
@@ -100,7 +97,7 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
     /// Current outstanding external handles.
     final Set<AutoCloseable> live = new LinkedHashSet<>();
     /// One ordered graphics queue.
-    private final QueueKey queue = new QueueKey(GENERATIONS.incrementAndGet(), 0);
+    private final QueueKey queue = new QueueKey(QueueKey.nextGeneration(), 0);
     /// Adapter properties.
     private final GPUCapabilities caps;
     /// Cached state.

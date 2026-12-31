@@ -19,6 +19,9 @@ import org.glavo.oruto.core.scroll.ScrollBehavior;
 import org.glavo.oruto.core.scroll.ScrollDriver;
 import org.glavo.oruto.core.scroll.ScrollPhysics;
 import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
@@ -27,6 +30,7 @@ import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
+import org.jetbrains.annotations.UnmodifiableView;
 
 /// Common fixed-pitch virtualizer. Slot identities and bindings survive reordering.
 @NotNullByDefault
@@ -176,10 +180,14 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
     private final int budget;
     /// Current projection in document order.
     @Unmodifiable List<T> values = List.of();
-    /// Keys in document order.
-    @Unmodifiable List<Object> keys = List.of();
+    /// Mutable backing list of keys in document order supporting incremental splice.
+    private final ArrayList<Object> keyList = new ArrayList<>();
+    /// Read-only view of keys in document order.
+    @UnmodifiableView List<Object> keys = Collections.unmodifiableList(keyList);
     /// Positions in the full projection.
     private final Map<Object, Integer> positions = new HashMap<>();
+    /// Last applied revision from {@link #deltaSource()}, or -1 before the first sync.
+    private long lastAppliedRevision = -1L;
     /// Mounted slots only.
     private Map<Object, Slot<T>> slots = new LinkedHashMap<>();
     /// Horizontal pitch including the gap.
@@ -279,40 +287,178 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
         throw new UnsupportedOperationException("Use the data source");
     }
 
+    /// Optional incremental delta source backing this viewport.
+    @Nullable ListDeltaSource<T> deltaSource() { return null; }
+
+    /// Registers layout dependencies for the backing projection during {@link #onMount()}.
+    void watchSource() {
+        @Nullable var ds = deltaSource();
+        if (ds != null) watchLayout(() -> ds.deltaSignal().get());
+        else watchLayout(this::source);
+    }
+
     /// Tracks projection and selection throughout this mount.
     @Override
     protected final void onMount() {
         verticalPosition.mount(runtime(), v -> offset = Math.max(0, v));
-        watchLayout(this::source);
+        watchSource();
         watchPaint(() -> {
             selection.selectedKeys().get();
             Theme.from(environment());
         });
     }
 
-    /// Refreshes retained bindings before measurement.
+    /// Refreshes retained bindings before measurement, preferring incremental deltas when available.
     @Override
     protected final void onReconcile() {
-        var next = source();
-        if (next != values) updateProjection(next);
+        @Nullable var ds = deltaSource();
+        @Unmodifiable List<T> next;
+        if (ds != null) {
+            var delta = ds.deltaSignal().peek();
+            var live = source();
+            if (live != delta.snapshot()) {
+                // External mutation bypassed the delta stream (e.g. direct expandedKeys().set(...)).
+                lastAppliedRevision = -1L;
+                next = live;
+                if (next != values) updateProjection(next);
+            } else if (delta.toRevision() == lastAppliedRevision && lastAppliedRevision >= 0) {
+                next = values;
+            } else if (lastAppliedRevision >= 0 && delta.fromRevision() == lastAppliedRevision
+                    && !delta.isReset() && tryApplyDelta(delta)) {
+                lastAppliedRevision = delta.toRevision();
+                next = values;
+            } else {
+                lastAppliedRevision = delta.toRevision();
+                next = delta.snapshot();
+                if (next != values) updateProjection(next);
+            }
+        } else {
+            next = source();
+            if (next != values) updateProjection(next);
+        }
         if (selection.hasMissingKeys(positions.keySet())) {
             // An earlier post-commit action may already have replaced the source.
+            @Unmodifiable List<T> expected = next;
             runtime().scheduleAfterCommit(() -> {
-                if (values == next && source() == next) selection.retainExisting(positions.keySet());
+                if (values == expected && source() == expected) selection.retainExisting(positions.keySet());
             });
         }
     }
 
+    /// Applies non-reset incremental changes to {@link #keyList}, {@link #positions}, and affected slots.
+    private boolean tryApplyDelta(ListDelta<T> delta) {
+        int simSize = keyList.size();
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    if (ins.index() > simSize) return false;
+                    simSize += ins.items().size();
+                }
+                case ListChange.Removed<T> rem -> {
+                    if (rem.index() + rem.count() > simSize) return false;
+                    simSize -= rem.count();
+                }
+                case ListChange.Moved<T> mov -> {
+                    if (mov.fromIndex() + mov.count() > simSize || mov.toIndex() + mov.count() > simSize) return false;
+                }
+                case ListChange.Replaced<T> rep -> {
+                    if (rep.index() + rep.items().size() > simSize) return false;
+                }
+                case ListChange.Updated<T> upd -> {
+                    if (upd.index() + upd.count() > simSize) return false;
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+        if (simSize != delta.snapshot().size()) return false;
+        // Validate inserts do not collide with existing keys and replacements keep business keys stable.
+        var insertedKeys = new HashSet<Object>();
+        for (var change : delta.changes()) {
+            if (change instanceof ListChange.Inserted<T> ins) {
+                for (T item : ins.items()) {
+                    Object id = Objects.requireNonNull(keyOf(item));
+                    if (positions.containsKey(id) || !insertedKeys.add(id)) return false;
+                }
+            } else if (change instanceof ListChange.Replaced<T> rep) {
+                for (int i = 0; i < rep.items().size(); i++) {
+                    if (rep.index() + i >= keyList.size()) return false;
+                    Object id = Objects.requireNonNull(keyOf(rep.items().get(i)));
+                    if (!id.equals(keyList.get(rep.index() + i))) return false;
+                }
+            }
+        }
+        int earliestShift = Integer.MAX_VALUE;
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    var added = new ArrayList<Object>(ins.items().size());
+                    for (T item : ins.items()) added.add(Objects.requireNonNull(keyOf(item)));
+                    keyList.addAll(ins.index(), added);
+                    earliestShift = Math.min(earliestShift, ins.index());
+                }
+                case ListChange.Removed<T> rem -> {
+                    for (int i = 0; i < rem.count(); i++) {
+                        positions.remove(keyList.get(rem.index() + i));
+                    }
+                    keyList.subList(rem.index(), rem.index() + rem.count()).clear();
+                    earliestShift = Math.min(earliestShift, rem.index());
+                }
+                case ListChange.Moved<T> mov -> {
+                    var moved = new ArrayList<Object>(keyList.subList(mov.fromIndex(), mov.fromIndex() + mov.count()));
+                    keyList.subList(mov.fromIndex(), mov.fromIndex() + mov.count()).clear();
+                    keyList.addAll(mov.toIndex(), moved);
+                    earliestShift = Math.min(earliestShift, Math.min(mov.fromIndex(), mov.toIndex()));
+                }
+                case ListChange.Replaced<T> _, ListChange.Updated<T> _ -> {}
+                default -> {
+                    return false;
+                }
+            }
+        }
+        for (int i = earliestShift; i < keyList.size(); i++) {
+            positions.put(keyList.get(i), i);
+        }
+        int shiftFrom = earliestShift;
+        values = delta.snapshot();
+        Signal.batch(() -> {
+            for (var entry : slots.entrySet()) {
+                @Nullable Integer idx = positions.get(entry.getKey());
+                if (idx == null) continue;
+                var slot = entry.getValue();
+                if (idx >= shiftFrom || slot.binding().index().peek() != idx || slot.binding().value().peek() != values.get(idx)) {
+                    updateRow(slot.binding(), values.get(idx), idx);
+                }
+            }
+            for (var change : delta.changes()) {
+                if (change instanceof ListChange.Replaced<T> rep) {
+                    for (int i = 0; i < rep.items().size(); i++) {
+                        int idx = rep.index() + i;
+                        @Nullable Slot<T> slot = slots.get(keyList.get(idx));
+                        if (slot != null) updateRow(slot.binding(), values.get(idx), idx);
+                    }
+                } else if (change instanceof ListChange.Updated<T> upd) {
+                    for (int i = 0; i < upd.count(); i++) {
+                        int idx = upd.index() + i;
+                        @Nullable Slot<T> slot = slots.get(keyList.get(idx));
+                        if (slot != null) updateRow(slot.binding(), values.get(idx), idx);
+                    }
+                }
+            }
+        });
+        return true;
+    }
+
     /// Reindexes the new snapshot and updates retained cells without changing selection.
     private void updateProjection(@Unmodifiable List<T> next) {
-        var order = new ArrayList<Object>(next.size());
+        keyList.clear();
         positions.clear();
         for (T item : next) {
             var id = Objects.requireNonNull(keyOf(item));
-            if (positions.put(id, order.size()) != null) throw new IllegalArgumentException("Duplicate key");
-            order.add(id);
+            if (positions.put(id, keyList.size()) != null) throw new IllegalArgumentException("Duplicate key");
+            keyList.add(id);
         }
-        keys = List.copyOf(order);
         values = next;
         for (var entry : slots.entrySet()) {
             @Nullable Integer i = positions.get(entry.getKey());

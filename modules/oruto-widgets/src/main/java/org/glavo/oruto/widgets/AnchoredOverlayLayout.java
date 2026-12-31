@@ -4,9 +4,8 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.HitTestSnapshot;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.ScrollViewWidget;
-import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -51,11 +50,9 @@ final class AnchoredOverlayLayout {
             if (isBoundary) {
                 x += pb.x();
                 y += pb.y();
-                if (node instanceof ScrollViewWidget sv) {
-                    x -= sv.scrollX();
-                    y -= sv.scrollY();
-                } else if (node instanceof VirtualListWidget<?> vl) {
-                    y -= vl.localScrollOffset();
+                if (node instanceof ScrollableViewport vp) {
+                    x -= vp.scrollTranslationX();
+                    y -= vp.scrollTranslationY();
                 }
             }
             double cx = pb.x();
@@ -67,11 +64,9 @@ final class AnchoredOverlayLayout {
                 var ab = ag.snappedLogicalBounds();
                 cx += ab.x();
                 cy += ab.y();
-                if (ancestor instanceof ScrollViewWidget sv) {
-                    cx -= sv.scrollX();
-                    cy -= sv.scrollY();
-                } else if (ancestor instanceof VirtualListWidget<?> vl) {
-                    cy -= vl.localScrollOffset();
+                if (ancestor instanceof ScrollableViewport vp) {
+                    cx -= vp.scrollTranslationX();
+                    cy -= vp.scrollTranslationY();
                 }
             }
             clip = clip.intersect(new Rect((float) cx, (float) cy, pb.width(), pb.height()));

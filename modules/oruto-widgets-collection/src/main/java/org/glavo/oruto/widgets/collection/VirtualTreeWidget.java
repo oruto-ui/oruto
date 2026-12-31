@@ -6,6 +6,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
@@ -68,6 +69,19 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
             for (var row : projection.snapshot()) visible.add(row.key());
             selection.retainExisting(visible);
         }
+    }
+
+    /// Backs {@link VirtualCells} with incremental {@link TreeProjection} deltas.
+    @Override
+    ListDeltaSource<TreeRow<T>> deltaSource() { return projection; }
+
+    /// Tracks both direct {@link #expandedKeys()} writes and incremental {@link TreeProjection} deltas.
+    @Override
+    void watchSource() {
+        watchLayout(() -> {
+            projection.expandedKeys().get();
+            projection.deltaSignal().get();
+        });
     }
 
     /// Visible projection.

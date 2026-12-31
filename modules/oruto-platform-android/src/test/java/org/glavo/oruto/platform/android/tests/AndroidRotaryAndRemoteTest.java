@@ -113,4 +113,19 @@ final class AndroidRotaryAndRemoteTest {
                 UINavigationAction.PAGE_PREV,
                 UINavigationAction.PAGE_NEXT), actions);
     }
+
+    @Test
+    void mapsHIDUsageAndAltGraphFlag() {
+        assertEquals(0x04, AndroidKeyMapper.mapHIDUsage(29)); // A
+        assertEquals(0xE1, AndroidKeyMapper.mapHIDUsage(59)); // SHIFT_LEFT
+        assertEquals(0xE5, AndroidKeyMapper.mapHIDUsage(60)); // SHIFT_RIGHT
+        assertEquals(0xE0, AndroidKeyMapper.mapHIDUsage(113)); // CTRL_LEFT
+        assertEquals(0xE4, AndroidKeyMapper.mapHIDUsage(114)); // CTRL_RIGHT
+        assertEquals(0xE2, AndroidKeyMapper.mapHIDUsage(57)); // ALT_LEFT
+        assertEquals(0xE6, AndroidKeyMapper.mapHIDUsage(58)); // ALT_RIGHT
+        var event = AndroidKeyMapper.toHostKeyEvent(AndroidKeyMapper.ACTION_DOWN, 29, '@',
+                AndroidKeyMapper.AMETA_ALT_RIGHT_ON | AndroidKeyMapper.AMETA_ALT_ON, 0, 1L);
+        assertEquals(0x04, event.hidUsageCode());
+        assertTrue(event.altGraph());
+    }
 }

@@ -37,12 +37,12 @@ Oruto separates three keyboard layers in `HostKeyEvent` / `KeyEvent`:
 2. **`LogicalKey`**: layout-resolved symbol (`logicalCharacter` / `shiftedLogicalCharacter`) computed independently of `Ctrl`/`Meta` mangling, with automatic non-Latin fallback to physical ASCII keys for `KeyboardAccelerator.primaryChar(...)` and `KeyPattern.character(...)`.
 3. **Committed text (`text()` / `IMEEvent`)**: final localized characters including dead keys, AltGr, and CJK IME composition.
 
-| Feature | Win32 | macOS | XDG Wayland/X11 | SDL3 | Swing | Web / Wasm | Android | TUI |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Normalized HID Scancode** | Set-1 + `E0` (`Win32Keymap`) | Carbon table | evdev table | Native `SDL_Scancode` | Virtual + location | W3C `KeyboardEvent.code` | Fallback VK | Subset |
-| **Extended Function Keys** | `F1`–`F24` | `F1`–`F20` (Carbon limit) | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` (browser may intercept `F5`/`F12`) | `F1`–`F12` | `F1`–`F12` + Kitty `F13`–`F24` |
-| **Left/Right Modifiers** | Distinct (`E0`) | Distinct | Distinct | Distinct | Distinct (`KEY_LOCATION_*`) | Distinct | Fallback | Merged |
-| **AltGr Protection** | `VK_RMENU` (`0x138`) + `Ctrl+Alt` | Option symbol | `ISO_Level3_Shift` | Driver-dependent | `VK_ALT_GRAPH` | `AltGraph` state | Meta/Alt | Limited |
+| Feature | Win32 | macOS | XDG Wayland/X11 | KMS | SDL3 | Swing | Web / Wasm | Android | TUI |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Normalized HID Scancode** | Set-1 + `E0` (`Win32Keymap`) | Carbon table (`MacOSKeymap`) | `LinuxEvdevKeymap` | `LinuxEvdevKeymap` | Native `SDL_Scancode` | AWT + location (`SwingKeyMapper`) | W3C `KeyboardEvent.code` | `AKEYCODE_*` table (`AndroidKeyMapper`) | Subset |
+| **Extended Function Keys** | `F1`–`F24` | `F1`–`F20` (Carbon limit) | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` (browser may intercept `F5`/`F12`) | `F1`–`F12` | `F1`–`F12` + Kitty `F13`–`F24` |
+| **Left/Right Modifiers** | Distinct (`E0`) | Distinct (`MacOSKeymap`) | Distinct (`LinuxEvdevKeymap`) | Distinct (`LinuxEvdevKeymap`) | Distinct | Distinct (`KEY_LOCATION_*`) | Distinct (`*Left`/`*Right`) | Distinct (`AMETA_*` / `KEYCODE_*`) | Merged |
+| **AltGr Protection** | `rightAltDown` (`0x138`) + `Ctrl+Alt` | Right Option (`0x40`) | `ISO_Level3_Shift` (`Mod5`) | `Mod5` / `KEY_RIGHTALT` | Driver-dependent | `VK_ALT_GRAPH` | `AltGraph` state | `AMETA_ALT_RIGHT_ON` / `SYM` | Limited |
 
 ## Window Role (`UTILITY` / `DIALOG`) & Native Modality
 

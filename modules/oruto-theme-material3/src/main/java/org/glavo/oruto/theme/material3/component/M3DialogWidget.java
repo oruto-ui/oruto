@@ -137,7 +137,7 @@ public final class M3DialogWidget extends Component {
         var dialog = DialogWidget.controlled(title, content, open, next -> {
             if (!next) onDismiss.run();
         });
-        dialog.actions(confirmLabel, cancelLabel == null ? "" : cancelLabel);
+        dialog.actions(confirmLabel, cancelLabel);
         dialog.confirmRole(confirmRole);
         dialog.onCloseRequest(allowClose);
         if (onConfirm != null) dialog.onConfirm(onConfirm);

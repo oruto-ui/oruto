@@ -23,6 +23,8 @@ public final class AndroidKeyMapper {
     public static final int AMETA_ALT_LEFT_ON = 0x10;
     /// Android `AMETA_ALT_RIGHT_ON`.
     public static final int AMETA_ALT_RIGHT_ON = 0x20;
+    /// Android `AMETA_SYM_ON`.
+    public static final int AMETA_SYM_ON = 0x04;
     /// Android `AMETA_SHIFT_ON`.
     public static final int AMETA_SHIFT_ON = 0x01;
     /// Android `AMETA_SHIFT_LEFT_ON`.
@@ -128,6 +130,69 @@ public final class AndroidKeyMapper {
         };
     }
 
+    /// Maps Android `AKEYCODE_*` values to normalized USB HID usage codes with distinct
+    /// left/right modifiers, {@code F1}–{@code F12}, numpad, punctuation, and navigation keys.
+    public static int mapHIDUsage(int keyCode) {
+        if (keyCode >= 29 && keyCode <= 54) return 0x04 + (keyCode - 29); // A-Z
+        if (keyCode >= 8 && keyCode <= 16) return 0x1E + (keyCode - 8);   // 1-9
+        if (keyCode >= 131 && keyCode <= 142) return 0x3A + (keyCode - 131); // F1-F12
+        if (keyCode >= 145 && keyCode <= 153) return 0x59 + (keyCode - 145); // Numpad 1-9
+        return switch (keyCode) {
+            case 7 -> 0x27;    // 0
+            case 23 -> 0x28;   // DPAD_CENTER
+            case 55 -> 0x36;   // COMMA
+            case 56 -> 0x37;   // PERIOD
+            case 57 -> 0xE2;   // ALT_LEFT
+            case 58 -> 0xE6;   // ALT_RIGHT
+            case 59 -> 0xE1;   // SHIFT_LEFT
+            case 60 -> 0xE5;   // SHIFT_RIGHT
+            case 61 -> 0x2B;   // TAB
+            case 62 -> 0x2C;   // SPACE
+            case 66 -> 0x28;   // ENTER
+            case 67 -> 0x2A;   // DEL (Backspace)
+            case 68 -> 0x35;   // GRAVE
+            case 69 -> 0x2D;   // MINUS
+            case 70 -> 0x2E;   // EQUALS
+            case 71 -> 0x2F;   // LEFT_BRACKET
+            case 72 -> 0x30;   // RIGHT_BRACKET
+            case 73 -> 0x31;   // BACKSLASH
+            case 74 -> 0x33;   // SEMICOLON
+            case 75 -> 0x34;   // APOSTROPHE
+            case 76 -> 0x38;   // SLASH
+            case 82 -> 0x65;   // MENU
+            case 92 -> 0x4B;   // PAGE_UP
+            case 93 -> 0x4E;   // PAGE_DOWN
+            case 111 -> 0x29;  // ESCAPE
+            case 112 -> 0x4C;  // FORWARD_DEL
+            case 113 -> 0xE0;  // CTRL_LEFT
+            case 114 -> 0xE4;  // CTRL_RIGHT
+            case 115 -> 0x39;  // CAPS_LOCK
+            case 116 -> 0x47;  // SCROLL_LOCK
+            case 117 -> 0xE3;  // META_LEFT
+            case 118 -> 0xE7;  // META_RIGHT
+            case 120 -> 0x46;  // SYSRQ
+            case 121 -> 0x48;  // BREAK / PAUSE
+            case 122 -> 0x4A;  // MOVE_HOME
+            case 123 -> 0x4D;  // MOVE_END
+            case 124 -> 0x49;  // INSERT
+            case 19 -> 0x52;   // DPAD_UP
+            case 20 -> 0x51;   // DPAD_DOWN
+            case 21 -> 0x50;   // DPAD_LEFT
+            case 22 -> 0x4F;   // DPAD_RIGHT
+            case 143 -> 0x53;  // NUM_LOCK
+            case 144 -> 0x62;  // NUMPAD_0
+            case 154 -> 0x54;  // NUMPAD_DIVIDE
+            case 155 -> 0x55;  // NUMPAD_MULTIPLY
+            case 156 -> 0x56;  // NUMPAD_SUBTRACT
+            case 157 -> 0x57;  // NUMPAD_ADD
+            case 158 -> 0x63;  // NUMPAD_DOT
+            case 159 -> 0x85;  // NUMPAD_COMMA
+            case 160 -> 0x58;  // NUMPAD_ENTER
+            case 161 -> 0x67;  // NUMPAD_EQUALS
+            default -> 0;
+        };
+    }
+
     /// Converts an Android key callback payload into a [HostKeyEvent].
     public static HostKeyEvent toHostKeyEvent(int action, int keyCode, int unicodeChar, int metaState,
                                               int repeatCount, long eventTimeNanos) {
@@ -144,7 +209,8 @@ public final class AndroidKeyMapper {
         @Nullable String logical = (unicodeChar & COMBINING_ACCENT) == 0 && unicodeChar > 0
                 && Character.isValidCodePoint(unicodeChar) && !Character.isISOControl(unicodeChar)
                 ? Character.toString(unicodeChar) : null;
+        boolean altGraph = (metaState & (AMETA_ALT_RIGHT_ON | AMETA_SYM_ON)) != 0;
         return new HostKeyEvent(hostAction, mapVirtualKey(keyCode), keyCode, text, modifiers, eventTimeNanos,
-                0, logical, null, false);
+                mapHIDUsage(keyCode), logical, null, altGraph);
     }
 }

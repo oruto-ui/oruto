@@ -12,7 +12,6 @@ import org.glavo.oruto.spi.surface.Surface;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.gl.internal.GLBindings.*;
@@ -21,10 +20,8 @@ import static java.lang.foreign.ValueLayout.*;
 /// Single-owner OpenGL 3.3 Core / OpenGL ES 3.0 device sharing one renderer core across WGL and EGL.
 @NotNullByDefault
 public final class GLDevice implements GPUDevice, GPUReadbackCapability {
-    /// Device generation range distinct from D3D11, Vulkan, and Metal.
-    private static final AtomicLong GENERATION = new AtomicLong(3L << 48);
     /// Primary graphics queue identity.
-    private final QueueKey queueKey = new QueueKey(GENERATION.incrementAndGet(), 0);
+    private final QueueKey queueKey = new QueueKey(QueueKey.nextGeneration(), 0);
     /// Selected GL API dialect.
     final GLProfile api;
     /// Platform context and window surface glue.

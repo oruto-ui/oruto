@@ -848,32 +848,12 @@ public final class FocusManager {
             if (saved != null && saved.guard().isAlive() && within(saved.target().widget(), root)
                     && requestFocus(saved.target(), cause, saved.visible() || cause.showsFocusRing())) return true;
         }
-        var options = candidates(snapshot, false);
+        var options = candidates(snapshot, null, false);
         options.removeIf(t -> root != null && !within(t.widget(), root));
         for (var t : options) if (t.widget().focusScope().autoFocus()) return requestFocus(t, cause);
         options.removeIf(t -> t.widget().focusScope().tabIndex() < 0 || !t.widget().isTabStop(t.partId()));
         options.sort(Comparator.comparingLong(FocusManager::rank));
         return !options.isEmpty() && requestFocus(options.getFirst(), cause);
-    }
-
-    /// Selects live, visible targets in the active scope.
-    private List<FocusTarget> candidates(HitTestSnapshot snapshot, boolean sequential) {
-        @Nullable Widget scope = trap(snapshot);
-        var result = new ArrayList<FocusTarget>();
-        var pose = runtime.visualPose();
-        for (var e : snapshot.documentEntries()) {
-            Widget w = e.widget();
-            if (scope != null && !within(w, scope) || sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
-            if (e.worldBounds().isEmpty() || !enabled(snapshot, w, e.partId())
-                    || snapshot.isBlocked(w, e.partId(), pose)) continue;
-            boolean visible = snapshot.hasVisualTransforms()
-                    ? !Objects.requireNonNull(snapshot.visualClippedBounds(w, e.partId(), pose)).isEmpty()
-                    : e.worldBounds().intersects(e.clipBounds());
-            if (visible || scrollable(w)) {
-                result.add(new FocusTarget(w, e.partId()));
-            }
-        }
-        return result;
     }
 
     /// Positive tab indices precede the default document order.

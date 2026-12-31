@@ -410,6 +410,17 @@ final class Material3ComponentsTest {
             assertEquals(2, buttons.size());
         }
 
+        var singleOpen = Signal.ofBoolean(true);
+        var singleDialog = M3DialogWidget.controlled("Info", TextWidget.of("Done"), singleOpen,
+                () -> singleOpen.set(false)).actions("OK", null);
+        try (var platform = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
+            platform.mount(StackWidget.create().children(singleDialog), env());
+            var buttons = new java.util.ArrayList<org.glavo.oruto.widgets.ActionButtonWidget>();
+            collectActionButtons(singleDialog, buttons);
+            assertEquals(1, buttons.size());
+            assertEquals("OK", buttons.getFirst().semanticName());
+        }
+
         var actionDismissed = Signal.ofBoolean(false);
         var actionSnackbar = M3SnackbarWidget.of("Archived")
                 .action("Undo", () -> {})

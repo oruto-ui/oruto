@@ -60,6 +60,63 @@ public final class SwingKeyMapper {
         };
     }
 
+    /// Maps AWT key codes and locations into normalized USB HID usage codes
+    /// (with distinct left/right modifiers, numpad keys, and {@code F1}–{@code F24}).
+    public static int hidUsage(int code, int location) {
+        if (code >= KeyEvent.VK_A && code <= KeyEvent.VK_Z) return 0x04 + code - KeyEvent.VK_A;
+        if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_9) return 0x1E + code - KeyEvent.VK_1;
+        if (code == KeyEvent.VK_0) return 0x27;
+        if (code >= KeyEvent.VK_F1 && code <= KeyEvent.VK_F12) return 0x3A + code - KeyEvent.VK_F1;
+        if (code >= KeyEvent.VK_F13 && code <= KeyEvent.VK_F24) return 0x68 + code - KeyEvent.VK_F13;
+        if (code >= KeyEvent.VK_NUMPAD1 && code <= KeyEvent.VK_NUMPAD9) return 0x59 + code - KeyEvent.VK_NUMPAD1;
+        return switch (code) {
+            case KeyEvent.VK_NUMPAD0 -> 0x62;
+            case KeyEvent.VK_ENTER -> location == KeyEvent.KEY_LOCATION_NUMPAD ? 0x58 : 0x28;
+            case KeyEvent.VK_ESCAPE -> 0x29;
+            case KeyEvent.VK_BACK_SPACE -> 0x2A;
+            case KeyEvent.VK_TAB -> 0x2B;
+            case KeyEvent.VK_SPACE -> 0x2C;
+            case KeyEvent.VK_MINUS -> 0x2D;
+            case KeyEvent.VK_EQUALS -> 0x2E;
+            case KeyEvent.VK_OPEN_BRACKET -> 0x2F;
+            case KeyEvent.VK_CLOSE_BRACKET -> 0x30;
+            case KeyEvent.VK_BACK_SLASH -> 0x31;
+            case KeyEvent.VK_SEMICOLON -> 0x33;
+            case KeyEvent.VK_QUOTE -> 0x34;
+            case KeyEvent.VK_BACK_QUOTE -> 0x35;
+            case KeyEvent.VK_COMMA -> 0x36;
+            case KeyEvent.VK_PERIOD -> 0x37;
+            case KeyEvent.VK_SLASH -> 0x38;
+            case KeyEvent.VK_CAPS_LOCK -> 0x39;
+            case KeyEvent.VK_PRINTSCREEN -> 0x46;
+            case KeyEvent.VK_SCROLL_LOCK -> 0x47;
+            case KeyEvent.VK_PAUSE -> 0x48;
+            case KeyEvent.VK_INSERT -> 0x49;
+            case KeyEvent.VK_HOME -> 0x4A;
+            case KeyEvent.VK_PAGE_UP -> 0x4B;
+            case KeyEvent.VK_DELETE -> 0x4C;
+            case KeyEvent.VK_END -> 0x4D;
+            case KeyEvent.VK_PAGE_DOWN -> 0x4E;
+            case KeyEvent.VK_RIGHT, KeyEvent.VK_KP_RIGHT -> 0x4F;
+            case KeyEvent.VK_LEFT, KeyEvent.VK_KP_LEFT -> 0x50;
+            case KeyEvent.VK_DOWN, KeyEvent.VK_KP_DOWN -> 0x51;
+            case KeyEvent.VK_UP, KeyEvent.VK_KP_UP -> 0x52;
+            case KeyEvent.VK_NUM_LOCK -> 0x53;
+            case KeyEvent.VK_DIVIDE -> 0x54;
+            case KeyEvent.VK_MULTIPLY -> 0x55;
+            case KeyEvent.VK_SUBTRACT -> 0x56;
+            case KeyEvent.VK_ADD -> 0x57;
+            case KeyEvent.VK_DECIMAL -> 0x63;
+            case KeyEvent.VK_CONTEXT_MENU -> 0x65;
+            case KeyEvent.VK_CONTROL -> location == KeyEvent.KEY_LOCATION_RIGHT ? 0xE4 : 0xE0;
+            case KeyEvent.VK_SHIFT -> location == KeyEvent.KEY_LOCATION_RIGHT ? 0xE5 : 0xE1;
+            case KeyEvent.VK_ALT -> location == KeyEvent.KEY_LOCATION_RIGHT ? 0xE6 : 0xE2;
+            case KeyEvent.VK_ALT_GRAPH -> 0xE6;
+            case KeyEvent.VK_META, KeyEvent.VK_WINDOWS -> location == KeyEvent.KEY_LOCATION_RIGHT ? 0xE7 : 0xE3;
+            default -> 0;
+        };
+    }
+
     /// Modifier mask used by both keyboard and pointer events.
     static int modifiers(InputEvent event) {
         return (event.isShiftDown() ? 1 : 0) | (event.isControlDown() ? 2 : 0)

@@ -121,7 +121,9 @@ final class MacOSInput {
                 if (!Character.isISOControl(cp) && (cp < 0xf700 || cp > 0xf8ff)) logical = raw;
             }
         }
-        surface.listener.onKeyEvent(new HostKeyEvent(action,code,scan,chars,mods,System.nanoTime(),0,logical,null,false));
+        boolean altGraph = (rawFlags & 0x40L) != 0 && (mods & 10) == 0; // Right Option (NX_DEVICERALTKEYMASK)
+        surface.listener.onKeyEvent(new HostKeyEvent(action,code,scan,chars,mods,System.nanoTime(),
+                MacOSKeymap.hidUsage(scan),logical,null,altGraph));
     }
     /// Transforms AppKit window coordinates to flipped logical points.
     private MemorySegment local(Arena a,MemorySegment event,String selector) {

@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.xdg.internal;
 
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
+import org.glavo.oruto.spi.surface.LinuxEvdevKeymap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,44 +19,19 @@ public final class XDGKeymap {
 
     /// Evdev scan code to the host virtual key namespace.
     public static int evdev(int code) {
-        if (code >= 2 && code <= 11) return "1234567890".charAt(code - 2);
-        if (code >= 16 && code <= 25) return "QWERTYUIOP".charAt(code - 16);
-        if (code >= 30 && code <= 38) return "ASDFGHJKL".charAt(code - 30);
-        if (code >= 44 && code <= 50) return "ZXCVBNM".charAt(code - 44);
-        if (code >= 59 && code <= 68) return code + 53;
-        if (code == 87 || code == 88) return code + 35;
-        return switch (code) {
-            case 1 -> 27;
-            case 14 -> 8;
-            case 15 -> 9;
-            case 28, 96 -> 13;
-            case 29, 97 -> 17;
-            case 42, 54 -> 16;
-            case 56, 100 -> 18;
-            case 51 -> 188;
-            case 52 -> 190;
-            case 57 -> 32;
-            case 102 -> 36;
-            case 103 -> 38;
-            case 104 -> 33;
-            case 105 -> 37;
-            case 106 -> 39;
-            case 107 -> 35;
-            case 108 -> 40;
-            case 109 -> 34;
-            case 110 -> 45;
-            case 111 -> 46;
-            case 125 -> 91;
-            case 126 -> 92;
-            default -> 0;
-        };
+        return LinuxEvdevKeymap.virtualKey(code);
+    }
+
+    /// Evdev scan code to normalized USB HID usage code.
+    public static int hidUsage(int code) {
+        return LinuxEvdevKeymap.hidUsage(code);
     }
 
     /// X keysym to host virtual key. Punctuation must not alias navigation keys.
     public static int keysym(int sym) {
         if (sym >= 'a' && sym <= 'z') return sym - 32;
         if (sym >= 'A' && sym <= 'Z' || sym >= '0' && sym <= '9') return sym;
-        if (sym >= 0xffbe && sym <= 0xffc9) return 112 + sym - 0xffbe;
+        if (sym >= 0xffbe && sym <= 0xffd5) return 112 + sym - 0xffbe; // F1-F24
         return switch (sym) {
             case 0xff08 -> 8;
             case 0xff09, 0xfe20 -> 9;
@@ -110,6 +86,7 @@ public final class XDGKeymap {
         int scan = code - 8;
         int vk = keysym(sym);
         int mask = modifiers(state);
+        int hid = LinuxEvdevKeymap.hidUsage(scan);
         int cp = (sym >>> 24) == 1 ? sym & 0xffffff : sym <= 255 ? sym : 0;
         @Nullable String text = null;
         if (down && (mask & 14) == 0) {
@@ -117,12 +94,17 @@ public final class XDGKeymap {
             else if (Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
                     && (cp < 0xd800 || cp > 0xdfff)) text = Character.toString(cp);
         }
-        @Nullable String logical = (cp > 0 && Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
-                && (cp < 0xd800 || cp > 0xdfff)) ? Character.toString(cp) : null;
+        @Nullable String logical = sym == 0
+                ? fallback(scan, state & ~1)
+                : (cp > 0 && Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
+                        && (cp < 0xd800 || cp > 0xdfff)) ? Character.toString(cp) : null;
+        @Nullable String shifted = sym == 0
+                ? fallback(scan, state | 1)
+                : ((state & 1) != 0 ? logical : null);
         boolean altGraph = (state & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,
                 vk == 0 ? evdev(scan) : vk, scan, text, mask, System.nanoTime(),
-                0, logical, null, altGraph);
+                hid, logical, shifted, altGraph);
     }
 
     /// Applies Shift and Caps Lock only to printable keys.

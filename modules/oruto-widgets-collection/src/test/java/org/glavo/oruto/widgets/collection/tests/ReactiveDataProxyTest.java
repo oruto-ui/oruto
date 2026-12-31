@@ -107,30 +107,64 @@ final class ReactiveDataProxyTest {
         assertFalse(expanded.isReset(), "Single-group expand must emit targeted delta, not Reset");
         assertTrue(expanded.changes().stream().anyMatch(c -> c instanceof ListChange.Inserted<?>));
         assertEquals(5, expanded.snapshot().size());
+
+        // Single-item insert within an existing group emits Replaced(header) + Inserted(row).
+        model.append(new Row("4", "UI", "Dialog", 4, true));
+        var inserted = grouped.deltaSignal().peek();
+        assertFalse(inserted.isReset(), "Single-group insert must emit targeted delta, not Reset");
+        assertTrue(inserted.changes().stream().anyMatch(c -> c instanceof ListChange.Inserted<?>));
+        assertEquals(6, inserted.snapshot().size());
+
+        // Single-item replace within an existing group emits Replaced(row).
+        model.set(3, new Row("4", "UI", "Modal", 4, true));
+        var replaced = grouped.deltaSignal().peek();
+        assertFalse(replaced.isReset(), "Single-group replace must emit targeted delta, not Reset");
+        assertTrue(replaced.changes().stream().anyMatch(c -> c instanceof ListChange.Replaced<?>));
+
+        // Single-item update within an existing group emits Updated(row).
+        model.notifyUpdated(3);
+        var updated = grouped.deltaSignal().peek();
+        assertFalse(updated.isReset(), "Single-group update must emit targeted delta, not Reset");
+        assertTrue(updated.changes().stream().anyMatch(c -> c instanceof ListChange.Updated<?>));
+
+        // Single-item remove leaving the group non-empty emits Replaced(header) + Removed(row).
+        model.remove(3);
+        var removed = grouped.deltaSignal().peek();
+        assertFalse(removed.isReset(), "Single-group remove must emit targeted delta, not Reset");
+        assertTrue(removed.changes().stream().anyMatch(c -> c instanceof ListChange.Removed<?>));
+        assertEquals(5, removed.snapshot().size());
     }
 
     /// VirtualTreeWidget expands and collapses cleanly while reacting to TreeProjection delta updates.
     @Test void virtualTreeExpandCollapseDeltaUpdatesRows() {
         TreeDataSource<String> model = new TreeDataSource<>() {
-            @Override public List<String> roots() { return List.of("root"); }
+            @Override public List<String> roots() { return List.of("root", "sibling"); }
             @Override public Object keyOf(String node) { return node; }
             @Override public boolean hasChildren(String node) { return "root".equals(node); }
             @Override public List<String> childrenOf(String node) {
                 return "root".equals(node) ? List.of("child-1", "child-2") : List.of();
             }
         };
-        try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1f, Color.WHITE)) {
+        try (var host = HeadlessTestPlatform.create(new Size(240, 200), 1f, Color.WHITE)) {
             var tree = new VirtualTreeWidget<>(model);
             host.mount(tree);
-            assertEquals(1, tree.visibleRows().size());
+            assertEquals(2, tree.visibleRows().size());
+            var rootRow = tree.realizedItem(0);
+            var siblingRow = tree.realizedItem(1);
+            assertNotNull(rootRow);
+            assertNotNull(siblingRow);
 
             tree.setExpanded("root", true);
             host.commit();
-            assertEquals(3, tree.visibleRows().size());
+            assertEquals(4, tree.visibleRows().size());
+            assertSame(rootRow, tree.realizedItem(0));
+            assertSame(siblingRow, tree.realizedItem(3));
 
             tree.setExpanded("root", false);
             host.commit();
-            assertEquals(1, tree.visibleRows().size());
+            assertEquals(2, tree.visibleRows().size());
+            assertSame(rootRow, tree.realizedItem(0));
+            assertSame(siblingRow, tree.realizedItem(1));
         }
     }
 

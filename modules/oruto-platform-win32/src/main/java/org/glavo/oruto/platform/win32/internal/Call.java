@@ -246,6 +246,8 @@ enum Call {
     GetCapture(ADDRESS),
     /// Reads modifier key state.
     GetKeyState(JAVA_SHORT, JAVA_INT),
+    /// Maps a virtual key code to its unshifted character without mutating dead-key state.
+    MapVirtualKeyW(JAVA_INT, JAVA_INT, JAVA_INT),
     /// Creates a memory DC.
     CreateCompatibleDC(ADDRESS, ADDRESS),
     /// Destroys a memory DC.

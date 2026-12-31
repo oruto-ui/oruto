@@ -168,6 +168,101 @@ public final class VariableExtentIndex {
         }
     }
 
+    /// Inserts {@code newKeys} with {@code newExtents} at {@code index}, preserving measured extents
+    /// of untouched rows. Delegates to {@link #appendAll} when inserting at the tail.
+    public VariableExtentIndex insertAt(int index, List<?> newKeys, float[] newExtents) {
+        Objects.checkIndex(index, size + 1);
+        Objects.requireNonNull(newKeys, "newKeys");
+        Objects.requireNonNull(newExtents, "newExtents");
+        int add = newKeys.size();
+        if (add != newExtents.length) {
+            throw new IllegalArgumentException("Key and extent counts must match");
+        }
+        if (add == 0) return this;
+        if (index == size) return appendAll(newKeys, newExtents);
+        var seen = HashMap.<Object, Boolean>newHashMap(add);
+        for (int i = 0; i < add; i++) {
+            Object id = Objects.requireNonNull(newKeys.get(i), "businessKey");
+            float ext = newExtents[i];
+            if (!Float.isFinite(ext) || ext < 0f) {
+                throw new IllegalArgumentException("Invalid estimated extent");
+            }
+            if (positions.containsKey(id) || seen.put(id, Boolean.TRUE) != null) {
+                throw new IllegalArgumentException("Duplicate business key");
+            }
+        }
+        int nextSize = size + add;
+        ensureCapacity(nextSize);
+        System.arraycopy(extents, index, extents, index + add, size - index);
+        System.arraycopy(newExtents, 0, extents, index, add);
+        keys.addAll(index, newKeys);
+        size = nextSize;
+        for (int i = index; i < size; i++) {
+            positions.put(keys.get(i), i);
+        }
+        rebuildTree();
+        return this;
+    }
+
+    /// Removes {@code count} contiguous items starting at {@code index}, preserving measured extents
+    /// of untouched rows.
+    public VariableExtentIndex removeRange(int index, int count) {
+        Objects.checkFromIndexSize(index, count, size);
+        if (count == 0) return this;
+        if (count == size) return EMPTY;
+        for (int i = 0; i < count; i++) {
+            positions.remove(keys.get(index + i));
+        }
+        int tail = size - (index + count);
+        if (tail > 0) {
+            System.arraycopy(extents, index + count, extents, index, tail);
+        }
+        keys.subList(index, index + count).clear();
+        size -= count;
+        for (int i = index; i < size; i++) {
+            positions.put(keys.get(i), i);
+        }
+        rebuildTree();
+        return this;
+    }
+
+    /// Moves {@code count} contiguous items from {@code fromIndex} to post-removal index {@code toIndex},
+    /// preserving every measured extent.
+    public VariableExtentIndex moveRange(int fromIndex, int toIndex, int count) {
+        if (count <= 0) throw new IllegalArgumentException("count must be positive");
+        Objects.checkFromIndexSize(fromIndex, count, size);
+        Objects.checkFromIndexSize(toIndex, count, size);
+        if (fromIndex == toIndex) return this;
+        float[] movedExtents = Arrays.copyOfRange(extents, fromIndex, fromIndex + count);
+        var movedKeys = new ArrayList<Object>(keys.subList(fromIndex, fromIndex + count));
+        if (fromIndex < toIndex) {
+            int shift = toIndex - fromIndex;
+            System.arraycopy(extents, fromIndex + count, extents, fromIndex, shift);
+        } else {
+            int shift = fromIndex - toIndex;
+            System.arraycopy(extents, toIndex, extents, toIndex + count, shift);
+        }
+        System.arraycopy(movedExtents, 0, extents, toIndex, count);
+        keys.subList(fromIndex, fromIndex + count).clear();
+        keys.addAll(toIndex, movedKeys);
+        int lo = Math.min(fromIndex, toIndex);
+        int hi = Math.max(fromIndex, toIndex) + count;
+        for (int i = lo; i < hi; i++) {
+            positions.put(keys.get(i), i);
+        }
+        rebuildTree();
+        return this;
+    }
+
+    /// Grows backing arrays to accommodate at least {@code required} items.
+    private void ensureCapacity(int required) {
+        if (required <= extents.length) return;
+        int nextCap = Math.max(MIN_CAPACITY, extents.length);
+        while (nextCap < required) nextCap *= 2;
+        extents = Arrays.copyOf(extents, nextCap);
+        sums = new double[nextCap + 1];
+    }
+
     /// Recomputes Fenwick partial sums across the full capacity so future tail appends stay O(log N).
     private void rebuildTree() {
         Arrays.fill(sums, 0d);

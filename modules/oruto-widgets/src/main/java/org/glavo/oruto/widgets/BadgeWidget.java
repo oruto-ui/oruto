@@ -35,15 +35,17 @@ public final class BadgeWidget extends FormControl<BadgeWidget> {
     public static BadgeWidget of(String text) { return of(text, Tone.NEUTRAL); }
     public static BadgeWidget of(String text, Tone tone) { return bind(() -> text, tone); }
     public static BadgeWidget bind(Supplier<String> text, Tone tone) { return new BadgeWidget(text, tone); }
-    public static BadgeWidget count(int count) { return counter(() -> count, 99); }
-    public static BadgeWidget count(ReadableIntSignal count, int max) { return counter(count::get, max); }
+    public static BadgeWidget count(int count) { return count(count, Tone.ACCENT); }
+    public static BadgeWidget count(int count, Tone tone) { return counter(() -> count, 99, tone); }
+    public static BadgeWidget count(ReadableIntSignal count, int max) { return count(count, max, Tone.ACCENT); }
+    public static BadgeWidget count(ReadableIntSignal count, int max, Tone tone) { return counter(count::get, max, tone); }
 
-    private static BadgeWidget counter(IntSupplier count, int max) {
+    private static BadgeWidget counter(IntSupplier count, int max, Tone tone) {
         if (max < 1) throw new IllegalArgumentException("Expected positive cap");
         return bind(() -> {
             int n = count.getAsInt();
             return n <= 0 ? "" : n > max ? max + "+" : Integer.toString(n);
-        }, Tone.ACCENT);
+        }, tone);
     }
 
     public static BadgeWidget dot(Tone tone) {

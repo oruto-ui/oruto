@@ -103,8 +103,9 @@ final class SwingInputMapper extends MouseAdapter implements KeyListener, FocusL
         char ch = event.getKeyChar();
         @Nullable String logical = ch != KeyEvent.CHAR_UNDEFINED && !Character.isISOControl(ch)
                 ? String.valueOf(ch) : null;
+        int hid = SwingKeyMapper.hidUsage(event.getKeyCode(), event.getKeyLocation());
         listener.onKeyEvent(new HostKeyEvent(action, code, event.getKeyLocation(), null,
-                SwingKeyMapper.modifiers(event), System.nanoTime(), 0, logical, null, event.isAltGraphDown()));
+                SwingKeyMapper.modifiers(event), System.nanoTime(), hid, logical, null, event.isAltGraphDown()));
         if (code == KeyEvent.VK_TAB) event.consume();
     }
 

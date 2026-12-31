@@ -79,6 +79,30 @@ final class SPIContractsTest {
         assertThrows(IllegalArgumentException.class, () -> new QueueKey(0, 0));
         assertThrows(IllegalArgumentException.class, () -> new QueueKey(1, -1));
         assertThrows(IllegalArgumentException.class, () -> new ConsumerId(0));
+        long g1 = QueueKey.nextGeneration();
+        long g2 = QueueKey.nextGeneration();
+        assertTrue(g1 > 0 && g2 > g1);
+    }
+
+    /// Shared Linux evdev keymap covers comma/period, F13-F24, and distinct L/R HID modifiers.
+    @Test
+    void linuxEvdevKeymapMappings() {
+        assertEquals(188, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.virtualKey(51));
+        assertEquals(190, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.virtualKey(52));
+        assertEquals(0x36, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(51));
+        assertEquals(0x37, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(52));
+        assertEquals(0xE0, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(29));
+        assertEquals(0xE4, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(97));
+        assertEquals(0xE1, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(42));
+        assertEquals(0xE5, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(54));
+        assertEquals(0xE2, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(56));
+        assertEquals(0xE6, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(100));
+        assertEquals(0xE3, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(125));
+        assertEquals(0xE7, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(126));
+        for (int i = 0; i < 12; i++) {
+            assertEquals(124 + i, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.virtualKey(183 + i));
+            assertEquals(0x68 + i, org.glavo.oruto.spi.surface.LinuxEvdevKeymap.hidUsage(183 + i));
+        }
     }
 
     /// Tray icon images compare and hash by pixel contents rather than array identity.

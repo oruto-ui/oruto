@@ -187,10 +187,12 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
                 this, runtime().lastHitTestSnapshot(), anchor.width(), anchor.height());
         var clip = ac.clip();
         var tip = cx.layout(overlay, BoxConstraints.loose(new Size(clip.width(), clip.height())), false);
+        boolean rtl = !cx.writingMode().isVertical()
+                && environment().get(Environment.TEXT_DIRECTION) == org.glavo.oruto.text.TextDirection.RTL;
         var pos = AnchoredOverlayLayout.placeRelative(
                 ac.anchor(), clip, tip.width(), tip.height(),
                 AnchoredOverlayLayout.fromTooltip(placement),
-                org.glavo.oruto.text.WritingMode.HORIZONTAL_TB, false, 6f, 0f);
+                cx.writingMode(), rtl, 6f, 0f);
         cx.place(overlay, pos.x(), pos.y());
         return anchor;
     }

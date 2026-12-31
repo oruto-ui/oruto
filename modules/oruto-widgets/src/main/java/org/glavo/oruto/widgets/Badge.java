@@ -102,8 +102,8 @@ public final class Badge extends AbstractWidgetSpec<Badge> {
         return switch (kind) {
             case TEXT -> BadgeWidget.of(text, tone);
             case REACTIVE_TEXT -> BadgeWidget.bind(Objects.requireNonNull(textSignal)::get, tone);
-            case COUNT -> BadgeWidget.count(count);
-            case REACTIVE_COUNT -> BadgeWidget.count(Objects.requireNonNull(countSignal), maxCount);
+            case COUNT -> BadgeWidget.count(count, tone);
+            case REACTIVE_COUNT -> BadgeWidget.count(Objects.requireNonNull(countSignal), maxCount, tone);
             case DOT -> BadgeWidget.dot(tone);
         };
     }

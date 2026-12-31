@@ -51,6 +51,14 @@ class SwingKeyAndCursorMapperTest {
         assertEquals(188, SwingKeyMapper.virtualKey(VK_COMMA, KEY_LOCATION_STANDARD));
         assertEquals(102, SwingKeyMapper.virtualKey(VK_NUMPAD6, KEY_LOCATION_NUMPAD));
         assertEquals(0, SwingKeyMapper.virtualKey(VK_UNDEFINED, KEY_LOCATION_UNKNOWN));
+        assertEquals(0xE1, SwingKeyMapper.hidUsage(VK_SHIFT, KEY_LOCATION_LEFT));
+        assertEquals(0xE5, SwingKeyMapper.hidUsage(VK_SHIFT, KEY_LOCATION_RIGHT));
+        assertEquals(0xE0, SwingKeyMapper.hidUsage(VK_CONTROL, KEY_LOCATION_LEFT));
+        assertEquals(0xE4, SwingKeyMapper.hidUsage(VK_CONTROL, KEY_LOCATION_RIGHT));
+        assertEquals(0x58, SwingKeyMapper.hidUsage(VK_ENTER, KEY_LOCATION_NUMPAD));
+        assertEquals(0x28, SwingKeyMapper.hidUsage(VK_ENTER, KEY_LOCATION_STANDARD));
+        assertEquals(0x68, SwingKeyMapper.hidUsage(VK_F13, KEY_LOCATION_STANDARD));
+        assertEquals(0x73, SwingKeyMapper.hidUsage(VK_F24, KEY_LOCATION_STANDARD));
     }
 
     /// Each host cursor has a valid predefined fallback even without a display.

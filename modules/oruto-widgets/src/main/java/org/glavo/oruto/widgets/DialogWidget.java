@@ -93,8 +93,8 @@ public final class DialogWidget extends Component {
     private @Nullable Consumer<@Nullable Object> onTypedResult;
     /// Affirmative button label.
     private String accept = "OK";
-    /// Dismissal button label.
-    private String cancel = "Cancel";
+    /// Optional dismissal button label; null omits the cancel button (single-action mode).
+    private @Nullable String cancel = "Cancel";
     /// Previously focused widget or subpart.
     private @Nullable FocusTarget previous;
     /// Whether the previous target had keyboard focus ring visible.
@@ -121,10 +121,10 @@ public final class DialogWidget extends Component {
         return dialog;
     }
 
-    /// Sets labels for subsequent openings.
-    public DialogWidget actions(String confirm, String cancel) {
+    /// Sets labels for subsequent openings; a null {@code cancel} renders a single-action dialog.
+    public DialogWidget actions(String confirm, @Nullable String cancel) {
         checkBeforeMount();
-        this.accept = confirm;
+        this.accept = Objects.requireNonNull(confirm, "confirm");
         this.cancel = cancel;
         return this;
     }
@@ -311,7 +311,9 @@ public final class DialogWidget extends Component {
             items.add(new ButtonBarItem(accept, accept, confirmRole, () -> {
                 if (close()) confirm.run();
             }, null, null));
-            items.add(new ButtonBarItem(cancel, cancel, ActionRole.CANCEL, this::close, null, null));
+            if (cancel != null) {
+                items.add(new ButtonBarItem(cancel, cancel, ActionRole.CANCEL, this::close, null, null));
+            }
         }
         var bar = ButtonBarWidget.of(items).minButtonWidth(ButtonBarWidget.DEFAULT_MIN_BUTTON_WIDTH).gap(10);
         if (preferCancel) {

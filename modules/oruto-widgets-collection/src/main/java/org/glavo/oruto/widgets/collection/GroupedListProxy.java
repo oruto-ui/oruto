@@ -61,6 +61,10 @@ public final class GroupedListProxy<T, G> implements ListDeltaSource<GroupedList
     private final ReadableSignal<@Unmodifiable List<GroupedItem<T, G>>> items;
     /// Previous group ordering snapshot for incremental diffing.
     private @Nullable List<G> lastKeys;
+    /// Previous upstream input snapshot for incremental single-group delta diffing.
+    private @Unmodifiable List<T> lastInput = List.of();
+    /// Previous upstream delta revision, or -1 before the first delta read.
+    private long lastUpstreamRevision = -1L;
     /// Previous flattened output snapshot.
     private @Unmodifiable List<GroupedItem<T, G>> lastItems = List.of();
     /// Previous collapsed set.
@@ -155,7 +159,8 @@ public final class GroupedListProxy<T, G> implements ListDeltaSource<GroupedList
 
     /// Recomputes flattened headers and expanded rows, emitting targeted deltas when group order is unchanged.
     private ListDelta<GroupedItem<T, G>> recomputeDelta() {
-        var input = deltaSource != null ? deltaSource.deltaSignal().get().snapshot() : source.get();
+        @Nullable ListDelta<T> upstreamDelta = deltaSource != null ? deltaSource.deltaSignal().get() : null;
+        var input = upstreamDelta != null ? upstreamDelta.snapshot() : source.get();
         var collapsed = collapsedGroups.get();
         var buckets = new LinkedHashMap<G, List<T>>();
         for (var item : input) {
@@ -182,14 +187,137 @@ public final class GroupedListProxy<T, G> implements ListDeltaSource<GroupedList
         long toRev = ++revision;
         ListDelta<GroupedItem<T, G>> result;
         if (lastKeys != null && lastKeys.equals(keys)) {
-            result = diffSingleGroupToggleOrReset(fromRev, toRev, keys, collapsed, snapshot);
+            if (!lastCollapsed.equals(collapsed)) {
+                result = diffSingleGroupToggleOrReset(fromRev, toRev, keys, collapsed, snapshot);
+            } else if (upstreamDelta != null && lastUpstreamRevision >= 0
+                    && upstreamDelta.fromRevision() == lastUpstreamRevision
+                    && !upstreamDelta.isReset()
+                    && upstreamDelta.changes().size() == 1) {
+                result = diffSingleUpstreamChange(fromRev, toRev, upstreamDelta.changes().getFirst(),
+                        input, collapsed, snapshot);
+            } else {
+                result = ListDelta.reset(fromRev, toRev, snapshot);
+            }
         } else {
             result = ListDelta.reset(fromRev, toRev, snapshot);
         }
         lastKeys = keys;
+        lastInput = input;
+        if (upstreamDelta != null) lastUpstreamRevision = upstreamDelta.toRevision();
         lastCollapsed = collapsed;
         lastItems = snapshot;
         return result;
+    }
+
+    /// Emits targeted deltas for a single upstream insert/remove/replace/update affecting one existing group.
+    private ListDelta<GroupedItem<T, G>> diffSingleUpstreamChange(
+            long fromRev, long toRev, ListChange<T> change,
+            @Unmodifiable List<T> input, Set<G> collapsed,
+            @Unmodifiable List<GroupedItem<T, G>> snapshot) {
+        switch (change) {
+            case ListChange.Inserted<T> ins -> {
+                G target = keyExtractor.apply(ins.items().getFirst());
+                for (T item : ins.items()) {
+                    if (!Objects.equals(target, keyExtractor.apply(item))) {
+                        return ListDelta.reset(fromRev, toRev, snapshot);
+                    }
+                }
+                int headerIdx = headerIndex(snapshot, target);
+                if (headerIdx < 0 || headerIdx != headerIndex(lastItems, target)) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                var changes = new ArrayList<ListChange<GroupedItem<T, G>>>(2);
+                changes.add(new ListChange.Replaced<>(headerIdx, List.of(snapshot.get(headerIdx))));
+                if (!collapsed.contains(target)) {
+                    int withinGroup = countInGroupBefore(input, ins.index(), target);
+                    int flatStart = headerIdx + 1 + withinGroup;
+                    changes.add(new ListChange.Inserted<>(flatStart,
+                            snapshot.subList(flatStart, flatStart + ins.items().size())));
+                }
+                return new ListDelta<>(fromRev, toRev, changes, snapshot);
+            }
+            case ListChange.Removed<T> rem -> {
+                if (rem.index() + rem.count() > lastInput.size()) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                G target = keyExtractor.apply(lastInput.get(rem.index()));
+                for (int i = 1; i < rem.count(); i++) {
+                    if (!Objects.equals(target, keyExtractor.apply(lastInput.get(rem.index() + i)))) {
+                        return ListDelta.reset(fromRev, toRev, snapshot);
+                    }
+                }
+                int headerIdx = headerIndex(snapshot, target);
+                if (headerIdx < 0 || headerIdx != headerIndex(lastItems, target)) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                var changes = new ArrayList<ListChange<GroupedItem<T, G>>>(2);
+                changes.add(new ListChange.Replaced<>(headerIdx, List.of(snapshot.get(headerIdx))));
+                if (!collapsed.contains(target)) {
+                    int withinGroup = countInGroupBefore(lastInput, rem.index(), target);
+                    changes.add(new ListChange.Removed<>(headerIdx + 1 + withinGroup, rem.count()));
+                }
+                return new ListDelta<>(fromRev, toRev, changes, snapshot);
+            }
+            case ListChange.Replaced<T> rep -> {
+                if (rep.index() + rep.items().size() > lastInput.size()) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                G target = keyExtractor.apply(rep.items().getFirst());
+                for (int i = 0; i < rep.items().size(); i++) {
+                    if (!Objects.equals(target, keyExtractor.apply(rep.items().get(i)))
+                            || !Objects.equals(target, keyExtractor.apply(lastInput.get(rep.index() + i)))) {
+                        return ListDelta.reset(fromRev, toRev, snapshot);
+                    }
+                }
+                int headerIdx = headerIndex(snapshot, target);
+                if (headerIdx < 0 || headerIdx != headerIndex(lastItems, target)) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                if (collapsed.contains(target)) {
+                    return new ListDelta<>(fromRev, toRev, List.of(), snapshot);
+                }
+                int withinGroup = countInGroupBefore(input, rep.index(), target);
+                int flatStart = headerIdx + 1 + withinGroup;
+                return new ListDelta<>(fromRev, toRev,
+                        List.of(new ListChange.Replaced<>(flatStart,
+                                snapshot.subList(flatStart, flatStart + rep.items().size()))),
+                        snapshot);
+            }
+            case ListChange.Updated<T> upd -> {
+                if (upd.index() + upd.count() > input.size()) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                G target = keyExtractor.apply(input.get(upd.index()));
+                for (int i = 1; i < upd.count(); i++) {
+                    if (!Objects.equals(target, keyExtractor.apply(input.get(upd.index() + i)))) {
+                        return ListDelta.reset(fromRev, toRev, snapshot);
+                    }
+                }
+                int headerIdx = headerIndex(snapshot, target);
+                if (headerIdx < 0 || headerIdx != headerIndex(lastItems, target)) {
+                    return ListDelta.reset(fromRev, toRev, snapshot);
+                }
+                if (collapsed.contains(target)) {
+                    return new ListDelta<>(fromRev, toRev, List.of(), snapshot);
+                }
+                int withinGroup = countInGroupBefore(input, upd.index(), target);
+                return new ListDelta<>(fromRev, toRev,
+                        List.of(new ListChange.Updated<>(headerIdx + 1 + withinGroup, upd.count())),
+                        snapshot);
+            }
+            default -> {
+                return ListDelta.reset(fromRev, toRev, snapshot);
+            }
+        }
+    }
+
+    /// Counts how many items strictly before {@code limitIndex} belong to {@code groupKey}.
+    private int countInGroupBefore(List<T> list, int limitIndex, G groupKey) {
+        int count = 0;
+        for (int i = 0; i < limitIndex; i++) {
+            if (Objects.equals(groupKey, keyExtractor.apply(list.get(i)))) count++;
+        }
+        return count;
     }
 
     /// Emits targeted {@link ListChange.Replaced} / {@link ListChange.Inserted} / {@link ListChange.Removed}
