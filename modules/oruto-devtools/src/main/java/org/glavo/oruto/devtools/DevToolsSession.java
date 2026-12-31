@@ -126,7 +126,7 @@ public final class DevToolsSession implements AutoCloseable {
             runtime().setFrameClock(clock);
             runtime().setCommitListener(this::commit);
             observer = ReactiveContext.installObserver(telemetry::publish);
-            root.drawer = new DevToolsDrawer(this);
+            root.drawer = new DevToolsDrawerWidget(this);
             root.slot.repaintBoundary(true);
             root.children(root.slot, root.overlay, root.drawer);
         } else {
@@ -330,7 +330,7 @@ public final class DevToolsSession implements AutoCloseable {
         /// Replacement coordinator.
         private final HotReloadCoordinator reload;
         /// Current inspector panel.
-        private @Nullable DevToolsDrawer drawer;
+        private @Nullable DevToolsDrawerWidget drawer;
 
         /// Creates an isolated application subtree.
         Dock(Supplier<Widget> source) {
@@ -347,7 +347,7 @@ public final class DevToolsSession implements AutoCloseable {
             float width = constraints.maxWidth(), height = constraints.maxHeight();
             float right = children().size() == 1 ? 0 : Math.min(config.drawerWidth(), width * .8f);
             for (var child : children()) {
-                boolean panel = child instanceof DevToolsDrawer;
+                boolean panel = child instanceof DevToolsDrawerWidget;
                 cx.layout(child, BoxConstraints.tightFor(panel ? right : width - right, height), false);
                 cx.place(child, panel ? width - right : 0, 0);
             }

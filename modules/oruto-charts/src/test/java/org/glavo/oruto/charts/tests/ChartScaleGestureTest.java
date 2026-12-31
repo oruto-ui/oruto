@@ -1,7 +1,7 @@
 package org.glavo.oruto.charts.tests;
 
 import org.jetbrains.annotations.NotNullByDefault;
-import org.glavo.oruto.charts.CartesianChart;
+import org.glavo.oruto.charts.CartesianChartWidget;
 import org.glavo.oruto.charts.CartesianPlotModel;
 import org.glavo.oruto.charts.data.DoubleColumn;
 import org.glavo.oruto.charts.scale.AxisRange;
@@ -19,10 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class ChartScaleGestureTest {
     /// Known visual domains so span changes do not depend on tick formatting.
-    private static CartesianChart chart() {
+    private static CartesianChartWidget chart() {
         var data = DoubleColumn.range(0, 1, 100);
         var axis = AxisSpec.linear().fixedRange(new AxisRange(0, 100));
-        return CartesianChart.of(CartesianPlotModel.builder().xAxis(axis).yAxis(axis)
+        return CartesianChartWidget.of(CartesianPlotModel.builder().xAxis(axis).yAxis(axis)
                 .addTrace(LineTrace.of("Data", data, data)).build());
     }
 

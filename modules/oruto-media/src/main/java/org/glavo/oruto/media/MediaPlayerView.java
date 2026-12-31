@@ -1,168 +1,141 @@
 package org.glavo.oruto.media;
 
-import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
+import java.util.Objects;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.core.widgets.ImageFit;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.ImageSampling;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// A borrowed player with a tappable viewport, status overlay and optional docked transport controls.
+/// Immutable declarative description for {@link MediaPlayerWidget}.
+///
+/// Named {@code MediaPlayerView} because {@link MediaPlayer} is the playback session controller class.
 @NotNullByDefault
-public final class MediaPlayerView extends ContainerWidget {
-    /// Frame presenter.
-    private final VideoView video;
-    /// Reusable toolbar.
-    private final MediaControls controls;
-    /// Non-interactive status layer.
-    private final Status status;
-    /// Whether the toolbar occupies space.
-    private boolean visible = true;
-    /// Current single or serial tap handler.
-    private GestureRecognizer tap;
+public final class MediaPlayerView extends AbstractWidgetSpec<MediaPlayerView> {
+    /// Borrowed playback session.
+    private final MediaPlayer player;
+    /// Optional fit mode override.
+    private final @Nullable ImageFit fit;
+    /// Optional reconstruction filter override.
+    private final @Nullable ImageSampling sampling;
+    /// Whether an explicit background override was configured.
+    private final boolean hasBackground;
+    /// Optional letterbox fill.
+    private final @Nullable Brush background;
+    /// Optional poster image handle.
+    private final @Nullable ImageHandle poster;
+    /// Optional pause-on-unmount flag.
+    private final @Nullable Boolean pauseOnUnmount;
+    /// Optional transport controls visibility flag.
+    private final @Nullable Boolean showControls;
+    /// Optional fullscreen toggle action.
+    private final @Nullable Runnable onFullscreenToggle;
+    /// Optional display wake-lock flag.
+    private final @Nullable Boolean keepScreenAwakeWhilePlaying;
 
-    /// Builds the presentation without starting playback.
-    private MediaPlayerView(MediaPlayer player) {
-        video = VideoView.of(player);
-        controls = MediaControls.of(player);
-        status = new Status(controls);
-        video.hitTestPolicy(HitTestPolicy.OPAQUE);
-        tap = TapGestureRecognizer.onTap(e -> player.togglePlayPause());
-        video.addGestureRecognizer(tap);
-        super.children(video, status, controls);
+    /// Full immutable constructor.
+    private MediaPlayerView(
+            WidgetModifiers modifiers,
+            MediaPlayer player,
+            @Nullable ImageFit fit,
+            @Nullable ImageSampling sampling,
+            boolean hasBackground,
+            @Nullable Brush background,
+            @Nullable ImageHandle poster,
+            @Nullable Boolean pauseOnUnmount,
+            @Nullable Boolean showControls,
+            @Nullable Runnable onFullscreenToggle,
+            @Nullable Boolean keepScreenAwakeWhilePlaying
+    ) {
+        super(modifiers);
+        this.player = Objects.requireNonNull(player, "player");
+        this.fit = fit;
+        this.sampling = sampling;
+        this.hasBackground = hasBackground;
+        this.background = background;
+        this.poster = poster;
+        this.pauseOnUnmount = pauseOnUnmount;
+        this.showControls = showControls;
+        this.onFullscreenToggle = onFullscreenToggle;
+        this.keepScreenAwakeWhilePlaying = keepScreenAwakeWhilePlaying;
     }
 
-    /// Creates a composite without taking ownership of the player.
-    public static MediaPlayerView of(MediaPlayer player) { return new MediaPlayerView(player); }
+    /// Creates a combined video surface and controls view for {@code player}.
+    public static MediaPlayerView of(MediaPlayer player) {
+        return new MediaPlayerView(WidgetModifiers.EMPTY, player,
+                null, null, false, null, null, null, null, null, null);
+    }
 
-    /// Presented player.
-    public MediaPlayer player() { return video.player(); }
+    @Override
+    protected MediaPlayerView withModifiers(WidgetModifiers next) {
+        return new MediaPlayerView(next, player, fit, sampling, hasBackground, background,
+                poster, pauseOnUnmount, showControls, onFullscreenToggle, keepScreenAwakeWhilePlaying);
+    }
 
-    /// Underlying viewport.
-    public VideoView videoView() { return video; }
+    /// Returns a copy setting video scaling policy.
+    public MediaPlayerView fit(ImageFit fit) {
+        return new MediaPlayerView(modifiers, player, Objects.requireNonNull(fit, "fit"), sampling,
+                hasBackground, background, poster, pauseOnUnmount, showControls, onFullscreenToggle,
+                keepScreenAwakeWhilePlaying);
+    }
 
-    /// Toolbar available for skinning and configuration.
-    public MediaControls controls() { return controls; }
+    /// Returns a copy setting reconstruction filtering.
+    public MediaPlayerView sampling(ImageSampling sampling) {
+        return new MediaPlayerView(modifiers, player, fit, Objects.requireNonNull(sampling, "sampling"),
+                hasBackground, background, poster, pauseOnUnmount, showControls, onFullscreenToggle,
+                keepScreenAwakeWhilePlaying);
+    }
 
-    /// Changes how video fits the viewport.
-    public MediaPlayerView fit(ImageFit fit) { video.fit(fit); return this; }
+    /// Returns a copy setting letterbox fill.
+    public MediaPlayerView background(@Nullable Brush fill) {
+        return new MediaPlayerView(modifiers, player, fit, sampling, true, fill, poster,
+                pauseOnUnmount, showControls, onFullscreenToggle, keepScreenAwakeWhilePlaying);
+    }
 
-    /// Sets frame reconstruction.
-    public MediaPlayerView sampling(ImageSampling sampling) { video.sampling(sampling); return this; }
+    /// Returns a copy setting the poster image.
+    public MediaPlayerView poster(@Nullable ImageHandle poster) {
+        return new MediaPlayerView(modifiers, player, fit, sampling, hasBackground, background, poster,
+                pauseOnUnmount, showControls, onFullscreenToggle, keepScreenAwakeWhilePlaying);
+    }
 
-    /// Sets the letterbox fill.
-    public MediaPlayerView background(@Nullable Brush fill) { video.background(fill); return this; }
+    /// Returns a copy controlling pause-on-unmount behavior.
+    public MediaPlayerView pauseOnUnmount(boolean enabled) {
+        return new MediaPlayerView(modifiers, player, fit, sampling, hasBackground, background, poster,
+                enabled, showControls, onFullscreenToggle, keepScreenAwakeWhilePlaying);
+    }
 
-    /// Sets the image displayed before the first frame.
-    public MediaPlayerView poster(@Nullable ImageHandle poster) { video.poster(poster); return this; }
-
-    /// Allows pausing on the last unmount.
-    public MediaPlayerView pauseOnUnmount(boolean pause) { video.pauseOnUnmount(pause); return this; }
-
-    /// Collapses the toolbar and its hit targets.
+    /// Returns a copy toggling overlaid transport controls.
     public MediaPlayerView showControls(boolean show) {
-        checkMutation();
-        visible = show;
-        if (isMounted()) markHitGeometryDirty();
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new MediaPlayerView(modifiers, player, fit, sampling, hasBackground, background, poster,
+                pauseOnUnmount, show, onFullscreenToggle, keepScreenAwakeWhilePlaying);
     }
 
-    /// Reserves double taps for fullscreen while keeping controls independent of viewport taps.
+    /// Returns a copy setting the fullscreen toggle callback.
     public MediaPlayerView onFullscreenToggle(@Nullable Runnable action) {
-        checkMutation();
-        controls.onFullscreenToggle(action);
-        video.removeGestureRecognizer(tap);
-        tap = action == null ? TapGestureRecognizer.onTap(e -> player().togglePlayPause())
-                : SerialTapGestureRecognizer.builder().exclusive(true).maxTaps(2).onSerialTap(e -> {
-                    if (e.count() == 2) action.run();
-                    else player().togglePlayPause();
-                }).build();
-        video.addGestureRecognizer(tap);
-        return this;
+        return new MediaPlayerView(modifiers, player, fit, sampling, hasBackground, background, poster,
+                pauseOnUnmount, showControls, action, keepScreenAwakeWhilePlaying);
     }
 
-    /// Keeps the controls outside native video surfaces as well as software frames.
-    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        var natural = player().videoSize().peek();
-        float bar = visible ? 48 : 0;
-        var size = limits.constrain(new Size(natural.isEmpty() ? 640 : natural.width(),
-                (natural.isEmpty() ? 360 : natural.height()) + bar));
-        float h = Math.max(0, size.height() - bar);
-        var area = BoxConstraints.tightFor(size.width(), h);
-        cx.layout(video, area, false);
-        cx.layout(status, area, false);
-        cx.layout(controls, BoxConstraints.tightFor(size.width(), size.height() - h), false);
-        cx.place(video, 0, 0);
-        cx.place(status, 0, 0);
-        cx.place(controls, 0, h);
-        return LayoutMetrics.of(size.width(), size.height());
-    }
-
-    /// Updates the preferred size when stream metadata becomes available.
-    @Override protected void onMount() { watchLayout(player().videoSize()::get); }
-
-    /// Status is painted above software frames without intercepting user input.
-    @NotNullByDefault
-    private static final class Status extends Widget implements OverlayPainter {
-        /// Shares the toolbar's font fallback.
-        private final MediaControls controls;
-
-        /// Keeps all presses on the underlying viewport.
-        Status(MediaControls controls) {
-            this.controls = controls;
-            hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        }
-
-        /// Redraws only for state and diagnostic changes.
-        @Override protected void onMount() {
-            watchPaint(controls.player().state()::get);
-            watchPaint(controls.player().error()::get);
-        }
-
-        /// Identifies an informational overlay.
-        @Override public SemanticRole semanticRole() { return SemanticRole.STATUS; }
-
-        /// Supplies the same status to screen readers.
-        @Override public String semanticName() {
-            @Nullable var error = controls.player().error().peek();
-            return switch (controls.player().state().peek()) {
-                case OPENING -> "Opening…";
-                case BUFFERING -> "Buffering…";
-                case ERROR -> error == null ? "Playback error" : error.code() + " · " + error.message();
-                default -> "";
-            };
-        }
-
-        /// Centers a compact, clipped diagnostic even in a small viewport.
-        @Override public void paintOverlay(Canvas canvas, Rect area) {
-            String text = semanticName();
-            if (text.isEmpty() || area.isEmpty()) return;
-            @Nullable var line = controls.label(text);
-            float w = Math.min(area.width(), line == null ? 48 : line.extent().width() + 32);
-            float x = area.centerX(), y = area.centerY();
-            canvas.withClip(area, clip -> {
-                clip.fillRoundedRect(RoundedRect.of(x - w / 2, y - 18, w, 36, 12),
-                        Brush.solid(Color.srgb(.08f, .1f, .15f, .92f)));
-                var ink = Brush.solid(Color.WHITE);
-                if (line != null) clip.drawGlyphRuns(line.glyphRuns(), x - w / 2 + 16, y - line.extent().height() / 2, ink);
-                else for (int i = -1; i <= 1; i++) clip.fillCircle(x + 9 * i, y, 2, ink);
-            });
-        }
-    }
-
-    /// Enables idle inhibition for playing video. Enabled by default.
+    /// Returns a copy toggling display wake-lock acquisition during playback.
     public MediaPlayerView keepScreenAwakeWhilePlaying(boolean enabled) {
-        video.keepScreenAwakeWhilePlaying(enabled);
-        return this;
+        return new MediaPlayerView(modifiers, player, fit, sampling, hasBackground, background, poster,
+                pauseOnUnmount, showControls, onFullscreenToggle, enabled);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var view = MediaPlayerWidget.of(player);
+        if (fit != null) view.fit(fit);
+        if (sampling != null) view.sampling(sampling);
+        if (hasBackground) view.background(background);
+        if (poster != null) view.poster(poster);
+        if (pauseOnUnmount != null) view.pauseOnUnmount(pauseOnUnmount);
+        if (showControls != null) view.showControls(showControls);
+        if (onFullscreenToggle != null) view.onFullscreenToggle(onFullscreenToggle);
+        if (keepScreenAwakeWhilePlaying != null) view.keepScreenAwakeWhilePlaying(keepScreenAwakeWhilePlaying);
+        return view;
     }
 }

@@ -18,7 +18,7 @@ import org.glavo.oruto.widgets.SplitOrientation;
 import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
-import org.glavo.oruto.widgets.editor.SelectionRegion;
+import org.glavo.oruto.widgets.editor.SelectionRegionWidget;
 import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
@@ -74,7 +74,7 @@ final class EditorPage {
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(editorBox.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(editorBox.environment()).palette().borderSubtle()));
 
-        var stats = new SelectionRegion(
+        var stats = new SelectionRegionWidget(
                 FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         statLine(m.edLines(), () -> {
                             state.documentRevision.get();

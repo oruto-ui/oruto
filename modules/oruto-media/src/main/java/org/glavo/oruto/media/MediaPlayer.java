@@ -37,7 +37,7 @@ public final class MediaPlayer implements AutoCloseable {
     /// A staged replacement can overlap the retiring view for one commit.
     private final CopyOnWriteArrayList<View> views = new CopyOnWriteArrayList<>();
     /// Native presentation follows the most recently attached live view.
-    private final LinkedHashMap<VideoView, NativeViewHandle> nativeViews = new LinkedHashMap<>();
+    private final LinkedHashMap<VideoWidget, NativeViewHandle> nativeViews = new LinkedHashMap<>();
     /// Last revision before the current open, excluded from presentation.
     private long previousRevision;
     /// Platform used to adapt providers on every switch.
@@ -125,13 +125,13 @@ public final class MediaPlayer implements AutoCloseable {
     }
 
     /// Transfers presentation before the previous mount retires.
-    void attachNative(VideoView view, NativeViewHandle handle) {
+    void attachNative(VideoWidget view, NativeViewHandle handle) {
         nativeViews.put(view, handle);
         activateNativeView();
     }
 
     /// A retiring view cannot disconnect its replacement.
-    void detachNative(VideoView view) {
+    void detachNative(VideoWidget view) {
         if (nativeViews.isEmpty()) return;
         boolean active = nativeViews.lastEntry().getKey() == view;
         nativeViews.remove(view);
@@ -151,7 +151,7 @@ public final class MediaPlayer implements AutoCloseable {
     }
 
     /// Applies fit changes only to the view presenting this source.
-    void updateNativeFit(VideoView view) {
+    void updateNativeFit(VideoWidget view) {
         if (!isClosed() && !nativeViews.isEmpty() && nativeViews.lastEntry().getKey() == view) {
             Objects.requireNonNull(nativeHostEngine()).setFit(view.fit());
         }

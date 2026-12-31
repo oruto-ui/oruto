@@ -88,7 +88,7 @@ final class TerminalViewInteractionTest {
         /// In-process guest.
         final Guest guest = new Guest();
         /// Fallback metrics keep geometry deterministic without a font provider.
-        final TerminalView view = TerminalView.of(new TerminalSession(guest, 30, 7, 100))
+        final TerminalWidget view = TerminalWidget.of(new TerminalSession(guest, 30, 7, 100))
                 .owned(true).colorScheme(TerminalColorScheme.HIGH_CONTRAST).fontSize(13);
 
         /// Mounts and drains the initial title update.

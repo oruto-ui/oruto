@@ -36,7 +36,7 @@ import java.util.function.Consumer;
 /// A focusable terminal surface with independent scrollback, selection and an IME connection.
 /// A session may have one attached view at a time.
 @NotNullByDefault
-public final class TerminalView extends Control<TerminalView, TerminalViewBehavior>
+public final class TerminalWidget extends Control<TerminalWidget, TerminalViewBehavior>
         implements TextInputClient, ScrollableViewport {
     /// Interactive grid containing the current viewport.
     public static final PartId CANVAS = PartId.of("canvas");
@@ -92,7 +92,7 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
 
     /// Binds a session without assuming ownership.
     @SuppressWarnings("this-escape")
-    private TerminalView(TerminalSession session) {
+    private TerminalWidget(TerminalSession session) {
         super(new TerminalViewBehavior(), new TerminalViewSkin());
         this.session = Objects.requireNonNull(session);
         snapshot = session.snapshot();
@@ -132,20 +132,20 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     }
 
     /// Creates a borrowed view. Call [#owned(boolean)] to close the terminal when this view leaves the tree.
-    public static TerminalView of(TerminalSession session) { return new TerminalView(session); }
+    public static TerminalWidget of(TerminalSession session) { return new TerminalWidget(session); }
 
     /// Active guest connection.
     public TerminalSession session() { return session; }
 
     /// Changes whether detachment closes the terminal.
-    public TerminalView owned(boolean value) {
+    public TerminalWidget owned(boolean value) {
         checkMutation();
         owned = value;
         return this;
     }
 
     /// Selects the palette and reports scheme changes to subscribed applications.
-    public TerminalView colorScheme(TerminalColorScheme value) {
+    public TerminalWidget colorScheme(TerminalColorScheme value) {
         checkMutation();
         scheme = Objects.requireNonNull(value);
         if (isMounted()) session.colorScheme(value);
@@ -162,7 +162,7 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     }
 
     /// Requests a family from the mounted font collection.
-    public TerminalView fontFamily(String value) {
+    public TerminalWidget fontFamily(String value) {
         checkMutation();
         if (value.isBlank()) throw new IllegalArgumentException("Empty font family");
         family = value;
@@ -175,7 +175,7 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     public String fontFamily() { return family; }
 
     /// Sets a finite, positive terminal em size.
-    public TerminalView fontSize(float size) {
+    public TerminalWidget fontSize(float size) {
         checkMutation();
         if (!(size > 0 && Float.isFinite(size))) throw new IllegalArgumentException("Invalid terminal font size");
         fontSize = size;
@@ -188,21 +188,21 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     public float fontSize() { return fontSize; }
 
     /// Restricts guest OSC 52 access independently of local copy and paste.
-    public TerminalView clipboardPolicy(TerminalClipboardPolicy policy) {
+    public TerminalWidget clipboardPolicy(TerminalClipboardPolicy policy) {
         checkMutation();
         session.clipboardPolicy(policy);
         return this;
     }
 
     /// Installs an explicit Control- or Command-click handler for OSC 8 links.
-    public TerminalView onLinkClick(Consumer<String> listener) {
+    public TerminalWidget onLinkClick(Consumer<String> listener) {
         checkMutation();
         link = Objects.requireNonNull(listener);
         return this;
     }
 
     /// Configures the period for each visible and hidden cursor phase.
-    public TerminalView cursorBlinkInterval(Duration interval) {
+    public TerminalWidget cursorBlinkInterval(Duration interval) {
         checkMutation();
         if (interval.isNegative() || interval.isZero()) throw new IllegalArgumentException("Nonpositive blink interval");
         blinkNanos = interval.toNanos();

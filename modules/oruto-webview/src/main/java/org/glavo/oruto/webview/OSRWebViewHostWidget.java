@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /// Focusable offscreen browser and versioned IME client.
 @NotNullByDefault
-public final class OSRWebViewHost extends ExternalSurfaceWidget implements TextInputClient {
+public final class OSRWebViewHostWidget extends ExternalSurfaceWidget implements TextInputClient {
     /// Unique editor sessions across remounts.
     private static final AtomicLong IDS = new AtomicLong();
     /// Connection identity.
@@ -46,7 +46,7 @@ public final class OSRWebViewHost extends ExternalSurfaceWidget implements TextI
     IMEAnchor anchor = new IMEAnchor(Rect.EMPTY, Rect.EMPTY, IMETextOrientation.HORIZONTAL);
 
     /// Connects input to a private mailbox.
-    OSRWebViewHost(WebViewController controller, OSRWebViewEngine engine) {
+    OSRWebViewHostWidget(WebViewController controller, OSRWebViewEngine engine) {
         super(new ExternalSurfaceChannel());
         this.controller = controller;
         this.engine = engine;

@@ -100,7 +100,7 @@ class MediaBackendSwitchingTest {
             var surface = host.createWindow(new WindowDescriptor("Video", new Size(64, 48), true, true));
             try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                var view = VideoView.of(player);
+                var view = VideoWidget.of(player);
                 session.mount(view);
                 var mount = view.mountId();
                 player.open(CLIP);
@@ -154,7 +154,7 @@ class MediaBackendSwitchingTest {
             surface.setNativeViewHost(slot);
             try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                var view = VideoView.of(player);
+                var view = VideoWidget.of(player);
                 session.mount(view);
                 var mount = view.mountId();
                 player.open(CLIP);

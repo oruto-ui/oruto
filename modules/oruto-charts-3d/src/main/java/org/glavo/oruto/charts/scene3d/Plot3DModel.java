@@ -14,7 +14,7 @@ import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable specification for a hardware Z-buffered 3D scientific chart rendered by {@link Chart3D}.
+/// Immutable specification for a hardware Z-buffered 3D scientific chart rendered by {@link Chart3DWidget}.
 @NotNullByDefault
 public final class Plot3DModel {
     /// Optional chart title.

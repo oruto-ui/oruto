@@ -1,298 +1,163 @@
 package org.glavo.oruto.charts;
 
-import org.glavo.oruto.base.geometry.Point;
-import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.BuildContext;
-import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.RowWidget;
-import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.charts.scale.AxisRange;
-import org.glavo.oruto.scene.DisplayList;
-import org.glavo.oruto.scene.tree.DisplayListNode;
-import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.theme.Theme;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Plotly-style aligned multi-subplot grid supporting shared X domains, synced crosshairs,
-/// pixel-exact column Y-axis margin alignment, an optional {@link RangeSliderStrip}, and unified vector PDF export.
+/// Immutable declarative description for {@link SubplotGridWidget}.
 @NotNullByDefault
-public final class SubplotGrid extends Component {
+public final class SubplotGrid extends AbstractWidgetSpec<SubplotGrid> {
     /// Grid row count.
     private final int rows;
     /// Grid column count.
     private final int cols;
-    /// Cell chart assignments indexed as {@code row * cols + col}.
-    private final @Nullable CartesianChart[] cells;
-    /// Relative row height weights.
-    private float[] rowWeights;
-    /// Relative column width weights.
-    private float[] colWeights;
-    /// Gap between cells in logical pixels.
-    private float gap = 6f;
-    /// Whether charts in each column share a single X range signal.
-    private boolean sharedXAxes = true;
-    /// Whether charts in each column share a single hover X crosshair signal.
-    private boolean sharedCrosshair = true;
-    /// Whether vertical axis margins align to the widest requirement per column.
-    private boolean alignColumnMargins = true;
-    /// Whether to append a shared {@link RangeSliderStrip} beneath a single-column vertical stack.
-    private boolean rangeSlider;
-    /// Per-column shared X range signals created during wiring.
-    private final List<Signal<@Nullable AxisRange>> columnXSignals;
-    /// Per-column shared hover X signals created during wiring.
-    private final List<Signal<@Nullable Double>> columnHoverSignals;
+    /// Ordered chart specifications indexed row-major (`rows * cols`).
+    private final @Unmodifiable List<@Nullable CartesianChart> cells;
+    /// Optional row height weights.
+    private final float @Nullable [] rowWeights;
+    /// Optional column width weights.
+    private final float @Nullable [] colWeights;
+    /// Optional spacing between subplots.
+    private final @Nullable Float gap;
+    /// Optional shared X axis flag.
+    private final @Nullable Boolean sharedXAxes;
+    /// Optional shared crosshair flag.
+    private final @Nullable Boolean sharedCrosshair;
+    /// Optional aligned margins flag.
+    private final @Nullable Boolean alignColumnMargins;
+    /// Optional shared range slider flag.
+    private final @Nullable Boolean rangeSlider;
 
-    /// Initializes an empty {@code rows x cols} subplot grid.
-    private SubplotGrid(int rows, int cols) {
-        if (rows <= 0 || cols <= 0) {
-            throw new IllegalArgumentException("SubplotGrid dimensions must be positive");
-        }
+    /// Full immutable constructor.
+    private SubplotGrid(
+            WidgetModifiers modifiers,
+            int rows,
+            int cols,
+            @Unmodifiable List<@Nullable CartesianChart> cells,
+            float @Nullable [] rowWeights,
+            float @Nullable [] colWeights,
+            @Nullable Float gap,
+            @Nullable Boolean sharedXAxes,
+            @Nullable Boolean sharedCrosshair,
+            @Nullable Boolean alignColumnMargins,
+            @Nullable Boolean rangeSlider
+    ) {
+        super(modifiers);
         this.rows = rows;
         this.cols = cols;
-        this.cells = new CartesianChart[rows * cols];
-        this.rowWeights = new float[rows];
-        this.colWeights = new float[cols];
-        for (int r = 0; r < rows; r++) this.rowWeights[r] = 1f;
-        for (int c = 0; c < cols; c++) this.colWeights[c] = 1f;
-        this.columnXSignals = new ArrayList<>(cols);
-        this.columnHoverSignals = new ArrayList<>(cols);
-        for (int c = 0; c < cols; c++) {
-            columnXSignals.add(Signal.of(null));
-            columnHoverSignals.add(Signal.of(null));
-        }
+        this.cells = cells;
+        this.rowWeights = rowWeights;
+        this.colWeights = colWeights;
+        this.gap = gap;
+        this.sharedXAxes = sharedXAxes;
+        this.sharedCrosshair = sharedCrosshair;
+        this.alignColumnMargins = alignColumnMargins;
+        this.rangeSlider = rangeSlider;
     }
 
-    /// Creates a blank {@code rows x cols} subplot grid.
+    /// Creates an empty {@code rows × cols} subplot grid description.
     public static SubplotGrid of(int rows, int cols) {
-        return new SubplotGrid(rows, cols);
+        var empty = new java.util.ArrayList<@Nullable CartesianChart>(rows * cols);
+        for (int i = 0; i < rows * cols; i++) empty.add(null);
+        return new SubplotGrid(WidgetModifiers.EMPTY, rows, cols,
+                java.util.Collections.unmodifiableList(empty),
+                null, null, null, null, null, null, null);
     }
 
-    /// Creates a single-column vertical stack of subplots with shared X axes, crosshair, and aligned margins.
-    public static SubplotGrid vertical(List<CartesianChart> charts) {
-        Objects.requireNonNull(charts, "charts");
-        if (charts.isEmpty()) throw new IllegalArgumentException("SubplotGrid requires at least one chart");
-        var grid = new SubplotGrid(charts.size(), 1);
-        for (int r = 0; r < charts.size(); r++) {
-            grid.cell(r, 0, charts.get(r));
-        }
-        return grid;
-    }
-
-    /// Varargs convenience factory for {@link #vertical(List)}.
+    /// Creates a vertical stack of declarative {@link CartesianChart} subplots.
     public static SubplotGrid vertical(CartesianChart... charts) {
         return vertical(List.of(charts));
     }
 
-    /// Places a chart at {@code (row, col)}.
+    /// Creates a vertical stack of declarative {@link CartesianChart} subplots.
+    public static SubplotGrid vertical(List<CartesianChart> charts) {
+        Objects.requireNonNull(charts, "charts");
+        if (charts.isEmpty()) throw new IllegalArgumentException("SubplotGrid requires at least one chart");
+        return new SubplotGrid(WidgetModifiers.EMPTY, charts.size(), 1, List.copyOf(charts),
+                null, null, null, null, null, null, null);
+    }
+
+    @Override
+    protected SubplotGrid withModifiers(WidgetModifiers next) {
+        return new SubplotGrid(next, rows, cols, cells, rowWeights, colWeights,
+                gap, sharedXAxes, sharedCrosshair, alignColumnMargins, rangeSlider);
+    }
+
+    /// Returns a copy placing {@code chart} at {@code (row, col)}.
     public SubplotGrid cell(int row, int col, CartesianChart chart) {
         Objects.checkIndex(row, rows);
         Objects.checkIndex(col, cols);
-        cells[row * cols + col] = Objects.requireNonNull(chart, "chart");
-        return this;
+        var copy = new java.util.ArrayList<@Nullable CartesianChart>(cells);
+        copy.set(row * cols + col, Objects.requireNonNull(chart, "chart"));
+        return new SubplotGrid(modifiers, rows, cols, java.util.Collections.unmodifiableList(copy),
+                rowWeights, colWeights, gap, sharedXAxes, sharedCrosshair, alignColumnMargins, rangeSlider);
     }
 
-    /// Sets relative height weights for each row.
+    /// Returns a copy setting relative row height weights.
     public SubplotGrid rowWeights(float... weights) {
-        if (weights.length != rows) throw new IllegalArgumentException("Expected " + rows + " row weights");
-        this.rowWeights = weights.clone();
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, weights.clone(), colWeights,
+                gap, sharedXAxes, sharedCrosshair, alignColumnMargins, rangeSlider);
     }
 
-    /// Sets relative width weights for each column.
+    /// Returns a copy setting relative column width weights.
     public SubplotGrid colWeights(float... weights) {
-        if (weights.length != cols) throw new IllegalArgumentException("Expected " + cols + " col weights");
-        this.colWeights = weights.clone();
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, rowWeights, weights.clone(),
+                gap, sharedXAxes, sharedCrosshair, alignColumnMargins, rangeSlider);
     }
 
-    /// Sets spacing between adjacent subplot cells in logical pixels.
+    /// Returns a copy setting spacing between adjacent subplots.
     public SubplotGrid gap(float logicalPx) {
-        this.gap = Math.max(0f, logicalPx);
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, rowWeights, colWeights,
+                logicalPx, sharedXAxes, sharedCrosshair, alignColumnMargins, rangeSlider);
     }
 
-    /// Enables or disables shared X range signals per column.
+    /// Returns a copy toggling shared X range signals per column.
     public SubplotGrid sharedXAxes(boolean enabled) {
-        this.sharedXAxes = enabled;
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, rowWeights, colWeights,
+                gap, enabled, sharedCrosshair, alignColumnMargins, rangeSlider);
     }
 
-    /// Enables or disables shared crosshair hover signals per column.
+    /// Returns a copy toggling shared crosshair hover signals per column.
     public SubplotGrid sharedCrosshair(boolean enabled) {
-        this.sharedCrosshair = enabled;
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, rowWeights, colWeights,
+                gap, sharedXAxes, enabled, alignColumnMargins, rangeSlider);
     }
 
-    /// Enables or disables pixel-exact left/right axis margin alignment per column.
+    /// Returns a copy toggling aligned left/right axis margins per column.
     public SubplotGrid alignColumnMargins(boolean enabled) {
-        this.alignColumnMargins = enabled;
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, rowWeights, colWeights,
+                gap, sharedXAxes, sharedCrosshair, enabled, rangeSlider);
     }
 
-    /// Enables or disables a shared {@link RangeSliderStrip} beneath single-column vertical stacks.
+    /// Returns a copy toggling a shared range slider beneath vertical stacks.
     public SubplotGrid rangeSlider(boolean enabled) {
-        this.rangeSlider = enabled;
-        return this;
+        return new SubplotGrid(modifiers, rows, cols, cells, rowWeights, colWeights,
+                gap, sharedXAxes, sharedCrosshair, alignColumnMargins, enabled);
     }
 
-    /// Wires shared column signals and margin synchronization listeners, then builds the flex layout.
     @Override
-    protected Widget build(BuildContext cx) {
-        wireColumns();
-
-        var rootCol = FlexWidget.create(FlexDirection.BLOCK).gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        var rowWidgets = new ArrayList<Widget>(rows + 1);
+    protected Widget createWidget() {
+        var grid = SubplotGridWidget.of(rows, cols);
         for (int r = 0; r < rows; r++) {
-            float weight = Math.max(0.05f, rowWeights[r]);
-            if (cols == 1) {
-                @Nullable CartesianChart chart = cells[r];
-                Widget slot = chart != null ? chart : BoxWidget.create();
-                rowWidgets.add(FlexLayoutData.grow(weight).applyTo(slot));
-            } else {
-                var row = RowWidget.create().gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-                var colWidgets = new ArrayList<Widget>(cols);
-                for (int c = 0; c < cols; c++) {
-                    @Nullable CartesianChart chart = cells[r * cols + c];
-                    Widget slot = chart != null ? chart : BoxWidget.create();
-                    colWidgets.add(FlexLayoutData.grow(Math.max(0.05f, colWeights[c])).applyTo(slot));
-                }
-                row.children(colWidgets.toArray(Widget[]::new));
-                rowWidgets.add(FlexLayoutData.grow(weight).applyTo(row));
-            }
-        }
-        if (rangeSlider && cols == 1 && cells[0] != null) {
-            var primary = Objects.requireNonNull(cells[0]);
-            var strip = RangeSliderStrip.of(primary.modelSource(), columnXSignals.getFirst())
-                    .hiddenTraces(primary.hiddenTracesSignal())
-                    .height(44f);
-            rowWidgets.add(strip);
-        }
-        rootCol.children(rowWidgets.toArray(Widget[]::new));
-        return rootCol;
-    }
-
-    /// Captures all subplots aligned in a single immutable vector {@link Scene} ready for {@code :oruto-print}.
-    public Scene snapshotScene(Size logicalSize) {
-        var env = environment();
-        var theme = Theme.from(env);
-        var fonts = env.get(TextWidget.FONTS);
-        var locale = env.get(Environment.LOCALE);
-        float totalW = logicalSize.width();
-        float totalH = logicalSize.height();
-        float colGapTotal = Math.max(0, cols - 1) * gap;
-        float rowGapTotal = Math.max(0, rows - 1) * gap;
-        float availW = Math.max(40f, totalW - colGapTotal);
-        float availH = Math.max(40f, totalH - rowGapTotal);
-
-        float sumRowW = 0f, sumColW = 0f;
-        for (float rw : rowWeights) sumRowW += Math.max(0.05f, rw);
-        for (float cw : colWeights) sumColW += Math.max(0.05f, cw);
-
-        // First compute natural margins per column so exported PDF axes align verbatim in one pass.
-        float[] colLeft = new float[cols];
-        float[] colRight = new float[cols];
-        if (alignColumnMargins) {
             for (int c = 0; c < cols; c++) {
-                float cellW = availW * (Math.max(0.05f, colWeights[c]) / sumColW);
-                for (int r = 0; r < rows; r++) {
-                    @Nullable CartesianChart chart = cells[r * cols + c];
-                    if (chart == null) continue;
-                    float cellH = availH * (Math.max(0.05f, rowWeights[r]) / sumRowW);
-                    var probeState = new ChartViewState(chart.activeXRange(), chart.activeYRange(),
-                            chart.activeSecondaryYRange(),
-                            chart.hiddenTraceIds(), null, null, null, false, chart.activeSelection(), 0f, 0f);
-                    var probeRef = new ChartLayout[1];
-                    DisplayList.record(probeCanvas -> probeRef[0] = ChartRenderer.renderInto(
-                            probeCanvas, chart.modelSource().peek(), new Rect(0f, 0f, cellW, cellH),
-                            theme, fonts, locale, probeState, ChartTool.ZOOM_BOX, false, -1, false));
-                    if (probeRef[0] != null) {
-                        colLeft[c] = Math.max(colLeft[c], probeRef[0].naturalLeftMargin);
-                        colRight[c] = Math.max(colRight[c], probeRef[0].naturalRightMargin);
-                    }
+                @Nullable var chart = cells.get(r * cols + c);
+                if (chart != null) {
+                    grid.cell(r, c, (CartesianChartWidget) chart.materialize());
                 }
             }
         }
-
-        float[] finalLeft = colLeft;
-        float[] finalRight = colRight;
-        float finalSumRowW = sumRowW;
-        float finalSumColW = sumColW;
-        var list = DisplayList.record(canvas -> {
-            float ry = 0f;
-            for (int r = 0; r < rows; r++) {
-                float cellH = availH * (Math.max(0.05f, rowWeights[r]) / finalSumRowW);
-                float cx = 0f;
-                for (int c = 0; c < cols; c++) {
-                    float cellW = availW * (Math.max(0.05f, colWeights[c]) / finalSumColW);
-                    @Nullable CartesianChart chart = cells[r * cols + c];
-                    if (chart != null) {
-                        var state = new ChartViewState(chart.activeXRange(), chart.activeYRange(),
-                                chart.activeSecondaryYRange(),
-                                chart.hiddenTraceIds(), null, null, null, false,
-                                chart.activeSelection(), finalLeft[c], finalRight[c]);
-                        float ox = cx, oy = ry;
-                        canvas.withTransform(new org.glavo.oruto.base.geometry.Affine(1f, 0f, ox, 0f, 1f, oy),
-                                sub -> ChartRenderer.renderInto(sub, chart.modelSource().peek(),
-                                        new Rect(0f, 0f, cellW, cellH), theme, fonts, locale,
-                                        state, ChartTool.ZOOM_BOX, false, -1, false));
-                    }
-                    cx += cellW + gap;
-                }
-                ry += cellH + gap;
-            }
-        });
-        return Scene.of(0L, logicalSize, 1f, theme.palette().canvas(), new DisplayListNode(1L, Point.ZERO, list));
-    }
-
-    /// Binds per-column shared X/hover signals and installs margin synchronization hooks.
-    private void wireColumns() {
-        for (int c = 0; c < cols; c++) {
-            int col = c;
-            var xSig = columnXSignals.get(col);
-            var hSig = columnHoverSignals.get(col);
-            for (int r = 0; r < rows; r++) {
-                @Nullable CartesianChart chart = cells[r * cols + col];
-                if (chart == null) continue;
-                if (sharedXAxes) chart.xRange(xSig);
-                if (sharedCrosshair) chart.hoverX(hSig);
-                if (alignColumnMargins) {
-                    chart.onNaturalMarginsChange(() -> syncColumnMargins(col));
-                }
-            }
-        }
-    }
-
-    /// Recomputes maximum required natural left/right margins across all charts in {@code col}.
-    private void syncColumnMargins(int col) {
-        float maxLeft = 0f;
-        float maxRight = 0f;
-        for (int r = 0; r < rows; r++) {
-            @Nullable CartesianChart chart = cells[r * cols + col];
-            if (chart == null) continue;
-            @Nullable ChartLayout layout = chart.lastLayout();
-            if (layout != null) {
-                maxLeft = Math.max(maxLeft, layout.naturalLeftMargin);
-                maxRight = Math.max(maxRight, layout.naturalRightMargin);
-            }
-        }
-        if (maxLeft > 0f || maxRight > 0f) {
-            for (int r = 0; r < rows; r++) {
-                @Nullable CartesianChart chart = cells[r * cols + col];
-                if (chart != null) chart.minMargins(maxLeft, maxRight);
-            }
-        }
+        if (rowWeights != null) grid.rowWeights(rowWeights);
+        if (colWeights != null) grid.colWeights(colWeights);
+        if (gap != null) grid.gap(gap);
+        if (sharedXAxes != null) grid.sharedXAxes(sharedXAxes);
+        if (sharedCrosshair != null) grid.sharedCrosshair(sharedCrosshair);
+        if (alignColumnMargins != null) grid.alignColumnMargins(alignColumnMargins);
+        if (rangeSlider != null) grid.rangeSlider(rangeSlider);
+        return grid;
     }
 }

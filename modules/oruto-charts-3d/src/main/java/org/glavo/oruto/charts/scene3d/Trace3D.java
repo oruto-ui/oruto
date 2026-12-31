@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Common immutable contract shared by all 3D scientific chart traces rendered inside {@code Chart3D}.
+/// Common immutable contract shared by all 3D scientific chart traces rendered inside {@code Chart3DWidget}.
 @NotNullByDefault
 public sealed interface Trace3D permits Surface3DTrace, Scatter3DTrace, Line3DTrace, Mesh3DTrace {
     /// Stable identifier used for legend toggling, isolation, and ray-pick correlation.

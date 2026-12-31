@@ -703,7 +703,7 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
                 @Nullable Slot editorSlot = inlineEditor.createEditorSlot(isPinned);
                 if (editorSlot != null) return editorSlot;
             }
-            var child = columnLayout.column(column).cellBuilder().apply(binding.value(), binding.index());
+            var child = columnLayout.column(column).cellBuilder().apply(binding.value(), binding.index()).materialize();
             var content = org.glavo.oruto.core.widgets.RowWidget.create()
                     .crossAxisAlignment(CrossAxisAlignment.CENTER).children(child);
             var box = BoxWidget.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND, () -> {

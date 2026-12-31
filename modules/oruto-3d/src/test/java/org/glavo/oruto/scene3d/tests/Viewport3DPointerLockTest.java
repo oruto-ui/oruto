@@ -23,7 +23,7 @@ class Viewport3DPointerLockTest {
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var camera = new OrbitCameraController();
-            session.mount(Viewport3D.orbit(camera, cam ->
+            session.mount(Viewport3DWidget.orbit(camera, cam ->
                     new Scene3D(cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK, List.of())).pointerLockOnOrbit(true));
             float start = camera.azimuthRad();
             var down = new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.DOWN,

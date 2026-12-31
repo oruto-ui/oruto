@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable series rendered on a {@link PolarChart} (either category radar or continuous angle/radius).
+/// Immutable series rendered on a {@link PolarChartWidget} (either category radar or continuous angle/radius).
 @NotNullByDefault
 public final class PolarTrace {
     private static final AtomicLong NEXT_ID = new AtomicLong(1);

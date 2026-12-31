@@ -97,9 +97,9 @@ public final class VirtualTreeTableWidget<T> extends Component {
                             : (a, b) -> leaf.comparator().compare(a.item(), b.item());
                     boolean isTreeCol = leaf.id().equals(targetColumnId);
                     var cellBuilder = isTreeCol
-                            ? (java.util.function.BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, Widget>)
+                            ? (java.util.function.BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, org.glavo.oruto.core.component.WidgetSource>)
                                     (sig, idx) -> buildTreeCell(leaf, sig, idx)
-                            : (java.util.function.BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, Widget>)
+                            : (java.util.function.BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, org.glavo.oruto.core.component.WidgetSource>)
                                     (sig, idx) -> leaf.cellBuilder().apply(sig.map(TreeRow::item), idx);
                     result.add(new TableColumn<>(
                             leaf.id(), leaf.title(), leaf.width(), leaf.minWidth(), leaf.maxWidth(),
@@ -133,7 +133,7 @@ public final class VirtualTreeTableWidget<T> extends Component {
                 }
             }
         });
-        Widget inner = leaf.cellBuilder().apply(sig.map(TreeRow::item), idx);
+        Widget inner = leaf.cellBuilder().apply(sig.map(TreeRow::item), idx).materialize();
         var children = new ArrayList<Widget>(3);
         if (sig.peek().depth() > 0) {
             if (showTreeGuides) {

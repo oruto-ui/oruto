@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Presents a borrowed player without polling its playback clock.
 @NotNullByDefault
-public final class VideoView extends Widget implements OverlayPainter {
+public final class VideoWidget extends Widget implements OverlayPainter {
     /// Natural size before metadata arrives.
     private static final Size FALLBACK = new Size(320, 180);
     /// Playback session owned by the caller.
@@ -58,10 +58,10 @@ public final class VideoView extends Widget implements OverlayPainter {
     private @Nullable Runnable removeEmbedding;
 
     /// Creates a view without opening or starting the player.
-    public static VideoView of(MediaPlayer player) { return new VideoView(player); }
+    public static VideoWidget of(MediaPlayer player) { return new VideoWidget(player); }
 
     /// Borrows the session for presentation.
-    private VideoView(MediaPlayer player) { this.player = Objects.requireNonNull(player); }
+    private VideoWidget(MediaPlayer player) { this.player = Objects.requireNonNull(player); }
 
     /// Session presented by this view.
     public MediaPlayer player() { return player; }
@@ -70,7 +70,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     public ImageFit fit() { return fit; }
 
     /// Changes centering and scaling without affecting layout.
-    public VideoView fit(ImageFit value) {
+    public VideoWidget fit(ImageFit value) {
         checkMutation();
         if (fit != value) {
             fit = Objects.requireNonNull(value);
@@ -84,7 +84,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     public ImageSampling sampling() { return sampling; }
 
     /// Selects the reconstruction filter.
-    public VideoView sampling(ImageSampling value) {
+    public VideoWidget sampling(ImageSampling value) {
         checkMutation();
         if (sampling != value) {
             sampling = Objects.requireNonNull(value);
@@ -97,7 +97,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     public @Nullable Brush background() { return background; }
 
     /// Sets the letterbox fill, or null for transparency.
-    public VideoView background(@Nullable Brush value) {
+    public VideoWidget background(@Nullable Brush value) {
         checkMutation();
         if (!Objects.equals(background, value)) {
             background = value;
@@ -110,7 +110,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     public @Nullable ImageHandle poster() { return poster; }
 
     /// Replaces or clears the poster without taking ownership.
-    public VideoView poster(@Nullable ImageHandle value) {
+    public VideoWidget poster(@Nullable ImageHandle value) {
         checkMutation();
         if (!Objects.equals(poster, value)) {
             poster = value;
@@ -123,7 +123,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     public boolean pauseOnUnmount() { return pauseOnUnmount; }
 
     /// Allows pausing when the last view unmounts and the player enables pause when hidden.
-    public VideoView pauseOnUnmount(boolean value) {
+    public VideoWidget pauseOnUnmount(boolean value) {
         checkMutation();
         pauseOnUnmount = value;
         return this;
@@ -135,7 +135,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     }
 
     /// Enables or disables automatic pause/resume driven by effective-viewport visibility.
-    public VideoView pauseWhenOffscreen(boolean enabled) {
+    public VideoWidget pauseWhenOffscreen(boolean enabled) {
         checkMutation();
         if (pauseWhenOffscreen == enabled) return this;
         pauseWhenOffscreen = enabled;
@@ -320,7 +320,7 @@ public final class VideoView extends Widget implements OverlayPainter {
     private @Nullable WakeLockHandle playbackLock;
 
     /// Enables idle inhibition for playing video. Enabled by default.
-    public VideoView keepScreenAwakeWhilePlaying(boolean enabled) {
+    public VideoWidget keepScreenAwakeWhilePlaying(boolean enabled) {
         keepAwake = enabled;
         if (wakeLocks != null) updateWakeLock();
         return this;

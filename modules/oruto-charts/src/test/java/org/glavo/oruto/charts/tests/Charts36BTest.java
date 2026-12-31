@@ -4,14 +4,14 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.charts.CartesianChart;
+import org.glavo.oruto.charts.CartesianChartWidget;
 import org.glavo.oruto.charts.CartesianPlotModel;
 import org.glavo.oruto.charts.ChartRenderer;
 import org.glavo.oruto.charts.ChartSelection;
 import org.glavo.oruto.charts.ChartTool;
 import org.glavo.oruto.charts.ChartViewState;
-import org.glavo.oruto.charts.RangeSliderStrip;
-import org.glavo.oruto.charts.SubplotGrid;
+import org.glavo.oruto.charts.RangeSliderStripWidget;
+import org.glavo.oruto.charts.SubplotGridWidget;
 import org.glavo.oruto.charts.data.CategoryColumn;
 import org.glavo.oruto.charts.data.DoubleColumn;
 import org.glavo.oruto.charts.data.StreamingSeries;
@@ -319,7 +319,7 @@ final class Charts36BTest {
             var model = CartesianPlotModel.builder()
                     .addTrace(ScatterTrace.of("Pts", x, y).id("pts"))
                     .build();
-            var chart = CartesianChart.of(model)
+            var chart = CartesianChartWidget.of(model)
                     .tool(ChartTool.BOX_SELECT)
                     .selection(selSig)
                     .onSelectionChange(s -> changes.incrementAndGet());
@@ -349,7 +349,7 @@ final class Charts36BTest {
         }
     }
 
-    /// Verifies RangeSliderStrip drag handles/window updates and SubplotGrid pixel-aligned margins + PDF export.
+    /// Verifies RangeSliderStripWidget drag handles/window updates and SubplotGridWidget pixel-aligned margins + PDF export.
     @Test void rangeSliderAndSubplotGridAlignmentAndPDF() {
         try (var app = host()) {
             var x = DoubleColumn.range(0.0, 1.0, 40);
@@ -367,9 +367,9 @@ final class Charts36BTest {
                     .addTrace(ScatterTrace.of("B", x, yLarge).id("b"))
                     .build();
 
-            var chartA = CartesianChart.of(modelA);
-            var chartB = CartesianChart.of(modelB);
-            var grid = SubplotGrid.vertical(chartA, chartB)
+            var chartA = CartesianChartWidget.of(modelA);
+            var chartB = CartesianChartWidget.of(modelB);
+            var grid = SubplotGridWidget.vertical(chartA, chartB)
                     .rowWeights(0.6f, 0.4f)
                     .sharedXAxes(true)
                     .sharedCrosshair(true)
@@ -377,7 +377,7 @@ final class Charts36BTest {
                     .rangeSlider(true);
 
             var standaloneX = Signal.<@Nullable AxisRange>of(null);
-            var slider = RangeSliderStrip.of(modelA, standaloneX).height(44f);
+            var slider = RangeSliderStripWidget.of(modelA, standaloneX).height(44f);
 
             app.mount(ChartTestSupport.withEnv(ColumnWidget.create().gap(8f).children(
                     org.glavo.oruto.core.widgets.BoxWidget.create().height(620f).child(grid),
@@ -396,7 +396,7 @@ final class Charts36BTest {
             assertNotNull(chartA.activeXRange());
             assertEquals(chartA.activeXRange(), chartB.activeXRange());
 
-            // Drag RangeSliderStrip left handle rightwards to shrink standaloneX.
+            // Drag RangeSliderStripWidget left handle rightwards to shrink standaloneX.
             Rect sb = ChartTestSupport.bounds(app, slider);
             var hitDown = requireNonNull(app.runtime().lastHitTestSnapshot()).hitTest(sb.x() + 2f, sb.centerY(), PointerKind.MOUSE);
             assertEquals(slider, hitDown != null ? hitDown.widget() : null, "Slider bounds=" + sb);
@@ -423,9 +423,9 @@ final class Charts36BTest {
             ChartTestSupport.pointer(app, PointerAction.UP, sb.centerX(), sb.centerY(), 0f, 1, 0, 1_090_000_000L);
             assertNull(standaloneX.peek());
 
-            // SubplotGrid exports cleanly to valid PDF 1.7.
+            // SubplotGridWidget exports cleanly to valid PDF 1.7.
             var scene = grid.snapshotScene(new Size(760, 520));
-            ChartTestSupport.assertValidPDF(scene, "SubplotGrid");
+            ChartTestSupport.assertValidPDF(scene, "SubplotGridWidget");
         }
     }
 }

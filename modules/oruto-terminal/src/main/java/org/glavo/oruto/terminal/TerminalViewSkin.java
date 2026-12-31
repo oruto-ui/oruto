@@ -27,30 +27,30 @@ import java.util.List;
 /// Records only visible rows. Terminal graphics snap to shared physical boundaries,
 /// and the compositor can animate the cursor without republishing the grid.
 @NotNullByDefault
-public final class TerminalViewSkin implements ControlSkin<TerminalView> {
+public final class TerminalViewSkin implements ControlSkin<TerminalWidget> {
     /// Creates the default terminal presentation.
     public TerminalViewSkin() {}
 
     /// Sizes a conventional 80 by 24 grid subject to the host's constraints.
-    @Override public LayoutMetrics measure(TerminalView c, LayoutContext cx, BoxConstraints constraints) {
+    @Override public LayoutMetrics measure(TerminalWidget c, LayoutContext cx, BoxConstraints constraints) {
         var size = c.measureGrid(constraints);
         return LayoutMetrics.of(size.width(), size.height());
     }
 
     /// Gives screen readers the current visible text and scrollback range.
-    @Override public @Unmodifiable List<SubPart> subParts(TerminalView c, Rect bounds) {
-        var canvas = new SubPart(TerminalView.CANVAS, bounds, false, false,
+    @Override public @Unmodifiable List<SubPart> subParts(TerminalWidget c, Rect bounds) {
+        var canvas = new SubPart(TerminalWidget.CANVAS, bounds, false, false,
                 SemanticRole.LIVE_REGION, c.visibleText(), null, null, null);
         var axis = c.verticalScrollPosition();
         if (axis.maxScrollExtent() == 0) return List.of(canvas);
         var thumb = c.thumb();
         var track = new Rect(thumb.x(), 0, thumb.width(), bounds.height());
-        return List.of(canvas, new SubPart(TerminalView.SCROLLBAR, track, false, false,
+        return List.of(canvas, new SubPart(TerminalWidget.SCROLLBAR, track, false, false,
                 SemanticRole.SLIDER, "Scrollback", 0d, axis.maxScrollExtent(), axis.offset()));
     }
 
     /// Paints a single consistent buffer generation beneath the cursor.
-    @Override public void paint(TerminalView c, Canvas canvas, Rect bounds, float scale) {
+    @Override public void paint(TerminalWidget c, Canvas canvas, Rect bounds, float scale) {
         var palette = c.colorScheme();
         c.session().colorScheme(palette);
         var grid = c.drain();
@@ -83,7 +83,7 @@ public final class TerminalViewSkin implements ControlSkin<TerminalView> {
     }
 
     /// Combines contiguous backgrounds, including selected ranges, before recording commands.
-    private static void backgrounds(TerminalView c, Canvas canvas, TerminalColorScheme palette,
+    private static void backgrounds(TerminalWidget c, Canvas canvas, TerminalColorScheme palette,
                                     TerminalSnapshot grid, int row, float scale) {
         float y = TerminalGlyphs.snap(row * c.cellHeight(), scale);
         float h = TerminalGlyphs.snap((row + 1) * c.cellHeight(), scale) - y;
@@ -109,7 +109,7 @@ public final class TerminalViewSkin implements ControlSkin<TerminalView> {
     }
 
     /// Adjacent runs use exactly the same snapped edge.
-    private static void fill(TerminalView c, Canvas canvas, Color color, int start, int end, float y, float h, float scale) {
+    private static void fill(TerminalWidget c, Canvas canvas, Color color, int start, int end, float y, float h, float scale) {
         float x = TerminalGlyphs.snap(start * c.cellWidth(), scale);
         float right = TerminalGlyphs.snap(end * c.cellWidth(), scale);
         canvas.fillRect(new Rect(x, y, right - x, h), Brush.solid(color));
@@ -121,7 +121,7 @@ public final class TerminalViewSkin implements ControlSkin<TerminalView> {
     }
 
     /// Honors the cell grid even when fallback glyphs have proportional advances.
-    private static void foregrounds(TerminalView c, Canvas canvas, TerminalColorScheme palette,
+    private static void foregrounds(TerminalWidget c, Canvas canvas, TerminalColorScheme palette,
                                     TerminalSnapshot grid, int row, float scale) {
         float y = row * c.cellHeight(), bottom = (row + 1) * c.cellHeight();
         float px = 1 / scale;
@@ -186,7 +186,7 @@ public final class TerminalViewSkin implements ControlSkin<TerminalView> {
     }
 
     /// Keeps a focused blinking cursor entirely on the compositor, including the hidden phase.
-    @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(TerminalView c, Rect bounds,
+    @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(TerminalWidget c, Rect bounds,
                                                                                 float scale, long nowNanos) {
         var grid = c.snapshot();
         if (!grid.cursorVisible() || grid.cursorRow() < 0 || c.hasPreedit()

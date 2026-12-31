@@ -48,7 +48,7 @@ class Software3DRasterizerTest {
     /// Software fallback preserves premultiplied RGBA byte order and leaves the GPU producer available.
     @Test void viewportFallbackUsesPortableRGBARows() {
         var clear = Color.srgb(1, 0.5f, 0, 0.75f);
-        var viewport = Viewport3D.of(new Scene3D(CAMERA, LightRig3D.STUDIO_DEFAULT, clear, List.of()));
+        var viewport = Viewport3DWidget.of(new Scene3D(CAMERA, LightRig3D.STUDIO_DEFAULT, clear, List.of()));
         try (var channel = viewport.surfaceChannel()) {
             long revision = viewport.ensureSurfaceReady(3, 2);
             var pixels = Objects.requireNonNull(channel.pixelFrame());

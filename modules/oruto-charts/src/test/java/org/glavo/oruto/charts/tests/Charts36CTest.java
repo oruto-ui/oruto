@@ -3,25 +3,25 @@ package org.glavo.oruto.charts.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.charts.CartesianChart;
+import org.glavo.oruto.charts.CartesianChartWidget;
 import org.glavo.oruto.charts.CartesianPlotModel;
 import org.glavo.oruto.charts.ChartRenderer;
 import org.glavo.oruto.charts.ChartViewState;
 import org.glavo.oruto.charts.LegendPosition;
-import org.glavo.oruto.charts.PieChart;
+import org.glavo.oruto.charts.PieChartWidget;
 import org.glavo.oruto.charts.PieChartModel;
 import org.glavo.oruto.charts.PieSlice;
-import org.glavo.oruto.charts.PolarChart;
+import org.glavo.oruto.charts.PolarChartWidget;
 import org.glavo.oruto.charts.PolarChartModel;
 import org.glavo.oruto.charts.PolarGridStyle;
 import org.glavo.oruto.charts.PolarTrace;
-import org.glavo.oruto.charts.SankeyChart;
+import org.glavo.oruto.charts.SankeyChartWidget;
 import org.glavo.oruto.charts.SankeyLayout;
 import org.glavo.oruto.charts.SankeyLink;
 import org.glavo.oruto.charts.SankeyModel;
 import org.glavo.oruto.charts.SankeyNode;
 import org.glavo.oruto.charts.SquarifiedTreemapLayout;
-import org.glavo.oruto.charts.TreemapChart;
+import org.glavo.oruto.charts.TreemapChartWidget;
 import org.glavo.oruto.charts.TreemapModel;
 import org.glavo.oruto.charts.TreemapNode;
 import org.glavo.oruto.charts.data.CategoryColumn;
@@ -139,7 +139,7 @@ final class Charts36CTest {
                     .addSlice(PieSlice.of("text", "Text", 25))
                     .build();
             var picked = new AtomicReference<@Nullable PieSlice>();
-            var chart = PieChart.of(model).onSliceSelect(picked::set);
+            var chart = PieChartWidget.of(model).onSliceSelect(picked::set);
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
 
@@ -157,11 +157,11 @@ final class Charts36CTest {
             ChartTestSupport.pointer(app, PointerAction.UP, lx, ly, 0f, 1, 0, 1_010_000_000L);
             assertTrue(chart.hiddenSliceIds().contains("core"));
 
-            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(520, 340)), "PieChart");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(520, 340)), "PieChartWidget");
 
             // Verify TOP and BOTTOM legends render cleanly too.
             for (var pos : List.of(LegendPosition.TOP, LegendPosition.BOTTOM)) {
-                var posChart = PieChart.of(PieChartModel.builder()
+                var posChart = PieChartWidget.of(PieChartModel.builder()
                         .title("Legend " + pos)
                         .legendPosition(pos)
                         .addSlice(PieSlice.of("a", "Alpha", 60))
@@ -169,7 +169,7 @@ final class Charts36CTest {
                         .build());
                 app.mount(ChartTestSupport.withEnv(posChart));
                 app.commit();
-                ChartTestSupport.assertValidPDF(posChart.snapshotScene(new Size(480, 300)), "PieChart " + pos);
+                ChartTestSupport.assertValidPDF(posChart.snapshotScene(new Size(480, 300)), "PieChartWidget " + pos);
             }
         }
     }
@@ -186,11 +186,11 @@ final class Charts36CTest {
                     .addTrace(PolarTrace.of("Vulkan", DoubleColumn.of(95, 80, 92, 85, 90)).id("vk"))
                     .addTrace(PolarTrace.of("CPU", DoubleColumn.of(50, 95, 65, 100, 98)).id("cpu").visible(false))
                     .build();
-            var chart = PolarChart.of(model);
+            var chart = PolarChartWidget.of(model);
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
-            assertEquals(Set.of("cpu"), chart.hiddenTraceIds(), "PolarChart must honor initiallyVisible(false)");
-            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(500, 340)), "PolarChart Polygon");
+            assertEquals(Set.of("cpu"), chart.hiddenTraceIds(), "PolarChartWidget must honor initiallyVisible(false)");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(500, 340)), "PolarChartWidget Polygon");
 
             var circleModel = PolarChartModel.builder()
                     .title("Circle Grid")
@@ -199,10 +199,10 @@ final class Charts36CTest {
                     .gridStyle(PolarGridStyle.CIRCLE)
                     .addTrace(PolarTrace.of("WebGL2", DoubleColumn.of(78, 82, 74, 96, 88)))
                     .build();
-            var circleChart = PolarChart.of(circleModel);
+            var circleChart = PolarChartWidget.of(circleModel);
             app.mount(ChartTestSupport.withEnv(circleChart));
             app.commit();
-            ChartTestSupport.assertValidPDF(circleChart.snapshotScene(new Size(500, 340)), "PolarChart Circle");
+            ChartTestSupport.assertValidPDF(circleChart.snapshotScene(new Size(500, 340)), "PolarChartWidget Circle");
         }
     }
 
@@ -233,14 +233,14 @@ final class Charts36CTest {
         assertEquals(600.0 * 400.0, totalArea, 500.0);
 
         try (var app = host()) {
-            var chart = TreemapChart.of(TreemapModel.builder(root).title("Modules").build());
+            var chart = TreemapChartWidget.of(TreemapModel.builder(root).title("Modules").build());
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
             assertEquals("all", chart.currentRootId());
             chart.drillDown("core");
             app.commit();
             assertEquals("core", chart.currentRootId());
-            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(640, 360)), "TreemapChart DrillDown");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(640, 360)), "TreemapChartWidget DrillDown");
             chart.resetDrillDown();
             app.commit();
             assertEquals("all", chart.currentRootId());
@@ -275,10 +275,10 @@ final class Charts36CTest {
         }
 
         try (var app = host()) {
-            var chart = SankeyChart.of(model);
+            var chart = SankeyChartWidget.of(model);
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
-            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(720, 360)), "SankeyChart");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(720, 360)), "SankeyChartWidget");
         }
     }
 
@@ -295,12 +295,12 @@ final class Charts36CTest {
         var ct = ContourTrace.of("Field", n, n, DoubleColumn.ofUnsafe(z)).levels(6);
 
         try (var app = host()) {
-            var wfChart = CartesianChart.of(CartesianPlotModel.builder().title("WF").addTrace(wf).build());
+            var wfChart = CartesianChartWidget.of(CartesianPlotModel.builder().title("WF").addTrace(wf).build());
             app.mount(ChartTestSupport.withEnv(wfChart));
             app.commit();
             ChartTestSupport.assertValidPDF(wfChart.snapshotScene(new Size(600, 320)), "Waterfall");
 
-            var ctChart = CartesianChart.of(CartesianPlotModel.builder().title("CT").addTrace(ct).build());
+            var ctChart = CartesianChartWidget.of(CartesianPlotModel.builder().title("CT").addTrace(ct).build());
             app.mount(ChartTestSupport.withEnv(ctChart));
             app.commit();
             ChartTestSupport.assertValidPDF(ctChart.snapshotScene(new Size(600, 320)), "Contour");

@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.charts.CartesianChart;
+import org.glavo.oruto.charts.CartesianChartWidget;
 import org.glavo.oruto.charts.CartesianPlotModel;
 import org.glavo.oruto.charts.ChartRenderer;
 import org.glavo.oruto.charts.ChartTool;
@@ -247,7 +247,7 @@ final class Charts36ATest {
             var line = LineTrace.of("Dense", x, DoubleColumn.ofUnsafe(sampleSine(10_000, 1))).id("curve");
             var model = Signal.of(CartesianPlotModel.builder().addTrace(line).build());
             var theme = Signal.of(Themes.light());
-            var chart = CartesianChart.controlled(model);
+            var chart = CartesianChartWidget.controlled(model);
             app.mount(ChartTestSupport.withEnv(chart, Theme.dynamic(theme)));
             app.commit();
             var initial = chart.plotAreaBounds();
@@ -281,7 +281,7 @@ final class Charts36ATest {
     @Test void unmountDuringBoxZoom() {
         try (var app = host()) {
             var x = DoubleColumn.range(0, 1, 10);
-            var chart = CartesianChart.of(CartesianPlotModel.builder().addTrace(LineTrace.of("Data", x, x)).build());
+            var chart = CartesianChartWidget.of(CartesianPlotModel.builder().addTrace(LineTrace.of("Data", x, x)).build());
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
             var bounds = ChartTestSupport.bounds(app, chart);
@@ -312,8 +312,8 @@ final class Charts36ATest {
                     .addTrace(BarTrace.of("Volume", x, y1).id("vol"))
                     .build();
 
-            var chartA = CartesianChart.of(modelA).xRange(sharedX).hoverX(sharedHover);
-            var chartB = CartesianChart.of(modelB).xRange(sharedX).hoverX(sharedHover);
+            var chartA = CartesianChartWidget.of(modelA).xRange(sharedX).hoverX(sharedHover);
+            var chartB = CartesianChartWidget.of(modelB).xRange(sharedX).hoverX(sharedHover);
 
             app.mount(ChartTestSupport.withEnv(ColumnWidget.create().gap(10f).children(chartA, chartB),
                     Themes.light(), TextDirection.LTR, WritingMode.HORIZONTAL_TB));
@@ -423,7 +423,7 @@ final class Charts36ATest {
                 .build();
         for (Theme theme : List.of(Themes.light(), Themes.dark(), Themes.highContrast())) {
             try (var app = host()) {
-                var chart = CartesianChart.of(model);
+                var chart = CartesianChartWidget.of(model);
                 app.mount(ChartTestSupport.withEnv(chart, theme,
                         theme == Themes.dark() ? TextDirection.RTL : TextDirection.LTR,
                         theme == Themes.highContrast() ? WritingMode.VERTICAL_RL : WritingMode.HORIZONTAL_TB));

@@ -5,7 +5,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Readout produced by hovering or ray-picking a trace inside {@link Chart3D}.
+/// Readout produced by hovering or ray-picking a trace inside {@link Chart3DWidget}.
 @NotNullByDefault
 public record Hover3DInfo(String traceId, String traceName, double x, double y, double z,
                           @Nullable Integer pointIndex, @Nullable String pointLabel, @Nullable Color color) {

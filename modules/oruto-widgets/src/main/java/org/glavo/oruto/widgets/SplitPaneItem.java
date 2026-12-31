@@ -1,12 +1,12 @@
 package org.glavo.oruto.widgets;
 
-import org.jetbrains.annotations.*;
-import org.glavo.oruto.core.component.Widget;
 import java.util.Objects;
+import org.glavo.oruto.core.component.WidgetSource;
+import org.jetbrains.annotations.NotNullByDefault;
 
 /// Pane limits are logical units. Weights are relative to the other visible panes.
 @NotNullByDefault
-public record SplitPaneItem(Widget content, float minExtent, float maxExtent, float initialWeight, boolean collapsible) {
+public record SplitPaneItem(WidgetSource content, float minExtent, float maxExtent, float initialWeight, boolean collapsible) {
     /// Rejects contradictory limits and invalid proportions.
     public SplitPaneItem {
         Objects.requireNonNull(content);
@@ -15,7 +15,7 @@ public record SplitPaneItem(Widget content, float minExtent, float maxExtent, fl
     }
 
     /// Creates an equally weighted, unbounded pane.
-    public static SplitPaneItem of(Widget content) {
+    public static SplitPaneItem of(WidgetSource content) {
         return new SplitPaneItem(content, 0, Float.POSITIVE_INFINITY, 1, false);
     }
 

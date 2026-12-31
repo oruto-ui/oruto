@@ -1,4 +1,4 @@
-/// Pure-Java 3D math, procedural meshes, scene graph, ray picking, hardware/software Z-buffer renderers, and Viewport3D widget.
+/// Pure-Java 3D math, procedural meshes, scene graph, ray picking, hardware/software Z-buffer renderers, and Viewport3DWidget widget.
 module org.glavo.oruto.scene3d {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;

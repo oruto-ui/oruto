@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable specification for a {@link SankeyChart}.
+/// Immutable specification for a {@link SankeyChartWidget}.
 @NotNullByDefault
 public final class SankeyModel {
     private final String title;

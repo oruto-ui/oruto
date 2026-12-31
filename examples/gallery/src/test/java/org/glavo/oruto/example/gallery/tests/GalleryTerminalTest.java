@@ -6,7 +6,7 @@ import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.terminal.DemoTerminalShell;
 import org.glavo.oruto.terminal.TerminalSession;
-import org.glavo.oruto.terminal.TerminalView;
+import org.glavo.oruto.terminal.TerminalWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -21,9 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class GalleryTerminalTest {
     /// Returns the currently mounted endpoint, independent of its control parts.
-    private static TerminalView terminal(UIRuntime runtime) {
+    private static TerminalWidget terminal(UIRuntime runtime) {
         return Objects.requireNonNull(runtime.lastHitTestSnapshot()).entries().stream()
-                .filter(e -> e.widget() instanceof TerminalView).map(e -> (TerminalView) e.widget())
+                .filter(e -> e.widget() instanceof TerminalWidget).map(e -> (TerminalWidget) e.widget())
                 .findFirst().orElseThrow();
     }
 

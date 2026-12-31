@@ -25,7 +25,7 @@ class VideoViewWakeLockTest {
              var player = MediaPlayer.create(MediaPlayerConfig.builder().explicitProvider(backend).build(), null, Runnable::run);
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            var view = VideoView.of(player);
+            var view = VideoWidget.of(player);
             session.mount(view);
             player.open(MediaSource.of(Path.of("test.mp4")));
             player.play();

@@ -32,7 +32,7 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     /// Selected factory.
     private @Nullable WebViewEngineProvider provider;
     /// Current OSR host.
-    @Nullable OSRWebViewHost osr;
+    @Nullable OSRWebViewHostWidget osr;
     /// Explicit disposal flag.
     private boolean closed;
 

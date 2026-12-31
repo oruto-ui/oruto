@@ -1,16 +1,34 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.core.component.Widget;
+import java.util.Objects;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.*;
+import org.glavo.oruto.core.component.WidgetSource;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// An expandable section with a stable id and lazily supplied content.
 @NotNullByDefault
-public record AccordionItem(String id, String title, Supplier<Widget> content, @Nullable Widget trailing, boolean disabled) {
-    public static AccordionItem of(String id, String title, Widget content) { return of(id, title, () -> content); }
-    public static AccordionItem of(String id, String title, Supplier<Widget> content) {
+public record AccordionItem(String id, String title, Supplier<? extends WidgetSource> content,
+                            @Nullable WidgetSource trailing, boolean disabled) {
+    /// Creates an accordion item wrapping a {@link WidgetSource} or {@link WidgetSpec}.
+    public static AccordionItem of(String id, String title, WidgetSource content) {
+        Objects.requireNonNull(content, "content");
+        return of(id, title, () -> content);
+    }
+
+    /// Creates an accordion item with a lazy {@link WidgetSource} factory.
+    public static AccordionItem of(String id, String title, Supplier<? extends WidgetSource> content) {
         return new AccordionItem(id, title, content, null, false);
     }
-    public AccordionItem trailing(@Nullable Widget widget) { return new AccordionItem(id, title, content, widget, disabled); }
-    public AccordionItem disabled(boolean value) { return new AccordionItem(id, title, content, trailing, value); }
+
+    /// Returns a copy setting an optional trailing header accessory.
+    public AccordionItem trailing(@Nullable WidgetSource widget) {
+        return new AccordionItem(id, title, content, widget, disabled);
+    }
+
+    /// Returns a copy toggling disabled state.
+    public AccordionItem disabled(boolean value) {
+        return new AccordionItem(id, title, content, trailing, value);
+    }
 }

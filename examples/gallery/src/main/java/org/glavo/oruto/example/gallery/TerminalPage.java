@@ -14,7 +14,7 @@ import org.glavo.oruto.terminal.DemoTerminalShell;
 import org.glavo.oruto.terminal.TerminalColorScheme;
 import org.glavo.oruto.terminal.TerminalProgress;
 import org.glavo.oruto.terminal.TerminalSession;
-import org.glavo.oruto.terminal.TerminalView;
+import org.glavo.oruto.terminal.TerminalWidget;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.theme.ControlVariant;
@@ -101,7 +101,7 @@ final class TerminalPage extends Component {
     private Widget workspace(Guest guest) {
         var m = state.messages();
         var session = guest.session();
-        var view = TerminalView.of(session).owned(true).colorScheme(colors.peek()).onLinkClick(state::notifyUser);
+        var view = TerminalWidget.of(session).owned(true).colorScheme(colors.peek()).onLinkClick(state::notifyUser);
         view.testTag("terminal-view");
         var palette = row().children(swatch(view, m.termDark(), "dark", TerminalColorScheme.DARK),
                 swatch(view, m.termLight(), "light", TerminalColorScheme.LIGHT),
@@ -146,7 +146,7 @@ final class TerminalPage extends Component {
     }
 
     /// Changes the palette without replacing the terminal, selection or scrollback.
-    private Widget swatch(TerminalView view, String label, String id, TerminalColorScheme scheme) {
+    private Widget swatch(TerminalWidget view, String label, String id, TerminalColorScheme scheme) {
         var chip = new FilterChip(Signal.computed(() -> colors.get() == scheme), label, () -> {
             colors.set(scheme);
             view.colorScheme(scheme);
@@ -157,7 +157,7 @@ final class TerminalPage extends Component {
     }
 
     /// Cancels a partially typed demo command before running the selected sample.
-    private static Widget sample(TerminalView view, TerminalSession session, String title, String command) {
+    private static Widget sample(TerminalWidget view, TerminalSession session, String title, String command) {
         return command(title, command, () -> {
             if (session.running().peek()) {
                 session.sendInput("\025" + command + "\r");

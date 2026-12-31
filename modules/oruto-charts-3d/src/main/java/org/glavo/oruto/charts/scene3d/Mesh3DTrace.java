@@ -7,7 +7,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Wraps an arbitrary {@code :oruto-3d} {@link Mesh3D} and {@link Material3D} directly inside a {@code Chart3D} plot.
+/// Wraps an arbitrary {@code :oruto-3d} {@link Mesh3D} and {@link Material3D} directly inside a {@code Chart3DWidget} plot.
 @NotNullByDefault
 public final class Mesh3DTrace implements Trace3D {
     /// Stable trace identifier.

@@ -67,7 +67,7 @@ final class OrutoTUIInsideTerminalViewTest {
         try (var terminal = new TerminalSession(pipe.host());
              var platform = HeadlessTestPlatform.create(new Size(640, 384), 1, Color.BLACK);
              var host = new TUIPlatformHost(guest)) {
-            var view = TerminalView.of(terminal);
+            var view = TerminalWidget.of(terminal);
             platform.mount(view);
             var window = host.createWindow(new WindowDescriptor("Nested", TUIMetrics.logicalSize(guest.size()), true, false));
             try (var nested = new WindowHostSession(host, window, new UIRuntime(), new TUISurfacePresenter(guest),

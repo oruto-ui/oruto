@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.collection;
 
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public record TableColumn<T>(String id, String title, float width, float minWidth, float maxWidth,
                              boolean resizable, @Nullable Comparator<T> comparator,
-                             BiFunction<ReadableSignal<T>, ReadableIntSignal, Widget> cellBuilder,
+                             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSource> cellBuilder,
                              ColumnPin pin, boolean visible, boolean reorderable,
                              @Nullable TableCellEditor<T> editor) implements TableColumnNode<T> {
     /// Requires a positive finite working width inside the permitted interval and non-null metadata.
@@ -31,7 +31,7 @@ public record TableColumn<T>(String id, String title, float width, float minWidt
     /// Backwards-compatible constructor creating an unpinned, visible, reorderable, read-only column.
     public TableColumn(String id, String title, float width, float minWidth, float maxWidth,
                        boolean resizable, @Nullable Comparator<T> comparator,
-                       BiFunction<ReadableSignal<T>, ReadableIntSignal, Widget> cellBuilder) {
+                       BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSource> cellBuilder) {
         this(id, title, width, minWidth, maxWidth, resizable, comparator, cellBuilder,
                 ColumnPin.NONE, true, true, null);
     }

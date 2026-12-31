@@ -14,7 +14,7 @@ import org.glavo.oruto.media.MediaPlayer;
 import org.glavo.oruto.media.MediaPlayerConfig;
 import org.glavo.oruto.media.MediaSource;
 import org.glavo.oruto.media.MediaState;
-import org.glavo.oruto.media.VideoView;
+import org.glavo.oruto.media.VideoWidget;
 import org.glavo.oruto.media.spi.SyntheticMediaBackend;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -23,10 +23,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Verifies opt-in {@link VideoView#pauseWhenOffscreen(boolean)} driven by effective viewport visibility.
+/// Verifies opt-in {@link VideoWidget#pauseWhenOffscreen(boolean)} driven by effective viewport visibility.
 @NotNullByDefault
 final class VideoViewOffscreenPauseTest {
-    /// Scrolling a playing VideoView offscreen pauses playback and scrolling it back resumes it.
+    /// Scrolling a playing VideoWidget offscreen pauses playback and scrolling it back resumes it.
     @Test void pausesOffscreenAndResumesWhenVisible() {
         var backend = SyntheticMediaBackend.builder().videoSize(160, 90).build();
         try (var host = new VirtualOutputHost();
@@ -35,7 +35,7 @@ final class VideoViewOffscreenPauseTest {
              var ui = new UIRuntime();
              var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            var view = VideoView.of(player).pauseWhenOffscreen(true);
+            var view = VideoWidget.of(player).pauseWhenOffscreen(true);
             var scroll = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(
                     view,
                     BoxWidget.create().fixedSize(200f, 500f)));

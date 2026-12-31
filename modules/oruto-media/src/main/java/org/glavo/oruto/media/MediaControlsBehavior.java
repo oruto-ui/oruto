@@ -12,16 +12,16 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Duration;
 import java.util.Objects;
 
-import static org.glavo.oruto.media.MediaControls.*;
+import static org.glavo.oruto.media.MediaControlsWidget.*;
 
 /// Shared pointer, keyboard and semantic actions for playback controls.
 @NotNullByDefault
-public final class MediaControlsBehavior implements ControlBehavior<MediaControls> {
+public final class MediaControlsBehavior implements ControlBehavior<MediaControlsWidget> {
     /// Creates a stateless command handler.
     public MediaControlsBehavior() {}
 
     /// Buttons can yield to a scroll gesture. The two sliders own their entire drag.
-    @Override public void pointer(MediaControls c, RoutedEventContext<PointerEvent> cx) {
+    @Override public void pointer(MediaControlsWidget c, RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
         if (e.action() != PointerAction.DOWN && e.action() != PointerAction.MOVE
                 && e.action() != PointerAction.UP && e.action() != PointerAction.CANCEL) return;
@@ -67,18 +67,18 @@ public final class MediaControlsBehavior implements ControlBehavior<MediaControl
     static double seconds(Duration value) { return value.getSeconds() + value.getNano() * 1e-9; }
 
     /// A finite timeline is required for scrubbing.
-    private static boolean seekable(MediaControls c) {
+    private static boolean seekable(MediaControlsWidget c) {
         return c.player().capabilities().seeking() && c.player().duration().peek().isPositive();
     }
 
     /// Raising gain restores audible output.
-    private static void volume(MediaControls c, float value) {
+    private static void volume(MediaControlsWidget c, float value) {
         c.player().volume(value);
         if (value > 0 && c.player().muted().peek()) c.player().muted(false);
     }
 
     /// Handles the transport commands shared by all input modalities.
-    private static boolean activate(MediaControls c, PartId part) {
+    private static boolean activate(MediaControlsWidget c, PartId part) {
         var p = c.player();
         if (part == PLAY_PAUSE) {
             if (p.state().peek() == MediaState.ENDED && seekable(c)) p.seekTo(Duration.ZERO);
@@ -95,7 +95,7 @@ public final class MediaControlsBehavior implements ControlBehavior<MediaControl
     }
 
     /// Handles shortcuts from any focused part.
-    @Override public void key(MediaControls c, RoutedEventContext<KeyEvent> cx) {
+    @Override public void key(MediaControlsWidget c, RoutedEventContext<KeyEvent> cx) {
         var e = cx.event();
         if (e.action() != KeyAction.DOWN || (e.modifiersMask() & (KeyEvent.CTRL | KeyEvent.META | KeyEvent.ALT)) != 0
                 || c.player().isClosed()) return;
@@ -117,7 +117,7 @@ public final class MediaControlsBehavior implements ControlBehavior<MediaControl
     }
 
     /// Slider values use seconds and percentage units.
-    @Override public boolean perform(MediaControls c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
+    @Override public boolean perform(MediaControlsWidget c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
         if (part == null || c.player().isClosed()) return false;
         if (action == SemanticAction.CLICK) return activate(c, part);
         boolean time = part == SEEK_BAR;

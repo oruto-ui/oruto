@@ -3,27 +3,27 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.charts.CartesianChart;
+import org.glavo.oruto.charts.CartesianChartWidget;
 import org.glavo.oruto.charts.CartesianPlotModel;
-import org.glavo.oruto.charts.scene3d.Chart3D;
+import org.glavo.oruto.charts.scene3d.Chart3DWidget;
 import org.glavo.oruto.charts.ChartRenderStats;
 import org.glavo.oruto.charts.ChartSelection;
 import org.glavo.oruto.charts.ChartTool;
 import org.glavo.oruto.charts.LegendPosition;
-import org.glavo.oruto.charts.PieChart;
+import org.glavo.oruto.charts.PieChartWidget;
 import org.glavo.oruto.charts.PieChartModel;
 import org.glavo.oruto.charts.PieSlice;
 import org.glavo.oruto.charts.scene3d.Plot3DModel;
-import org.glavo.oruto.charts.PolarChart;
+import org.glavo.oruto.charts.PolarChartWidget;
 import org.glavo.oruto.charts.PolarChartModel;
 import org.glavo.oruto.charts.PolarGridStyle;
 import org.glavo.oruto.charts.PolarTrace;
-import org.glavo.oruto.charts.SankeyChart;
+import org.glavo.oruto.charts.SankeyChartWidget;
 import org.glavo.oruto.charts.SankeyLink;
 import org.glavo.oruto.charts.SankeyModel;
 import org.glavo.oruto.charts.SankeyNode;
-import org.glavo.oruto.charts.SubplotGrid;
-import org.glavo.oruto.charts.TreemapChart;
+import org.glavo.oruto.charts.SubplotGridWidget;
+import org.glavo.oruto.charts.TreemapChartWidget;
 import org.glavo.oruto.charts.TreemapModel;
 import org.glavo.oruto.charts.TreemapNode;
 import org.glavo.oruto.charts.data.CategoryColumn;
@@ -192,7 +192,7 @@ final class ChartsPage {
                     .build();
         });
 
-        var chart = CartesianChart.controlled(model).onStats(stats::set).onExportPDF(exportChartPdf);
+        var chart = CartesianChartWidget.controlled(model).onStats(stats::set).onExportPDF(exportChartPdf);
         var decimationControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of(DecimationMode.AUTO, m.chModeAuto()),
                 SegmentOption.of(DecimationMode.LTTB, m.chModeLttb()),
@@ -240,8 +240,8 @@ final class ChartsPage {
                 .addTrace(BarTrace.of("POST", d.time, d.reqPost).id("post").color(Color.argb8(0xfff59e0b)))
                 .build());
 
-        var chartA = CartesianChart.of(trendModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
-        var chartB = CartesianChart.controlled(volumeModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
+        var chartA = CartesianChartWidget.of(trendModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
+        var chartB = CartesianChartWidget.controlled(volumeModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
 
         var barSwitch = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of(BarMode.GROUP, m.chBarGroup()),
@@ -287,7 +287,7 @@ final class ChartsPage {
                     .build();
         });
 
-        var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
+        var chart = CartesianChartWidget.controlled(model).onExportPDF(exportChartPdf);
         var paletteControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of("viridis", "Viridis"),
                 SegmentOption.of("plasma", "Plasma"),
@@ -304,14 +304,14 @@ final class ChartsPage {
     }
 
     // -------------------------------------------------------------------------
-    // Tab 1 — Finance & Subplots (Candlestick / OHLC + Bollinger + RangeSliderStrip)
+    // Tab 1 — Finance & Subplots (Candlestick / OHLC + Bollinger + RangeSliderStripWidget)
     // -------------------------------------------------------------------------
 
-    /// Builds Tab 1 featuring a pixel-aligned vertical SubplotGrid with Candlestick/OHLC and Volume.
+    /// Builds Tab 1 featuring a pixel-aligned vertical SubplotGridWidget with Candlestick/OHLC and Volume.
     private static Widget financeTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
         var f = finance();
         var candleStyle = Signal.of(CandlestickStyle.CANDLESTICK);
-        var gridRef = new AtomicReference<@Nullable SubplotGrid>();
+        var gridRef = new AtomicReference<@Nullable SubplotGridWidget>();
 
         var priceModel = Signal.computed(() -> CartesianPlotModel.builder()
                 .title(m.chFinancePrice())
@@ -337,13 +337,13 @@ final class ChartsPage {
                 .build();
 
         Consumer<Scene> exportGrid = fallback -> {
-            @Nullable SubplotGrid g = gridRef.get();
+            @Nullable SubplotGridWidget g = gridRef.get();
             exportChartPdf.accept(g != null ? g.snapshotScene(new Size(960, 560)) : fallback);
         };
 
-        var priceChart = CartesianChart.controlled(priceModel).onExportPDF(exportGrid);
-        var volumeChart = CartesianChart.of(volModel).onExportPDF(exportGrid);
-        var grid = SubplotGrid.vertical(priceChart, volumeChart)
+        var priceChart = CartesianChartWidget.controlled(priceModel).onExportPDF(exportGrid);
+        var volumeChart = CartesianChartWidget.of(volModel).onExportPDF(exportGrid);
+        var grid = SubplotGridWidget.vertical(priceChart, volumeChart)
                 .rowWeights(0.68f, 0.32f)
                 .sharedXAxes(true)
                 .sharedCrosshair(true)
@@ -390,7 +390,7 @@ final class ChartsPage {
                     .build();
         });
 
-        var heatChart = CartesianChart.controlled(heatModel).onExportPDF(exportChartPdf);
+        var heatChart = CartesianChartWidget.controlled(heatModel).onExportPDF(exportChartPdf);
         var scaleControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of("viridis", "Viridis"),
                 SegmentOption.of("plasma", "Plasma"),
@@ -434,9 +434,9 @@ final class ChartsPage {
 
         var pair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 FlexLayoutData.grow(1).applyTo(GalleryComponents.surfaceCard(
-                        BoxWidget.create().height(290f).child(CartesianChart.of(histModel).onExportPDF(exportChartPdf)))),
+                        BoxWidget.create().height(290f).child(CartesianChartWidget.of(histModel).onExportPDF(exportChartPdf)))),
                 FlexLayoutData.grow(1).applyTo(GalleryComponents.surfaceCard(
-                        BoxWidget.create().height(290f).child(CartesianChart.of(boxModel).onExportPDF(exportChartPdf)))));
+                        BoxWidget.create().height(290f).child(CartesianChartWidget.of(boxModel).onExportPDF(exportChartPdf)))));
 
         return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(heatCard, pair);
     }
@@ -529,7 +529,7 @@ final class ChartsPage {
                         .build();
             });
 
-            var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
+            var chart = CartesianChartWidget.controlled(model).onExportPDF(exportChartPdf);
             var toggleBtn = SwitchWidget.of(running, active ->
                     ActionButtonWidget.of(active ? m.chStreamPause() : m.chStreamStart(), () -> running.set(!running.peek()))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
@@ -571,7 +571,7 @@ final class ChartsPage {
                         .color(Color.argb8(0xff10b981)))
                 .build();
 
-        var chart = CartesianChart.of(model)
+        var chart = CartesianChartWidget.of(model)
                 .tool(ChartTool.BOX_SELECT)
                 .selection(selection)
                 .onExportPDF(exportChartPdf);
@@ -625,7 +625,7 @@ final class ChartsPage {
                 .addSlice(PieSlice.of("widgets", "Widgets & Charts", 14))
                 .addSlice(PieSlice.of("print", "Print & Web", 8))
                 .build());
-        var pieChart = PieChart.controlled(pieModel).onExportPDF(exportChartPdf);
+        var pieChart = PieChartWidget.controlled(pieModel).onExportPDF(exportChartPdf);
         var pieCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -647,7 +647,7 @@ final class ChartsPage {
                 .addTrace(PolarTrace.of("OpenGL 3.3", DoubleColumn.of(78, 84, 80, 94, 86, 88)).id("gl"))
                 .addTrace(PolarTrace.of("CPU Strips", DoubleColumn.of(62, 92, 70, 100, 98, 96)).id("cpu"))
                 .build());
-        var polarChart = PolarChart.controlled(polarModel).onExportPDF(exportChartPdf);
+        var polarChart = PolarChartWidget.controlled(polarModel).onExportPDF(exportChartPdf);
         var polarCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -677,7 +677,7 @@ final class ChartsPage {
         var wfCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         GalleryComponents.text(m.chWaterfallTitle(), 15f, 600, false),
-                        BoxWidget.create().height(280f).child(CartesianChart.of(wfModel).onExportPDF(exportChartPdf))));
+                        BoxWidget.create().height(280f).child(CartesianChartWidget.of(wfModel).onExportPDF(exportChartPdf))));
 
         // Contour: 2D analytic twin-peak scalar field with filled toggle, ColorScale selector, and PDF export.
         var cd = contourData();
@@ -698,7 +698,7 @@ final class ChartsPage {
                             .showColorBar(true).colorBarTitle("Z"))
                     .build();
         });
-        var contourChart = CartesianChart.controlled(contourModel).onExportPDF(exportChartPdf);
+        var contourChart = CartesianChartWidget.controlled(contourModel).onExportPDF(exportChartPdf);
         var contourControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
                 ToggleSwitchWidget.controlled(m.chContourFilled(), filledContour, filledContour::set),
@@ -747,7 +747,7 @@ final class ChartsPage {
                 .enableDrillDown(true)
                 .palette(ChartPalette.ORUTO_MODERN)
                 .build();
-        var treemap = TreemapChart.of(treemapModel).onExportPDF(exportChartPdf);
+        var treemap = TreemapChartWidget.of(treemapModel).onExportPDF(exportChartPdf);
         var treemapCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -776,7 +776,7 @@ final class ChartsPage {
                 .addLink(SankeyLink.of("scene", "cpu", 18))
                 .addLink(SankeyLink.of("scene", "pdf", 10))
                 .build();
-        var sankey = SankeyChart.of(sankeyModel).onExportPDF(exportChartPdf);
+        var sankey = SankeyChartWidget.of(sankeyModel).onExportPDF(exportChartPdf);
         var sankeyCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         GalleryComponents.text(m.chSankeyTitle(), 15f, 600, false),
@@ -1011,7 +1011,7 @@ final class ChartsPage {
             };
         });
 
-        var chart = Chart3D.controlled(modelSignal)
+        var chart = Chart3DWidget.controlled(modelSignal)
                 .onExportPDF(exportChartPdf)
                 .onHover(info -> {
                     if (info == null) {

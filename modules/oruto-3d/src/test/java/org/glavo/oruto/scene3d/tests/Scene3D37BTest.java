@@ -19,7 +19,7 @@ import org.glavo.oruto.scene3d.PerspectiveCamera;
 import org.glavo.oruto.scene3d.PickHit3D;
 import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.Software3DRasterizer;
-import org.glavo.oruto.scene3d.Viewport3D;
+import org.glavo.oruto.scene3d.Viewport3DWidget;
 import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Quat;
@@ -69,7 +69,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Comprehensive tests for Slice 37B: 3D math, primitives, OBJ parser, ray picking,
-/// software Z-buffer intersecting triangles, interactive Viewport3D, and GPU3DSceneRenderer.
+/// software Z-buffer intersecting triangles, interactive Viewport3DWidget, and GPU3DSceneRenderer.
 @NotNullByDefault
 class Scene3D37BTest {
     /// Verifies canonical [0, 1] depth projection, matrix inversion, quaternion slerp, and center ray unprojection.
@@ -256,7 +256,7 @@ class Scene3D37BTest {
     /// Selecting software explicitly must produce the same RGBA bytes as the lazy fallback.
     @Test void softwareViewportMatchesFallback() {
         var controller = new OrbitCameraController(Vec3.ZERO, 6.0f, 0f, 0f, 45f);
-        var viewport = Viewport3D.orbit(controller, camera ->
+        var viewport = Viewport3DWidget.orbit(controller, camera ->
                 new Scene3D(camera, LightRig3D.STUDIO_DEFAULT, Color.argb8(0xff3274a8), List.of()));
         try (var runtime = new UIRuntime()) {
             runtime.configureViewport(new Size(65, 40), 1f, Color.WHITE);
@@ -277,13 +277,13 @@ class Scene3D37BTest {
         }
     }
 
-    /// Tests Viewport3D orbit drag, scroll zoom, double-click reset, ray pick callback, and zero idle wakeups.
+    /// Tests Viewport3DWidget orbit drag, scroll zoom, double-click reset, ray pick callback, and zero idle wakeups.
     @Test
     void viewport3DInteractionAndIdleBudget() {
         var controller = new OrbitCameraController(Vec3.ZERO, 6.0f, 0.0f, 0.0f, 45f);
         Mesh3D cube = Primitives3D.cube(2.0f);
         var picked = new AtomicReference<@Nullable PickHit3D>();
-        var viewport = Viewport3D.orbit(controller, cam -> new Scene3D(
+        var viewport = Viewport3DWidget.orbit(controller, cam -> new Scene3D(
                 cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK,
                 List.of(Node3D.of("heroCube", cube, Material3D.DEFAULT_LIT, Mat4.IDENTITY))));
         viewport.onPick(picked::set);
@@ -292,7 +292,7 @@ class Scene3D37BTest {
             runtime.configureViewport(new Size(400f, 300f), 1f, Color.WHITE);
             runtime.mount(viewport, Environment.empty());
             runtime.commitFrame(1_000_000L);
-            assertEquals(0, runtime.activeTickers(), "Stationary Viewport3D must have 0 active tickers");
+            assertEquals(0, runtime.activeTickers(), "Stationary Viewport3DWidget must have 0 active tickers");
             long initialRev = viewport.surfaceChannel().viewRevision();
             assertTrue(initialRev > 0L);
 
@@ -488,7 +488,7 @@ class Scene3D37BTest {
         assertEquals(0, liveBuffers.get());
     }
 
-    /// Helper creating a pointer event for headless Viewport3D tests.
+    /// Helper creating a pointer event for headless Viewport3DWidget tests.
     private static PointerEvent pointer(PointerAction action, float x, float y, int button, int buttonsMask,
                                         float scrollY, long nanos, long surfaceGen, long commitVer) {
         return new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, action, x, y,

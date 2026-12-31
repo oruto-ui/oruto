@@ -123,7 +123,7 @@ public final class TabsWidget<K> extends Component implements org.glavo.oruto.co
                         .applyTo(SwitchWidget.of(current, page -> {
                             if (page.isEmpty()) return new Panel<>(null, this);
                             var item = page.get();
-                            return new Panel<>(item.key(), this).children(item.content().get()).semanticName(item.label());
+                            return new Panel<>(item.key(), this).children(item.content().get().materialize()).semanticName(item.label());
                         })));
         body.onNavigation(cx -> {
             if (cx.isDefaultPrevented()) return;

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.Objects;
 
-import static org.glavo.oruto.media.MediaControls.*;
+import static org.glavo.oruto.media.MediaControlsWidget.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Transport interactions use committed part geometry and a deterministic clock.
@@ -34,7 +34,7 @@ final class MediaControlsTest {
         /// Fullscreen invocation count.
         int calls;
         /// Target toolbar.
-        final MediaControls controls = MediaControls.of(player).onFullscreenToggle(() -> calls++);
+        final MediaControlsWidget controls = MediaControlsWidget.of(player).onFullscreenToggle(() -> calls++);
 
         /// Supplies a ten-second clip.
         Fixture() { player.open(MediaBackendSwitchingTest.CLIP); }
@@ -154,7 +154,7 @@ final class MediaControlsTest {
     /// The toolbar consumes its own taps and only a viewport double tap invokes fullscreen.
     @Test void viewport() {
         try (var f = new Fixture()) {
-            var view = MediaPlayerView.of(f.player).onFullscreenToggle(() -> f.calls++);
+            var view = MediaPlayerWidget.of(f.player).onFullscreenToggle(() -> f.calls++);
             f.ui.mount(view);
             f.ui.click(100, 45);
             f.ui.click(100, 45);
@@ -181,7 +181,7 @@ final class MediaControlsTest {
     /// Switching providers retires unsupported targets without remounting the player view.
     @Test void switching() {
         try (var f = new Fixture()) {
-            var view = MediaPlayerView.of(f.player);
+            var view = MediaPlayerWidget.of(f.player);
             f.ui.mount(view);
             f.ui.click(100, 40);
             assertEquals(MediaState.PLAYING, f.player.state().peek());

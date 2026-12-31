@@ -156,7 +156,7 @@ class WebVideoMediaBackendTest {
             surface.setNativeViewHost(slot);
             try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                var view = VideoView.of(player).fit(ImageFit.COVER);
+                var view = VideoWidget.of(player).fit(ImageFit.COVER);
                 var root = StackWidget.create().children(view);
                 session.mount(root);
                 assertEquals(List.of("fit cover", "volume 0.6", "muted true", "rate 1.5", "loop true",
@@ -206,7 +206,7 @@ class WebVideoMediaBackendTest {
                 assertEquals("stop", slot.calls.get(slot.calls.size() - 2));
                 player.stop();
                 slot.calls.clear();
-                session.mount(VideoView.of(player));
+                session.mount(VideoWidget.of(player));
                 assertFalse(slot.calls.contains("file 3"));
                 player.play();
                 assertEquals(List.of("file 3", "play"), slot.calls.subList(slot.calls.size() - 2, slot.calls.size()));

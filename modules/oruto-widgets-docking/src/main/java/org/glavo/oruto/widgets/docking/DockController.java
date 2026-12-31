@@ -87,7 +87,7 @@ public final class DockController {
         if (existing != null) return existing;
         var descriptor = panels.get(panelId);
         if (descriptor == null) return null;
-        Widget content = Objects.requireNonNull(descriptor.contentBuilder().get(), "panel content");
+        Widget content = Objects.requireNonNull(descriptor.contentBuilder().get(), "panel content").materialize();
         var movable = new MovableContent(content);
         movableSlots.put(panelId, movable);
         return movable;

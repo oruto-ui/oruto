@@ -71,7 +71,7 @@ import org.glavo.oruto.scene3d.Node3D;
 import org.glavo.oruto.scene3d.OrbitCameraController;
 import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.Texture3D;
-import org.glavo.oruto.scene3d.Viewport3D;
+import org.glavo.oruto.scene3d.Viewport3DWidget;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3D;
@@ -118,7 +118,7 @@ final class GraphicsStudioTabs {
     /// Utility container only.
     private GraphicsStudioTabs() {}
 
-    /// Builds the 3D & Vector studio tab containing Viewport3D, SVG Studio, and Bezier lab.
+    /// Builds the 3D & Vector studio tab containing Viewport3DWidget, SVG Studio, and Bezier lab.
     static Widget studioTab(GalleryState state, PDFExportOptions pdfOptions) {
         return FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(viewport3DCard(state), svgStudioCard(state, pdfOptions), vectorLabCard(state));
@@ -188,7 +188,7 @@ final class GraphicsStudioTabs {
                                     groupRot.multiply(Mat4.translation(1.55f, 0.95f, 0.65f)))));
         };
 
-        var viewport = Viewport3D.orbit(controller, buildScene);
+        var viewport = Viewport3DWidget.orbit(controller, buildScene);
         viewport.preferHardwareGPU(useGpu3d.peek());
         viewport.onPick(hit -> {
             if (hit == null) {
@@ -240,12 +240,12 @@ final class GraphicsStudioTabs {
         /// Rotation angle in radians.
         private final org.glavo.oruto.base.reactive.FloatSignal angle;
         /// Wrapped 3D viewport invalidated when {@link #angle} updates.
-        private final Viewport3D viewport;
+        private final Viewport3DWidget viewport;
         /// Previous frame timestamp for delta clamping.
         private long lastNanos = -1L;
 
         /// Wraps {@code viewport} with optional ticker-driven rotation.
-        AutoRotate3DHost(BooleanSignal active, org.glavo.oruto.base.reactive.FloatSignal angle, Viewport3D viewport) {
+        AutoRotate3DHost(BooleanSignal active, org.glavo.oruto.base.reactive.FloatSignal angle, Viewport3DWidget viewport) {
             this.active = active;
             this.angle = angle;
             this.viewport = viewport;
@@ -292,7 +292,7 @@ final class GraphicsStudioTabs {
             });
         }
 
-        /// Passes full container size straight through to the inner {@link Viewport3D}.
+        /// Passes full container size straight through to the inner {@link Viewport3DWidget}.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 480f;

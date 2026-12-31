@@ -78,7 +78,7 @@ class WebVideoNativeViewTest {
                 assertNotNull(video.queryCapability(WebVideoSlotCapability.class));
             }
             player.open(MediaSource.ofBytes(bytes, "video/mp4"));
-            session.mount(BoxWidget.create().style(s -> s.paddingInline(10).paddingBlock(8)).child(VideoView.of(player)));
+            session.mount(BoxWidget.create().style(s -> s.paddingInline(10).paddingBlock(8)).child(VideoWidget.of(player)));
             run(host, () -> {
                 try (var tab = new WebProbe(host); var client = HttpClient.newHttpClient()) {
                     tab.await("hello");
@@ -154,7 +154,7 @@ class WebVideoNativeViewTest {
                     assertEquals(404, browser.fetch(restarted, false, null).statusCode());
                     host.eventLoop().post(() -> {
                         player.open(MediaSource.of(directory.resolve("absent.mp4")));
-                        session.mount(VideoView.of(player));
+                        session.mount(VideoWidget.of(player));
                     });
                     until(host, () -> player.state().get() == MediaState.ERROR);
                     assertEquals(MediaErrorCode.IO_ERROR, call(host, () -> Objects.requireNonNull(player.error().get()).code()));

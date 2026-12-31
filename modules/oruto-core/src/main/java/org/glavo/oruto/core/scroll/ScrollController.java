@@ -35,6 +35,11 @@ public final class ScrollController {
     /// Whether commands currently reach a viewport.
     public boolean isAttached() { return position != null; }
 
+    /// Returns the currently attached {@link ScrollableViewport}, or {@code null} if detached or non-viewport.
+    public @Nullable ScrollableViewport attachedViewport() {
+        return position != null && position.ownerWidget() instanceof ScrollableViewport viewport ? viewport : null;
+    }
+
     /// The most recent detached seek.
     public double initialOffset() { return initialOffset; }
 

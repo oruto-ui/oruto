@@ -5,31 +5,43 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Immutable declarative description for {@link CanvasMinimapWidget}.
 @NotNullByDefault
 public final class CanvasMinimap extends AbstractWidgetSpec<CanvasMinimap> {
-    /// Target main view whose camera this minimap mirrors.
-    private final CanvasViewWidget target;
+    /// Optional direct retained target view.
+    private final @Nullable CanvasViewWidget target;
+    /// Optional decoupled canvas controller target.
+    private final @Nullable CanvasController controller;
 
     /// Full immutable constructor.
-    private CanvasMinimap(WidgetModifiers modifiers, CanvasViewWidget target) {
+    private CanvasMinimap(WidgetModifiers modifiers, @Nullable CanvasViewWidget target,
+                          @Nullable CanvasController controller) {
         super(modifiers);
-        this.target = Objects.requireNonNull(target, "target");
+        this.target = target;
+        this.controller = controller;
     }
 
-    /// Creates a declarative overview minimap linked to {@code target}.
+    /// Creates a declarative overview minimap linked to {@code controller}.
+    public static CanvasMinimap of(CanvasController controller) {
+        return new CanvasMinimap(WidgetModifiers.EMPTY, null, Objects.requireNonNull(controller, "controller"));
+    }
+
+    /// Creates a declarative overview minimap linked directly to {@code target}.
     public static CanvasMinimap of(CanvasViewWidget target) {
-        return new CanvasMinimap(WidgetModifiers.EMPTY, target);
+        return new CanvasMinimap(WidgetModifiers.EMPTY, Objects.requireNonNull(target, "target"), null);
     }
 
     @Override
     protected CanvasMinimap withModifiers(WidgetModifiers next) {
-        return new CanvasMinimap(next, target);
+        return new CanvasMinimap(next, target, controller);
     }
 
     @Override
     protected Widget createWidget() {
-        return new CanvasMinimapWidget(target);
+        return controller != null
+                ? new CanvasMinimapWidget(controller)
+                : new CanvasMinimapWidget(Objects.requireNonNull(target));
     }
 }

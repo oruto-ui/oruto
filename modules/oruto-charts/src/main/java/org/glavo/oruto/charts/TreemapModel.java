@@ -7,7 +7,7 @@ import java.util.function.DoubleFunction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable specification for a squarified {@link TreemapChart}.
+/// Immutable specification for a squarified {@link TreemapChartWidget}.
 @NotNullByDefault
 public final class TreemapModel {
     private final String title;

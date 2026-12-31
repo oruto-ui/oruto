@@ -84,7 +84,7 @@ final class MediaPage extends Component {
             if (ui.isClosed()) player.close();
             else ui.scheduleAfterCommit(player::close);
         });
-        var view = MediaPlayerView.of(player).pauseOnUnmount(false);
+        var view = MediaPlayerWidget.of(player).pauseOnUnmount(false);
         var sample = timeline();
         Runnable reset = () -> {
             if (!player.backendId().equals(preview.id())) player.switchBackend(preview);
@@ -186,7 +186,7 @@ final class MediaPage extends Component {
     }
 
     /// Changes the image transform without reopening the source.
-    private Widget mode(MediaPlayerView view, ImageFit value, String title) {
+    private Widget mode(MediaPlayerWidget view, ImageFit value, String title) {
         return new FilterChip(Signal.computed(() -> fit.get() == value), title, () -> {
             fit.set(value);
             view.fit(value);

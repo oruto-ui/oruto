@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 /// Routes a terminal's keyboard and pointer stream to local selection or the guest's active protocol.
 /// A behavior instance belongs to one view.
 @NotNullByDefault
-public final class TerminalViewBehavior implements ControlBehavior<TerminalView> {
+public final class TerminalViewBehavior implements ControlBehavior<TerminalWidget> {
     /// Captured logical pointer.
     private int pointer = -1;
     /// Guest button number while forwarding a mouse press.
@@ -35,12 +35,12 @@ public final class TerminalViewBehavior implements ControlBehavior<TerminalView>
     }
 
     /// Maps a hit to a one-cell-wide grid position.
-    private static int col(TerminalView c, float x) {
+    private static int col(TerminalWidget c, float x) {
         return Math.clamp((int) (x / c.cellWidth()), 0, c.snapshot().columns() - 1);
     }
 
     /// Clamps captured pointer motion to the visible rows.
-    private static int row(TerminalView c, float y) {
+    private static int row(TerminalWidget c, float y) {
         return Math.clamp((int) (y / c.cellHeight()), 0, c.snapshot().rows() - 1);
     }
 
@@ -51,10 +51,10 @@ public final class TerminalViewBehavior implements ControlBehavior<TerminalView>
     }
 
     /// The guest gets first refusal on wheel events before the shared scroll driver.
-    void wheel(TerminalView c, RoutedEventContext<PointerEvent> cx) {
+    void wheel(TerminalWidget c, RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
         if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented() || !cx.hasRemainingScroll()
-                || !report(c.snapshot(), event.modifiersMask()) || cx.targetPartId() == TerminalView.SCROLLBAR) return;
+                || !report(c.snapshot(), event.modifiersMask()) || cx.targetPartId() == TerminalWidget.SCROLLBAR) return;
         int code = cx.remainingScrollY() != 0 ? (cx.remainingScrollY() < 0 ? 64 : 65)
                 : (cx.remainingScrollX() < 0 ? 66 : 67);
         c.session().sendMouse(code, col(c, cx.localX()), row(c, cx.localY()), false, event.modifiersMask());
@@ -63,7 +63,7 @@ public final class TerminalViewBehavior implements ControlBehavior<TerminalView>
     }
 
     /// Captures one physical press and keeps its route stable across the viewport.
-    @Override public void pointer(TerminalView c, RoutedEventContext<PointerEvent> cx) {
+    @Override public void pointer(TerminalWidget c, RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
         var action = e.action();
         if (action == PointerAction.SCROLL || pointer != -1 && pointer != e.pointerId()) return;
@@ -72,7 +72,7 @@ public final class TerminalViewBehavior implements ControlBehavior<TerminalView>
         var dispatcher = c.runtime().inputDispatcher();
         if (action == PointerAction.DOWN) {
             c.requestFocus();
-            if (cx.targetPartId() == TerminalView.SCROLLBAR) {
+            if (cx.targetPartId() == TerminalWidget.SCROLLBAR) {
                 scrolling = true;
                 var thumb = c.thumb();
                 grab = thumb.contains(cx.localX(), cx.localY()) ? cx.localY() - thumb.y() : thumb.height() / 2;
@@ -107,14 +107,14 @@ public final class TerminalViewBehavior implements ControlBehavior<TerminalView>
     }
 
     /// Maps bounded thumb travel to retained history.
-    private void dragThumb(TerminalView c, float y) {
+    private void dragThumb(TerminalWidget c, float y) {
         var pos = c.verticalScrollPosition();
         double track = c.trackHeight() - c.thumb().height();
         if (track > 0) pos.jumpTo((y - grab) * pos.maxScrollExtent() / track);
     }
 
     /// Preserves Ctrl+C as interrupt when no text is selected.
-    @Override public void key(TerminalView c, RoutedEventContext<KeyEvent> cx) {
+    @Override public void key(TerminalWidget c, RoutedEventContext<KeyEvent> cx) {
         var event = cx.event();
         var key = event.physicalKey();
         int mods = event.modifiersMask();
@@ -134,8 +134,8 @@ public final class TerminalViewBehavior implements ControlBehavior<TerminalView>
     }
 
     /// Supports keyboard-equivalent text insertion and accessible scrolling.
-    @Override public boolean perform(TerminalView c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
-        if (part == TerminalView.SCROLLBAR) {
+    @Override public boolean perform(TerminalWidget c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
+        if (part == TerminalWidget.SCROLLBAR) {
             var axis = c.verticalScrollPosition();
             if (action == SemanticAction.SET_VALUE && arg instanceof Number n) axis.jumpTo(n.doubleValue());
             else if (action == SemanticAction.INCREMENT) return axis.scrollBy(c.cellHeight());

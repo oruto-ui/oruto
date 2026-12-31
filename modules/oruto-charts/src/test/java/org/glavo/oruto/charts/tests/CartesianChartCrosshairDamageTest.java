@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.charts.CartesianChart;
+import org.glavo.oruto.charts.CartesianChartWidget;
 import org.glavo.oruto.charts.CartesianPlotModel;
 import org.glavo.oruto.charts.data.DoubleColumn;
 import org.glavo.oruto.charts.trace.LineTrace;
@@ -13,7 +13,7 @@ import org.glavo.oruto.scene.tree.SceneDamage;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Verifies that moving the hover crosshair on a dense {@link CartesianChart} reuses the cached
+/// Verifies that moving the hover crosshair on a dense {@link CartesianChartWidget} reuses the cached
 /// static background {@code DisplayList} and yields a narrow multi-rect {@link DamageRegion}.
 @NotNullByDefault
 final class CartesianChartCrosshairDamageTest {
@@ -38,7 +38,7 @@ final class CartesianChartCrosshairDamageTest {
                 .build();
 
         try (var app = ChartTestSupport.host(800f, 500f)) {
-            var chart = CartesianChart.of(model);
+            var chart = CartesianChartWidget.of(model);
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
 

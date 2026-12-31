@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.docking;
 
 import java.util.Objects;
 import java.util.function.Supplier;
-import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -15,7 +15,7 @@ public record DockPanel(
         @Nullable StandardIcon icon,
         boolean closable,
         boolean floatable,
-        Supplier<Widget> contentBuilder) {
+        Supplier<? extends WidgetSource> contentBuilder) {
     /// Validates required panel metadata and content factory.
     public DockPanel {
         Objects.requireNonNull(id, "id");
@@ -24,7 +24,7 @@ public record DockPanel(
     }
 
     /// Creates a closable, floatable panel with the given title and content builder.
-    public static DockPanel of(String id, String title, Supplier<Widget> contentBuilder) {
+    public static DockPanel of(String id, String title, Supplier<? extends WidgetSource> contentBuilder) {
         return new DockPanel(id, title, null, true, true, contentBuilder);
     }
 }

@@ -7,6 +7,7 @@ import java.util.function.Function;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
@@ -23,7 +24,7 @@ public final class VirtualGrid<T> extends AbstractWidgetSpec<VirtualGrid<T>> {
     /// Stable key extractor.
     private final Function<? super T, ?> keyExtractor;
     /// Cell widget factory.
-    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> cellBuilder;
+    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> cellBuilder;
     /// Fixed cell width.
     private final float cellWidth;
     /// Fixed cell height.
@@ -48,7 +49,7 @@ public final class VirtualGrid<T> extends AbstractWidgetSpec<VirtualGrid<T>> {
             WidgetModifiers modifiers,
             ReadableSignal<List<T>> items,
             Function<? super T, ?> keyExtractor,
-            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> cellBuilder,
+            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> cellBuilder,
             float cellWidth,
             float cellHeight,
             float columnGap,
@@ -78,7 +79,7 @@ public final class VirtualGrid<T> extends AbstractWidgetSpec<VirtualGrid<T>> {
     public static <T> VirtualGrid<T> of(
             ReadableSignal<List<T>> items,
             Function<? super T, ?> keyExtractor,
-            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> cellBuilder,
+            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> cellBuilder,
             float cellWidth,
             float cellHeight
     ) {
@@ -131,7 +132,8 @@ public final class VirtualGrid<T> extends AbstractWidgetSpec<VirtualGrid<T>> {
     @Override
     protected Widget createWidget() {
         var sel = selection != null ? selection : new SelectionModel<>(SelectionMode.SINGLE);
-        var grid = new VirtualGridWidget<>(items, keyExtractor, cellBuilder, cellWidth, cellHeight,
+        var grid = new VirtualGridWidget<>(items, keyExtractor,
+                (item, idx) -> cellBuilder.apply(item, idx).materialize(), cellWidth, cellHeight,
                 columnGap, rowGap, fixedColumns, overscanExtent, maxRealizationsPerCommit, sel);
         if (controller != null) grid.controller(controller);
         return grid;

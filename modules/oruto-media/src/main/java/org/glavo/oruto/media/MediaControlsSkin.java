@@ -16,23 +16,23 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.glavo.oruto.media.MediaControls.*;
+import static org.glavo.oruto.media.MediaControlsWidget.*;
 import static org.glavo.oruto.media.MediaControlsBehavior.seconds;
 
 /// Compact transport strip with a flexible timeline and font-independent icons.
 @NotNullByDefault
-public final class MediaControlsSkin implements ControlSkin<MediaControls> {
+public final class MediaControlsSkin implements ControlSkin<MediaControlsWidget> {
     /// Default horizontal toolbar.
     public MediaControlsSkin() {}
 
     /// Prefers enough width for a full time code.
-    @Override public LayoutMetrics measure(MediaControls c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(MediaControlsWidget c, LayoutContext cx, BoxConstraints limits) {
         var size = limits.constrain(new Size(640, 48));
         return LayoutMetrics.of(size.width(), size.height());
     }
 
     /// The timeline can shrink before the command targets.
-    @Override public float intrinsic(MediaControls c, IntrinsicKind kind, float crossExtent) {
+    @Override public float intrinsic(MediaControlsWidget c, IntrinsicKind kind, float crossExtent) {
         return switch (kind) {
             case MIN_INLINE -> 280;
             case MAX_INLINE -> 640;
@@ -44,7 +44,7 @@ public final class MediaControlsSkin implements ControlSkin<MediaControls> {
     private static float timeWidth(Rect box) { return box.width() >= 510 ? 136 : 0; }
 
     /// Shares one set of bounds between the painter and the input and accessibility trees.
-    @Override public @Unmodifiable List<SubPart> subParts(MediaControls c, Rect box) {
+    @Override public @Unmodifiable List<SubPart> subParts(MediaControlsWidget c, Rect box) {
         if (box.isEmpty()) return List.of();
         var p = c.player();
         var caps = p.capabilities();
@@ -86,7 +86,7 @@ public final class MediaControlsSkin implements ControlSkin<MediaControls> {
     }
 
     /// Draws an opaque strip in high contrast mode.
-    @Override public void paint(MediaControls c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(MediaControlsWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         boolean contrast = c.environment().get(Environment.HIGH_CONTRAST);
         canvas.fillRoundedRect(RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 12),
@@ -97,7 +97,7 @@ public final class MediaControlsSkin implements ControlSkin<MediaControls> {
     }
 
     /// Applies part style overrides to the corresponding command or range.
-    private static void paintPart(MediaControls c, Canvas canvas, SubPart part, boolean contrast, float timestamp) {
+    private static void paintPart(MediaControlsWidget c, Canvas canvas, SubPart part, boolean contrast, float timestamp) {
         var r = part.localBounds();
         var id = part.id();
         int state = c.partPseudoStateMask(id);
@@ -142,14 +142,14 @@ public final class MediaControlsSkin implements ControlSkin<MediaControls> {
     private static String two(int n) { return n < 10 ? "0" + n : Integer.toString(n); }
 
     /// Centers labels if the host supplied a fallback chain.
-    private static void label(MediaControls c, Canvas canvas, Rect r, String text, Brush ink) {
+    private static void label(MediaControlsWidget c, Canvas canvas, Rect r, String text, Brush ink) {
         @Nullable var line = c.label(text);
         if (line != null) canvas.withClip(r, clip -> clip.drawGlyphRuns(line.glyphRuns(),
                 r.centerX() - line.extent().width() / 2, r.centerY() - line.extent().height() / 2, ink));
     }
 
     /// Constructs transport glyphs from filled silhouettes and round-ended strokes.
-    private static void icon(MediaControls c, Canvas canvas, PartId id, float x, float y, Brush ink) {
+    private static void icon(MediaControlsWidget c, Canvas canvas, PartId id, float x, float y, Brush ink) {
         var path = Path.builder();
         if (id == PLAY_PAUSE && c.player().state().peek().isActive()) {
             path.addRect(new Rect(x - 6, y - 7, 4, 14)).addRect(new Rect(x + 2, y - 7, 4, 14));

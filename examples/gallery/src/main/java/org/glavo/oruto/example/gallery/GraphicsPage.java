@@ -73,7 +73,7 @@ import org.glavo.oruto.scene3d.Node3D;
 import org.glavo.oruto.scene3d.OrbitCameraController;
 import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.Texture3D;
-import org.glavo.oruto.scene3d.Viewport3D;
+import org.glavo.oruto.scene3d.Viewport3DWidget;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3D;

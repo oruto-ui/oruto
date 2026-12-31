@@ -8,7 +8,7 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.scene3d.LightRig3D;
 import org.glavo.oruto.scene3d.OrbitCameraController;
 import org.glavo.oruto.scene3d.Scene3D;
-import org.glavo.oruto.scene3d.Viewport3D;
+import org.glavo.oruto.scene3d.Viewport3DWidget;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -20,12 +20,12 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class Viewport3DScaleGestureTest {
     /// Uses an empty scene to isolate camera input from picking.
-    private static Viewport3D viewport(OrbitCameraController camera) {
-        return Viewport3D.orbit(camera, cam -> new Scene3D(cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK, List.of()));
+    private static Viewport3DWidget viewport(OrbitCameraController camera) {
+        return Viewport3DWidget.orbit(camera, cam -> new Scene3D(cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK, List.of()));
     }
 
     /// Publishes the viewport's input geometry.
-    private static UIRuntime mount(Viewport3D viewport) {
+    private static UIRuntime mount(Viewport3DWidget viewport) {
         var ui = new UIRuntime();
         ui.configureViewport(new Size(400, 300), 1, Color.WHITE);
         ui.mount(viewport);

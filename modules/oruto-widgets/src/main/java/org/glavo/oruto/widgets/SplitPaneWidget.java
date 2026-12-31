@@ -55,7 +55,7 @@ public final class SplitPaneWidget extends ContainerWidget {
         Widget[] nodes = new Widget[2*n-1];
         for (int i = 0; i < n; i++) {
             weights[i] = (float)(items.get(i).initialWeight() / sum);
-            nodes[2*i] = BoxWidget.create().clipContent(true).child(items.get(i).content());
+            nodes[2*i] = BoxWidget.create().clipContent(true).child(items.get(i).content().materialize());
             if (i > 0) nodes[2*i-1] = new Divider(this, i-1);
         }
         defaults = weights.clone();

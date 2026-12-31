@@ -110,7 +110,7 @@ public class WebViewCoreTest {
             session.commit();
             assertNotNull(engine.lastPointer());
             assertNotNull(session.resolveExternalPixelFrame(channel.popupId()));
-            var osr = (OSRWebViewHost) view.children().getFirst();
+            var osr = (OSRWebViewHostWidget) view.children().getFirst();
             assertEquals(CursorShape.TEXT, osr.cursorShape(false, false));
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 2));
             assertNotNull(engine.lastKey());
@@ -174,7 +174,7 @@ public class WebViewCoreTest {
         }
     }
 
-    /// Verifies OSRWebViewHost releases pointer capture on unmount, ignores off-thread cursor updates after unmount,
+    /// Verifies OSRWebViewHostWidget releases pointer capture on unmount, ignores off-thread cursor updates after unmount,
     /// and WebViewWidget closes internally created controllers on disposal.
     @Test void unmountCaptureAndCursorSafetyAndIframeBase() {
         var provider = new MockOSRWebViewEngine.Provider();
@@ -188,7 +188,7 @@ public class WebViewCoreTest {
             assertDoesNotThrow(() -> controller.onMessageFromJs("chan", "ignored"));
 
             session.mount(widget);
-            var osr = (OSRWebViewHost) widget.children().getFirst();
+            var osr = (OSRWebViewHostWidget) widget.children().getFirst();
             session.onPointerEvent(new HostPointerEvent(7, HostPointerKind.MOUSE, HostPointerAction.DOWN,
                     10, 10, 0, 0, 1, 1, 0, 1));
             session.commit();

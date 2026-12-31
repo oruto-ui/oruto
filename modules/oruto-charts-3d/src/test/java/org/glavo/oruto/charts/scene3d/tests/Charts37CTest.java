@@ -2,7 +2,7 @@ package org.glavo.oruto.charts.scene3d.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.charts.scene3d.Chart3D;
+import org.glavo.oruto.charts.scene3d.Chart3DWidget;
 import org.glavo.oruto.charts.scene3d.Hover3DInfo;
 import org.glavo.oruto.charts.scene3d.Plot3DModel;
 import org.glavo.oruto.charts.scene3d.Plot3DSpace;
@@ -96,7 +96,7 @@ final class Charts37CTest {
                         .opacity(0.9f))
                 .build();
 
-        var chart = Chart3D.of(model);
+        var chart = Chart3DWidget.of(model);
         try (var app = ChartTestSupport.host(640, 480)) {
             app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
@@ -162,12 +162,12 @@ final class Charts37CTest {
                 .visible(false);
         var model = Plot3DModel.builder().addTrace(trace).addTrace(hiddenTrace).showGridWalls(false).build();
         var hovered = new AtomicReference<@Nullable Hover3DInfo>();
-        var chart = Chart3D.of(model).onHover(hovered::set);
+        var chart = Chart3DWidget.of(model).onHover(hovered::set);
 
         try (var app = ChartTestSupport.host(640, 480)) {
             app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
-            assertEquals(Set.of("hidden-trace"), chart.hiddenTraceIds(), "Chart3D must honor initiallyVisible(false)");
+            assertEquals(Set.of("hidden-trace"), chart.hiddenTraceIds(), "Chart3DWidget must honor initiallyVisible(false)");
             // View straight down the Z axis so the surrounding radius-2 helix cannot occlude center point #25.
             chart.viewTop();
             app.commit();
@@ -199,7 +199,7 @@ final class Charts37CTest {
                         DoubleColumn.of(0.0, 1.0, 0.0, 2.0, 3.0))
                         .colorColumn(DoubleColumn.of(0.0, 1.0, 2.0, 3.0, 4.0), ColorScale.PLASMA))
                 .build();
-        var chart = Chart3D.of(model);
+        var chart = Chart3DWidget.of(model);
         try (var app = ChartTestSupport.host(480, 360)) {
             app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
@@ -230,10 +230,10 @@ final class Charts37CTest {
     @Test
     void pdfExportRoundTrip() {
         var model = Plot3DModel.builder()
-                .title("Chart3D PDF Proof")
+                .title("Chart3DWidget PDF Proof")
                 .addTrace(Surface3DTrace.of("Wave", 8, 8, DoubleColumn.range(0.0, 0.25, 64)))
                 .build();
-        var chart = Chart3D.of(model);
+        var chart = Chart3DWidget.of(model);
         try (var app = ChartTestSupport.host(640, 480)) {
             app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
@@ -260,7 +260,7 @@ final class Charts37CTest {
         }
     }
 
-    /// Confirms stationary Chart3D mounts cleanly across Light, Dark, and High-Contrast themes with 0 active tickers.
+    /// Confirms stationary Chart3DWidget mounts cleanly across Light, Dark, and High-Contrast themes with 0 active tickers.
     @Test
     void themeSafetyAndZeroIdleWakeups() {
         var model = Plot3DModel.builder()
@@ -268,11 +268,11 @@ final class Charts37CTest {
                 .addTrace(Surface3DTrace.of("Grid", 6, 6, DoubleColumn.range(0.0, 0.5, 36)))
                 .build();
         for (Theme theme : List.of(Themes.light(), Themes.dark(), Themes.highContrast())) {
-            var chart = Chart3D.of(model);
+            var chart = Chart3DWidget.of(model);
             try (var app = ChartTestSupport.host(520, 380)) {
                 app.mount(ChartTestSupport.withEnv(chart, theme));
                 app.commit();
-                assertEquals(0, app.runtime().activeTickers(), "Stationary Chart3D must have 0 active tickers");
+                assertEquals(0, app.runtime().activeTickers(), "Stationary Chart3DWidget must have 0 active tickers");
                 chart.viewTop();
                 chart.viewFront();
                 chart.viewIsometric();

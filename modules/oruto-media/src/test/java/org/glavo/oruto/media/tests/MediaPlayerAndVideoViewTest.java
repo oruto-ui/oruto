@@ -342,7 +342,7 @@ class MediaPlayerAndVideoViewTest {
         try (var player = player(backend);
              var platform = HeadlessTestPlatform.create(new Size(200, 200), 1, Color.BLACK)) {
             var poster = new ImageHandle(new ImageResourceId(1), new Size(1, 1));
-            var view = VideoView.of(player).poster(poster);
+            var view = VideoWidget.of(player).poster(poster);
             var resources = resources(player, poster);
             platform.mount(view);
             assertNotNull(platform.findByRoleAndName(SemanticRole.IMAGE, "Video"));
@@ -402,7 +402,7 @@ class MediaPlayerAndVideoViewTest {
              var platform = HeadlessTestPlatform.create(new Size(240, 240), 1, Color.BLACK)) {
             player.open(CLIP);
             player.seekTo(Duration.ZERO);
-            var view = VideoView.of(player).fit(ImageFit.COVER);
+            var view = VideoWidget.of(player).fit(ImageFit.COVER);
             platform.mount(BoxWidget.create().style(s -> s.paddingInline(20).paddingBlock(20)).child(view));
             var poster = new ImageHandle(new ImageResourceId(1), new Size(1, 1));
             try (var pixels = platform.renderPixels(resources(player, poster))) {
@@ -420,7 +420,7 @@ class MediaPlayerAndVideoViewTest {
         try (var player = player(backend);
              var platform = HeadlessTestPlatform.create(new Size(400, 400), 1, Color.BLACK)) {
             var visible = Signal.ofBoolean(true);
-            var view = VideoView.of(player);
+            var view = VideoWidget.of(player);
             platform.mount(StackWidget.create().children(ShowWidget.when(visible, () -> view)));
             assertEquals(320, Objects.requireNonNull(view.layoutGeometry()).metrics().width());
             player.open(CLIP);
@@ -443,7 +443,7 @@ class MediaPlayerAndVideoViewTest {
         try (var player = player(backend);
              var platform = HeadlessTestPlatform.create(new Size(200, 200), 1, Color.BLACK)) {
             var env = Environment.empty().with(Environment.UI_EXECUTOR, queue);
-            var view = VideoView.of(player).pauseOnUnmount(false);
+            var view = VideoWidget.of(player).pauseOnUnmount(false);
             player.open(CLIP);
             player.play();
             platform.mount(view, env);
@@ -456,7 +456,7 @@ class MediaPlayerAndVideoViewTest {
             platform.mount(view.pauseOnUnmount(true), env);
             queue.drain();
             assertNull(platform.commit());
-            platform.mount(VideoView.of(player), env);
+            platform.mount(VideoWidget.of(player), env);
             assertEquals(MediaState.PLAYING, player.state().get());
             backend.lastSession().advance(Duration.ofSeconds(1));
             assertEquals(1, queue.tasks.size());

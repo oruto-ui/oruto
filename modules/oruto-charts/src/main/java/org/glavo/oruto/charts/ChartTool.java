@@ -2,7 +2,7 @@ package org.glavo.oruto.charts;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Primary drag interaction tool active inside a {@link CartesianChart} plot area.
+/// Primary drag interaction tool active inside a {@link CartesianChartWidget} plot area.
 @NotNullByDefault
 public enum ChartTool {
     /// Dragging draws a selection rectangle to perform smart 1D/2D zoom.

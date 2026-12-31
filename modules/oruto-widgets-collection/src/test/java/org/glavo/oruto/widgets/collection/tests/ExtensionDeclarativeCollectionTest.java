@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.widgets.collection.TreeDataSource;
 import org.glavo.oruto.widgets.collection.VirtualGrid;
@@ -19,7 +20,7 @@ final class ExtensionDeclarativeCollectionTest {
     @Test
     void virtualGridAndVirtualTreeMaterializeIndependently() {
         var items = Signal.of(List.of("a", "b", "c"));
-        var gridSpec = VirtualGrid.of(items, s -> s, (sig, _) -> TextWidget.bind(sig::get), 80f, 40f)
+        var gridSpec = VirtualGrid.of(items, s -> s, (sig, _) -> Text.of(sig), 80f, 40f)
                 .gap(4f, 6f)
                 .fixedColumns(2);
         var g1 = assertInstanceOf(VirtualGridWidget.class, gridSpec.materialize());

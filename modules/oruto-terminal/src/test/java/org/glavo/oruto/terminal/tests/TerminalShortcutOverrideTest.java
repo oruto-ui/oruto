@@ -17,14 +17,14 @@ import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.terminal.TerminalSession;
-import org.glavo.oruto.terminal.TerminalView;
+import org.glavo.oruto.terminal.TerminalWidget;
 import org.glavo.oruto.terminal.spi.TerminalTransport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Verifies {@link TerminalView} preempts window accelerators for shell control chords (`Ctrl+C`, `Ctrl+Z`, etc.).
+/// Verifies {@link TerminalWidget} preempts window accelerators for shell control chords (`Ctrl+C`, `Ctrl+Z`, etc.).
 @NotNullByDefault
 final class TerminalShortcutOverrideTest {
     /// Captures written bytes without spawning a reader thread.
@@ -57,14 +57,14 @@ final class TerminalShortcutOverrideTest {
         }
     }
 
-    /// Focused TerminalView intercepts Ctrl+C and Ctrl+Z ahead of window accelerators and sends control bytes.
+    /// Focused TerminalWidget intercepts Ctrl+C and Ctrl+Z ahead of window accelerators and sends control bytes.
     @Test void terminalPreemptsGlobalCopyAndUndo() throws IOException {
         var copyHits = new AtomicInteger();
         var undoHits = new AtomicInteger();
         var transport = new RecordingTransport();
         try (var session = new TerminalSession(transport, 80, 24, 100);
              var ui = new UIRuntime()) {
-            var terminal = TerminalView.of(session);
+            var terminal = TerminalWidget.of(session);
             var root = BoxWidget.create().child(terminal);
             root.fixedSize(400, 300);
             root.accelerator(KeyboardAccelerator.primary(PhysicalKey.C), () -> true, copyHits::incrementAndGet);

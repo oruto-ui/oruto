@@ -30,7 +30,14 @@ final class DeclarativePruningGuardrailsTest {
             "org/glavo/oruto/widgets/editor",
             "org/glavo/oruto/widgets/svg",
             "org/glavo/oruto/widgets/docking",
-            "org/glavo/oruto/canvas"
+            "org/glavo/oruto/canvas",
+            "org/glavo/oruto/webview",
+            "org/glavo/oruto/media",
+            "org/glavo/oruto/terminal",
+            "org/glavo/oruto/scene3d",
+            "org/glavo/oruto/charts",
+            "org/glavo/oruto/charts/scene3d",
+            "org/glavo/oruto/devtools/ui"
     );
 
     /// Umbrella facade class names forbidden across all published modules.
@@ -40,7 +47,7 @@ final class DeclarativePruningGuardrailsTest {
 
     /// Low-level retained wrapper primitives without declarative counterparts.
     private static final Set<String> RETAINED_EXCEPTIONS = Set.of(
-            "EnvironmentProvider", "AnimatedSizeBox", "SliverViewport", "SelectionRegion"
+            "EnvironmentProvider", "AnimatedSizeBox", "SliverViewport"
     );
 
     /// Maps compiled internal class names (e.g. {@code org/glavo/oruto/core/widgets/Text}) to class file paths.
@@ -224,6 +231,22 @@ final class DeclarativePruningGuardrailsTest {
                 "org/glavo/oruto/widgets/Tabs",
                 "org/glavo/oruto/widgets/Calendar",
                 "org/glavo/oruto/widgets/ColorPicker"
+        ), List.of());
+
+        assertIsolated(index, "org/glavo/oruto/charts/CartesianChart", List.of(
+                "org/glavo/oruto/charts/PieChart",
+                "org/glavo/oruto/charts/SankeyChart",
+                "org/glavo/oruto/charts/TreemapChart",
+                "org/glavo/oruto/charts/PieChartWidget",
+                "org/glavo/oruto/charts/SankeyChartWidget",
+                "org/glavo/oruto/charts/TreemapChartWidget"
+        ), List.of());
+
+        assertIsolated(index, "org/glavo/oruto/media/Video", List.of(
+                "org/glavo/oruto/media/MediaControls",
+                "org/glavo/oruto/media/MediaControlsWidget",
+                "org/glavo/oruto/media/MediaPlayerView",
+                "org/glavo/oruto/media/MediaPlayerWidget"
         ), List.of());
     }
 
