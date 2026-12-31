@@ -43,7 +43,6 @@ final class Fluent2TextEditorSkin implements ControlSkin<Control<?, ?>> {
         if (box.isEmpty() || !(c instanceof MultilineEditorControl editor)) return;
         var theme = Theme.from(c.environment());
         var p = theme.palette();
-        boolean dark = theme.appearance() == ThemeAppearance.DARK;
         boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
         boolean disabled = isDisabled(c);
         int mask = c.pseudoStateMask();
@@ -68,9 +67,8 @@ final class Fluent2TextEditorSkin implements ControlSkin<Control<?, ?>> {
         canvas.fillRoundedRect(outer, Brush.solid(bg));
         canvas.withClip(outer, clip -> editor.paintEditorContent(clip, box, scale, caretColor, placeholderColor));
         border(canvas, box, r, 1f, hc ? p.border() : p.borderSubtle());
-        Color restingBottom = dark ? Color.argb8(0x8AFFFFFF) : Color.argb8(0x72000000);
         paintBottomAccentStroke(canvas, box, r,
-                disabled ? p.borderSubtle() : restingBottom,
+                disabled ? p.borderSubtle() : p.borderStrong(),
                 p.accent(), focused, invalid, p.negative());
     }
 }

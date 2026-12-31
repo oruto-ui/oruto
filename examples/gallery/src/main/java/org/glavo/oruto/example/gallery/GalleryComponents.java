@@ -45,6 +45,7 @@ import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
+import org.glavo.oruto.theme.AdaptivePolicy;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
@@ -112,6 +113,16 @@ final class GalleryComponents {
         return Theme.from(env).extension(Material3Tokens.class);
     }
 
+    /// Reports whether the active theme in {@code env} belongs to the Fluent 2 family.
+    static boolean isFluent2(Environment env) {
+        return isFluent2(Theme.from(env));
+    }
+
+    /// Reports whether {@code theme} belongs to the Fluent 2 family.
+    static boolean isFluent2(Theme theme) {
+        return theme.extension(AdaptivePolicy.class) == AdaptivePolicy.FLUENT_2;
+    }
+
     /// Leaf spec hosting a theme-aware elevated surface card with optional M3 elevation underlay.
     @NotNullByDefault
     private record CardSurfaceSpec(WidgetSpec content) implements WidgetSpec {
@@ -131,7 +142,8 @@ final class GalleryComponents {
                     })
                     .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
                             () -> Theme.from(box.environment()).palette().accent()))
-                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 16f : 12f))
+                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(
+                            m3Tokens(box.environment()) != null ? 16f : isFluent2(box.environment()) ? 8f : 12f))
                     .bind(StyleKey.PADDING_INLINE, () -> m3Tokens(box.environment()) != null ? 20f : 18f)
                     .bind(StyleKey.PADDING_BLOCK, () -> m3Tokens(box.environment()) != null ? 18f : 14f));
             return new CardSurface(box);
@@ -185,7 +197,8 @@ final class GalleryComponents {
                             ? current.palette().border() : current.palette().borderSubtle();
                 })
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(
-                        theme.get().extension(Material3Tokens.class) != null ? 12f : 10f))
+                        theme.get().extension(Material3Tokens.class) != null ? 12f
+                                : isFluent2(theme.get()) ? 6f : 10f))
                 .paddingInline(14f)
                 .paddingBlock(12f));
     }
@@ -353,12 +366,16 @@ final class GalleryComponents {
             button.style(s -> s
                     .bind(StyleKey.BACKGROUND, () -> {
                         boolean active = Boolean.TRUE.equals(selected.get());
-                        var p = Theme.from(button.environment()).palette();
+                        var theme = Theme.from(button.environment());
+                        var p = theme.palette();
+                        if (isFluent2(theme)) return Brush.solid(active ? p.surfaceHover() : Color.TRANSPARENT);
                         return Brush.solid(active ? p.selectionFill() : Color.TRANSPARENT);
                     })
                     .bind(StyleKey.FOREGROUND, () -> {
                         boolean active = Boolean.TRUE.equals(selected.get());
-                        var p = Theme.from(button.environment()).palette();
+                        var theme = Theme.from(button.environment());
+                        var p = theme.palette();
+                        if (isFluent2(theme)) return p.textPrimary();
                         return active ? p.textPrimary() : p.textSecondary();
                     }));
             return button;
@@ -463,7 +480,8 @@ final class GalleryComponents {
                 boolean vertical = env.get(Environment.WRITING_MODE).isVertical();
                 boolean rtl = !vertical && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
                 @Nullable var tokens = m3Tokens(env);
-                float radius = tokens == null ? 8f : Math.min(box.width(), box.height()) / 2f;
+                boolean fluent = isFluent2(theme);
+                float radius = tokens != null ? Math.min(box.width(), box.height()) / 2f : fluent ? 4f : 8f;
                 var pill = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
                 if (tokens != null) {
                     var colors = tokens.colors();
@@ -481,6 +499,31 @@ final class GalleryComponents {
                             canvas.fillRoundedRect(pill, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
                         }
                         ripple.paint(canvas, box, pill, ink);
+                    }
+                } else if (fluent) {
+                    if (active) {
+                        canvas.fillRoundedRect(pill, Brush.solid(pressed ? p.surfaceActive() : p.surfaceHover()));
+                        if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                            canvas.strokeRoundedRect(pill, 1f, Brush.solid(p.accent()));
+                        }
+                        // Windows 11 NavigationView centered 3dp x 16dp accent pill.
+                        var bar = vertical
+                                ? RoundedRect.of(
+                                        box.centerX() - Math.min(16f, Math.max(6f, box.width() - 12f)) * 0.5f,
+                                        box.y() + 3f,
+                                        Math.min(16f, Math.max(6f, box.width() - 12f)),
+                                        3f, 1.5f)
+                                : RoundedRect.of(
+                                        rtl ? box.maxX() - 6f : box.x() + 3f,
+                                        box.centerY() - Math.min(16f, Math.max(6f, box.height() - 12f)) * 0.5f,
+                                        3f,
+                                        Math.min(16f, Math.max(6f, box.height() - 12f)),
+                                        1.5f);
+                        canvas.fillRoundedRect(bar, Brush.solid(p.accent()));
+                    } else if (pressed) {
+                        canvas.fillRoundedRect(pill, Brush.solid(p.surfaceActive()));
+                    } else if (hover) {
+                        canvas.fillRoundedRect(pill, Brush.solid(p.surfaceHover()));
                     }
                 } else if (active) {
                     canvas.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
@@ -504,9 +547,11 @@ final class GalleryComponents {
                     cachedWeight = desiredWeight;
                 }
                 var shaped = layout;
-                var iconColor = active && tokens != null && !disabled ? tokens.colors().onSecondaryContainer()
+                var iconColor = fluent ? (disabled ? p.textDisabled() : p.textPrimary())
+                        : active && tokens != null && !disabled ? tokens.colors().onSecondaryContainer()
                         : disabled ? p.textDisabled() : active ? p.accent() : p.textSecondary();
-                var textColor = active && tokens != null && !disabled ? tokens.colors().onSecondaryContainer()
+                var textColor = fluent ? (disabled ? p.textDisabled() : p.textPrimary())
+                        : active && tokens != null && !disabled ? tokens.colors().onSecondaryContainer()
                         : disabled ? p.textDisabled() : active ? p.textPrimary() : p.textSecondary();
                 canvas.withClip(pill, clip -> {
                     if (vertical) {

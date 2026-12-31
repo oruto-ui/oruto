@@ -36,7 +36,6 @@ final class Fluent2TextInputSkin implements ControlSkin<TextInput> {
         if (box.isEmpty()) return;
         var theme = Theme.from(c.environment());
         var p = theme.palette();
-        boolean dark = theme.appearance() == ThemeAppearance.DARK;
         boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
         int mask = c.pseudoStateMask();
         boolean disabled = (mask & PseudoState.DISABLED.mask()) != 0;
@@ -60,9 +59,8 @@ final class Fluent2TextInputSkin implements ControlSkin<TextInput> {
             Color edge = hc ? p.border() : p.borderSubtle();
             border(canvas, box, r, 1f, edge);
 
-            Color restingBottom = dark ? Color.argb8(0x8AFFFFFF) : Color.argb8(0x72000000);
             paintBottomAccentStroke(canvas, box, r,
-                    disabled ? p.borderSubtle() : restingBottom,
+                    disabled ? p.borderSubtle() : p.borderStrong(),
                     p.accent(), focused, invalid, p.negative());
         }
         c.paintTextContent(canvas, box, scale, textColor, placeholderColor, p.selectionFill(), caretColor, p.accent());

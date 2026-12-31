@@ -25,27 +25,29 @@ public final class Fluent2ElevationBorder {
         Color bottom;
         if (accent) {
             if (pressed) {
-                top = Color.argb8(0x14FFFFFF);
-                bottom = Color.argb8(0x14FFFFFF);
+                top = Color.argb8(0x08FFFFFF);
+                bottom = Color.argb8(0x08FFFFFF);
             } else {
-                top = Color.argb8(0x14FFFFFF);
+                top = Color.argb8(0x0AFFFFFF);
                 bottom = Color.argb8(0x66000000);
             }
         } else if (dark) {
             if (pressed) {
-                top = Color.argb8(0x12FFFFFF);
-                bottom = Color.argb8(0x12FFFFFF);
+                top = Color.argb8(0x05FFFFFF);
+                bottom = Color.argb8(0x05FFFFFF);
             } else {
-                top = Color.argb8(0x18FFFFFF);
-                bottom = Color.argb8(0x12FFFFFF);
+                // Linear-calibrated subtle specular highlight and resting bottom stroke over dark surfaces.
+                top = Color.argb8(0x09FFFFFF);
+                bottom = Color.argb8(0x05FFFFFF);
             }
         } else {
             if (pressed) {
-                top = Color.argb8(0x0F000000);
-                bottom = Color.argb8(0x0F000000);
+                top = Color.argb8(0x1E000000);
+                bottom = Color.argb8(0x1E000000);
             } else {
-                top = Color.argb8(0x0F000000);
-                bottom = Color.argb8(0x29000000);
+                // Linear-calibrated top highlight and bottom bevel lip over light surfaces.
+                top = Color.argb8(0x1E000000);
+                bottom = Color.argb8(0x52000000);
             }
         }
         float y0 = bounds.y();

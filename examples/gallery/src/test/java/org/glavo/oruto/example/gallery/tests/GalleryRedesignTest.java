@@ -12,6 +12,7 @@ import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import java.io.IOException;
+import java.lang.foreign.ValueLayout;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -307,6 +308,150 @@ final class GalleryRedesignTest {
         } finally {
             Locale.setDefault(Locale.Category.DISPLAY, previous);
         }
+    }
+
+    /// Verifies Fluent 2 renders seamless Mica-style chrome, crisp primary nav ink, and the centered accent pill.
+    @Test void fluent2ChromeUsesSeamlessCanvasAndPrimaryNavInk() throws IOException {
+        var previous = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale.setDefault(Locale.Category.DISPLAY, Locale.ENGLISH);
+        try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    runtime.configureViewport(new Size(1240f, 820f), 1.5f, Color.WHITE);
+                    platform.commit();
+                    host.drainPending();
+                    platform.commit();
+
+                    // Select Fluent 2 theme pack (index 3).
+                    var group = platform.requireByTestTag("gallery.overview.themePack");
+                    var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
+                            && n.widgetNodeId() == group.widgetNodeId());
+                    assertEquals(4, options.size());
+                    platform.click(options.get(3));
+                    for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+
+                    // Light mode: unified #F3F3F3 canvas across rail and workspace, crisp #1B1B1B nav text.
+                    try (var px = platform.renderPixels(resources)) {
+                        var seg = px.segment();
+                        int stride = px.strideBytes();
+                        float scale = Objects.requireNonNull(runtime.lastScene()).scaleFactor();
+                        int railBg = sampleRGB(seg, stride, Math.round(30f * scale), Math.round(500f * scale));
+                        int seamBg = sampleRGB(seg, stride, Math.round(220f * scale), Math.round(500f * scale));
+                        int workspaceBg = sampleRGB(seg, stride, Math.round(1232f * scale), Math.round(500f * scale));
+                        assertNearColor("Fluent 2 Light rail bg", railBg, 0xF3F3F3, 4);
+                        assertNearColor("Fluent 2 Light rail-workspace seam", seamBg, 0xF3F3F3, 4);
+                        assertNearColor("Fluent 2 Light workspace bg", workspaceBg, 0xF3F3F3, 4);
+
+                        // Unselected sidebar item (gallery.page.1) uses primary dark text rather than washed-out gray.
+                        var unselected = platform.requireByTestTag("gallery.page.1").bounds();
+                        int minLuma = minChannelInRect(seg, stride,
+                                Math.round((unselected.x() + 36f) * scale),
+                                Math.round((unselected.y() + 4f) * scale),
+                                Math.round((unselected.maxX() - 8f) * scale),
+                                Math.round((unselected.maxY() - 4f) * scale));
+                        assertTrue(minLuma <= 0x45,
+                                "Expected dark primary ink on unselected Fluent 2 Light nav item, min channel=" + minLuma);
+
+                        // Selected item (gallery.page.0) draws neutral hover pill and centered 3dp x 16dp accent bar.
+                        var selectedNode = platform.requireByTestTag("gallery.page.0");
+                        var selected = selectedNode.bounds();
+                        int pillBg = sampleRGB(seg, stride,
+                                Math.round((selected.maxX() - 10f) * scale),
+                                Math.round(selected.centerY() * scale));
+                        int indicator = sampleRGB(seg, stride,
+                                Math.round((selected.x() + 4.5f) * scale),
+                                Math.round(selected.centerY() * scale));
+                        assertNearColor("Fluent 2 Light selected nav pill", pillBg, 0xE9E9E9, 6);
+                        assertTrue(((indicator & 0xFF) - ((indicator >> 16) & 0xFF)) > 40,
+                                () -> "Expected blue accent indicator pill at %s scale=%s, got #%06X (pill=#%06X)"
+                                        .formatted(selected, scale, indicator, pillBg));
+                    }
+
+                    // Toggle to Dark mode and verify unified #202020 canvas and crisp light unselected nav text.
+                    platform.click(platform.requireByTestTag("gallery.theme"));
+                    for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+
+                    try (var px = platform.renderPixels(resources)) {
+                        var seg = px.segment();
+                        int stride = px.strideBytes();
+                        float scale = Objects.requireNonNull(runtime.lastScene()).scaleFactor();
+                        int railBg = sampleRGB(seg, stride, Math.round(30f * scale), Math.round(500f * scale));
+                        int seamBg = sampleRGB(seg, stride, Math.round(220f * scale), Math.round(500f * scale));
+                        int workspaceBg = sampleRGB(seg, stride, Math.round(1232f * scale), Math.round(500f * scale));
+                        assertNearColor("Fluent 2 Dark rail bg", railBg, 0x202020, 4);
+                        assertNearColor("Fluent 2 Dark rail-workspace seam", seamBg, 0x202020, 4);
+                        assertNearColor("Fluent 2 Dark workspace bg", workspaceBg, 0x202020, 4);
+
+                        var unselected = platform.requireByTestTag("gallery.page.1").bounds();
+                        int maxLuma = maxChannelInRect(seg, stride,
+                                Math.round((unselected.x() + 36f) * scale),
+                                Math.round((unselected.y() + 4f) * scale),
+                                Math.round((unselected.maxX() - 8f) * scale),
+                                Math.round((unselected.maxY() - 4f) * scale));
+                        assertTrue(maxLuma >= 0xC0,
+                                "Expected bright primary ink on unselected Fluent 2 Dark nav item, max channel=" + maxLuma);
+                    }
+
+                    // ControlsPage renders cleanly under Fluent 2 Dark as well.
+                    platform.click(platform.requireByTestTag("gallery.page.1"));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+                }
+            });
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+
+    /// Reads one packed 0xRRGGBB straight-alpha pixel at {@code (x, y)}.
+    private static int sampleRGB(java.lang.foreign.MemorySegment seg, int stride, int x, int y) {
+        int off = y * stride + x * 4;
+        int r = Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off));
+        int g = Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off + 1));
+        int b = Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off + 2));
+        return (r << 16) | (g << 8) | b;
+    }
+
+    /// Asserts each RGB channel of {@code actual} is within {@code tolerance} of {@code expected}.
+    private static void assertNearColor(String label, int actual, int expected, int tolerance) {
+        int dr = Math.abs(((actual >> 16) & 0xFF) - ((expected >> 16) & 0xFF));
+        int dg = Math.abs(((actual >> 8) & 0xFF) - ((expected >> 8) & 0xFF));
+        int db = Math.abs((actual & 0xFF) - (expected & 0xFF));
+        assertTrue(dr <= tolerance && dg <= tolerance && db <= tolerance,
+                () -> "%s expected #%06X +/- %d but got #%06X".formatted(label, expected, tolerance, actual));
+    }
+
+    /// Returns the darkest single RGB channel value sampled across the rectangle.
+    private static int minChannelInRect(java.lang.foreign.MemorySegment seg, int stride,
+                                        int x0, int y0, int x1, int y1) {
+        int min = 255;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                int rgb = sampleRGB(seg, stride, x, y);
+                min = Math.min(min, Math.min((rgb >> 16) & 0xFF, Math.min((rgb >> 8) & 0xFF, rgb & 0xFF)));
+            }
+        }
+        return min;
+    }
+
+    /// Returns the brightest single RGB channel value sampled across the rectangle.
+    private static int maxChannelInRect(java.lang.foreign.MemorySegment seg, int stride,
+                                        int x0, int y0, int x1, int y1) {
+        int max = 0;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                int rgb = sampleRGB(seg, stride, x, y);
+                max = Math.max(max, Math.max((rgb >> 16) & 0xFF, Math.max((rgb >> 8) & 0xFF, rgb & 0xFF)));
+            }
+        }
+        return max;
     }
 
     /// Keeps wide-rail navigation active on 1240x820 desktop windows under Traditional Mongolian (VERTICAL_LR).

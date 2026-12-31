@@ -70,6 +70,10 @@ public final class Fluent2Tokens {
     private Fluent2Tokens() {}
 
     /// Derives a Fluent 2 palette adapted to {@code seedAccent} while enforcing readable `onAccent` contrast.
+    ///
+    /// Text and focus-ring swatches are emitted as opaque sRGB colors matching WinUI 3's rendered
+    /// appearance, and translucent surface/border overlays are calibrated for Oruto's linear-light
+    /// premultiplied RGBA compositor rather than raw sRGB-encoded alpha hex values.
     public static ThemePalette fromAccentPalette(Color seedAccent, boolean dark) {
         Color accent = ensureReadableAccent(seedAccent, dark);
         Color accentHover = dark ? accent.lerpOklab(Color.WHITE, 0.10f) : accent.lerpOklab(Color.BLACK, 0.10f);
@@ -82,15 +86,15 @@ public final class Fluent2Tokens {
                     Color.argb8(0xFF2B2B2B), // surface
                     Color.argb8(0xFF323232), // surfaceElevated
                     Color.argb8(0xFF252525), // surfaceSubtle
-                    Color.argb8(0x18FFFFFF), // surfaceHover
-                    Color.argb8(0x10FFFFFF), // surfaceActive
+                    Color.argb8(0x07FFFFFF), // surfaceHover (linear-calibrated -> ~#404040 on #2B2B2B)
+                    Color.argb8(0x04FFFFFF), // surfaceActive (linear-calibrated -> ~#383838 on #2B2B2B)
                     Color.argb8(0x88000000), // overlayScrim
-                    Color.argb8(0x14FFFFFF), // borderSubtle
-                    Color.argb8(0x24FFFFFF), // border
-                    Color.argb8(0x8AFFFFFF), // borderStrong
+                    Color.argb8(0x05FFFFFF), // borderSubtle (linear-calibrated -> ~#3B3B3B on #2B2B2B)
+                    Color.argb8(0x0BFFFFFF), // border (linear-calibrated -> ~#494949 on #2B2B2B)
+                    Color.argb8(0x50FFFFFF), // borderStrong (linear-calibrated -> ~#9C9C9C on #2B2B2B)
                     Color.argb8(0xFFFFFFFF), // textPrimary
-                    Color.argb8(0xC5FFFFFF), // textSecondary
-                    Color.argb8(0x5CFFFFFF), // textDisabled
+                    Color.argb8(0xFFC8C8C8), // textSecondary (opaque, 8.8:1 on #2B2B2B)
+                    Color.argb8(0xFF787878), // textDisabled (opaque)
                     accent, accentHover, accentActive, onAccent,
                     Color.argb8(0xFF60CDFF), // informative
                     Color.argb8(0xFF6CCB5F), // positive
@@ -106,15 +110,15 @@ public final class Fluent2Tokens {
                 Color.argb8(0xFFFFFFFF), // surface
                 Color.argb8(0xFFFCFCFC), // surfaceElevated
                 Color.argb8(0xFFF9F9F9), // surfaceSubtle
-                Color.argb8(0x0F000000), // surfaceHover
-                Color.argb8(0x19000000), // surfaceActive
+                Color.argb8(0x18000000), // surfaceHover (linear-calibrated -> ~#F4F4F4 on #FFFFFF)
+                Color.argb8(0x28000000), // surfaceActive (linear-calibrated -> ~#EDEDED on #FFFFFF)
                 Color.argb8(0x4D000000), // overlayScrim
-                Color.argb8(0x0F000000), // borderSubtle
-                Color.argb8(0x19000000), // border
-                Color.argb8(0x72000000), // borderStrong
-                Color.argb8(0xE4000000), // textPrimary
-                Color.argb8(0x9E000000), // textSecondary
-                Color.argb8(0x5C000000), // textDisabled
+                Color.argb8(0x1E000000), // borderSubtle (linear-calibrated -> ~#F1F1F1 on #FFFFFF)
+                Color.argb8(0x32000000), // border (linear-calibrated -> ~#E8E8E8 on #FFFFFF)
+                Color.argb8(0xBA000000), // borderStrong (linear-calibrated -> ~#8E8E8E on #FFFFFF)
+                Color.argb8(0xFF1B1B1B), // textPrimary (opaque, 17.4:1 on #FFFFFF)
+                Color.argb8(0xFF5D5D5D), // textSecondary (opaque, 6.5:1 on #FFFFFF)
+                Color.argb8(0xFF9A9A9A), // textDisabled (opaque)
                 accent, accentHover, accentActive, onAccent,
                 Color.argb8(0xFF005FB8), // informative
                 Color.argb8(0xFF0F7B0F), // positive
@@ -122,7 +126,7 @@ public final class Fluent2Tokens {
                 Color.argb8(0xFFC42B1C), // negative
                 Color.argb8(0xFFA4261C), // negativeHover
                 Color.argb8(0xFFFFFFFF), // onNegative
-                Color.argb8(0xE4000000), // focusRing
+                Color.argb8(0xFF1B1B1B), // focusRing (opaque)
                 selection);
     }
 

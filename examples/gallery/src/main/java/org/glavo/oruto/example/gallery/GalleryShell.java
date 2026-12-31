@@ -378,12 +378,17 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Reserves divider space only for themes using wireframe separation.
     private WidgetSpec chromeDivider(boolean vertical) {
-        return Switch.of(Signal.computed(() -> state.theme.get().extension(Material3Tokens.class) != null),
-                tonal -> tonal ? Box.create().size(0f, 0f) : GalleryComponents.divider(vertical));
+        return Switch.of(Signal.computed(() -> {
+            var current = state.theme.get();
+            return current.extension(Material3Tokens.class) != null
+                    || (GalleryComponents.isFluent2(current)
+                    && current.appearance() != ThemeAppearance.HIGH_CONTRAST);
+        }), tonal -> tonal ? Box.create().size(0f, 0f) : GalleryComponents.divider(vertical));
     }
 
     /// Selects the window canvas or a recessed navigation surface.
     private static Color chrome(Theme theme, boolean canvas) {
+        if (GalleryComponents.isFluent2(theme)) return theme.palette().canvas();
         @Nullable var tokens = theme.extension(Material3Tokens.class);
         if (tokens == null) return canvas ? theme.palette().canvas() : theme.palette().surface();
         var colors = tokens.colors();
