@@ -56,7 +56,7 @@ abstract class Indicator<C extends Indicator<C>> extends ThemedControl<C> implem
     /// Stops when disabled, detached, or reduced motion is active.
     final boolean motionEnabled() {
         return cycles && isMounted() && !isEffectivelyDisabled()
-                && !environment().get(Environment.REDUCED_MOTION)
+                && animationsEnabled()
                 && theme().motion() != org.glavo.oruto.theme.ThemeMotion.REDUCED;
     }
 

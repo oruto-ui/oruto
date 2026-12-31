@@ -360,7 +360,7 @@ public final class HitTestSnapshot {
     private static @Nullable ProjectedComposition standaloneTransform(Widget widget, Rect box) {
         @Nullable var binding = widget.projectedComposition(box, 0);
         return ProjectedComposition.resolve(box, binding, ProjectedComposition.styleTrack(widget, box, 0),
-                widget.environment().get(Environment.REDUCED_MOTION));
+                !widget.animationsEnabled());
     }
 
     /// Whether any hit branch uses a visual transform or composition clip.

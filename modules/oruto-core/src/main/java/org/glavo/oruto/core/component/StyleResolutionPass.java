@@ -197,7 +197,7 @@ final class StyleResolutionPass {
         int changes = resolver.resolve(node.environment, node.pseudoStateMask(), host.frameTime,
                 host.compositionTimeNanos, parent,
                 resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null,
-                transaction, policy);
+                transaction, policy, !node.animationsEnabled());
         if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();
         }

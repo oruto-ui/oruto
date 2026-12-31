@@ -271,7 +271,7 @@ public final class NumericTextWidget extends ContainerWidget implements OverlayP
             }
         }
 
-        boolean reduced = !isMounted() || initial || environment().get(Environment.REDUCED_MOTION);
+        boolean reduced = !isMounted() || initial || !animationsEnabled();
         int oldLen = oldText.length();
         int newLen = nextText.length();
         int suffix = 0;
@@ -435,14 +435,14 @@ public final class NumericTextWidget extends ContainerWidget implements OverlayP
     /// Active only while at least one digit slot has an unsettled spring.
     @Override
     public boolean isActive() {
-        return isMounted() && isAnimating();
+        return isMounted() && isAnimating() && animationsEnabled();
     }
 
     /// Advances active digit springs and snaps immediately under {@link Environment#REDUCED_MOTION}.
     @Override
     public void tick(long frameTimeNanos) {
         if (!isMounted()) return;
-        boolean reduced = environment().get(Environment.REDUCED_MOTION);
+        boolean reduced = !animationsEnabled();
         long dtNanos = lastTickNanos == Long.MIN_VALUE ? 16_666_667L : Math.max(0L, frameTimeNanos - lastTickNanos);
         lastTickNanos = frameTimeNanos;
         float seconds = Math.min(0.05f, dtNanos / 1_000_000_000f);

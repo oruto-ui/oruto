@@ -77,7 +77,7 @@ public final class TransitionCoordinator {
     /// Captures immutable scene data before disposal or reparenting changes the retained path.
     public void capture(Widget widget, @Nullable AnimationTransaction transaction, HitTestSnapshot hits,
                         Scene scene, SceneProjector projector, long now, boolean moving) {
-        if (widget.environment().get(Environment.REDUCED_MOTION)
+        if (!widget.animationsEnabled()
                 || transaction != null && transaction.disablesAnimation()) return;
         @Nullable var spec = widget.sharedElement();
         if (moving && spec == null && !widget.children().isEmpty()) spec = widget.children().getFirst().sharedElement();
@@ -146,7 +146,7 @@ public final class TransitionCoordinator {
         if (move == null && previous == null
                 && (!fresh || widget.enterTransition() == null && widget.sharedElement() == null)) return null;
         @Nullable var tx = widget.effectiveTransaction();
-        if (widget.environment().get(Environment.REDUCED_MOTION) || tx != null && tx.disablesAnimation()) return null;
+        if (!widget.animationsEnabled() || tx != null && tx.disablesAnimation()) return null;
         @Nullable var implicit = tx == null ? null : tx.spec();
         if (move != null) return flight(widget, bounds, now, move, move.spec, implicit);
         if (!fresh) return previous != null && previous.expiry > now ? previous : null;

@@ -321,7 +321,7 @@ public final class SliverViewportWidget extends ContainerWidget
         double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, limit());
         double applied = next - offset;
         if (applied != 0d) {
-            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
+            if (options.animate() && animationsEnabled()) {
                 animateTo(next, Duration.ofMillis(200));
             } else {
                 scrollTo(next);
@@ -478,7 +478,7 @@ public final class SliverViewportWidget extends ContainerWidget
         boolean animate = false;
         for (var header : headers) animate |= header.beginSnap();
         if (!animate) return;
-        if (environment().get(Environment.REDUCED_MOTION)) {
+        if (!animationsEnabled()) {
             for (var header : headers) header.sampleSnap(1);
             if (runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION) {
                 runtime().invalidateTickerOwner(this, DirtyDomain.LAYOUT);
@@ -511,7 +511,7 @@ public final class SliverViewportWidget extends ContainerWidget
         /// Advances the reveal over 180 milliseconds.
         @Override public void tick(long now) {
             if (start == Long.MIN_VALUE) start = now;
-            double t = environment().get(Environment.REDUCED_MOTION) ? 1
+            double t = !animationsEnabled() ? 1
                     : Math.clamp((now - start) / 180_000_000d, 0, 1);
             double rest = 1 - t;
             for (var header : headers) header.sampleSnap(1 - rest * rest * rest);

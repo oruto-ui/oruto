@@ -88,6 +88,9 @@ public final class Environment {
     public static final EnvironmentKey<TextDirection> TEXT_DIRECTION = EnvironmentKey.of(() -> TextDirection.AUTO);
     /// Suppresses motion where requested.
     public static final EnvironmentKey<Boolean> REDUCED_MOTION = EnvironmentKey.of(() -> false);
+    /// Application-level subtree animation toggle (defaults to {@code true}).
+    /// Always subordinate to {@link #REDUCED_MOTION} and {@link DisplayMedium#E_PAPER}.
+    public static final EnvironmentKey<Boolean> ANIMATIONS_ENABLED = EnvironmentKey.of(() -> true);
     /// Enables translucent optical glass materials when supported by the system and display.
     public static final EnvironmentKey<Boolean> TRANSPARENCY_ENABLED = EnvironmentKey.of(() -> true);
     /// Enables dynamic auto-hiding scrollbars when supported by the scroll container.
@@ -160,6 +163,14 @@ public final class Environment {
     /// {@link #REDUCED_MOTION} or {@link DisplayMedium#E_PAPER}.
     public java.time.Duration effectiveCaretBlinkInterval() {
         return get(INTERACTION_HINTS).effectiveCaretBlinkInterval(get(REDUCED_MOTION), get(DISPLAY_MEDIUM));
+    }
+
+    /// Reports whether animations are enabled in this environment after applying OS reduced-motion
+    /// and e-paper constraints.
+    public boolean effectiveAnimationsEnabled() {
+        return get(ANIMATIONS_ENABLED)
+                && !get(REDUCED_MOTION)
+                && get(DISPLAY_MEDIUM) != DisplayMedium.E_PAPER;
     }
 
     /// Reads a retained value or the key's default.

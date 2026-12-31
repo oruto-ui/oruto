@@ -168,7 +168,7 @@ public final class CompositionAnimator {
             pendingClip = null;
         }
         if (transformSlot == 0 && opacitySlot == 0 && clip == null) return null;
-        if (widget.environment().get(Environment.REDUCED_MOTION)) snap();
+        if (!widget.animationsEnabled()) snap();
         return new CompositionBinding(transformSlot == 0 ? null : new MotionTransformTrack(transformSlot,
                 tx.motion, ty.motion, sx.motion, sy.motion, rotation.motion,
                 bounds.x() + bounds.width() * pivotX, bounds.y() + bounds.height() * pivotY),

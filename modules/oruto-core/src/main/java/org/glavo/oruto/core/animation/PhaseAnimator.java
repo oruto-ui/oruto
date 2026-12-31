@@ -96,7 +96,7 @@ public final class PhaseAnimator<P> {
                                                                @Nullable Consumer<E> onPhase) {
         var list = List.copyOf(EnumSet.allOf(Objects.requireNonNull(enumClass, "enumClass")));
         return trigger(owner.runtime(), owner.mountScope(), list, trigger, phaseDuration,
-                () -> owner.environment().get(Environment.REDUCED_MOTION), onPhase, true);
+                () -> !owner.animationsEnabled(), onPhase, true);
     }
 
     /// Creates a repeating phase animator cycling continuously or for {@code repeatCount} cycles.

@@ -61,7 +61,7 @@ final class Fluent2SpinnerSkin implements ControlSkin<SpinnerWidget>, WholeContr
 
     private static boolean moving(SpinnerWidget c) {
         return !c.isEffectivelyDisabled()
-                && !c.environment().get(Environment.REDUCED_MOTION)
+                && c.animationsEnabled()
                 && c.theme().motion() != ThemeMotion.REDUCED;
     }
 

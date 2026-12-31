@@ -181,7 +181,7 @@ public final class SkeletonWidget extends ThemedControl<SkeletonWidget> implemen
         return animated
                 && isMounted()
                 && !isEffectivelyDisabled()
-                && !environment().get(Environment.REDUCED_MOTION)
+                && animationsEnabled()
                 && org.glavo.oruto.theme.Theme.from(environment()).motion() != ThemeMotion.REDUCED;
     }
 

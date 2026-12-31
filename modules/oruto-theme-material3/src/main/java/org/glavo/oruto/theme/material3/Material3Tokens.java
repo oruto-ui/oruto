@@ -66,7 +66,7 @@ public record Material3Tokens(
                         ? FALLBACK_HIGH_CONTRAST_DARK : FALLBACK_HIGH_CONTRAST;
             };
         }
-        if ((env.get(Environment.REDUCED_MOTION) || theme.motion() == ThemeMotion.REDUCED)
+        if ((!env.effectiveAnimationsEnabled() || theme.motion() == ThemeMotion.REDUCED)
                 && tokens.motion != Material3MotionScheme.REDUCED) {
             return new Material3Tokens(tokens.colors, tokens.shapes, tokens.typography,
                     Material3MotionScheme.REDUCED, tokens.variant, tokens.contrastLevel, tokens.seedColor);

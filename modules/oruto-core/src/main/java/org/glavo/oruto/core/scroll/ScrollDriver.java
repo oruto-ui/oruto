@@ -564,7 +564,7 @@ public final class ScrollDriver {
                                   @Nullable SpringSpec sx, @Nullable SpringSpec sy) {
         x = clamp(horizontal, x);
         y = clamp(vertical, y);
-        if (!owner.isMounted() || owner.environment().get(Environment.REDUCED_MOTION)) {
+        if (!owner.isMounted() || !owner.animationsEnabled()) {
             if (motion != null) motion.active = false;
             apply(x, y, 0, 0, false);
             rest();
@@ -599,7 +599,7 @@ public final class ScrollDriver {
         x = clamp(horizontal, x);
         y = clamp(vertical, y);
         double distance = Math.hypot(x - offset(horizontal), y - offset(vertical));
-        if (duration <= 0 || !owner.isMounted() || owner.environment().get(Environment.REDUCED_MOTION)
+        if (duration <= 0 || !owner.isMounted() || !owner.animationsEnabled()
                 || distance < 0.5 && Math.hypot(overX, overY) < 0.5) {
             if (motion != null) motion.active = false;
             apply(x, y, 0, 0, false);
@@ -691,7 +691,7 @@ public final class ScrollDriver {
             if (springX != null && springY != null) {
                 float dt = Math.clamp((now - lastSpringNanos) / 1_000_000_000f, 0f, 0.05f);
                 lastSpringNanos = now;
-                if (owner.environment().get(Environment.REDUCED_MOTION)) {
+                if (!owner.animationsEnabled()) {
                     springX = springY = null;
                     active = false;
                     apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
@@ -709,7 +709,7 @@ public final class ScrollDriver {
                 return;
             }
             double t = Math.clamp((double) (now - start) / duration, 0d, 1d);
-            active = t < 1 && !owner.environment().get(Environment.REDUCED_MOTION);
+            active = t < 1 && owner.animationsEnabled();
             if (!active) {
                 apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
                 rest();

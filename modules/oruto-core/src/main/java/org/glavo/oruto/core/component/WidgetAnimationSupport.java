@@ -24,6 +24,8 @@ import org.jetbrains.annotations.Nullable;
 final class WidgetAnimationSupport {
     /// Subtree policy, omitted for ordinary inheriting widgets.
     static final PropertyKey<TransactionPolicy> TRANSACTION_POLICY = new PropertyKey<>();
+    /// Optional explicit local animation override (`true`/`false`), omitted when inheriting.
+    static final PropertyKey<Boolean> LOCAL_ANIMATIONS_ENABLED = new PropertyKey<>();
     /// Optional layout motion, independent of explicit visual decorators.
     static final PropertyKey<LayoutAnimationSpec> LAYOUT_ANIMATION = new PropertyKey<>();
     /// Identity of the latest virtual row occupying this slot.
@@ -95,8 +97,7 @@ final class WidgetAnimationSupport {
         @Nullable var result = widget.compositionBinding(bounds, nowNanos);
         @Nullable var scrollTransform = widget.property(SCROLL_TRANSFORM);
         @Nullable var scrollOpacity = widget.property(SCROLL_OPACITY);
-        if ((scrollTransform != null || scrollOpacity != null)
-                && !widget.environment.get(Environment.REDUCED_MOTION)) {
+        if ((scrollTransform != null || scrollOpacity != null) && widget.animationsEnabled()) {
             @Nullable CompositionTrack tx = null;
             @Nullable CompositionTrack op = null;
             if (scrollTransform != null) {

@@ -356,13 +356,21 @@ public final class StyleResolver implements AutoCloseable {
     public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, long hostTimeNanos,
                        @Nullable StyleResolver parent, @Nullable ToIntFunction<PartId> partStateMask,
                        @Nullable AnimationTransaction commitTx, TransactionPolicy policy) {
+        return resolve(env, pseudoStateMask, frameTimeNanos, hostTimeNanos, parent, partStateMask,
+                commitTx, policy, !env.effectiveAnimationsEnabled());
+    }
+
+    /// Resolves declarations with an explicit {@code reducedMotion} flag derived from widget and OS policy.
+    public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, long hostTimeNanos,
+                       @Nullable StyleResolver parent, @Nullable ToIntFunction<PartId> partStateMask,
+                       @Nullable AnimationTransaction commitTx, TransactionPolicy policy, boolean reducedMotion) {
         compositionTimeNanos = hostTimeNanos;
-        int mask = resolveValues(env, pseudoStateMask, frameTimeNanos, parent, commitTx, policy);
+        int mask = resolveValues(env, pseudoStateMask, frameTimeNanos, parent, commitTx, policy, reducedMotion);
         if (partResolvers == null) return mask;
         for (var entry : partResolvers.entrySet()) {
             var child = entry.getValue();
             int states = partStateMask == null ? pseudoStateMask : partStateMask.applyAsInt(entry.getKey());
-            int changes = child.resolveValues(env, states, frameTimeNanos, null, commitTx, policy);
+            int changes = child.resolveValues(env, states, frameTimeNanos, null, commitTx, policy, reducedMotion);
             mask |= changes;
             if (changes != 0) mask |= DirtyDomain.PAINT.mask();
             animating |= child.isAnimating();
@@ -400,7 +408,7 @@ public final class StyleResolver implements AutoCloseable {
 
     /// Resolves one set of slots without traversing part declarations.
     private int resolveValues(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent,
-                              @Nullable AnimationTransaction commitTx, TransactionPolicy policy) {
+                              @Nullable AnimationTransaction commitTx, TransactionPolicy policy, boolean reduced) {
         if (closed || owner.isDisposed()) throw new IllegalStateException("Detached style resolver");
         int mask = 0;
         boolean firstResolution = environment == null;
@@ -427,7 +435,6 @@ public final class StyleResolver implements AutoCloseable {
             }
         }
         for (var slot : slots.values()) slot.evaluate(this);
-        boolean reduced = env.get(Environment.REDUCED_MOTION);
         animating = false;
         for (var entries = slots.values().iterator(); entries.hasNext();) {
             var slot = entries.next();

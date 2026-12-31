@@ -338,7 +338,7 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         @Override public void onHoverWithin(boolean inside) {
             if (!inside && closeWidthLocked) {
                 closeWidthLocked = false;
-                if (environment().get(Environment.REDUCED_MOTION)) {
+                if (!animationsEnabled()) {
                     widthSpring = null;
                     markDirty(DirtyDomain.LAYOUT);
                 } else {
@@ -363,9 +363,10 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
             if (motionTicker == null) {
                 motionTicker = new FrameTicker() {
                     @Override public boolean isActive() {
-                        return (widthSpring != null && !widthSpring.isAtRest())
+                        return animationsEnabled()
+                                && ((widthSpring != null && !widthSpring.isAtRest())
                                 || (pillStartSpring != null && !pillStartSpring.isAtRest())
-                                || (pillEndSpring != null && !pillEndSpring.isAtRest());
+                                || (pillEndSpring != null && !pillEndSpring.isAtRest()));
                     }
 
                     @Override public void tick(long now) {
@@ -390,7 +391,7 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
 
         /// Retargets the sliding selection indicator pill toward `[targetStart, targetEnd]`.
         void updatePillTarget(float targetStart, float targetEnd) {
-            if (environment().get(Environment.REDUCED_MOTION) || pillStartSpring == null || pillEndSpring == null) {
+            if (!animationsEnabled() || pillStartSpring == null || pillEndSpring == null) {
                 pillStartSpring = new SpringState(SpringSpec.SNAPPY, targetStart, 0f, targetStart);
                 pillEndSpring = new SpringState(SpringSpec.SMOOTH, targetEnd, 0f, targetEnd);
                 return;

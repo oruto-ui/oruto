@@ -89,7 +89,7 @@ public final class PaintOrder {
 
     /// Whether `widget` introduces a group opacity stacking context at `nowNanos`.
     public static boolean hasOpacityLayer(Widget widget, long nowNanos) {
-        boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
+        boolean reduced = !widget.animationsEnabled();
         @Nullable var opacity = widget.offloadedMotion(StyleKey.OPACITY);
         if (!reduced && opacity != null && opacity.isActiveAt(nowNanos)) return true;
         float alpha = opacity == null ? widget.presented(StyleKey.OPACITY) : opacity.endpointValue();

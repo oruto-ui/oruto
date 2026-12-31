@@ -339,6 +339,54 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return Objects.requireNonNullElse(property(WidgetAnimationSupport.TRANSACTION_POLICY), TransactionPolicy.INHERIT);
     }
 
+    /// Sets ({@code true}/{@code false}) or clears ({@code null} = inherit) the local animation override.
+    public final Widget animationsEnabled(@Nullable Boolean enabled) {
+        checkMutation();
+        if (!Objects.equals(localAnimationsEnabled(), enabled)) {
+            store(WidgetAnimationSupport.LOCAL_ANIMATIONS_ENABLED, enabled);
+            if (isMounted()) host().animationPolicyChanged(this);
+        }
+        return this;
+    }
+
+    /// Convenience overload enabling or disabling animations on this widget and inheriting descendants.
+    public final Widget animationsEnabled(boolean enabled) {
+        return animationsEnabled(Boolean.valueOf(enabled));
+    }
+
+    /// Returns the explicit local animation override, or {@code null} when inheriting from ancestors.
+    public final @Nullable Boolean localAnimationsEnabled() {
+        return property(WidgetAnimationSupport.LOCAL_ANIMATIONS_ENABLED);
+    }
+
+    /// Reports whether animations are permitted for this widget, resolving the nearest
+    /// widget-level or {@code MotionScope} override while always honoring
+    /// {@link Environment#REDUCED_MOTION}, {@code DisplayMedium.E_PAPER}, and
+    /// {@link TransactionPolicy#DISABLE_ALL}.
+    public final boolean animationsEnabled() {
+        Environment env = environment();
+        if (env.get(Environment.REDUCED_MOTION)
+                || env.get(Environment.DISPLAY_MEDIUM) == org.glavo.oruto.spi.host.DisplayMedium.E_PAPER) {
+            return false;
+        }
+        for (@Nullable Widget current = this; current != null; current = current.parent) {
+            if (current.transactionPolicy() == TransactionPolicy.DISABLE_ALL) {
+                return false;
+            }
+            @Nullable Boolean local = current.localAnimationsEnabled();
+            if (local != null) {
+                return local;
+            }
+            @Nullable Widget parentWidget = current.parent;
+            if (parentWidget != null
+                    && current.environment() != parentWidget.environment()
+                    && current.environment().containsLocal(Environment.ANIMATIONS_ENABLED)) {
+                return current.environment().get(Environment.ANIMATIONS_ENABLED);
+            }
+        }
+        return env.get(Environment.ANIMATIONS_ENABLED);
+    }
+
     /// Returns the current mutation's policy as seen by this mounted widget during a commit.
     public final @Nullable AnimationTransaction effectiveTransaction() {
         return host().effectiveTransaction(this);

@@ -408,7 +408,7 @@ public final class SheetWidget extends ContainerWidget {
     /// Starts or snaps the spring toward {@code targetHeight}.
     private void startSpring(float targetHeight) {
         float clamped = Math.max(0f, targetHeight);
-        if (!isMounted() || environment().get(Environment.REDUCED_MOTION)) {
+        if (!isMounted() || !animationsEnabled()) {
             heightSpring.snap(clamped);
             currentHeight = clamped;
             if (isMounted()) {

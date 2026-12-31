@@ -108,7 +108,7 @@ public final class ScrollViewWidget extends ContainerWidget implements Scrollabl
         double appliedDx = nextX - scrollX;
         double appliedDy = nextY - scrollY;
         if (appliedDx != 0d || appliedDy != 0d) {
-            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
+            if (options.animate() && animationsEnabled()) {
                 animateTo(nextX, nextY, Duration.ofMillis(200));
             } else {
                 jumpTo(nextX, nextY);

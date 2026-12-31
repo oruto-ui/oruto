@@ -96,7 +96,8 @@ public final class M3Ripple implements FrameTicker {
         originY = localY;
         pressed = true;
         latchedInk = null;
-        reduced = Material3Tokens.from(widget.environment()).motion() == Material3MotionScheme.REDUCED;
+        reduced = !widget.animationsEnabled()
+                || Material3Tokens.from(widget.environment()).motion() == Material3MotionScheme.REDUCED;
         if (reduced || !widget.isMounted()) {
             progress = 1f;
             fadeAlpha = 1f;
@@ -155,7 +156,7 @@ public final class M3Ripple implements FrameTicker {
     /// Whether the ripple currently requests animation frames.
     @Override
     public boolean isActive() {
-        return active && owner != null && owner.isMounted();
+        return active && owner != null && owner.isMounted() && owner.animationsEnabled();
     }
 
     /// Whether the ripple currently has visible ink to paint.

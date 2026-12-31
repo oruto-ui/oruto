@@ -84,7 +84,7 @@ final class M3SpinnerSkin implements ControlSkin<SpinnerWidget>, WholeControlRot
     /// Matches the widget's rotation policy including `ThemeMotion.REDUCED`.
     private boolean moving(SpinnerWidget c) {
         return !c.isEffectivelyDisabled()
-                && !c.environment().get(Environment.REDUCED_MOTION)
+                && c.animationsEnabled()
                 && c.theme().motion() != ThemeMotion.REDUCED
                 && tokens(c).motion() != Material3MotionScheme.REDUCED;
     }

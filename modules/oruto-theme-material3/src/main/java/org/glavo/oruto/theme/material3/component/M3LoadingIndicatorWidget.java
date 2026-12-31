@@ -171,6 +171,7 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
         watchPaint(() -> {
             active.get();
             environment().get(Environment.REDUCED_MOTION);
+            environment().get(Environment.ANIMATIONS_ENABLED);
             if (!shouldAnimate()) {
                 startNanos = 0L;
             }
@@ -188,8 +189,8 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
     /// Reports whether animation should run right now.
     private boolean shouldAnimate() {
         if (!isMounted() || !active.peek() || M3Typography.isEffectivelyDisabled(this)) return false;
+        if (!animationsEnabled()) return false;
         var env = environment();
-        if (env.get(Environment.REDUCED_MOTION)) return false;
         if (Theme.from(env).motion() == ThemeMotion.REDUCED) return false;
         return Material3Tokens.from(env).motion() != Material3MotionScheme.REDUCED;
     }

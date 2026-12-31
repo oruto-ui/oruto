@@ -208,8 +208,7 @@ public final class TextWidget extends TextBlock {
         if (marquee.mode() == TextMarqueeMode.NONE || lines != 1 || !isMarqueeOverflowing()) {
             return false;
         }
-        var env = environment();
-        if (env.get(Environment.REDUCED_MOTION) || env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER) {
+        if (!animationsEnabled()) {
             return false;
         }
         return switch (marquee.trigger()) {

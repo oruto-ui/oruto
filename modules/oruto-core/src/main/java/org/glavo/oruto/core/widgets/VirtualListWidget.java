@@ -249,7 +249,7 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, max);
         double applied = next - offset;
         if (applied != 0d) {
-            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
+            if (options.animate() && animationsEnabled()) {
                 animateTo(next, Duration.ofMillis(200));
             } else {
                 scrollTo(next);

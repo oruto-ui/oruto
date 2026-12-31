@@ -73,7 +73,7 @@ public record FlipLayoutTracker(Rect bounds, @Nullable MountId viewport, double 
         }
 
         @Nullable var tx = widget.effectiveTransaction();
-        boolean snap = widget.environment().get(Environment.REDUCED_MOTION) || tx != null && tx.disablesAnimation();
+        boolean snap = !widget.animationsEnabled() || tx != null && tx.disablesAnimation();
         boolean moved = !bounds.equals(previous.bounds) || inherited != null;
         boolean rebased = previous.originX != originX || previous.originY != originY;
         @Nullable var transform = previous.transform;

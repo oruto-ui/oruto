@@ -172,7 +172,7 @@ public final class ToggleSwitchWidget extends FormControl<ToggleSwitchWidget> im
                 fallbackSpring = null;
                 var tween = theme().motion().tween();
                 @Nullable var curve = tween.easing().toCompositionCurve();
-                if (environment().get(Environment.REDUCED_MOTION) || tween.durationNanos() == 0) {
+                if (!animationsEnabled() || tween.durationNanos() == 0) {
                     position = target;
                     thumbMotion = new ScalarMotion.Constant(target);
                 } else if (curve != null) {
@@ -259,7 +259,8 @@ public final class ToggleSwitchWidget extends FormControl<ToggleSwitchWidget> im
 
     /// Stops requesting frames once the target is reached or when offloaded to composition.
     @Override public boolean isActive() {
-        return !usesIndependentComposition() && !dragging && (position != target || fallbackSpring != null);
+        return !usesIndependentComposition() && !dragging && animationsEnabled()
+                && (position != target || fallbackSpring != null);
     }
 
     /// Retargets from the presented position without jumping.
@@ -310,7 +311,7 @@ public final class ToggleSwitchWidget extends FormControl<ToggleSwitchWidget> im
         from = releasePos;
         start = Long.MIN_VALUE;
         fallbackSpring = null;
-        if (environment().get(Environment.REDUCED_MOTION) || theme().motion().tween().durationNanos() == 0) {
+        if (!animationsEnabled() || theme().motion().tween().durationNanos() == 0) {
             position = nextTarget;
             thumbMotion = new ScalarMotion.Constant(nextTarget);
         } else {

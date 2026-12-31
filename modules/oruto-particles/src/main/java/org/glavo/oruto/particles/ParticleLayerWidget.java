@@ -198,9 +198,9 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
         return layoutHeight;
     }
 
-    /// Reports whether motion is currently suppressed by environment policy.
+    /// Reports whether motion is currently suppressed by environment or widget animation policy.
     boolean isMotionSuppressed() {
-        return motionSuppressed;
+        return motionSuppressed || evaluateSuppressed();
     }
 
     /// Measures the wrapped child transparently or fills available finite constraints when standalone.
@@ -275,7 +275,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
 
     /// Invokes {@link ParticleRenderer#draw} when bounds are non-empty and motion is allowed.
     private void paintParticles(Canvas canvas, Rect localBounds, boolean applyClip) {
-        if (localBounds.isEmpty() || motionSuppressed || opacity <= 0f || controller.activeCount() == 0) {
+        if (localBounds.isEmpty() || isMotionSuppressed() || opacity <= 0f || controller.activeCount() == 0) {
             return;
         }
         if (applyClip) {
@@ -316,7 +316,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
     private boolean isTickerActive() {
         return isMounted()
                 && !offscreen
-                && !motionSuppressed
+                && !isMotionSuppressed()
                 && !controller.isPaused()
                 && (controller.activeCount() > 0 || controller.hasActiveEmitters());
     }
@@ -381,7 +381,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
             return false;
         }
         var env = environment();
-        return env.get(Environment.REDUCED_MOTION) || env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER;
+        return !animationsEnabled() || env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER;
     }
 
     /// Applies updated motion suppression and defers clearing particles out of commit phases.

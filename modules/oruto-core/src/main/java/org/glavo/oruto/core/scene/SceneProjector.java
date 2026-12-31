@@ -252,7 +252,7 @@ public final class SceneProjector {
         nowNanos = frameTimeNanos;
         transitioning = 0;
         if (transitions != null) {
-            transitions.begin(nowNanos, root != null && root.environment().get(Environment.REDUCED_MOTION));
+            transitions.begin(nowNanos, root != null && !root.animationsEnabled());
         }
         failure = null;
         try {
@@ -477,7 +477,7 @@ public final class SceneProjector {
                 result = new GroupNode(id, List.of(result, new ClipNode(clipNodeId, new RectClip(bounds), node)));
             }
         }
-        boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
+        boolean reduced = !widget.animationsEnabled();
         @Unmodifiable List<SubDrawing> drawings = List.of();
         boolean hasSubLayers = false;
         if (widget instanceof Control<?, ?> control) {

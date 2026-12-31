@@ -158,7 +158,7 @@ public final class Theme {
             }
             theme = cached;
         }
-        if (environment.get(Environment.REDUCED_MOTION) && theme.motion != ThemeMotion.REDUCED) {
+        if (!environment.effectiveAnimationsEnabled() && theme.motion != ThemeMotion.REDUCED) {
             @Nullable Theme cached = theme.cachedReducedMotion;
             if (cached == null) {
                 cached = new Theme(theme.appearance, theme.palette, theme.density, theme.metrics,

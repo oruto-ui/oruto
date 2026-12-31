@@ -133,13 +133,20 @@ public final class AnimatedSizeWidget extends ContainerWidget implements FrameTi
         clipSlot = 0;
     }
 
-    /// Requests frames only while the displayed size is moving.
+    /// Requests frames only while the displayed size is moving and animations are enabled.
     @Override public boolean isActive() {
-        return motion != null;
+        return motion != null && animationsEnabled();
     }
 
     /// Advances both axes before this frame's single layout pass.
     @Override public void tick(long frameTimeNanos) {
+        if (!animationsEnabled()) {
+            width.value = width.target;
+            height.value = height.target;
+            motion = null;
+            runtime().invalidateTickerOwner(this, DirtyDomain.LAYOUT);
+            return;
+        }
         long elapsed = Math.max(0, frameTimeNanos - sampleTime);
         if (motion instanceof TweenTransition tween) {
             float fraction = Math.min(1f, elapsed / (float) tween.durationNanos());
@@ -164,7 +171,7 @@ public final class AnimatedSizeWidget extends ContainerWidget implements FrameTi
         @Nullable var own = effectiveTransaction();
         @Nullable var content = child == null ? null : child.effectiveTransaction();
         boolean snap = limits == null || constraints.isTight() || local == null || local.mode() != LayoutAnimationMode.RELAYOUT
-                || environment().get(Environment.REDUCED_MOTION)
+                || !animationsEnabled()
                 || own != null && own.disablesAnimation() || content != null && content.disablesAnimation();
         boolean discover = snap || motion == null || child != measuredChild || !constraints.equals(limits)
                 || child != null && (child.dirtyMask() & DirtyDomain.LAYOUT.mask()) != 0;

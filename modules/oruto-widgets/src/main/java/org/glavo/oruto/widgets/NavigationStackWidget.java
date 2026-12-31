@@ -160,7 +160,7 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
 
     /// Computes transition polarity respecting {@link TextDirection#RTL} and {@link Environment#REDUCED_MOTION}.
     private void updateSlideSign(NavigationPath.NavigationDirection direction) {
-        if (!transitionEnabled || environment().get(Environment.REDUCED_MOTION)) {
+        if (!transitionEnabled || !animationsEnabled()) {
             lastSlideSign = 0;
             return;
         }

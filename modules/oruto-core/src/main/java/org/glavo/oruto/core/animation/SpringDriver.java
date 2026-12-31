@@ -155,11 +155,10 @@ public final class SpringDriver implements FrameTicker {
         return spring != null && owner != null && owner.isMounted();
     }
 
-    /// Whether the active environment requests reduced motion.
+    /// Whether animations are suppressed for {@code widget}.
     private boolean isReduced(Widget widget) {
-        var env = widget.environment();
-        return env.get(Environment.REDUCED_MOTION)
-                || (extraReducedMotion != null && extraReducedMotion.test(env));
+        return !widget.animationsEnabled()
+                || (extraReducedMotion != null && extraReducedMotion.test(widget.environment()));
     }
 
     /// Releases ticker references and settles position at the spring target when disposed.
@@ -172,10 +171,10 @@ public final class SpringDriver implements FrameTicker {
         lastTimeNanos = Long.MIN_VALUE;
     }
 
-    /// Only actively moving springs request presentation frames.
+    /// Only actively moving springs with enabled animations request presentation frames.
     @Override
     public boolean isActive() {
-        return spring != null && owner != null && owner.isMounted();
+        return spring != null && owner != null && owner.isMounted() && !isReduced(owner);
     }
 
     /// Advances the spring on the presentation clock and schedules invalidation after reactive propagation.
@@ -184,13 +183,16 @@ public final class SpringDriver implements FrameTicker {
         var widget = owner;
         var activeSpring = spring;
         if (widget == null || activeSpring == null) return;
-        float dt = lastTimeNanos == Long.MIN_VALUE ? 1f / 60f
-                : Math.min(0.05f, Math.max(0L, frameTimeNanos - lastTimeNanos) * 1e-9f);
-        lastTimeNanos = frameTimeNanos;
-        position = activeSpring.advance(dt);
-        boolean settled = activeSpring.isAtRest() || isReduced(widget);
-        if (settled) {
+        if (isReduced(widget)) {
             snap(activeSpring.target());
+        } else {
+            float dt = lastTimeNanos == Long.MIN_VALUE ? 1f / 60f
+                    : Math.min(0.05f, Math.max(0L, frameTimeNanos - lastTimeNanos) * 1e-9f);
+            lastTimeNanos = frameTimeNanos;
+            position = activeSpring.advance(dt);
+            if (activeSpring.isAtRest() || isReduced(widget)) {
+                snap(activeSpring.target());
+            }
         }
         var guard = widget.mountGuard();
         var step = onStep;

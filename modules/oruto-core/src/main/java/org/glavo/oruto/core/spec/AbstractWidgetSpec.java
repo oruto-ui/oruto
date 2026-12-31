@@ -10,6 +10,7 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.animation.LayoutAnimationSpec;
 import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.animation.SharedElementSpec;
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.focus.FocusHandle;
@@ -258,5 +259,20 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Sets uniform device-agnostic outward logical hit expansion on all four edges.
     public final S hitInsets(float all) {
         return withModifiers(modifiers.withHitInsets(Insets.all(all)));
+    }
+
+    /// Statically enables or disables animations on this widget and inheriting descendants.
+    public final S animationsEnabled(boolean value) {
+        return withModifiers(modifiers.withAnimationsEnabled(BooleanProp.of(value)));
+    }
+
+    /// Reactively enables or disables animations on this widget and inheriting descendants.
+    public final S animationsEnabled(ReadableBooleanSignal signal) {
+        return withModifiers(modifiers.withAnimationsEnabled(BooleanProp.bind(signal)));
+    }
+
+    /// Configures the ambient {@link TransactionPolicy} for this widget subtree.
+    public final S transactionPolicy(TransactionPolicy policy) {
+        return withModifiers(modifiers.withTransactionPolicy(policy));
     }
 }
