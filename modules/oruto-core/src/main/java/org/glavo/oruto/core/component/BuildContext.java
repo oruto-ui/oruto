@@ -3,6 +3,10 @@ package org.glavo.oruto.core.component;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Supplier;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.Subscription;
+import org.glavo.oruto.core.task.SuspensePolicy;
+import org.glavo.oruto.core.task.SuspenseTracker;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.LatestTaskSlot;
@@ -19,6 +23,10 @@ import org.glavo.oruto.core.task.UITask;
 import org.glavo.oruto.core.task.UITaskBody;
 import java.util.Objects;
 import java.util.function.Supplier;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.Subscription;
+import org.glavo.oruto.core.task.SuspensePolicy;
+import org.glavo.oruto.core.task.SuspenseTracker;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -101,6 +109,51 @@ public final class BuildContext {
         var dispatchers = requireTaskDispatchers();
         return UITask.start(runtime, scope, dispatchers, Objects.requireNonNull(body, "body"),
                 Objects.requireNonNull(policy, "policy"), true);
+    }
+
+    /// Returns the nearest enclosing {@link SuspenseTracker}, or {@code null} outside a {@code Suspense} boundary.
+    public @Nullable SuspenseTracker suspenseTracker() {
+        return environment.get(Environment.SUSPENSE_TRACKER);
+    }
+
+    /// Suspends the nearest enclosing {@code Suspense} boundary while {@code pending} is {@code true}.
+    public Subscription suspendWhile(ReadableBooleanSignal pending) {
+        Objects.requireNonNull(pending, "pending");
+        @Nullable SuspenseTracker tracker = suspenseTracker();
+        return tracker == null ? Subscription.EMPTY : tracker.track(scope, pending);
+    }
+
+    /// Registers an existing {@link UITask} with the nearest enclosing {@code Suspense} boundary.
+    public Subscription suspendTask(UITask<?> task, SuspensePolicy policy) {
+        Objects.requireNonNull(task, "task");
+        Objects.requireNonNull(policy, "policy");
+        @Nullable SuspenseTracker tracker = suspenseTracker();
+        return tracker == null ? Subscription.EMPTY : tracker.trackTask(scope, task, policy);
+    }
+
+    /// Registers an existing {@link RestartableTask} with the nearest enclosing {@code Suspense} boundary.
+    public Subscription suspendTask(RestartableTask<?> task, SuspensePolicy policy) {
+        Objects.requireNonNull(task, "task");
+        Objects.requireNonNull(policy, "policy");
+        @Nullable SuspenseTracker tracker = suspenseTracker();
+        return tracker == null ? Subscription.EMPTY : tracker.trackTask(scope, task, policy);
+    }
+
+    /// Starts a mount-scoped background {@link UITask} opted into the nearest {@code Suspense} boundary.
+    public <T extends @Nullable Object> UITask<T> runTask(UITaskBody<T> body, SuspensePolicy suspensePolicy) {
+        var dispatchers = requireTaskDispatchers();
+        return runTask(body, dispatchers.defaultProgressPolicy(), suspensePolicy);
+    }
+
+    /// Starts a mount-scoped background {@link UITask} with explicit delivery and suspense policies.
+    public <T extends @Nullable Object> UITask<T> runTask(
+            UITaskBody<T> body, ProgressDeliveryPolicy policy, SuspensePolicy suspensePolicy) {
+        Objects.requireNonNull(suspensePolicy, "suspensePolicy");
+        var task = runTask(body, policy);
+        if (suspensePolicy != SuspensePolicy.NONE) {
+            suspendTask(task, suspensePolicy);
+        }
+        return task;
     }
 
     /// Creates a mount-scoped {@link RestartableTask} using {@link TaskDispatchers#KEY}.

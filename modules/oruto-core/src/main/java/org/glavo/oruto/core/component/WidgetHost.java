@@ -166,20 +166,35 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         markPending(DirtyDomain.STRUCTURE.mask());
     }
 
+    /// Safely increments {@link #environmentRevision}, authorizing the write during structural reconciliation.
+    private void bumpEnvironmentRevision() {
+        if (phase == STRUCTURAL_RECONCILIATION) {
+            @Nullable Object previous = authorized;
+            authorized = environmentRevision;
+            try {
+                environmentRevision.inc();
+            } finally {
+                authorized = previous;
+            }
+        } else {
+            environmentRevision.inc();
+        }
+    }
+
     /// Replaces host bindings without changing mount identities or local provider overrides.
     public final void updateEnvironment(Environment environment) {
         checkExternalMutation();
         requestedEnvironment = Objects.requireNonNull(environment);
         if (root != null) {
             refreshEnvironment(root, environment);
-            environmentRevision.inc();
+            bumpEnvironmentRevision();
         }
     }
 
     /// Publishes provider or container environment changes without reconciling the subtree.
     final void refreshEnvironment(Widget provider) {
         refreshEnvironment(provider, provider.environment);
-        environmentRevision.inc();
+        bumpEnvironmentRevision();
     }
 
     /// Recomputes inherited snapshots in document order.
