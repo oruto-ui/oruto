@@ -167,8 +167,12 @@ public final class ModalWidget extends Component {
                 previousVisible = focus.isFocusVisible();
                 previousOrigin = java.util.Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
                 ui.scheduleAfterCommit(() -> {
-                    if (isMounted() && isOpen() && !focus.focusInitial(this, FocusOrigin.PROGRAMMATIC)
-                            && active != null) focus.requestFocus(new FocusTarget(active), FocusOrigin.PROGRAMMATIC);
+                    if (isMounted() && isOpen()) {
+                        var overlayOrigin = focus.initialOverlayFocusOrigin();
+                        if (!focus.focusInitial(this, overlayOrigin) && active != null) {
+                            focus.requestFocus(new FocusTarget(active), overlayOrigin);
+                        }
+                    }
                 });
             } else {
                 active = null;

@@ -231,14 +231,9 @@ final class KeyAndNavRouter {
         manager.validateFocus();
         focus = manager.currentFocus();
         if (manager.isEditing()) {
-            if (focus != null && focus.widget() instanceof FocusEditable editable) {
-                int steps = event.stepCount();
-                return switch (event.action()) {
-                    case STEP_NEXT, RIGHT, UP -> editable.handleEditStep(focus.partId(), steps);
-                    case STEP_PREV, LEFT, DOWN -> editable.handleEditStep(focus.partId(), -steps);
-                    case CONFIRM, CANCEL -> manager.exitEditMode();
-                    default -> false;
-                };
+            @Nullable var editable = focus == null ? null : focus.widget().resolvedFocusEditable();
+            if (focus != null && editable != null) {
+                return applyEditAction(editable, focus.partId(), event, manager::exitEditMode);
             }
             manager.exitEditMode();
         }
@@ -262,16 +257,36 @@ final class KeyAndNavRouter {
             case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
             case CONFIRM -> {
                 if (focus == null) yield manager.moveFocusNext(FocusOrigin.GAMEPAD);
-                if (focus.widget() instanceof FocusEditable editable && editable.supportsEditMode(focus.partId())) {
+                @Nullable var editable = focus.widget().resolvedFocusEditable();
+                if (editable != null && shouldEnterEditMode(editable, focus.partId(), event)) {
                     yield manager.enterEditMode();
                 }
                 yield activate(PhysicalKey.ENTER, event);
             }
-            case CANCEL -> {
-                boolean handled = activate(PhysicalKey.ESCAPE, event);
-                if (!handled && target instanceof TextInputClient) manager.clearFocus();
-                yield handled || target instanceof TextInputClient;
-            }
+            case CANCEL -> activate(PhysicalKey.ESCAPE, event);
+            default -> false;
+        };
+    }
+
+    /// Returns whether {@code CONFIRM} from {@code event} should enter edit mode rather than activate directly.
+    private static boolean shouldEnterEditMode(FocusEditable editable, @Nullable PartId part, UINavigationEvent event) {
+        if (!editable.supportsEditMode(part)) return false;
+        return editable.editModeTrigger(part) == FocusEditable.EditModeTrigger.ALL_NON_POINTER
+                || event.sourceKind() == org.glavo.oruto.spi.controller.ControllerKind.ROTARY;
+    }
+
+    /// Applies an edit-mode navigation event preferring 2D steps before falling back to 1D stepping.
+    private static boolean applyEditAction(FocusEditable editable, @Nullable PartId part,
+                                           UINavigationEvent event, java.util.function.BooleanSupplier exit) {
+        int steps = event.stepCount();
+        return switch (event.action()) {
+            case RIGHT -> editable.handleEditStep2D(part, steps, 0) || editable.handleEditStep(part, steps);
+            case LEFT -> editable.handleEditStep2D(part, -steps, 0) || editable.handleEditStep(part, -steps);
+            case UP -> editable.handleEditStep2D(part, 0, -steps) || editable.handleEditStep(part, steps);
+            case DOWN -> editable.handleEditStep2D(part, 0, steps) || editable.handleEditStep(part, -steps);
+            case STEP_NEXT -> editable.handleEditStep(part, steps);
+            case STEP_PREV -> editable.handleEditStep(part, -steps);
+            case CONFIRM, CANCEL -> exit.getAsBoolean();
             default -> false;
         };
     }
@@ -307,14 +322,9 @@ final class KeyAndNavRouter {
         manager.validateGroupCursors(frame);
         focus = manager.groupTarget(group);
         if (manager.isGroupEditing(group)) {
-            if (focus != null && focus.widget() instanceof FocusEditable editable) {
-                int steps = event.stepCount();
-                return switch (event.action()) {
-                    case STEP_NEXT, RIGHT, UP -> editable.handleEditStep(focus.partId(), steps);
-                    case STEP_PREV, LEFT, DOWN -> editable.handleEditStep(focus.partId(), -steps);
-                    case CONFIRM, CANCEL -> manager.exitGroupEditMode(group);
-                    default -> false;
-                };
+            @Nullable var editable = focus == null ? null : focus.widget().resolvedFocusEditable();
+            if (focus != null && editable != null) {
+                return applyEditAction(editable, focus.partId(), event, () -> manager.exitGroupEditMode(group));
             }
             manager.exitGroupEditMode(group);
         }
@@ -342,7 +352,8 @@ final class KeyAndNavRouter {
                 if (promoteGroupTextInput && focus.widget() instanceof TextInputClient) {
                     yield manager.requestFocus(focus, FocusOrigin.GAMEPAD);
                 }
-                if (focus.widget() instanceof FocusEditable editable && editable.supportsEditMode(focus.partId())) {
+                @Nullable var editable = focus.widget().resolvedFocusEditable();
+                if (editable != null && shouldEnterEditMode(editable, focus.partId(), event)) {
                     yield manager.enterGroupEditMode(group);
                 }
                 yield activateTarget(focus, PhysicalKey.ENTER, event);

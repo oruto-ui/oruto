@@ -54,6 +54,10 @@ public final class DatePickerWidget extends Component implements org.glavo.oruto
         return !rangeMode && !isEffectivelyDisabled();
     }
 
+    @Override public EditModeTrigger editModeTrigger(@Nullable PartId part) {
+        return EditModeTrigger.ROTARY_ONLY;
+    }
+
     @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
         if (!supportsEditMode(part)) return false;
         if (delta == 0) return true;
@@ -333,7 +337,18 @@ public final class DatePickerWidget extends Component implements org.glavo.oruto
 
     /// Field-styled trigger displaying the formatted date, optional clear button, and calendar icon.
     @NotNullByDefault
-    private static final class Trigger extends ThemedControl<Trigger> {
+    private static final class Trigger extends ThemedControl<Trigger> implements org.glavo.oruto.core.focus.FocusEditable {
+        @Override public boolean supportsEditMode(@Nullable PartId part) {
+            return part == null && owner.supportsEditMode(null);
+        }
+
+        @Override public EditModeTrigger editModeTrigger(@Nullable PartId part) {
+            return EditModeTrigger.ROTARY_ONLY;
+        }
+
+        @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+            return owner.handleEditStep(null, delta);
+        }
         /// Owning date picker.
         private final DatePickerWidget owner;
 

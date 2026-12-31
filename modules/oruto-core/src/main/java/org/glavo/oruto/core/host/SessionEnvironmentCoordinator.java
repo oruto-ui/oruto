@@ -656,14 +656,22 @@ final class SessionEnvironmentCoordinator {
 
     /// Returns null for an ineligible window and false to delegate to the OS without trying another window.
     private @Nullable Boolean systemBack() {
-        if (isClosed.getAsBoolean() || !isActive.getAsBoolean() || ui.currentPhase() != CommitPhase.IDLE) return null;
+        return dispatchBack(false);
+    }
+
+    /// Dispatches Back through popups, Escape overlays, LIFO backStack, and backHandler.
+    @Nullable Boolean dispatchBack(boolean fromEventBatch) {
+        if (isClosed.getAsBoolean() || !isActive.getAsBoolean()) return null;
+        if (!fromEventBatch && ui.currentPhase() != CommitPhase.IDLE) return null;
         if (dismissPopup.getAsBoolean()) return true;
-        if (!isWindowFocused.getAsBoolean()) return null;
-        @Nullable var frame = ui.lastHitTestSnapshot();
-        if (frame != null && !frame.overlays().isEmpty() && shouldSendEscape()) {
-            var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE,
-                    org.glavo.oruto.core.input.LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, host.nanoTime());
-            if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
+        if (!fromEventBatch && !isWindowFocused.getAsBoolean()) return null;
+        if (!fromEventBatch) {
+            @Nullable var frame = ui.lastHitTestSnapshot();
+            if (frame != null && !frame.overlays().isEmpty() && shouldSendEscape()) {
+                var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE,
+                        org.glavo.oruto.core.input.LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, host.nanoTime());
+                if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
+            }
         }
         // A handler may unmount a subtree or register another handler during dispatch.
         for (var entry : List.copyOf(backStack).reversed()) {

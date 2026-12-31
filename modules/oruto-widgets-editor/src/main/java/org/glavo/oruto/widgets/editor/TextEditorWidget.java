@@ -25,6 +25,10 @@ import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.control.TextInputSession;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollAxis;
+import org.glavo.oruto.core.scroll.ScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.undo.UndoCommand;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
@@ -70,7 +74,8 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Single-caret editor with virtualized horizontal lines or wrapped vertical columns.
 @NotNullByDefault
-public final class TextEditorWidget extends Control<TextEditorWidget, ControlBehavior<TextEditorWidget>> implements TextInputClient, MultilineEditorControl {
+public final class TextEditorWidget extends Control<TextEditorWidget, ControlBehavior<TextEditorWidget>>
+        implements TextInputClient, MultilineEditorControl, ScrollableViewport {
     /// Shares design-system skins registered against {@link MultilineEditorControl}.
     @Override public Class<?> skinRegistrationType() { return MultilineEditorControl.class; }
     /// Shared immutable standard CUA keybinding table for {@link TextEditorWidget}.
@@ -115,12 +120,33 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     private double scrollY;
     /// Horizontal offset for long lines or overflowing columns.
     private float scrollX;
+    /// Maximum horizontal scroll offset computed from laid-out visible lines.
+    private float maxScrollX;
+    /// Scroll position adapter for horizontal right-stick and controller scrolling.
+    private final AxisScrollPosition horizontalScroll = new AxisScrollPosition(
+            ScrollAxis.HORIZONTAL, () -> this.scrollX, () -> 0d, () -> this.maxScrollX,
+            () -> Math.max(0f, width - gutter - TEXT_INSET * 2f),
+            () -> Math.max(0f, width - gutter - TEXT_INSET * 2f) + maxScrollX,
+            v -> {
+                scrollX = (float) Math.clamp(v, 0d, maxScrollX);
+                reveal = false;
+                markDirty(DirtyDomain.LAYOUT);
+            }).bindOwner(this);
+    /// Scroll position adapter for vertical right-stick and controller scrolling.
+    private final AxisScrollPosition verticalScroll = new AxisScrollPosition(
+            ScrollAxis.VERTICAL, () -> this.scrollY, () -> 0d, this::maxScrollY,
+            () -> Math.max(0f, height),
+            this::verticalContentExtent,
+            this::scrollTo).bindOwner(this);
+
+    /// Total document height in logical pixels for scroll position reporting.
+    private double verticalContentExtent() {
+        return document.snapshot().lineCount() * (double) lineHeight;
+    }
     /// Wrapped visual columns, shared by hit testing, editing and painting.
     private @Nullable TextLayoutResult columns;
     /// Visual side of a soft wrap at the insertion offset.
     private CaretAffinity affinity = CaretAffinity.DOWNSTREAM;
-    /// Maximum horizontal scroll offset computed from laid-out visible lines.
-    private float maxScrollX;
     /// Enables line numbers.
     private boolean numbers;
     /// Omits the built-in rounded background and focus border for seamless embedded composers.
@@ -339,6 +365,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     @Override
     protected void onMount() {
         super.onMount();
+        horizontalScroll.mount(runtime(), v -> scrollX = (float) Math.clamp(v, 0d, maxScrollX));
+        verticalScroll.mount(runtime(), v -> scrollY = Math.clamp(v, 0d, maxScrollY()));
         lastTheme = null;
         watchLayout(() -> {
             var current = Theme.from(environment());
@@ -366,6 +394,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     /// Retires the editing connection and cached viewport.
     @Override
     protected void onUnmount() {
+        horizontalScroll.unmount();
+        verticalScroll.unmount();
         super.onUnmount();
         session.restart();
         columns = null;
@@ -394,6 +424,29 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     @Override
     public int semanticFlags(@Nullable PartId part) { return readOnly ? SemanticFlag.READ_ONLY.mask() : 0; }
 
+    /// Maximum vertical travel in logical pixels.
+    private double maxScrollY() {
+        return columns != null ? 0d : Math.max(0d, document.snapshot().lineCount() * (double) lineHeight - height);
+    }
+
+    @Override public ScrollPosition horizontalScrollPosition() { return horizontalScroll; }
+    @Override public ScrollPosition verticalScrollPosition() { return verticalScroll; }
+    @Override public double scrollTranslationX() { return scrollX; }
+    @Override public double scrollTranslationY() { return scrollY; }
+    @Override public boolean scrollByClamped(double dx, double dy) {
+        if (!Double.isFinite(dx) || !Double.isFinite(dy)) throw new IllegalArgumentException("Nonfinite scroll");
+        double nextX = dx == 0d ? scrollX : Math.clamp(scrollX + dx, 0d, maxScrollX);
+        double nextY = dy == 0d ? scrollY : Math.clamp(scrollY + dy, 0d, maxScrollY());
+        if (nextX == scrollX && nextY == scrollY) return false;
+        scrollX = (float) nextX;
+        scrollY = nextY;
+        reveal = false;
+        horizontalScroll.notifyMetricsChanged();
+        verticalScroll.notifyMetricsChanged();
+        markDirty(DirtyDomain.LAYOUT);
+        return true;
+    }
+
     /// Scroll position in logical units.
     public double scrollY() { return scrollY; }
 
@@ -403,6 +456,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         if (!Double.isFinite(y)) throw new IllegalArgumentException("Non-finite offset");
         scrollY = Math.max(0, y);
         reveal = false;
+        verticalScroll.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
     }
 

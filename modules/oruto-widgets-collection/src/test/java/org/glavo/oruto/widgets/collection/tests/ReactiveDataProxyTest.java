@@ -168,9 +168,9 @@ final class ReactiveDataProxyTest {
         }
     }
 
-    /// VirtualTableWidget and VirtualGridWidget (VirtualFocusHost) are skipped during 2D geometric
-    /// traversal just like VirtualListWidget so focus jumps cleanly to sibling focusable controls.
-    @Test void focusManagerSkipsVirtualFocusHostsInGeometricTraversal() {
+    /// Per Slice 126B, directional navigation enters a focusable VirtualFocusHost when it has no
+    /// realized focusable child items so gamepad/keyboard users can reach virtualized lists and tables.
+    @Test void focusManagerEntersVirtualFocusHostWithoutRealizedFocusableChildren() {
         var rows = Signal.of(List.of(new Row("1", "A", "One", 1, true)));
         var table = new VirtualTableWidget<>(rows, Row::id,
                 List.of(new TableColumn<>("name", "Name", 100f, 60f, 200f, true, null,
@@ -186,7 +186,7 @@ final class ReactiveDataProxyTest {
             var fm = host.runtime().focusManager();
             assertTrue(fm.requestFocus(new FocusTarget(before), true));
             assertTrue(fm.moveFocusDirection(FocusDirection.RIGHT));
-            assertSame(after, fm.currentFocus().widget());
+            assertSame(table, fm.currentFocus().widget());
         }
     }
 }

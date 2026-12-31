@@ -22,12 +22,20 @@ import org.jetbrains.annotations.Nullable;
 abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
     /// Binds the press behavior to a replaceable skin.
     FormControl(ControlSkin<C> skin) {
-        super(new Press<>(), skin);
+        this(new Press<>(), skin);
     }
 
     /// Binds a custom interaction behavior to a replaceable skin.
     FormControl(ControlBehavior<C> behavior, ControlSkin<C> skin) {
         super(behavior, skin);
+        onNavigation(EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM
+                    || isEffectivelyDisabled()) return;
+            boolean down = cx.event().isPressedOrRepeat();
+            @Nullable PartId part = cx.targetPartId();
+            if (part != null) setPartPseudoState(part, PseudoState.PRESSED, down);
+            else setPseudoState(PseudoState.PRESSED, down);
+        });
     }
 
     /// Applies a validated action to a specific part or the entire control.

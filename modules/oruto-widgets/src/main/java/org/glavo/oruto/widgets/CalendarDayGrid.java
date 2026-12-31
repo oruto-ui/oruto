@@ -59,6 +59,32 @@ final class CalendarDayGrid extends ThemedControl<CalendarDayGrid> {
         semanticName("Calendar");
         touchSlopEnabled(false);
         style(s -> s.cursor(CursorShape.POINTER));
+        onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, cx -> {
+            if (owner.isEffectivelyDisabled() || !cx.event().isPressedOrRepeat()) return;
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            LocalDate current = owner.focusedDate();
+            @Nullable LocalDate next = switch (cx.event().action()) {
+                case LEFT -> current.plusDays(rtl ? 1 : -1);
+                case RIGHT -> current.plusDays(rtl ? -1 : 1);
+                case UP -> current.minusDays(7);
+                case DOWN -> current.plusDays(7);
+                case PAGE_PREV -> current.minusMonths(1);
+                case PAGE_NEXT -> current.plusMonths(1);
+                case CONFIRM -> {
+                    owner.selectDate(current);
+                    cx.preventDefault();
+                    cx.stopPropagation();
+                    yield null;
+                }
+                default -> null;
+            };
+            if (next != null) {
+                owner.focusDate(next);
+                if (owner.rangeAnchor != null) owner.hoverDate = next;
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+        });
     }
 
     /// Subscribes repaint and semantic refresh to calendar signals.

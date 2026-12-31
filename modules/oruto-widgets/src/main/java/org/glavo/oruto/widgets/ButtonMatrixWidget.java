@@ -164,6 +164,13 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         this.entries = List.copyOf(list);
         focusable(false);
         touchSlopEnabled(false);
+        onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM || isDisabled()) return;
+            @Nullable PartId part = cx.targetPartId();
+            if (part == null) return;
+            boolean down = cx.event().isPressedOrRepeat();
+            setPartPseudoState(part, PseudoState.PRESSED, down);
+        });
     }
 
     /// Creates a button matrix from varargs rows.
@@ -422,7 +429,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         return false;
     }
 
-    /// Enables rotary/gamepad edit mode whenever at least one enabled visible cell exists.
+    /// Enables rotary edit mode whenever at least one enabled visible cell exists.
     @Override
     public boolean supportsEditMode(@Nullable PartId part) {
         if (isDisabled()) return false;
@@ -430,6 +437,11 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
             if (!entry.cell().disabled()) return true;
         }
         return false;
+    }
+
+    @Override
+    public EditModeTrigger editModeTrigger(@Nullable PartId part) {
+        return EditModeTrigger.ROTARY_ONLY;
     }
 
     /// Steps the focused/active cell sequentially across visible enabled cells in reading order.

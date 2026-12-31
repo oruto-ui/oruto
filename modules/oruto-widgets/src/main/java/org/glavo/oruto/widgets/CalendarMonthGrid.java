@@ -49,6 +49,24 @@ final class CalendarMonthGrid extends ThemedControl<CalendarMonthGrid> {
         semanticName("Months");
         touchSlopEnabled(false);
         style(s -> s.cursor(CursorShape.POINTER));
+        onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, cx -> {
+            if (owner.isEffectivelyDisabled() || !cx.event().isPressedOrRepeat()) return;
+            var current = owner.displayedMonth.peek();
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            switch (cx.event().action()) {
+                case CANCEL -> owner.monthPickerOpen.set(false);
+                case CONFIRM -> Behavior.pickMonth(this, current.getMonthValue());
+                case LEFT -> owner.displayedMonth.set(current.plusMonths(rtl ? 1 : -1));
+                case RIGHT -> owner.displayedMonth.set(current.plusMonths(rtl ? -1 : 1));
+                case UP -> owner.displayedMonth.set(current.minusMonths(3));
+                case DOWN -> owner.displayedMonth.set(current.plusMonths(3));
+                case PAGE_PREV -> owner.displayedMonth.set(current.minusYears(1));
+                case PAGE_NEXT -> owner.displayedMonth.set(current.plusYears(1));
+                default -> { return; }
+            }
+            cx.preventDefault();
+            cx.stopPropagation();
+        });
     }
 
     /// Watches displayed year/month.

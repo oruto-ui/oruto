@@ -21,6 +21,13 @@ public interface ScrollableViewport {
     /// Whether unconsumed travel may continue to another enclosing viewport.
     default boolean scrollChaining() { return true; }
 
+    /// Whether user-initiated scrolling (wheel, drag, or right-stick) is allowed on this viewport.
+    default boolean canUserScroll() { return true; }
+
+    /// Notifies the viewport that a continuous user scroll gesture (such as right-stick scroll) ended
+    /// so snap policies can settle cleanly.
+    default void onUserScrollEnd() {}
+
     /// Whether this viewport has logical room for travel in the given direction.
     default boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
         @Nullable var position = axis == ScrollAxis.HORIZONTAL ? horizontalScrollPosition() : verticalScrollPosition();

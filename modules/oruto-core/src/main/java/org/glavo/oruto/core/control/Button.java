@@ -58,6 +58,10 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
     public Button(String label) {
         super(BEHAVIOR, SKIN);
         this.label = Objects.requireNonNull(label);
+        onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM || isDisabled()) return;
+            setPseudoState(PseudoState.PRESSED, cx.event().isPressedOrRepeat());
+        });
     }
 
     /// Creates a button without a listener.

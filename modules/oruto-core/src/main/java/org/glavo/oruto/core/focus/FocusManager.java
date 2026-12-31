@@ -149,16 +149,31 @@ public final class FocusManager {
         runtime.checkThread();
         @Nullable var target = focused;
         @Nullable var snapshot = runtime.lastHitTestSnapshot();
+        @Nullable var editable = target == null ? null : target.widget().resolvedFocusEditable();
         if (guarded() || target == null || snapshot == null
                 || snapshot.isBlocked(target.widget(), target.partId(), runtime.visualPose())
                 || !enabled(snapshot, target.widget(), target.partId())
-                || !(target.widget() instanceof FocusEditable editable)
+                || editable == null
                 || !editable.supportsEditMode(target.partId())) return false;
         if (!editing) {
             setEditing(target, true);
             if (focusListener != null) focusListener.run();
         }
         return true;
+    }
+
+    /// Returns the appropriate {@link FocusOrigin} for newly opened overlays so gamepad/keyboard
+    /// focus rings remain visible immediately instead of hiding under {@link FocusOrigin#PROGRAMMATIC}.
+    public FocusOrigin initialOverlayFocusOrigin() {
+        runtime.checkThread();
+        @Nullable Widget root = runtime.root();
+        if (root != null && root.environment().get(org.glavo.oruto.core.environment.Environment.INPUT_MODALITY)
+                == org.glavo.oruto.core.input.InputModality.GAMEPAD) {
+            return FocusOrigin.GAMEPAD;
+        }
+        if (origin == FocusOrigin.GAMEPAD) return FocusOrigin.GAMEPAD;
+        if (origin == FocusOrigin.ENCODER) return FocusOrigin.ENCODER;
+        return visible ? FocusOrigin.KEYBOARD : FocusOrigin.PROGRAMMATIC;
     }
 
     /// Leaves edit mode without moving focus.
@@ -319,14 +334,17 @@ public final class FocusManager {
         }
         var pose = runtime.visualPose();
         var originBounds = Objects.requireNonNull(snapshot.visualBounds(widget, originTarget.partId(), pose));
-        double edge = Double.POSITIVE_INFINITY;
+        double bestWrap = Double.POSITIVE_INFINITY;
         @Nullable FocusTarget wrapped = null;
         double best = Double.POSITIVE_INFINITY;
         @Nullable FocusTarget chosen = null;
-        for (var candidate : candidates(snapshot, group, false)) {
+        var allCandidates = candidates(snapshot, group, false);
+        for (var candidate : allCandidates) {
             if (candidate.equals(originTarget)
-                    || (scope != null && !within(candidate.widget(), scope))
-                    || candidate.widget() instanceof VirtualFocusHost) {
+                    || (scope != null && !within(candidate.widget(), scope))) {
+                continue;
+            }
+            if (candidate.widget() instanceof VirtualFocusHost && hasRealizedCandidate(allCandidates, candidate.widget())) {
                 continue;
             }
             var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
@@ -338,14 +356,18 @@ public final class FocusManager {
                 case UP -> -dy;
                 case DOWN -> dy;
             };
+            double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
             if (forward <= 0) {
-                if (wrap && forward < edge) {
-                    edge = forward;
-                    wrapped = candidate;
+                if (wrap) {
+                    // Prefer the farthest opposite-edge target while penalizing lateral offset so grids stay in-column.
+                    double wrapScore = forward + 4.0 * Math.abs(side);
+                    if (wrapScore < bestWrap) {
+                        bestWrap = wrapScore;
+                        wrapped = candidate;
+                    }
                 }
                 continue;
             }
-            double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
             double score = forward * forward + 4 * side * side;
             if (score < best) {
                 best = score;
@@ -353,6 +375,14 @@ public final class FocusManager {
             }
         }
         return chosen != null ? chosen : wrapped;
+    }
+
+    /// Reports whether {@code host} currently contains any realized focusable descendant candidate.
+    private static boolean hasRealizedCandidate(List<FocusTarget> candidates, Widget host) {
+        for (var c : candidates) {
+            if (c.widget() != host && within(c.widget(), host)) return true;
+        }
+        return false;
     }
 
     /// Moves {@code group}'s cursor forward in document/tab order.

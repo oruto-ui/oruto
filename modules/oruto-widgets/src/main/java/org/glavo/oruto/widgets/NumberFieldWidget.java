@@ -292,6 +292,7 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
                 .inputMode(IMEInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
                 .onSubmit(() -> commit(0));
         field = editor;
+        editor.input().focusEditable(this);
         if (semanticName() != null) editor.input().semanticName(semanticName());
         var suffix = FormFieldWidget.caption(environment(), () -> unit);
         suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,

@@ -32,6 +32,10 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
         return false;
     }
 
+    @Override public EditModeTrigger editModeTrigger(@Nullable PartId part) {
+        return EditModeTrigger.ROTARY_ONLY;
+    }
+
     @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
         if (!supportsEditMode(part)) return false;
         if (delta == 0) return true;
@@ -46,10 +50,19 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
         }
         if (enabledIndices.isEmpty()) return false;
         int targetPos = Math.clamp(currentPos + delta, 0, enabledIndices.size() - 1);
-        T nextValue = options.get(enabledIndices.get(targetPos)).value();
+        int targetIdx = enabledIndices.get(targetPos);
+        T nextValue = options.get(targetIdx).value();
         if (!nextValue.equals(active)) {
             if (local != null) local.set(nextValue);
             change.accept(nextValue);
+        }
+        if (isMounted()) {
+            var fm = runtime().focusManager();
+            var cur = fm.currentFocus();
+            if (cur != null && cur.widget() == this) {
+                fm.requestFocus(new FocusTarget(this, parts.get(targetIdx)), fm.currentFocusOrigin() == null
+                        ? org.glavo.oruto.core.focus.FocusOrigin.ENCODER : fm.currentFocusOrigin());
+            }
         }
         return true;
     }

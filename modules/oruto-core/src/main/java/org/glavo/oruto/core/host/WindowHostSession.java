@@ -869,6 +869,15 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     boolean acceptsNavigation() { return active && popups.isEmpty() && (registration == null || registration.frontmost()); }
     /// Dismisses an unhandled popup cancel after the active event batch.
     void cancelPopup() { if (registration != null) host.eventLoop().post(registration::close); }
+    /// Dispatches a window-level Back intent through popups, Escape overlays, LIFO backStack, and backHandler.
+    boolean dispatchBack() {
+        if (closed) return false;
+        if (registration != null) {
+            cancelPopup();
+            return true;
+        }
+        return Boolean.TRUE.equals(envCoordinator.dispatchBack(true));
+    }
     /// Host clock for analog navigation.
     long controllerTime() { return host.nanoTime(); }
     /// Returns the per-window registry binding device channels to declarative navigation groups.

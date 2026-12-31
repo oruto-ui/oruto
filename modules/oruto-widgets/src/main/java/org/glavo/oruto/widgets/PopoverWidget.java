@@ -151,8 +151,9 @@ public final class PopoverWidget extends ContainerWidget {
     private void focusPanel(MountGuard mount) {
         if (!mount.isAlive() || !isOpen() || !autoFocus) return;
         var focus = focusManager();
-        if (!focus.focusInitial(overlay, FocusOrigin.PROGRAMMATIC))
-            focus.focusInitial(anchor, FocusOrigin.PROGRAMMATIC);
+        var overlayOrigin = focus.initialOverlayFocusOrigin();
+        if (!focus.focusInitial(overlay, overlayOrigin))
+            focus.focusInitial(anchor, overlayOrigin);
     }
 
     @Override protected void onUnmount() {

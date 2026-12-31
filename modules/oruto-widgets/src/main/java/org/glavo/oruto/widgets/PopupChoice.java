@@ -60,6 +60,25 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         this.combo = combo;
         this.labels = List.copyOf(labels);
         ids = labels.stream().map(PartId::of).toList();
+        onNavigation(EventPhase.AT_TARGET, this::handleNavigation);
+    }
+
+    /// Consumes directional, confirm, and cancel navigation while expanded so focus stays inside the popup.
+    private void handleNavigation(RoutedEventContext<UINavigationEvent> cx) {
+        if (!expanded) return;
+        var ev = cx.event();
+        if (!ev.isPressedOrRepeat()) return;
+        switch (ev.action()) {
+            case UP -> highlight(next(active, -1));
+            case DOWN -> highlight(next(active, 1));
+            case LEFT -> { if (!back()) sibling(-1); }
+            case RIGHT -> { if (!enter(active)) sibling(1); }
+            case CONFIRM -> accept(active);
+            case CANCEL -> { if (!back()) close(); }
+            default -> { return; }
+        }
+        cx.preventDefault();
+        cx.stopPropagation();
     }
 
     /// Current trigger text.

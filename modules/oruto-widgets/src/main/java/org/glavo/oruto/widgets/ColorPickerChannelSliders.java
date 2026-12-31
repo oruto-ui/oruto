@@ -8,7 +8,10 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusOrigin;
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -73,7 +76,18 @@ final class ColorPickerChannelSliders {
 
     /// Horizontal 7-stop HSV hue bar.
     @NotNullByDefault
-    static final class HueSlider extends ThemedControl<HueSlider> {
+    static final class HueSlider extends ThemedControl<HueSlider> implements FocusEditable {
+        @Override public boolean supportsEditMode(@Nullable PartId part) {
+            return part == null && !owner.isEffectivelyDisabled();
+        }
+
+        @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+            if (!supportsEditMode(part)) return false;
+            float next = Math.clamp(owner.hue() + delta * 5f, 0f, 359.99f);
+            owner.commitHsv(next, owner.saturation(), owner.brightness(), owner.alphaValue());
+            markDirty(DirtyDomain.PAINT);
+            return true;
+        }
         /// Owning picker state.
         private final ColorPickerWidget owner;
         /// Active pointer capture id or -1.
@@ -197,7 +211,18 @@ final class ColorPickerChannelSliders {
 
     /// Horizontal alpha slider over a deterministic checkerboard underlay.
     @NotNullByDefault
-    static final class AlphaSlider extends ThemedControl<AlphaSlider> {
+    static final class AlphaSlider extends ThemedControl<AlphaSlider> implements FocusEditable {
+        @Override public boolean supportsEditMode(@Nullable PartId part) {
+            return part == null && !owner.isEffectivelyDisabled();
+        }
+
+        @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+            if (!supportsEditMode(part)) return false;
+            float next = clamp01(owner.alphaValue() + delta * 0.04f);
+            owner.commitHsv(owner.hue(), owner.saturation(), owner.brightness(), next);
+            markDirty(DirtyDomain.PAINT);
+            return true;
+        }
         /// Owning picker state.
         private final ColorPickerWidget owner;
         /// Active pointer capture id or -1.

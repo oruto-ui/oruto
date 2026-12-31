@@ -169,10 +169,11 @@ final class NavigationGroupFocusCoordinator {
         @Nullable GroupCursor cursor = cursors == null ? null : cursors.get(group);
         @Nullable FocusTarget target = cursor == null ? null : cursor.target;
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        @Nullable var editable = target == null ? null : target.widget().resolvedFocusEditable();
         if (owner.guarded() || cursor == null || target == null || snapshot == null
                 || snapshot.isBlocked(target.widget(), target.partId(), runtime.visualPose())
                 || !owner.enabled(snapshot, target.widget(), target.partId())
-                || !(target.widget() instanceof FocusEditable editable)
+                || editable == null
                 || !editable.supportsEditMode(target.partId())) {
             return false;
         }

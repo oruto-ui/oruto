@@ -52,7 +52,20 @@ public final class MenuBarWidget extends Component {
             return BoxWidget.create().height(0);
         }
         buttons = menus.stream().map(m -> MenuWidget.of(m.title(), m.items())).toList();
-        for (var button : buttons) button.bar = this;
+        for (var button : buttons) {
+            button.bar = this;
+            button.onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, nav -> {
+                if (button.isExpanded() || !nav.event().isPressedOrRepeat()) return;
+                switch (nav.event().action()) {
+                    case LEFT -> step(button, -1);
+                    case RIGHT -> step(button, 1);
+                    case DOWN -> button.open();
+                    default -> { return; }
+                }
+                nav.preventDefault();
+                nav.stopPropagation();
+            });
+        }
         return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(buttons.toArray(Widget[]::new));
     }

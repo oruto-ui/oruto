@@ -73,6 +73,20 @@ public final class AutocompleteWidget<T> extends Component {
                     && cx.event().button() <= 1 && !locked()) open.set(true);
         });
         onKey(EventPhase.CAPTURING, this::key);
+        onNavigation(EventPhase.CAPTURING, cx -> {
+            if (!isOpen() || locked() || !cx.event().isPressedOrRepeat()) return;
+            switch (cx.event().action()) {
+                case UP -> { if (results != null) results.move(-1); }
+                case DOWN -> { if (results != null) results.move(1); }
+                case PAGE_PREV -> { if (results != null) results.move(-5); }
+                case PAGE_NEXT -> { if (results != null) results.move(5); }
+                case CONFIRM -> { if (results != null) results.accept(); }
+                case CANCEL -> dismiss();
+                default -> { return; }
+            }
+            cx.preventDefault();
+            cx.stopPropagation();
+        });
         onFocusOut(event -> {
             @Nullable var next = event.relatedTarget();
             for (@Nullable Widget node = next == null ? null : next.widget(); node != null; node = node.parent())

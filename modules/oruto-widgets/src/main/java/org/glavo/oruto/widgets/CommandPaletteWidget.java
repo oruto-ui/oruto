@@ -205,6 +205,20 @@ public final class CommandPaletteWidget extends Component {
                 cxKey.preventDefault();
                 cxKey.stopPropagation();
             });
+            onNavigation(EventPhase.CAPTURING, cxNav -> {
+                if (!cxNav.event().isPressedOrRepeat()) return;
+                switch (cxNav.event().action()) {
+                    case UP -> { if (results != null) results.move(-1); }
+                    case DOWN -> { if (results != null) results.move(1); }
+                    case PAGE_PREV -> { if (results != null) results.move(-5); }
+                    case PAGE_NEXT -> { if (results != null) results.move(5); }
+                    case CONFIRM -> { if (results != null) results.accept(); }
+                    case CANCEL -> close();
+                    default -> { return; }
+                }
+                cxNav.preventDefault();
+                cxNav.stopPropagation();
+            });
         }
 
         /// Keeps the input mounted above a bounded scroll region.

@@ -7,6 +7,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.KeyAction;
@@ -40,7 +42,23 @@ final class ColorPickerAreaCanvas {
 
     /// Interactive 2D saturation-by-value canvas drawn strictly with two stacked linear gradients.
     @NotNullByDefault
-    static final class SvCanvas extends ThemedControl<SvCanvas> {
+    static final class SvCanvas extends ThemedControl<SvCanvas> implements FocusEditable {
+        @Override public boolean supportsEditMode(@Nullable PartId part) {
+            return part == null && !owner.isEffectivelyDisabled();
+        }
+
+        @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+            return handleEditStep2D(part, delta, 0);
+        }
+
+        @Override public boolean handleEditStep2D(@Nullable PartId part, int dx, int dy) {
+            if (!supportsEditMode(part)) return false;
+            float s = clamp01(owner.saturation() + dx * 0.04f);
+            float v = clamp01(owner.brightness() - dy * 0.04f);
+            owner.commitHsv(owner.hue(), s, v, owner.alphaValue());
+            markDirty(DirtyDomain.PAINT);
+            return true;
+        }
         /// Owning picker state.
         private final ColorPickerWidget owner;
         /// Active pointer capture identifier or -1 when idle.

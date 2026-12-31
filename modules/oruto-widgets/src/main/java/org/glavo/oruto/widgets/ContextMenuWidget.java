@@ -42,6 +42,23 @@ public final class ContextMenuWidget extends Component {
             else menu.showAt(position);
             menu.retainRow(event.target());
         });
+        stack.onNavigation(EventPhase.BUBBLING, cx -> {
+            if (isDisabled() || menu.isExpanded() || cx.isDefaultPrevented() || !cx.event().isPressedOrRepeat()
+                    || cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.SECONDARY) return;
+            var snapshot = runtime().lastHitTestSnapshot();
+            if (snapshot == null) return;
+            var menuEntry = snapshot.entry(menu, null);
+            if (menuEntry == null) menuEntry = snapshot.entry(stack, null);
+            var targetEntry = snapshot.entry(cx.target(), cx.targetPartId());
+            if (menuEntry == null || targetEntry == null) return;
+            var origin = menuEntry.worldBounds();
+            var target = targetEntry.worldBounds();
+            var pos = new Point(target.x() - origin.x(), target.maxY() - origin.y());
+            menu.showAt(pos);
+            menu.retainRow(cx.target());
+            cx.preventDefault();
+            cx.stopPropagation();
+        });
     }
 
     /// Exposes the command controller.

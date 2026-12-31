@@ -17,6 +17,10 @@ public final class ComboBoxWidget<T> extends PopupChoice<ComboBoxWidget<T>>
         return part == null && !isDisabled() && !options.isEmpty();
     }
 
+    @Override public EditModeTrigger editModeTrigger(@Nullable org.glavo.oruto.core.control.PartId part) {
+        return EditModeTrigger.ROTARY_ONLY;
+    }
+
     @Override public boolean handleEditStep(@Nullable org.glavo.oruto.core.control.PartId part, int delta) {
         if (!supportsEditMode(part)) return false;
         if (delta == 0) return true;

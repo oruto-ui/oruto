@@ -73,6 +73,43 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
         this.body = Objects.requireNonNull(body);
         modes = BreakpointSwitchWidget.ofContext(new Layout(AdaptiveNavigationMode.RAIL, 76), this::resolve, this::build);
         children(modes);
+        onNavigation(cx -> {
+            if (cx.isDefaultPrevented() || !cx.event().isPressedOrRepeat()) return;
+            switch (cx.event().action()) {
+                case PAGE_PREV -> {
+                    if (stepDestination(-1)) { cx.preventDefault(); cx.stopPropagation(); }
+                }
+                case PAGE_NEXT -> {
+                    if (stepDestination(1)) { cx.preventDefault(); cx.stopPropagation(); }
+                }
+                case MENU -> {
+                    if (drawer != null && drawer.isMounted()) {
+                        if (drawer.isOpen()) closeDrawer(); else openDrawer();
+                        cx.preventDefault();
+                        cx.stopPropagation();
+                    }
+                }
+                default -> {}
+            }
+        });
+    }
+
+    /// Advances selection to the previous or next enabled destination.
+    private boolean stepDestination(int delta) {
+        if (destinations.isEmpty()) return false;
+        String current = selected.peek();
+        int start = 0;
+        for (int i = 0; i < destinations.size(); i++) {
+            if (destinations.get(i).id().equals(current)) { start = i; break; }
+        }
+        for (int step = 1; step <= destinations.size(); step++) {
+            var candidate = destinations.get(Math.floorMod(start + delta * step, destinations.size()));
+            if (candidate.enabled() && !candidate.id().equals(current)) {
+                activate(candidate.id());
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Creates a shell with selection owned by the application.

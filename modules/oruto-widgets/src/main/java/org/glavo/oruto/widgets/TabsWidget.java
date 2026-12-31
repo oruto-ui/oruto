@@ -58,6 +58,10 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         return false;
     }
 
+    @Override public EditModeTrigger editModeTrigger(@Nullable PartId part) {
+        return EditModeTrigger.ROTARY_ONLY;
+    }
+
     @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
         if (!supportsEditMode(part)) return false;
         if (delta == 0) return true;
@@ -245,7 +249,30 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
 
     /// Header control. Each item owns a stable independent part.
     @NotNullByDefault
-    public static final class Bar<K> extends ThemedControl<Bar<K>> implements HoverBoundary {
+    public static final class Bar<K> extends ThemedControl<Bar<K>> implements HoverBoundary, FocusEditable {
+        @Override public boolean supportsEditMode(@Nullable PartId part) {
+            return owner.supportsEditMode(null);
+        }
+
+        @Override public EditModeTrigger editModeTrigger(@Nullable PartId part) {
+            return EditModeTrigger.ROTARY_ONLY;
+        }
+
+        @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+            if (!owner.handleEditStep(null, delta)) return false;
+            int idx = owner.index(owner.selectedKey());
+            if (idx >= 0 && isMounted()) {
+                active = idx;
+                reveal(idx);
+                var fm = runtime().focusManager();
+                var cur = fm.currentFocus();
+                if (cur != null && cur.widget() == this) {
+                    fm.requestFocus(new FocusTarget(this, ids.get(idx)),
+                            fm.currentFocusOrigin() == null ? org.glavo.oruto.core.focus.FocusOrigin.ENCODER : fm.currentFocusOrigin());
+                }
+            }
+            return true;
+        }
         /// Owning page model.
         final TabsWidget<K> owner;
         /// Independent focus identities in logical order.

@@ -476,7 +476,7 @@ public final class SheetWidget extends ContainerWidget {
                 }
                 Runnable moveFocus = () -> {
                     if (sheetGuard.isAlive() && isOpen() && !isUndimmed()) {
-                        focus.focusInitial(panel, FocusOrigin.PROGRAMMATIC);
+                        focus.focusInitial(panel, focus.initialOverlayFocusOrigin());
                     }
                 };
                 // When layout just snapped/started opening, defer focus lookup until the updated snapshot lands.

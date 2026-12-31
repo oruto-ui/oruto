@@ -244,7 +244,25 @@ public final class SplitPaneWidget extends ContainerWidget {
 
     /// Divider interaction state is independent for every grab zone.
     @NotNullByDefault
-    private static final class Divider extends ThemedControl<Divider> {
+    private static final class Divider extends ThemedControl<Divider>
+            implements org.glavo.oruto.core.focus.FocusEditable {
+        @Override public boolean supportsEditMode(@Nullable PartId id) {
+            return !pane.isDisabled() && (id == null || id == part);
+        }
+
+        @Override public boolean handleEditStep(@Nullable PartId id, int delta) {
+            if (!supportsEditMode(id)) return false;
+            move(delta * 16f);
+            return true;
+        }
+
+        @Override public boolean handleEditStep2D(@Nullable PartId id, int dx, int dy) {
+            if (!supportsEditMode(id)) return false;
+            int delta = pane.horizontal ? dx : dy;
+            if (delta == 0) return false;
+            move(delta * 16f);
+            return true;
+        }
         /// Accessible range part.
         final PartId part;
         /// Owning layout.

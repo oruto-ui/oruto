@@ -94,6 +94,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<FocusHandle> HANDLE = new PropertyKey<>();
     /// Optional spatial overrides.
     private static final PropertyKey<FocusNeighbors> NEIGHBORS = new PropertyKey<>();
+    /// Optional delegated {@link FocusEditable} handler for wrapped focusable controls.
+    private static final PropertyKey<FocusEditable> FOCUS_EDITABLE = new PropertyKey<>();
 
     /// Optional semantic handlers share the sparse event store.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UINavigationEvent>>>> NAVIGATION = new PropertyKey<>();
@@ -1543,6 +1545,17 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Returns this widget's focus attachment.
     public final @Nullable FocusHandle focusHandle() { return property(HANDLE); }
+
+    /// Attaches a {@link FocusEditable} delegate for composite controls wrapping a final focusable child.
+    public final Widget focusEditable(@Nullable FocusEditable editable) {
+        return setProperty(FOCUS_EDITABLE, editable);
+    }
+
+    /// Resolves this widget's direct or delegated {@link FocusEditable}, or {@code null}.
+    public final @Nullable FocusEditable resolvedFocusEditable() {
+        if (this instanceof FocusEditable editable) return editable;
+        return property(FOCUS_EDITABLE);
+    }
 
     /// Transfers exclusive ownership of the handle.
     public final Widget focusHandle(@Nullable FocusHandle handle) {

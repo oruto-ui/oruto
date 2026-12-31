@@ -80,6 +80,8 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         boolean leftTriggerPressed, rightTriggerPressed;
         /// Last scroll integration timestamp.
         long last;
+        /// Viewports scrolled during the current right-stick gesture, settled when the stick returns to neutral.
+        final List<ScrollableViewport> activeScrollViewports = new ArrayList<>(2);
 
         /// Creates neutral state configured from {@code profile}.
         DeviceState(long controllerId, ControllerInputProfile profile) {
@@ -197,6 +199,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         dev.activeDpadDirection = null;
         dev.dpadMask = 0;
         dev.right = new RadialDeadzone.StickSample(0f, 0f);
+        endActiveScroll(dev);
         dev.leftTriggerPressed = false;
         dev.rightTriggerPressed = false;
         dev.rotary.reset();
@@ -346,6 +349,16 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         @Nullable var found = device(id);
         if (found != null) dev.info = found;
         return found;
+    }
+
+    /// Notifies viewports scrolled during the current right-stick gesture that the stick returned to neutral.
+    private static void endActiveScroll(DeviceState dev) {
+        if (dev.activeScrollViewports.isEmpty()) return;
+        var list = List.copyOf(dev.activeScrollViewports);
+        dev.activeScrollViewports.clear();
+        for (var viewport : list) {
+            viewport.onUserScrollEnd();
+        }
     }
 
     /// Resolves the first matching binding for {@code (controllerId, channel)}, or {@code null}.
@@ -546,6 +559,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
             else {
                 dev.rightRepeat.reset();
                 dev.right = new RadialDeadzone.StickSample(0f, 0f);
+                endActiveScroll(dev);
             }
             return;
         }
@@ -564,14 +578,19 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
             @Nullable NavigationBinding rightBinding = resolveBinding(id, NavigationInputChannel.RIGHT_STICK);
             if (rightBinding != null && rightBinding.rightStickMode() == RightStickBindingMode.NAVIGATE_WITH_R3) {
                 dev.right = new RadialDeadzone.StickSample(0f, 0f);
+                endActiveScroll(dev);
                 dev.rightRepeat.update(sample.x(), sample.y(), time, (action, repeat) ->
                         navigate(id, action, repeat ? NavigationActionPhase.REPEAT : NavigationActionPhase.PRESSED,
                                 time, 1, 0f, rightBinding.group(),
                                 rightBinding.promoteTextInputToPrimaryFocus(), kind));
             } else {
                 dev.rightRepeat.reset();
-                if (!dev.scrolling()) dev.last = time;
+                boolean wasScrolling = dev.scrolling();
+                if (!wasScrolling) dev.last = time;
                 dev.right = sample;
+                if (wasScrolling && !dev.scrolling()) {
+                    endActiveScroll(dev);
+                }
             }
         }
     }
@@ -606,9 +625,10 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
             if (editing) {
                 var target = focusManager.groupTarget(group);
                 var frame = session.runtime().lastHitTestSnapshot();
+                @Nullable var editable = target == null ? null : target.widget().resolvedFocusEditable();
                 if (target != null && frame != null
                         && !frame.isBlocked(target.widget(), target.partId(), session.runtime().visualPose())
-                        && target.widget() instanceof FocusEditable editable
+                        && editable != null
                         && editable.handleRotaryDelta(target.partId(), deltaDetents)) {
                     if (haptics) triggerHaptic(id, HapticCue.EDIT_TICK);
                     return;
@@ -618,7 +638,8 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
             editing = focusManager.isEditing();
             if (editing) {
                 var focus = focusManager.currentFocus();
-                if (focus != null && focus.widget() instanceof FocusEditable editable
+                @Nullable var editable = focus == null ? null : focus.widget().resolvedFocusEditable();
+                if (focus != null && editable != null
                         && editable.handleRotaryDelta(focus.partId(), deltaDetents)) {
                     if (haptics) triggerHaptic(id, HapticCue.EDIT_TICK);
                     return;
@@ -650,11 +671,13 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         }
         if (phase != NavigationActionPhase.RELEASED) {
             if (!handled && action == CANCEL && targetGroup == null) {
-                session.cancelPopup();
+                handled = session.dispatchBack();
             }
             if (haptics) {
                 if (action == CONFIRM && handled) {
                     triggerHaptic(id, HapticCue.CONFIRM);
+                } else if (action == CANCEL && handled) {
+                    triggerHaptic(id, HapticCue.CANCEL);
                 } else if (!handled && (action == LEFT || action == RIGHT || action == UP || action == DOWN)) {
                     triggerHaptic(id, HapticCue.BOUNDARY_HIT);
                 } else if ((action == STEP_PREV || action == STEP_NEXT) && isEditing && handled) {
@@ -723,7 +746,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
                         && rightBinding.rightStickMode() == RightStickBindingMode.SCROLL_VIEWPORT
                         ? rightBinding.group()
                         : null;
-                scroll(sx, sy, scrollGroup);
+                scroll(dev, sx, sy, scrollGroup);
             }
         }
     }
@@ -736,43 +759,85 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         return false;
     }
 
-    /// Finds the nearest scroll owner or the first visible viewport, restricted to {@code targetGroup} when bound.
-    private void scroll(double dx, double dy, @Nullable NavigationGroupId targetGroup) {
+    /// Scrolls X and Y independently along eligible ancestor viewports, respecting {@code canUserScroll()}
+    /// and {@code scrollChaining()}, falling back to the largest visible unblocked viewport by clipped area.
+    private void scroll(DeviceState dev, double dx, double dy, @Nullable NavigationGroupId targetGroup) {
         var runtime = session.runtime();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         @Nullable Widget scope = frame == null ? null : runtime.focusManager().navigationRoot(frame);
         if (targetGroup != null) {
             if (frame == null) return;
             var pose = runtime.visualPose();
-            for (int i = 0; i < frame.entries().size(); i++) {
-                var e = frame.entries().get(i);
-                Widget w = e.widget();
-                if (!(w instanceof ScrollableViewport)) continue;
-                if (scope != null && !within(w, scope)) continue;
-                if (!targetGroup.equals(FocusManager.navigationGroupOf(w))) continue;
-                if (FocusManager.isInert(w)) continue;
-                if (!frame.visualClippedBounds(i, pose).isEmpty() && !frame.isBlocked(w, e.partId(), pose)
-                        && scroll(w, dx, dy)) return;
+            @Nullable ScrollableViewport best = findLargestViewport(frame, scope, targetGroup, pose, dx, dy);
+            if (best != null) {
+                if (applyAxisScroll(dev, best, dx, 0d) | applyAxisScroll(dev, best, 0d, dy)) return;
             }
             return;
         }
+        boolean xDone = dx == 0d;
+        boolean yDone = dy == 0d;
+        boolean xBlocked = false;
+        boolean yBlocked = false;
         @Nullable var focus = runtime.focusManager().currentFocus();
-        for (@Nullable Widget p = focus == null ? null : focus.widget(); p != null; p = p.parent()) {
-            if (scroll(p, dx, dy)) return;
+        for (@Nullable Widget p = focus == null ? null : focus.widget(); p != null && !(xDone && yDone); p = p.parent()) {
+            if (p instanceof ScrollableViewport vp && vp.canUserScroll()) {
+                if (!xDone && !xBlocked) {
+                    if (applyAxisScroll(dev, vp, dx, 0d)) xDone = true;
+                    else if (!vp.scrollChaining()) xBlocked = true;
+                }
+                if (!yDone && !yBlocked) {
+                    if (applyAxisScroll(dev, vp, 0d, dy)) yDone = true;
+                    else if (!vp.scrollChaining()) yBlocked = true;
+                }
+            }
             if (p == scope) break;
         }
-        if (frame == null) return;
+        if ((xDone || xBlocked) && (yDone || yBlocked) || frame == null) return;
         var pose = runtime.visualPose();
-        for (int i = 0; i < frame.entries().size(); i++) {
-            var e = frame.entries().get(i);
-            if (!(e.widget() instanceof ScrollableViewport) || scope != null && !within(e.widget(), scope)) continue;
-            if (!frame.visualClippedBounds(i, pose).isEmpty() && !frame.isBlocked(e.widget(), e.partId(), pose)
-                    && scroll(e.widget(), dx, dy)) return;
+        if (!xDone && !xBlocked) {
+            @Nullable ScrollableViewport bestX = findLargestViewport(frame, scope, null, pose, dx, 0d);
+            if (bestX != null) applyAxisScroll(dev, bestX, dx, 0d);
+        }
+        if (!yDone && !yBlocked) {
+            @Nullable ScrollableViewport bestY = findLargestViewport(frame, scope, null, pose, 0d, dy);
+            if (bestY != null) applyAxisScroll(dev, bestY, 0d, dy);
         }
     }
 
-    /// Clamps ordinary and virtualized viewports to the measured document.
-    private static boolean scroll(Widget widget, double dx, double dy) {
-        return widget instanceof ScrollableViewport viewport && viewport.scrollByClamped(dx, dy);
+    /// Selects the largest visible, unblocked, user-scrollable viewport capable of consuming {@code (dx, dy)}.
+    private static @Nullable ScrollableViewport findLargestViewport(
+            HitTestSnapshot frame, @Nullable Widget scope, @Nullable NavigationGroupId targetGroup,
+            org.glavo.oruto.scene.composition.EvaluatedPose pose, double dx, double dy) {
+        @Nullable ScrollableViewport best = null;
+        double bestArea = 0d;
+        var entries = frame.entries();
+        for (int i = 0; i < entries.size(); i++) {
+            var e = entries.get(i);
+            Widget w = e.widget();
+            if (!(w instanceof ScrollableViewport vp) || !vp.canUserScroll()) continue;
+            if (scope != null && !within(w, scope)) continue;
+            if (targetGroup != null && !targetGroup.equals(FocusManager.navigationGroupOf(w))) continue;
+            if (FocusManager.isInert(w) || frame.isBlocked(w, e.partId(), pose)) continue;
+            boolean canMove = (dx != 0d && vp.canAcceptChainedScroll(org.glavo.oruto.core.scroll.ScrollAxis.HORIZONTAL, dx))
+                    || (dy != 0d && vp.canAcceptChainedScroll(org.glavo.oruto.core.scroll.ScrollAxis.VERTICAL, dy));
+            if (!canMove) continue;
+            var clipped = frame.visualClippedBounds(i, pose);
+            if (clipped.isEmpty()) continue;
+            double area = (double) clipped.width() * clipped.height();
+            if (area > bestArea) {
+                bestArea = area;
+                best = vp;
+            }
+        }
+        return best;
+    }
+
+    /// Applies one axis delta to {@code vp} and records it for {@link ScrollableViewport#onUserScrollEnd()}.
+    private static boolean applyAxisScroll(DeviceState dev, ScrollableViewport vp, double dx, double dy) {
+        if (!vp.canUserScroll() || !vp.scrollByClamped(dx, dy)) return false;
+        if (!dev.activeScrollViewports.contains(vp)) {
+            dev.activeScrollViewports.add(vp);
+        }
+        return true;
     }
 }

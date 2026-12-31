@@ -266,6 +266,16 @@ public final class ScrollViewWidget extends ContainerWidget implements Scrollabl
     /// Whether unconsumed travel can reach enclosing viewports.
     @Override public boolean scrollChaining() { return behavior().scrollChaining(); }
 
+    /// Whether user-initiated scrolling is enabled for this viewport.
+    @Override public boolean canUserScroll() { return behavior().userScrollEnabled(); }
+
+    /// Settles snap alignment when a continuous stick-scroll gesture returns to neutral.
+    @Override public void onUserScrollEnd() {
+        if (horizontalStops().isSnapping() || verticalStops().isSnapping()) {
+            driver.snapToNearest();
+        }
+    }
+
     /// Sets whether unconsumed travel can reach enclosing viewports.
     public ScrollViewWidget scrollChaining(boolean value) {
         return behavior(behavior().withScrollChaining(value));
