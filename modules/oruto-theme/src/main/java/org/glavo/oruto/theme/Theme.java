@@ -6,6 +6,7 @@ import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.ControlSkinProvider;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
+import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
@@ -42,6 +43,8 @@ public final class Theme {
     private final @Nullable Function<ThemeAppearance, Theme> appearanceResolver;
     /// Optional live binding at a provider boundary.
     private final @Nullable ReadableSignal<Theme> binding;
+    /// Cached theme-owned skin provider avoiding repeated allocations on overlay and control lookups.
+    private final ControlSkinProvider skinProvider;
     /// Cached high-contrast variant for steady-state lookups.
     private volatile @Nullable Theme cachedHighContrast;
     /// Cached reduced-motion variant for steady-state lookups.
@@ -69,6 +72,7 @@ public final class Theme {
         this.extensions = Objects.requireNonNull(extensions);
         this.appearanceResolver = appearanceResolver;
         this.binding = binding;
+        this.skinProvider = new ThemeSkinProvider(this);
     }
 
     /// Wraps a signal for Theme.KEY. Descendant controls observe it without being remounted.
@@ -81,14 +85,50 @@ public final class Theme {
     /// Provides control tokens and the inherited text color for a window or a local theme boundary.
     /// Explicit foreground styles take precedence. A dynamic theme tracks palette changes in place.
     public Environment environment() {
-        var text = new StyleBuilder().bind(StyleKey.FOREGROUND, () -> current().palette.textPrimary()).build();
-        return Environment.empty().with(KEY, this).with(StyleSheet.THEME, text)
-                .with(ControlSkinProvider.KEY, binding == null ? skins : new DynamicSkinProvider(this));
+        return overlayOnto(Environment.empty());
     }
 
-    /// Shares the current registry across all descendants of a live theme.
+    /// Overlays this theme, its owned {@link ControlSkinProvider}, default text foreground sheet,
+    /// and (when active on {@code parent}) a contrast-synced {@link Environment#FOCUS_VISUAL_STYLE}.
+    public Environment overlayOnto(Environment parent) {
+        Objects.requireNonNull(parent, "parent");
+        var text = new StyleBuilder().bind(StyleKey.FOREGROUND, () -> current().palette.textPrimary()).build();
+        var next = parent.with(KEY, this)
+                .with(StyleSheet.THEME, text)
+                .with(ControlSkinProvider.KEY, skinProvider());
+        @Nullable FocusVisualStyle parentFocus = parent.get(Environment.FOCUS_VISUAL_STYLE);
+        if (parentFocus != null) {
+            Theme active = current();
+            var synced = new FocusVisualStyle(
+                    active.palette.focusRing(),
+                    active.palette.canvas(),
+                    parentFocus.primaryWidth(),
+                    parentFocus.secondaryWidth(),
+                    parentFocus.outset(),
+                    parentFocus.defaultRadii());
+            next = next.with(Environment.FOCUS_VISUAL_STYLE, synced);
+        }
+        return next;
+    }
+
+    /// Returns a {@link ControlSkinProvider} owned by this theme (tracking live signal updates when dynamic).
+    public ControlSkinProvider skinProvider() {
+        return skinProvider;
+    }
+
+    /// Reports whether {@code provider} was created by {@link Theme#skinProvider()}.
+    public static boolean isThemeOwned(ControlSkinProvider provider) {
+        return provider instanceof ThemeSkinProvider;
+    }
+
+    /// Returns the owning {@link Theme} when {@code provider} is theme-owned, or {@code null} for custom providers.
+    public static @Nullable Theme ownerTheme(ControlSkinProvider provider) {
+        return provider instanceof ThemeSkinProvider tsp ? tsp.theme() : null;
+    }
+
+    /// Shares the owning theme's current skin registry across all descendants.
     @NotNullByDefault
-    private record DynamicSkinProvider(Theme theme) implements ControlSkinProvider {
+    private record ThemeSkinProvider(Theme theme) implements ControlSkinProvider {
         /// Uses the latest snapshot when constructing a presentation.
         @Override
         public <C extends Control<?, ?>> ControlSkin<C> resolve(C control, ControlSkin<C> fallback) {

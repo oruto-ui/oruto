@@ -29,7 +29,6 @@ import org.glavo.oruto.core.widgets.AdaptivePair;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.EnvironmentScope;
 import org.glavo.oruto.core.widgets.FitAxes;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.ResponsiveGrid;
@@ -44,6 +43,7 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeScope;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.SegmentOption;
@@ -105,11 +105,6 @@ final class OverviewPage {
         var graphicsBtn = ActionButton.of(m.ovOpenGraphics(), () -> state.page.set(GalleryState.PAGE_GRAPHICS))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
 
-        var heroTheme = Theme.dynamic(Signal.computed(() -> {
-            var current = state.theme.get();
-            return current.appearance() == ThemeAppearance.HIGH_CONTRAST
-                    ? current : current.withAppearance(ThemeAppearance.DARK);
-        }));
         var actions = Flex.inline(motionBtn, controlsBtn, graphicsBtn)
                 .gap(10f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
@@ -117,7 +112,9 @@ final class OverviewPage {
         var copy = Flex.block(eyebrow, title, subtitle, actions)
                 .gap(10f)
                 .crossAxisAlignment(CrossAxisAlignment.START);
-        var foreground = EnvironmentScope.with(Theme.KEY, heroTheme,
+        var foreground = ThemeScope.derive(
+                current -> current.appearance() == ThemeAppearance.HIGH_CONTRAST
+                        ? current : current.withAppearance(ThemeAppearance.DARK),
                 Box.of(copy).padding(28f, state.vertical() ? 38f : 28f));
 
         WidgetSpec stage = () -> new HeroStage(new HeroAuroraCanvas(state), foreground.materialize());

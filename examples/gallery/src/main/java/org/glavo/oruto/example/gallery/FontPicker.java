@@ -202,8 +202,12 @@ final class FontPicker {
 
         var body = Switch.of(Signal.computed(() -> matchCount.get() == 0), empty -> {
             if (empty) {
-                return Box.of(GalleryComponents.text(state.theme, state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2))
-                        .padding(14f, 18f);
+                WidgetSpec emptyMsg = () -> {
+                    var t = Text.of(state.messages().tyNoFonts()).fontSize(12.5f).fontWeight(400f).maxLines(2).materialize();
+                    t.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(t.environment()).palette().textSecondary()));
+                    return t;
+                };
+                return Box.of(emptyMsg).padding(14f, 18f);
             }
             var list = VirtualList.of(items, PickerItem::id,
                     (item, index) -> pickerRow(state, item, selected, onSelect, dismiss))
@@ -243,11 +247,13 @@ final class FontPicker {
                 .clipContent(true)
                 .cornerRadius(12f)
                 .borderWidth(BorderWidth.dp(1f))
-                .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surfaceElevated())))
-                .borderColor(Signal.computed(() -> state.theme.get().palette().border()))
-                .styleConfigurer(s -> s.bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
+                .styleConfigurer(s -> s.bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())))
+                .materialize();
+        card.style(s -> s
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(card.environment()).palette().surfaceElevated()))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(card.environment()).palette().border()));
 
-        return new PopupView(new PopupSurfaceBox(card.materialize(), onUnmountCallback), search);
+        return new PopupView(new PopupSurfaceBox(card, onUnmountCallback), search);
     }
 
     /// Groups matching presets and font families by source.
@@ -358,7 +364,12 @@ final class FontPicker {
                                         ReadableSignal<String> selected, Consumer<String> onSelect, Runnable dismiss) {
         return Switch.of(Signal.computed(() -> item.get().kind() == Kind.SECTION), isSection -> {
             if (isSection) {
-                var label = GalleryComponents.boundText(state.theme, () -> item.get().label(), 10.5f, 700, true).maxLines(1);
+                WidgetSpec label = () -> {
+                    var t = Text.of(Signal.computed(() -> item.get().label()))
+                            .fontSize(10.5f).fontWeight(700f).maxLines(1).materialize();
+                    t.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(t.environment()).palette().textSecondary()));
+                    return t;
+                };
                 return Box.of(label).padding(12f, 8f);
             }
             return optionRow(state, item, selected, onSelect, dismiss);
@@ -373,33 +384,39 @@ final class FontPicker {
             var widget = Text.of(Signal.computed(() -> item.get().label()))
                     .selectable(false).maxLines(1).overflow(TextOverflow.ELLIPSIS)
                     .fontSize(13f)
-                    .color(Signal.computed(() -> state.theme.get().palette().textPrimary()))
                     .materialize();
-            widget.style(s -> s.bind(StyleKey.FONT_FAMILY, () -> {
-                var entry = item.get();
-                return entry.previewInOwnFont() ? entry.previewStack()
-                        : DemoFonts.familyStack(state.uiFontFamily.get());
-            }));
+            widget.style(s -> s
+                    .bind(StyleKey.FOREGROUND, () -> Theme.from(widget.environment()).palette().textPrimary())
+                    .bind(StyleKey.FONT_FAMILY, () -> {
+                        var entry = item.get();
+                        return entry.previewInOwnFont() ? entry.previewStack()
+                                : DemoFonts.familyStack(state.uiFontFamily.get());
+                    }));
             return widget;
         };
 
-        var meta = GalleryComponents.boundText(state.theme, () -> item.get().meta(), 10.5f, 500, true)
-                .selectable(false).maxLines(1);
+        WidgetSpec meta = () -> {
+            var t = Text.of(Signal.computed(() -> item.get().meta()))
+                    .fontSize(10.5f).fontWeight(500f).selectable(false).maxLines(1).materialize();
+            t.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(t.environment()).palette().textSecondary()));
+            return t;
+        };
 
         var row = Box.of(Flex.inline(check, Flex.grow(1f, name), meta)
                 .gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER))
                 .cornerRadius(6f)
                 .padding(10f, 6f)
-                .styleConfigurer(s -> s
-                        .bind(StyleKey.BACKGROUND, () -> {
-                            var p = state.theme.get().palette();
-                            boolean active = selected.get().equals(item.get().value());
-                            return Brush.solid(active ? p.selectionFill() : Color.TRANSPARENT);
-                        })
-                        .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BACKGROUND,
-                                () -> Brush.solid(state.theme.get().palette().surfaceHover()))));
+                .materialize();
+        row.style(s -> s
+                .bind(StyleKey.BACKGROUND, () -> {
+                    var p = Theme.from(row.environment()).palette();
+                    boolean active = selected.get().equals(item.get().value());
+                    return Brush.solid(active ? p.selectionFill() : Color.TRANSPARENT);
+                })
+                .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BACKGROUND,
+                        () -> Brush.solid(Theme.from(row.environment()).palette().surfaceHover()))));
 
-        WidgetSpec click = () -> new OptionRowBox(row.materialize(), () -> {
+        WidgetSpec click = () -> new OptionRowBox(row, () -> {
             var entry = item.peek();
             if (entry.kind() == Kind.SECTION) return;
             onSelect.accept(entry.value());

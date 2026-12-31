@@ -500,21 +500,35 @@ public final class OrutoShowcase {
         var close = org.glavo.oruto.widgets.ActionButton.of(m.done(), () -> host.eventLoop().post(this::dismiss))
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         var content = org.glavo.oruto.core.widgets.Flex.block(
-                GalleryComponents.text(state.theme, m.ctSummary(), 16f, 600, false),
-                GalleryComponents.boundText(state.theme, () -> m.ctProjectName() + ": " + state.projectName.get(), 12.5f, 500, false),
-                GalleryComponents.boundText(state.theme, () -> m.ctEnv() + ": " + state.environment.get(), 12.5f, 400, true),
-                GalleryComponents.boundText(state.theme, () -> m.ctTier() + ": " + state.tier.get(), 12.5f, 400, true),
-                GalleryComponents.boundText(state.theme, () -> m.ctThreshold() + ": " + Math.round(state.alertThreshold.get()) + "%", 12.5f, 400, true),
+                org.glavo.oruto.core.widgets.Text.of(m.ctSummary()).fontSize(16f).fontWeight(600f),
+                org.glavo.oruto.core.widgets.Text.of(org.glavo.oruto.base.reactive.Signal.computed(
+                        () -> m.ctProjectName() + ": " + state.projectName.get())).fontSize(12.5f).fontWeight(500f),
+                mutedEnvText(org.glavo.oruto.base.reactive.Signal.computed(() -> m.ctEnv() + ": " + state.environment.get())),
+                mutedEnvText(org.glavo.oruto.base.reactive.Signal.computed(() -> m.ctTier() + ": " + state.tier.get())),
+                mutedEnvText(org.glavo.oruto.base.reactive.Signal.computed(
+                        () -> m.ctThreshold() + ": " + Math.round(state.alertThreshold.get()) + "%")),
                 close).gap(10f);
-        var box = org.glavo.oruto.core.widgets.Box.of(content)
-                .background(org.glavo.oruto.base.reactive.Signal.computed(
-                        () -> Brush.solid(state.theme.get().palette().surfaceElevated())))
+        var boxWidget = org.glavo.oruto.core.widgets.Box.of(content)
                 .padding(18f, 16f)
                 .borderWidth(org.glavo.oruto.core.layout.BorderWidth.dp(1f))
                 .cornerRadius(12f)
-                .borderColor(org.glavo.oruto.base.reactive.Signal.computed(
-                        () -> state.theme.get().palette().border()));
-        popup = session.openPopup(anchor, new Size(272, 240), box.materialize());
+                .materialize();
+        boxWidget.style(s -> s
+                .bind(org.glavo.oruto.core.style.StyleKey.BACKGROUND,
+                        () -> Brush.solid(Theme.from(boxWidget.environment()).palette().surfaceElevated()))
+                .bind(org.glavo.oruto.core.style.StyleKey.BORDER_COLOR,
+                        () -> Theme.from(boxWidget.environment()).palette().border()));
+        popup = session.openPopup(owner, anchor, new Size(272, 240), boxWidget);
+    }
+
+    /// Creates a secondary caption reading text color from the widget's local subtree theme.
+    private static org.glavo.oruto.core.component.WidgetSpec mutedEnvText(ReadableSignal<String> value) {
+        return () -> {
+            var widget = org.glavo.oruto.core.widgets.Text.of(value).fontSize(12.5f).fontWeight(400f).materialize();
+            widget.style(s -> s.bind(org.glavo.oruto.core.style.StyleKey.FOREGROUND,
+                    () -> Theme.from(widget.environment()).palette().textSecondary()));
+            return widget;
+        };
     }
 
     /// Opens (or toggles closed) the JetBrains-style WYSIWYG font picker popup anchored to owner.
@@ -561,7 +575,7 @@ public final class OrutoShowcase {
                 () -> host.eventLoop().post(() -> {
                     if (activeFontPicker.peek() == owner) activeFontPicker.set(null);
                 }));
-        var opened = session.openPopup(anchor, popupSize, view.root());
+        var opened = session.openPopup(owner, anchor, popupSize, view.root());
         popup = opened;
         activeFontPicker.set(owner);
         opened.runtime().runEventBatch(() -> {

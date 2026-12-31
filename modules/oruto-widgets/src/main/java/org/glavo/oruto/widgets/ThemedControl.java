@@ -60,12 +60,21 @@ public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<
     /// Current palette and dimensions.
     public final Theme theme() { return current; }
 
-    /// Also accepts environments that bind only the widget theme key.
+    /// Resolves theme-owned skins matching the active {@link Theme#KEY} while honoring custom providers.
     @Override
     protected ControlSkinProvider skinProvider() {
         var provider = super.skinProvider();
-        return provider == ControlSkinProvider.EMPTY && environment().containsLocal(Theme.KEY)
-                ? Theme.from(environment()).skins() : provider;
+        if (environment().containsLocal(Theme.KEY)) {
+            Theme bound = environment().get(Theme.KEY);
+            if (provider == ControlSkinProvider.EMPTY) {
+                return bound.skinProvider();
+            }
+            @Nullable Theme owner = Theme.ownerTheme(provider);
+            if (owner != null && owner != bound) {
+                return bound.skinProvider();
+            }
+        }
+        return provider;
     }
 
     /// Checks whether this control or any ancestor is disabled for visual and animation state.
