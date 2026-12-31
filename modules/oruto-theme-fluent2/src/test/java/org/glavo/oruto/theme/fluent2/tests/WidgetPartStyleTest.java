@@ -1,7 +1,7 @@
 package org.glavo.oruto.theme.fluent2.tests;
 
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.widgets.tests.PartStyleChecks;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -10,6 +10,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 final class WidgetPartStyleTest extends PartStyleChecks {
     /// Selects the light Fluent 2 theme for reproducible rendering.
     @Override protected Theme theme() {
-        return Fluent2Themes.light();
+        return Fluent2Theme.light();
     }
 }

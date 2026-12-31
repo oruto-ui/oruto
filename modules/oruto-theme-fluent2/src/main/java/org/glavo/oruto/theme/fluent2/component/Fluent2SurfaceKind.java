@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.fluent2;
+package org.glavo.oruto.theme.fluent2.component;
 
 import org.jetbrains.annotations.NotNullByDefault;
 

@@ -1,36 +1,38 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.input.RoutedEventContext;
-import org.glavo.oruto.theme.material3.M3Ripple;
-import org.glavo.oruto.theme.material3.M3StateLayer;
-import org.glavo.oruto.core.scene.UnderlayPainter;
-import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.theme.material3.Material3Elevation;
+import java.util.List;
+import java.util.function.Supplier;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.VariationSetting;
 import org.glavo.oruto.scene.Brush;
@@ -43,19 +45,21 @@ import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
-import org.glavo.oruto.widgets.BadgeWidget;
-import org.glavo.oruto.widgets.DividerWidget;
-import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.ThemePalette;
-import java.util.List;
-import java.util.function.Supplier;
+import org.glavo.oruto.theme.material3.M3Ripple;
+import org.glavo.oruto.theme.material3.M3StateLayer;
+import org.glavo.oruto.theme.material3.Material3Elevation;
+import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.Tag;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Shared design primitives built on top of standard Oruto widgets across every gallery room.
+/// Shared declarative design primitives built on top of standard Oruto widgets across every gallery room.
 @NotNullByDefault
 final class GalleryComponents {
     /// Semantic color intent for pills, badges, and KPI readouts.
@@ -90,22 +94,48 @@ final class GalleryComponents {
     }
 
     /// Builds a page header with display title, optional subtitle, and optional trailing control.
-    static Widget pageHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
-        var heading = text(title, 22f, 700, false).maxLines(1);
-        var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.START);
+    static WidgetSpec pageHeader(ReadableSignal<Theme> theme, String title, @Nullable String subtitle,
+                                 @Nullable WidgetSpec trailing) {
+        var heading = text(theme, title, 22f, 700, false).maxLines(1);
+        var textCol = Flex.block().gap(3f).crossAxisAlignment(CrossAxisAlignment.START);
         if (subtitle == null || subtitle.isEmpty()) {
-            textCol.children(heading);
+            textCol = textCol.children(heading);
         } else {
-            textCol.children(heading, text(subtitle, 13f, 400, true).maxLines(2));
+            textCol = textCol.children(heading, text(theme, subtitle, 13f, 400, true).maxLines(2));
         }
         return trailing == null ? textCol
-                : FlexWidget.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexLayoutData.grow(1).applyTo(textCol), trailing);
+                : Flex.inline(Flex.grow(1f, textCol), trailing).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// Returns the opt-in Material extension without synthesizing fallback tokens.
     static @Nullable Material3Tokens m3Tokens(Environment env) {
         return Theme.from(env).extension(Material3Tokens.class);
+    }
+
+    /// Leaf spec hosting a theme-aware elevated surface card with optional M3 elevation underlay.
+    @NotNullByDefault
+    private record CardSurfaceSpec(WidgetSpec content) implements WidgetSpec {
+        /// Materializes the elevated card surface with its focus-within outline and M3 underlay.
+        @Override
+        public Widget materialize() {
+            var box = BoxWidget.create().child(content.materialize());
+            box.style(s -> s
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
+                    .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
+                    .borderWidth(1f)
+                    .bind(StyleKey.BORDER_COLOR, () -> {
+                        if (panelBorder(box) == 0f) return Color.TRANSPARENT;
+                        var theme = Theme.from(box.environment());
+                        return theme.appearance() == ThemeAppearance.HIGH_CONTRAST
+                                ? theme.palette().border() : theme.palette().borderSubtle();
+                    })
+                    .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
+                            () -> Theme.from(box.environment()).palette().accent()))
+                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 16f : 12f))
+                    .bind(StyleKey.PADDING_INLINE, () -> m3Tokens(box.environment()) != null ? 20f : 18f)
+                    .bind(StyleKey.PADDING_BLOCK, () -> m3Tokens(box.environment()) != null ? 18f : 14f));
+            return new CardSurface(box);
+        }
     }
 
     /// Draws the optional shadow outside the padded card.
@@ -135,118 +165,103 @@ final class GalleryComponents {
     }
 
     /// Reserves the focus outline so pressing a child cannot reflow the card under the pointer.
-    static Widget surfaceCard(Widget content) {
-        var box = BoxWidget.create().child(content);
-        box.style(s -> s
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
-                .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
-                .borderWidth(1f)
-                .bind(StyleKey.BORDER_COLOR, () -> {
-                    if (panelBorder(box) == 0f) return Color.TRANSPARENT;
-                    var theme = Theme.from(box.environment());
-                    return theme.appearance() == ThemeAppearance.HIGH_CONTRAST
-                            ? theme.palette().border() : theme.palette().borderSubtle();
-                })
-                .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
-                        () -> Theme.from(box.environment()).palette().accent()))
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 16f : 12f))
-                .bind(StyleKey.PADDING_INLINE, () -> m3Tokens(box.environment()) != null ? 20f : 18f)
-                .bind(StyleKey.PADDING_BLOCK, () -> m3Tokens(box.environment()) != null ? 18f : 14f));
-        return new CardSurface(box);
+    static WidgetSpec surfaceCard(WidgetSpec content) {
+        return new CardSurfaceSpec(content);
     }
 
     /// Creates a recessed tonal panel for previews, code strips, and grouped settings.
-    static BoxWidget subtlePanel(Widget content) {
-        var box = BoxWidget.create().child(content);
-        box.style(s -> s
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surfaceSubtle()))
-                .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
-                .bind(StyleKey.BORDER_WIDTH, () -> panelBorder(box))
-                .bind(StyleKey.BORDER_COLOR, () -> {
-                    var theme = Theme.from(box.environment());
-                    return theme.appearance() == ThemeAppearance.HIGH_CONTRAST
-                            ? theme.palette().border() : theme.palette().borderSubtle();
+    static Box subtlePanel(ReadableSignal<Theme> theme, WidgetSpec content) {
+        return Box.of(content).styleConfigurer(s -> s
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceSubtle()))
+                .bind(StyleKey.FOREGROUND, () -> theme.get().palette().textPrimary())
+                .bind(StyleKey.BORDER_WIDTH, () -> {
+                    var current = theme.get();
+                    return current.extension(Material3Tokens.class) == null
+                            || current.appearance() == ThemeAppearance.HIGH_CONTRAST ? 1f : 0f;
                 })
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 12f : 10f))
+                .bind(StyleKey.BORDER_COLOR, () -> {
+                    var current = theme.get();
+                    return current.appearance() == ThemeAppearance.HIGH_CONTRAST
+                            ? current.palette().border() : current.palette().borderSubtle();
+                })
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(
+                        theme.get().extension(Material3Tokens.class) != null ? 12f : 10f))
                 .paddingInline(14f)
                 .paddingBlock(12f));
-        return box;
     }
 
     /// Builds a section heading with title, optional subtitle, and optional trailing accessory.
-    static Widget sectionHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
-        var heading = text(title, 15f, 600, false).maxLines(1);
-        var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+    static WidgetSpec sectionHeader(ReadableSignal<Theme> theme, String title, @Nullable String subtitle,
+                                    @Nullable WidgetSpec trailing) {
+        var heading = text(theme, title, 15f, 600, false).maxLines(1);
+        var textCol = Flex.block().gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (subtitle == null || subtitle.isEmpty()) {
-            textCol.children(heading);
+            textCol = textCol.children(heading);
         } else {
-            textCol.children(heading, text(subtitle, 12.5f, 400, true).maxLines(2));
+            textCol = textCol.children(heading, text(theme, subtitle, 12.5f, 400, true).maxLines(2));
         }
         if (trailing == null) return textCol;
-        return FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexLayoutData.grow(1).applyTo(textCol), trailing);
+        return Flex.inline(Flex.grow(1f, textCol), trailing).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
-    /// Creates a static TextWidget bound to the active theme's primary or secondary ink.
-    static TextWidget text(String content, float fontSize, int weight, boolean secondary) {
-        var widget = TextWidget.of(content);
-        widget.style(s -> s.fontSize(fontSize).fontWeight(weight).bind(StyleKey.FOREGROUND, () -> {
-            var p = Theme.from(widget.environment()).palette();
+    /// Creates a static declarative {@link Text} bound to the active theme's primary or secondary ink.
+    static Text text(ReadableSignal<Theme> theme, String content, float fontSize, int weight, boolean secondary) {
+        return Text.of(content).fontSize(fontSize).fontWeight(weight).color(Signal.computed(() -> {
+            var p = theme.get().palette();
             return secondary ? p.textSecondary() : p.textPrimary();
         }));
-        return widget;
     }
 
-    /// Creates a reactive TextWidget bound to the active theme's primary or secondary ink.
-    static TextWidget boundText(Supplier<String> content, float fontSize, int weight, boolean secondary) {
-        var widget = TextWidget.bind(content);
-        widget.style(s -> s.fontSize(fontSize).fontWeight(weight).bind(StyleKey.FOREGROUND, () -> {
-            var p = Theme.from(widget.environment()).palette();
+    /// Creates a reactive declarative {@link Text} bound to the active theme's primary or secondary ink.
+    static Text boundText(ReadableSignal<Theme> theme, Supplier<String> content, float fontSize, int weight,
+                          boolean secondary) {
+        return boundText(theme, Signal.computed(content), fontSize, weight, secondary);
+    }
+
+    /// Creates a reactive declarative {@link Text} bound to a signal and active theme ink.
+    static Text boundText(ReadableSignal<Theme> theme, ReadableSignal<String> content, float fontSize, int weight,
+                          boolean secondary) {
+        return Text.of(content).fontSize(fontSize).fontWeight(weight).color(Signal.computed(() -> {
+            var p = theme.get().palette();
             return secondary ? p.textSecondary() : p.textPrimary();
         }));
-        return widget;
     }
 
     /// Creates a secondary field label consistent across forms and inspectors.
-    static TextWidget fieldLabel(String label) {
-        return text(label, 12.5f, 600, true).maxLines(1);
+    static Text fieldLabel(ReadableSignal<Theme> theme, String label) {
+        return text(theme, label, 12.5f, 600, true).maxLines(1);
     }
 
     /// Aligns each control with the start of its label and fills the available column.
-    static Widget studioField(String label, Widget control) {
-        return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(GalleryComponents.fieldLabel(label), control);
+    static WidgetSpec studioField(ReadableSignal<Theme> theme, String label, WidgetSpec control) {
+        return Flex.block(fieldLabel(theme, label), control).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
-    /// Creates a reactive pill badge delegating to standard {@link BadgeWidget}.
-    static Widget badge(Supplier<String> content, Tone tone) {
-        return BadgeWidget.bind(content, widgetTone(tone));
+    /// Creates a reactive pill badge delegating to standard {@link Badge}.
+    static Badge badge(Supplier<String> content, Tone tone) {
+        return Badge.of(Signal.computed(content), widgetTone(tone));
     }
 
-    /// Creates a static pill badge delegating to standard {@link BadgeWidget}.
-    static Widget staticBadge(String content, Tone tone) {
-        return BadgeWidget.of(content, widgetTone(tone));
+    /// Creates a static pill badge delegating to standard {@link Badge}.
+    static Badge staticBadge(String content, Tone tone) {
+        return Badge.of(content, widgetTone(tone));
     }
 
     /// Creates a clean metric tile with secondary label and primary-ink readout.
-    static Widget kpiTile(String label, Supplier<String> value) {
-        var caption = text(label, 11.5f, 500, true).maxLines(1);
-        var readout = TextWidget.bind(value).maxLines(1);
-        readout.style(s -> s.fontSize(16.5f).fontWeight(600)
-                .bind(StyleKey.FOREGROUND, () -> Theme.from(readout.environment()).palette().textPrimary()));
-        return subtlePanel(
-                FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(caption, readout));
+    static WidgetSpec kpiTile(ReadableSignal<Theme> theme, String label, Supplier<String> value) {
+        var caption = text(theme, label, 11.5f, 500, true).maxLines(1);
+        var readout = boundText(theme, value, 16.5f, 600, false).maxLines(1);
+        return subtlePanel(theme, Flex.block(caption, readout).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
-    /// Creates an explicit vertical or horizontal hairline divider using standard {@link DividerWidget}.
-    static Widget divider(boolean verticalLine) {
-        return verticalLine ? DividerWidget.vertical() : DividerWidget.horizontal();
+    /// Creates an explicit vertical or horizontal hairline divider using standard {@link Divider}.
+    static Divider divider(boolean verticalLine) {
+        return verticalLine ? Divider.vertical() : Divider.horizontal();
     }
 
-    /// Creates a selectable pill tag backed by standard {@link TagWidget}.
-    static TagWidget selectableTag(ReadableSignal<Boolean> selected, String label, Runnable action) {
-        return TagWidget.of(label).selectable(selected, ignored -> action.run()).size(ControlSize.S);
+    /// Creates a selectable pill tag backed by standard {@link Tag}.
+    static Tag selectableTag(ReadableSignal<Boolean> selected, String label, Runnable action) {
+        return Tag.of(label).selectable(selected, ignored -> action.run()).size(ControlSize.S);
     }
 
     /// Styles a TextInput with theme-aware surface, border, and focus accent ring.
@@ -302,60 +317,35 @@ final class GalleryComponents {
         return Color.of(color.space(), color.c0(), color.c1(), color.c2(), Math.clamp(alpha, 0f, 1f));
     }
 
-    /// Selectable filter chip wrapper delegating presentation and accessibility to standard {@link TagWidget}.
+    /// Selectable filter chip view delegating presentation and accessibility to standard {@link Tag}.
     @NotNullByDefault
-    static final class FilterChip extends Component {
-        /// Reactive selected state.
-        private final ReadableSignal<Boolean> selected;
-        /// Localized label caption.
-        private final String label;
-        /// Click handler invoked when the chip is activated.
-        private final Runnable action;
-
-        /// Creates a selectable chip backed by {@link TagWidget}.
+    record FilterChip(ReadableSignal<Boolean> selected, String label, Runnable action,
+                      @Nullable String tag) implements View {
+        /// Creates a selectable chip backed by {@link Tag} without an explicit test tag.
         FilterChip(ReadableSignal<Boolean> selected, String label, Runnable action) {
-            this.selected = selected;
-            this.label = label;
-            this.action = action;
+            this(selected, label, action, null);
         }
 
-        /// Builds the underlying selectable {@link TagWidget}, forwarding any assigned test tag.
+        /// Returns a copy carrying an automation test tag.
+        FilterChip testTag(String value) {
+            return new FilterChip(selected, label, action, value);
+        }
+
+        /// Builds the underlying selectable {@link Tag}.
         @Override
-        protected Widget build(BuildContext cx) {
-            var tag = selectableTag(selected, label, action);
-            @Nullable String assigned = testTag();
-            if (assigned != null) tag.testTag(assigned);
-            return tag;
+        public WidgetSource build(BuildContext cx) {
+            var spec = selectableTag(selected, label, action);
+            return tag != null ? spec.testTag(tag) : spec;
         }
     }
 
-    /// Left-rail navigation item with icon, active selection pill, and inline-start accent bar.
+    /// Left-rail navigation item spec with icon, active selection pill, and inline-start accent bar.
     @NotNullByDefault
-    static final class NavItem extends Component {
-        /// Reactive selected state.
-        private final ReadableSignal<Boolean> selected;
-        /// Icon displayed before the label.
-        private final GalleryIcons.Icon icon;
-        /// Localized label text.
-        private final String label;
-        /// Activation callback.
-        private final Runnable action;
-        /// Optional semantic test tag.
-        private final @Nullable String tag;
-
-        /// Creates a persistent navigation item with an optional test tag.
-        NavItem(ReadableSignal<Boolean> selected, GalleryIcons.Icon icon, String label, Runnable action,
-                @Nullable String tag) {
-            this.selected = selected;
-            this.icon = icon;
-            this.label = label;
-            this.action = action;
-            this.tag = tag;
-        }
-
-        /// Builds a Button backed by a reactive sidebar navigation skin.
+    record NavItem(ReadableSignal<Boolean> selected, GalleryIcons.Icon icon, String label, Runnable action,
+                   @Nullable String tag) implements WidgetSpec {
+        /// Materializes a Button backed by the reactive sidebar navigation skin.
         @Override
-        protected Widget build(BuildContext cx) {
+        public Widget materialize() {
             var button = Button.of(label, action);
             button.semanticName(label);
             if (tag != null) button.testTag(tag);

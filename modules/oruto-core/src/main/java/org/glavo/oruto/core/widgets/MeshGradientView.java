@@ -32,6 +32,16 @@ public final class MeshGradientView extends AbstractWidgetSpec<MeshGradientView>
         return new MeshGradientView(WidgetModifiers.EMPTY, Prop.bind(signal));
     }
 
+    /// Returns a copy replacing the static mesh gradient.
+    public MeshGradientView gradient(MeshGradient next) {
+        return new MeshGradientView(modifiers, Prop.of(Objects.requireNonNull(next, "gradient")));
+    }
+
+    /// Returns a copy binding a reactive mesh gradient signal.
+    public MeshGradientView gradient(ReadableSignal<MeshGradient> signal) {
+        return new MeshGradientView(modifiers, Prop.bind(Objects.requireNonNull(signal, "signal")));
+    }
+
     @Override
     protected MeshGradientView withModifiers(WidgetModifiers next) {
         return new MeshGradientView(next, gradient);

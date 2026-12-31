@@ -134,10 +134,11 @@ public final class M3DialogWidget extends Component {
             content = ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(new M3Slot(iconWidget), new M3Slot(content));
         }
-        var dialog = DialogWidget.controlled(title, content, open, next -> {
+        var dialog = DialogWidget.controlled(open, next -> {
             if (!next) onDismiss.run();
-        });
+        }, title, content);
         dialog.actions(confirmLabel, cancelLabel);
+        dialog.surfaceCornerRadius(Material3Tokens.from(environment()).shapes().extraLarge());
         dialog.confirmRole(confirmRole);
         dialog.onCloseRequest(allowClose);
         if (onConfirm != null) dialog.onConfirm(onConfirm);

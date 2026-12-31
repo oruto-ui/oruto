@@ -1,33 +1,30 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.component.SwitchWidget;
-import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.host.ManagedWindow;
-import org.glavo.oruto.core.host.WindowManager;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.RowWidget;
-import org.glavo.oruto.core.widgets.ScrollViewWidget;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ColorPickerWidget;
-import org.glavo.oruto.widgets.FormFieldWidget;
-import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControlWidget;
-import org.glavo.oruto.widgets.TextFieldWidget;
-import org.glavo.oruto.theme.ControlSize;
-import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.theme.ControlVariant;
-import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.ThemeAppearance;
-import org.glavo.oruto.base.reactive.Signal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.host.ManagedWindow;
+import org.glavo.oruto.core.host.WindowManager;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ColorPicker;
+import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.SegmentOption;
+import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.TextField;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,24 +37,23 @@ final class SyncedInspectorWindow {
     /// Builds the reactive root widget for the secondary synced inspector window.
     static Widget build(GalleryState state, WindowManager manager, ManagedWindow self) {
         var localeKey = Signal.computed(() -> new LocaleKey(state.locale.get(), state.uiFontFamily.get()));
-        return SwitchWidget.of(localeKey, key -> {
+        return Switch.of(localeKey, key -> {
             var m = StudioMessages.forLocale(key.locale());
-            var content = FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(
-                            header(state, manager, m),
-                            pageCard(state, m),
-                            appearanceCard(state, m),
-                            projectCard(state, m),
-                            collectionsCard(state, m),
-                            footer(self, m));
-            var scroll = ScrollViewWidget.of(BoxWidget.create().style(s -> s.paddingInline(18f).paddingBlock(16f)).child(content))
-                    .fitWidth(true);
-            var root = BoxWidget.create().child(scroll);
-            root.style(s -> s
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(root.environment()).palette().canvas()))
-                    .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-            return root;
-        });
+            var content = Flex.block(
+                    header(state, manager, m),
+                    pageCard(state, m),
+                    appearanceCard(state, m),
+                    projectCard(state, m),
+                    collectionsCard(state, m),
+                    footer(self, m))
+                    .gap(14f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            var scroll = ScrollView.vertical(Box.of(content).padding(18f, 16f));
+            return Box.of(scroll)
+                    .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().canvas())))
+                    .styleConfigurer(s -> s.bind(StyleKey.FONT_FAMILY,
+                            () -> DemoFonts.familyStack(state.uiFontFamily.get())));
+        }).materialize();
     }
 
     /// Composite key triggering localized rebuilds on language or font changes.
@@ -65,51 +61,56 @@ final class SyncedInspectorWindow {
     private record LocaleKey(Locale locale, String fontFamily) {}
 
     /// Builds the header with title, subtitle, and reactive open-window counter badge.
-    private static Widget header(GalleryState state, WindowManager manager, StudioMessages m) {
+    private static WidgetSpec header(GalleryState state, WindowManager manager, StudioMessages m) {
         var badge = GalleryComponents.badge(
                 () -> m.mwWindowsOpen(manager.windows().get().size()),
                 GalleryComponents.Tone.INFORMATIVE);
-        return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexLayoutData.grow(1).applyTo(GalleryComponents.text(m.mwTitle(), 18f, 700, false).maxLines(1)),
-                        badge),
-                GalleryComponents.text(m.mwSubtitle(), 12.5f, 400, true).maxLines(2));
+        return Flex.block(
+                Flex.inline(
+                        Flex.grow(1f, GalleryComponents.text(state.theme, m.mwTitle(), 18f, 700, false).maxLines(1)),
+                        badge)
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER),
+                GalleryComponents.text(state.theme, m.mwSubtitle(), 12.5f, 400, true).maxLines(2))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Builds quick-jump buttons synced bidirectionally with the primary window's active room.
-    private static Widget pageCard(GalleryState state, StudioMessages m) {
+    private static WidgetSpec pageCard(GalleryState state, StudioMessages m) {
         var names = List.of(
                 m.navOverview(), m.navControls(), m.navTypography(),
                 m.navData(), m.navGraphics(), m.navPlatform());
-        var rows = new ArrayList<Widget>();
+        var rows = new ArrayList<WidgetSpec>();
         for (int row = 0; row < names.size(); row += 2) {
-            var pair = new ArrayList<Widget>(2);
+            var pair = new ArrayList<WidgetSpec>(2);
             for (int i = row; i < Math.min(row + 2, names.size()); i++) {
                 int target = i;
                 String label = names.get(i);
-                pair.add(FlexLayoutData.grow(1).applyTo(SwitchWidget.of(
+                pair.add(Flex.grow(1f, Switch.of(
                         Signal.computed(() -> state.page.get() == target),
-                        active -> ActionButtonWidget.of(label, () -> state.page.set(target))
+                        active -> ActionButton.of(label, () -> state.page.set(target))
                                 .size(ControlSize.S)
                                 .variant(active ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
                                 .controlStyle(active ? ControlStyle.FILL : ControlStyle.OUTLINE))));
             }
-            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(pair.toArray(Widget[]::new)));
+            rows.add(Flex.inline(pair).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH));
         }
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.fieldLabel(m.mwActivePage()),
-                        GalleryComponents.boundText(() -> names.get(Math.clamp(state.page.get(), 0, names.size() - 1)),
+                Flex.block(
+                        GalleryComponents.fieldLabel(state.theme, m.mwActivePage()),
+                        GalleryComponents.boundText(state.theme,
+                                () -> names.get(Math.clamp(state.page.get(), 0, names.size() - 1)),
                                 13f, 600, false).maxLines(1),
-                        FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                .children(rows.toArray(Widget[]::new))));
+                        Flex.block(rows).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                        .gap(8f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Builds the shared appearance switcher and accent ColorPicker.
-    private static Widget appearanceCard(GalleryState state, StudioMessages m) {
+    private static WidgetSpec appearanceCard(GalleryState state, StudioMessages m) {
         var appearance = Signal.computed(() -> state.theme.get().appearance());
-        var switcher = SegmentedControlWidget.controlled(List.of(
+        var switcher = SegmentedControl.controlled(List.of(
                 SegmentOption.of(ThemeAppearance.LIGHT, m.light()),
                 SegmentOption.of(ThemeAppearance.DARK, m.dark()),
                 SegmentOption.of(ThemeAppearance.HIGH_CONTRAST, m.highContrast())),
@@ -117,22 +118,24 @@ final class SyncedInspectorWindow {
                     state.followSystem.set(false);
                     state.setAppearance(next);
                 }).fullWidth(true);
-        var picker = ColorPickerWidget.controlled(state.accentPreview, state.accentPreview::set);
+        var picker = ColorPicker.controlled(state.accentPreview, state.accentPreview::set);
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        FormFieldWidget.of(m.menuTheme(), switcher),
-                        FormFieldWidget.of(m.ctColorPicker(), picker)));
+                Flex.block(
+                        FormField.of(m.menuTheme(), switcher),
+                        FormField.of(m.ctColorPicker(), picker))
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Builds the live project name input bound to {@link GalleryState#projectName}.
-    private static Widget projectCard(GalleryState state, StudioMessages m) {
-        var input = TextFieldWidget.controlled(state.projectName, state.projectName::set).clearable(true);
-        return GalleryComponents.surfaceCard(FormFieldWidget.of(m.ctProjectName(), input));
+    private static WidgetSpec projectCard(GalleryState state, StudioMessages m) {
+        var input = TextField.controlled(state.projectName, state.projectName::set).clearable(true);
+        return GalleryComponents.surfaceCard(FormField.of(m.ctProjectName(), input));
     }
 
     /// Builds live readouts for the Collections table selection, starred count, and Kanban board counts.
-    private static Widget collectionsCard(GalleryState state, StudioMessages m) {
-        var selectionText = GalleryComponents.boundText(() -> {
+    private static WidgetSpec collectionsCard(GalleryState state, StudioMessages m) {
+        var selectionText = GalleryComponents.boundText(state.theme, () -> {
             var keys = state.tableSelection.selectedKeys().get();
             if (keys.isEmpty()) return m.coEmptySel();
             Object first = keys.iterator().next();
@@ -147,32 +150,40 @@ final class SyncedInspectorWindow {
                 () -> m.mwStarredCount(state.starredIds.get().size()),
                 GalleryComponents.Tone.POSITIVE);
 
-        var kanbanRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var kanbanRow = Flex.inline(
                 GalleryComponents.badge(() -> m.coBoardBacklog() + ": " + state.kanbanBacklog.get().size(),
                         GalleryComponents.Tone.NEUTRAL),
                 GalleryComponents.badge(() -> m.coBoardProgress() + ": " + state.kanbanInProgress.get().size(),
                         GalleryComponents.Tone.INFORMATIVE),
                 GalleryComponents.badge(() -> m.coBoardDone() + ": " + state.kanbanDone.get().size(),
-                        GalleryComponents.Tone.POSITIVE));
+                        GalleryComponents.Tone.POSITIVE))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(m.mwSelectedEntry())),
-                                starredBadge),
+                Flex.block(
+                        Flex.inline(
+                                Flex.grow(1f, GalleryComponents.fieldLabel(state.theme, m.mwSelectedEntry())),
+                                starredBadge)
+                                .gap(8f)
+                                .crossAxisAlignment(CrossAxisAlignment.CENTER),
                         selectionText,
                         GalleryComponents.divider(false),
-                        GalleryComponents.fieldLabel(m.mwKanban()),
-                        kanbanRow));
+                        GalleryComponents.fieldLabel(state.theme, m.mwKanban()),
+                        kanbanRow)
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Builds the footer action closing only the secondary inspector window.
-    private static Widget footer(ManagedWindow self, StudioMessages m) {
-        return RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
-                ActionButtonWidget.of(m.mwClose(), self::close)
+    private static WidgetSpec footer(ManagedWindow self, StudioMessages m) {
+        return Flex.row(
+                Flex.grow(1f, Box.create()),
+                ActionButton.of(m.mwClose(), self::close)
                         .size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY)
-                        .controlStyle(ControlStyle.OUTLINE));
+                        .controlStyle(ControlStyle.OUTLINE))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 }

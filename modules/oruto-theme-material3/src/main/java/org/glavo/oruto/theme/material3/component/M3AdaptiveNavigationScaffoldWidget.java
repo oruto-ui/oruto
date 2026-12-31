@@ -19,6 +19,7 @@ import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.SafeAreaWidget;
+import org.glavo.oruto.theme.material3.component.M3FabElevationMode;
 import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -40,6 +41,14 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
     private @Nullable Supplier<Widget> fabFactory;
     /// Internal switching container.
     private final BreakpointSwitchWidget<WindowSizeClass> host;
+
+    /// Constructs an adaptive scaffold over a reusable destination list (recommended when icons are {@code WidgetSpec}s).
+    public M3AdaptiveNavigationScaffoldWidget(List<M3NavigationItem> items,
+                                              ReadableSignal<String> selectedId,
+                                              Consumer<String> onSelect,
+                                              Supplier<Widget> bodyFactory) {
+        this(() -> List.copyOf(Objects.requireNonNull(items, "items")), selectedId, onSelect, bodyFactory);
+    }
 
     /// Constructs an adaptive scaffold backed by branch factories so breakpoint switches never collide on mount ownership.
     public M3AdaptiveNavigationScaffoldWidget(Supplier<List<M3NavigationItem>> itemsFactory,
@@ -101,9 +110,9 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
                 if (fabFactory != null) {
                     var fab = fabFactory.get();
                     if (fab instanceof M3FabWidget m3Fab) {
-                        m3Fab.elevationMode(M3FabWidget.ElevationMode.FLAT);
+                        m3Fab.elevationMode(M3FabElevationMode.FLAT);
                     } else if (fab instanceof M3ExtendedFabWidget m3ExtFab) {
-                        m3ExtFab.elevationMode(M3FabWidget.ElevationMode.FLAT);
+                        m3ExtFab.elevationMode(M3FabElevationMode.FLAT);
                     }
                     rail.header(fab);
                 }

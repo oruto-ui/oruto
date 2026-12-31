@@ -7,6 +7,7 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -22,6 +23,10 @@ public final class SegmentedControl<T> extends AbstractWidgetSpec<SegmentedContr
     private final @Nullable ReadableSignal<T> source;
     /// Optional selection listener.
     private final @Nullable Consumer<T> listener;
+    /// Optional control size.
+    private final @Nullable ControlSize size;
+    /// Optional full-width layout toggle.
+    private final @Nullable Boolean fullWidth;
 
     /// Full immutable constructor.
     private SegmentedControl(
@@ -29,19 +34,23 @@ public final class SegmentedControl<T> extends AbstractWidgetSpec<SegmentedContr
             List<SegmentOption<T>> options,
             @Nullable T initial,
             @Nullable ReadableSignal<T> source,
-            @Nullable Consumer<T> listener
+            @Nullable Consumer<T> listener,
+            @Nullable ControlSize size,
+            @Nullable Boolean fullWidth
     ) {
         super(modifiers);
         this.options = List.copyOf(Objects.requireNonNull(options, "options"));
         this.initial = initial;
         this.source = source;
         this.listener = listener;
+        this.size = size;
+        this.fullWidth = fullWidth;
     }
 
     /// Creates an uncontrolled segmented control.
     public static <T> SegmentedControl<T> of(List<SegmentOption<T>> options, T initial) {
         return new SegmentedControl<>(WidgetModifiers.EMPTY, options,
-                Objects.requireNonNull(initial, "initial"), null, null);
+                Objects.requireNonNull(initial, "initial"), null, null, null, null);
     }
 
     /// Creates a controlled segmented control synchronized with {@code source}.
@@ -51,26 +60,39 @@ public final class SegmentedControl<T> extends AbstractWidgetSpec<SegmentedContr
             Consumer<T> listener
     ) {
         return new SegmentedControl<>(WidgetModifiers.EMPTY, options, null,
-                Objects.requireNonNull(source, "source"), Objects.requireNonNull(listener, "listener"));
+                Objects.requireNonNull(source, "source"), Objects.requireNonNull(listener, "listener"), null, null);
     }
 
     @Override
     protected SegmentedControl<T> withModifiers(WidgetModifiers next) {
-        return new SegmentedControl<>(next, options, initial, source, listener);
+        return new SegmentedControl<>(next, options, initial, source, listener, size, fullWidth);
     }
 
     /// Returns a copy attaching a selection change listener.
     public SegmentedControl<T> onChange(Consumer<T> listener) {
-        return new SegmentedControl<>(modifiers, options, initial, source, Objects.requireNonNull(listener, "listener"));
+        return new SegmentedControl<>(modifiers, options, initial, source,
+                Objects.requireNonNull(listener, "listener"), size, fullWidth);
+    }
+
+    /// Returns a copy with updated control size.
+    public SegmentedControl<T> size(ControlSize size) {
+        return new SegmentedControl<>(modifiers, options, initial, source, listener,
+                Objects.requireNonNull(size, "size"), fullWidth);
+    }
+
+    /// Returns a copy toggling full-width layout.
+    public SegmentedControl<T> fullWidth(boolean enabled) {
+        return new SegmentedControl<>(modifiers, options, initial, source, listener, size, enabled);
     }
 
     @Override
     protected Widget createWidget() {
-        if (source != null) {
-            return SegmentedControlWidget.controlled(options, source, Objects.requireNonNull(listener));
-        }
-        var widget = SegmentedControlWidget.of(options, Objects.requireNonNull(initial));
-        if (listener != null) widget.onChange(listener);
+        var widget = source != null
+                ? SegmentedControlWidget.controlled(options, source, Objects.requireNonNull(listener))
+                : SegmentedControlWidget.of(options, Objects.requireNonNull(initial));
+        if (source == null && listener != null) widget.onChange(listener);
+        if (size != null) widget.size(size);
+        if (fullWidth != null) widget.fullWidth(fullWidth);
         return widget;
     }
 }

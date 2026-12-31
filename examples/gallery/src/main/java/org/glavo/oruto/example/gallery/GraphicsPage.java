@@ -1,7 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePairWidget;
-import org.glavo.oruto.core.widgets.ReadableStageWidget;
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.ReadableStage;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
@@ -20,36 +20,33 @@ import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.SpringTransition;
-import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.Image;
 import org.glavo.oruto.core.widgets.ImageFit;
-import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.MeshWidget;
-import org.glavo.oruto.core.widgets.ScrollViewWidget;
-import org.glavo.oruto.core.widgets.StackWidget;
-import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.Brush;
@@ -82,19 +79,13 @@ import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ColorPickerWidget;
-import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.SegmentedControlWidget;
-import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SliderWidget;
-import org.glavo.oruto.widgets.svg.SVGIcons;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.Slider;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.TabsWidget;
-import org.glavo.oruto.widgets.editor.TextAreaWidget;
-import org.glavo.oruto.widgets.FormFieldWidget;
-import org.glavo.oruto.widgets.ComboBoxWidget;
-import org.glavo.oruto.widgets.ToggleSwitchWidget;
+import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.print.PDFDocument;
 import org.glavo.oruto.print.PDFExportOptions;
 import org.glavo.oruto.print.PDFMetadata;
@@ -122,16 +113,19 @@ final class GraphicsPage {
     /// Utility container only.
     private GraphicsPage() {}
 
-    static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
-                              java.util.function.Function<Float, String> format) {
-        var slider = SliderWidget.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
-                next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
-        return FormFieldWidget.of(label, slider)
-                .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
+    static WidgetSpec sliderField(GalleryState state, String label, Signal<Float> value, float min, float max, float step,
+                                  java.util.function.Function<Float, String> format) {
+        var slider = Slider.controlled(min, max, step,
+                Signal.computedDouble(() -> value.get().doubleValue()),
+                next -> value.set((float) next))
+                .showValueBubble(true)
+                .formatValue(v -> format.apply((float) v));
+        return FormField.of(label, slider)
+                .trailing(GalleryComponents.boundText(state.theme, () -> format.apply(value.get()), 12, 600, true));
     }
 
     /// Adds the desktop image codec demo.
-    static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
+    static WidgetSpec build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
         return build(state, session, imageStore, GraphicsPage::blockUIThread, PDFExportOptions.DEFAULT,
                 () -> imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
     }
@@ -159,70 +153,79 @@ final class GraphicsPage {
     }
 
     /// Uses browser PNG decoding and exports without native zlib.
-    static Widget browser(GalleryState state, WindowHostSession session, Runnable blockUiThread, DemoImageStore images,
-                          ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
+    static WidgetSpec browser(GalleryState state, WindowHostSession session, Runnable blockUiThread, DemoImageStore images,
+                              ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
         return build(state, session, images, blockUiThread, new PDFExportOptions(false, true, false),
                 () -> imageCodecCard(state, images, png, actions));
     }
 
     /// Shares the four-tab Graphics & 3D workspace across desktop and browser renderers.
-    private static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore,
-                                Runnable blockUiThread, PDFExportOptions pdfOptions,
-                                java.util.function.Supplier<Widget> codecCard) {
+    private static WidgetSpec build(GalleryState state, WindowHostSession session, DemoImageStore imageStore,
+                                    Runnable blockUiThread, PDFExportOptions pdfOptions,
+                                    java.util.function.Supplier<WidgetSpec> codecCard) {
         var m = state.messages();
-        var tabs = TabsWidget.controlled(List.of(
+        var tabs = Tabs.controlled(List.of(
                 TabItem.of(GalleryState.GRAPHICS_TAB_MOTION, m.grTabMotion(), () -> wrapTab(state,
-                        FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                .children(new CompositionShowcase(state, session, blockUiThread),
-                                        new DeclarativeMotionShowcase(state).view(),
-                                        motionCard(state)))),
+                        Flex.block(
+                                () -> new CompositionShowcase(state, session, blockUiThread),
+                                () -> new DeclarativeMotionShowcase(state).view(),
+                                motionCard(state))
+                                .gap(14f)
+                                .crossAxisAlignment(CrossAxisAlignment.STRETCH))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_STUDIO, m.grTabStudio(),
                         () -> wrapTab(state, GraphicsStudioTabs.studioTab(state, pdfOptions))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_GLASS, m.grTabGlass(), () -> wrapTab(state,
-                        FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                .children(opticalGlassCard(state), wideGamutHDRCard(state, imageStore)))),
+                        Flex.block(opticalGlassCard(state), wideGamutHDRCard(state, imageStore))
+                                .gap(14f)
+                                .crossAxisAlignment(CrossAxisAlignment.STRETCH))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_CODECS, m.grTabCodecs(),
                         () -> wrapTab(state, GraphicsStudioTabs.codecsTab(state, codecCard.get())))),
-                state.graphicsTab, state.graphicsTab::set);
-        tabs.bar().testTag("gallery.graphics.tabs");
+                state.graphicsTab, state.graphicsTab::set)
+                .barTestTag("gallery.graphics.tabs");
 
-        return BoxWidget.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(GalleryComponents.pageHeader(m.grTitle(), null, null),
-                                FlexLayoutData.grow(1).applyTo(tabs)));
+        return Box.of(Flex.block(
+                GalleryComponents.pageHeader(state.theme, m.grTitle(), null, null),
+                Flex.grow(1f, tabs))
+                .gap(12f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                .padding(22f, 16f);
     }
 
     /// Wraps one graphics tab body in a centered ContentStage inside a scrolling viewport.
-    private static Widget wrapTab(GalleryState state, Widget body) {
-        var scroll = ScrollViewWidget.of(ReadableStageWidget.of(1160f, body).compact(false));
-        scroll.testTag("gallery.workspaceScroll");
-        return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
+    private static WidgetSpec wrapTab(GalleryState state, WidgetSpec body) {
+        var stage = ReadableStage.of(1160f, body).compact(false);
+        var scroll = state.vertical() ? ScrollView.horizontal(stage) : ScrollView.vertical(stage);
+        return scroll.testTag("gallery.workspaceScroll");
     }
 
     /// Interactive showcase for Display P3 wide gamut, HDR luminance ramps, UltraHDR gain map, and output policy.
-    private static Widget wideGamutHDRCard(GalleryState state, DemoImageStore imageStore) {
+    private static WidgetSpec wideGamutHDRCard(GalleryState state, DemoImageStore imageStore) {
         var m = state.messages();
         var displaySpace = Signal.of(DisplayColorSpace.SRGB);
         var displayHeadroom = Signal.ofFloat(1.0f);
 
-        var readout = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var readout = Flex.inline(
                 GalleryComponents.badge(() -> displaySpace.get().name(), GalleryComponents.Tone.INFORMATIVE),
                 GalleryComponents.badge(() -> state.messages().grHdrHeadroom(displayHeadroom.get()),
                         GalleryComponents.Tone.POSITIVE),
-                GalleryComponents.badge(() -> state.swapchainColorMode.get().name(), GalleryComponents.Tone.ACCENT));
-        var telemetryHost = new DisplayColorObserver(displaySpace, displayHeadroom, readout);
+                GalleryComponents.badge(() -> state.swapchainColorMode.get().name(), GalleryComponents.Tone.ACCENT))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
+        WidgetSpec telemetryHost = () -> new DisplayColorObserver(displaySpace, displayHeadroom, readout.materialize());
 
-        var policyChips = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryComponents.fieldLabel(m.grHdrPolicy()),
+        var policyChips = Flex.inline(
+                GalleryComponents.fieldLabel(state.theme, m.grHdrPolicy()),
                 new GalleryComponents.FilterChip(
                         Signal.computed(() -> state.colorPolicy.get() == ColorManagementPolicy.MANAGED),
                         m.grHdrPolicyManaged(), () -> state.colorPolicy.set(ColorManagementPolicy.MANAGED)),
                 new GalleryComponents.FilterChip(
                         Signal.computed(() -> state.colorPolicy.get() == ColorManagementPolicy.EXACT_BYPASS),
-                        m.grHdrPolicyBypass(), () -> state.colorPolicy.set(ColorManagementPolicy.EXACT_BYPASS)));
+                        m.grHdrPolicyBypass(), () -> state.colorPolicy.set(ColorManagementPolicy.EXACT_BYPASS)))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var toneChips = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryComponents.fieldLabel(m.grHdrTone()),
+        var toneChips = Flex.inline(
+                GalleryComponents.fieldLabel(state.theme, m.grHdrTone()),
                 new GalleryComponents.FilterChip(
                         Signal.computed(() -> state.toneMapping.get() == ToneMappingMode.BT2408),
                         "BT.2408", () -> state.toneMapping.set(ToneMappingMode.BT2408)),
@@ -231,80 +234,84 @@ final class GraphicsPage {
                         "ACES", () -> state.toneMapping.set(ToneMappingMode.ACES_FILMIC)),
                 new GalleryComponents.FilterChip(
                         Signal.computed(() -> state.toneMapping.get() == ToneMappingMode.CLIP),
-                        "CLIP", () -> state.toneMapping.set(ToneMappingMode.CLIP)));
+                        "CLIP", () -> state.toneMapping.set(ToneMappingMode.CLIP)))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var controls = FlexWidget.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(policyChips, toneChips);
+        var controls = Flex.inline(policyChips, toneChips).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var gamutPairs = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+        var gamutPairs = Flex.inline(
+                gamutSwatchPair(state, m.grHdrSrgb(), m.grHdrP3(),
                         Color.srgb(1f, 0f, 0f), Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f)),
-                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+                gamutSwatchPair(state, m.grHdrSrgb(), m.grHdrP3(),
                         Color.srgb(0f, 1f, 0f), Color.of(ColorSpace.DISPLAY_P3, 0f, 1f, 0f, 1f)),
-                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+                gamutSwatchPair(state, m.grHdrSrgb(), m.grHdrP3(),
                         Color.srgb(0f, 1f, 1f), Color.of(ColorSpace.DISPLAY_P3, 0f, 1f, 1f, 1f)),
-                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
-                        Color.srgb(1f, 0f, 1f), Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 1f, 1f)));
+                gamutSwatchPair(state, m.grHdrSrgb(), m.grHdrP3(),
+                        Color.srgb(1f, 0f, 1f), Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 1f, 1f)))
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        var gamutSection = FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.fieldLabel(m.grHdrGamutLabel()),
-                gamutPairs);
+        var gamutSection = Flex.block(GalleryComponents.fieldLabel(state.theme, m.grHdrGamutLabel()), gamutPairs)
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        var rampStops = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                hdrRampSwatch(1.0f), hdrRampSwatch(1.5f), hdrRampSwatch(2.0f), hdrRampSwatch(3.0f), hdrRampSwatch(4.0f));
-        var rampSection = FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.fieldLabel(m.grHdrRampLabel()),
-                rampStops);
+        var rampStops = Flex.inline(
+                hdrRampSwatch(state, 1.0f), hdrRampSwatch(state, 1.5f), hdrRampSwatch(state, 2.0f),
+                hdrRampSwatch(state, 3.0f), hdrRampSwatch(state, 4.0f))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var rampSection = Flex.block(GalleryComponents.fieldLabel(state.theme, m.grHdrRampLabel()), rampStops)
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        var gainMapPreview = BoxWidget.create().height(112f).clipContent(true).style(s -> s.rounded(8f)).child(
-                ImageWidget.of(imageStore.gainMapAsset(),
-                                new Size(DemoImageStore.ARTWORK_WIDTH, DemoImageStore.ARTWORK_HEIGHT))
-                        .fit(ImageFit.CONTAIN));
-        var gainMapSection = FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.fieldLabel(m.grHdrGainmapLabel()),
-                GalleryComponents.subtlePanel(gainMapPreview));
+        var gainMapPreview = Box.of(
+                Image.of(imageStore.gainMapAsset(),
+                        new Size(DemoImageStore.ARTWORK_WIDTH, DemoImageStore.ARTWORK_HEIGHT))
+                        .fit(ImageFit.CONTAIN))
+                .height(112f).clipContent(true).cornerRadius(8f);
+        var gainMapSection = Flex.block(
+                GalleryComponents.fieldLabel(state.theme, m.grHdrGainmapLabel()),
+                GalleryComponents.subtlePanel(state.theme, gainMapPreview))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        var bodyRow = AdaptivePairWidget.of(740f,
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f)
-                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(gamutSection, rampSection),
+        var bodyRow = AdaptivePair.of(740f,
+                Flex.block(gamutSection, rampSection).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH),
                 gainMapSection).gap(16f).weights(2f, 1f);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grHdrTitle(), null, telemetryHost),
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.grHdrTitle(), null, telemetryHost),
                         controls,
-                        new EnvironmentProvider(
-                                Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                bodyRow)));
+                        EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, bodyRow))
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Creates a side-by-side sRGB versus Display P3 swatch pair.
-    private static Widget gamutSwatchPair(String srgbLabel, String p3Label, Color srgbColor, Color p3Color) {
-        var left = BoxWidget.create().height(34f).style(s -> s.rounded(6f).bg(srgbColor));
-        var right = BoxWidget.create().height(34f).style(s -> s.rounded(6f).bg(p3Color));
-        var pair = FlexWidget.create(FlexDirection.INLINE).gap(4f).children(
-                FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
-                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                left, GalleryComponents.text(srgbLabel, 10f, 500, true))),
-                FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
-                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                right, GalleryComponents.text(p3Label, 10f, 600, false))));
-        return FlexLayoutData.grow(1).applyTo(pair);
+    private static WidgetSpec gamutSwatchPair(GalleryState state, String srgbLabel, String p3Label,
+                                              Color srgbColor, Color p3Color) {
+        var left = Box.create().height(34f).cornerRadius(6f).background(srgbColor);
+        var right = Box.create().height(34f).cornerRadius(6f).background(p3Color);
+        var pair = Flex.inline(
+                Flex.grow(1f, Flex.block(left, GalleryComponents.text(state.theme, srgbLabel, 10f, 500, true))
+                        .gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)),
+                Flex.grow(1f, Flex.block(right, GalleryComponents.text(state.theme, p3Label, 10f, 600, false))
+                        .gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)))
+                .gap(4f);
+        return Flex.grow(1f, pair);
     }
 
     /// Creates one extended-linear HDR luminance swatch (`1.0x`–`4.0x` diffuse white).
-    private static Widget hdrRampSwatch(float multiplier) {
+    private static WidgetSpec hdrRampSwatch(GalleryState state, float multiplier) {
         var hdrWhite = Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, multiplier, multiplier, multiplier, 1.0f);
-        var swatch = BoxWidget.create().height(34f);
-        swatch.style(s -> s
-                .rounded(6f)
-                .borderWidth(1f)
-                .bg(hdrWhite)
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(swatch.environment()).palette().borderSubtle()));
+        var swatch = Box.create().height(34f).cornerRadius(6f).borderWidth(BorderWidth.dp(1f))
+                .background(hdrWhite)
+                .borderColor(Signal.computed(() -> state.theme.get().palette().borderSubtle()));
         String label = multiplier == (int) multiplier ? ((int) multiplier) + ".0x" : multiplier + "x";
-        return FlexLayoutData.grow(1).applyTo(FlexWidget.create(FlexDirection.BLOCK).gap(2f)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        swatch, GalleryComponents.text(label, 10.5f, 600, true)));
+        return Flex.grow(1f, Flex.block(swatch, GalleryComponents.text(state.theme, label, 10.5f, 600, true))
+                .gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Tracks active display color space and HDR headroom reactively from the host environment.
@@ -353,59 +360,61 @@ final class GraphicsPage {
         }
     }
 
-    /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
-    private static Widget opticalGlassCard(GalleryState state) {
+    /// Card featuring an interactive fluid triangle mesh and pointer-draggable optical glass lens.
+    private static WidgetSpec opticalGlassCard(GalleryState state) {
         var m = state.messages();
         var mesh = new FluidMeshCanvas(state);
 
-        var grabHandle = BoxWidget.create().size(32f, 3f).style(s -> s
-                .set(StyleKey.CORNER_RADII, CornerRadii.all(999f))
-                .bg(Color.argb8(0x48ffffff)));
+        var grabHandle = Box.create().size(32f, 3f).cornerRadius(999f).background(Color.argb8(0x48ffffff));
 
-        var lensBody = BoxWidget.create().size(236f, 88f).style(s -> s
-                .cursor(CursorShape.GRAB)
-                .set(StyleKey.CORNER_RADII, CornerRadii.all(44f))
-                .set(StyleKey.SHADOW, Shadow.outer(0f, 16f, 36f, -4f, Color.argb8(0x88000000)))
-                .bind(StyleKey.OPTICAL_GLASS, () -> Optional.of(OpticalGlassSpec.liquid(
+        var lensBody = Box.of(
+                Stack.of(Box.of(grabHandle).paddingBlock(8f)).alignment(Alignment.BOTTOM_CENTER))
+                .size(236f, 88f)
+                .cornerRadius(44f)
+                .shadow(Shadow.outer(0f, 16f, 36f, -4f, Color.argb8(0x88000000)))
+                .opticalGlass(Signal.computed(() -> OpticalGlassSpec.liquid(
                         state.glassBlur.get(), state.glassRefraction.get(), state.glassDispersion.get(),
-                        0.94f, Color.argb8(0x06e6f0ff)))))
-                .child(StackWidget.create().alignment(Alignment.BOTTOM_CENTER).children(
-                        BoxWidget.create().style(s -> s.paddingBlock(8f)).child(grabHandle)));
+                        0.94f, Color.argb8(0x06e6f0ff))))
+                .styleConfigurer(s -> s.cursor(CursorShape.GRAB));
 
-        var stage = BoxWidget.create().height(284f).clipContent(true).style(s -> s.rounded(14f)).child(
-                new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                        new GlassStage(mesh, TextWidget.of(m.grFluidBg()).maxLines(1)
-                                .style(s -> s.fontSize(42f).fontWeight(700).foreground(Color.argb8(0xebffffff))),
-                                lensBody)));
+        WidgetSpec glassStage = () -> new GlassStage(mesh,
+                Text.of(m.grFluidBg()).maxLines(1).fontSize(42f).fontWeight(700)
+                        .color(Color.argb8(0xebffffff)).materialize(),
+                lensBody.materialize());
+        var stage = Box.of(EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, glassStage))
+                .height(284f).clipContent(true).cornerRadius(14f);
 
-        var animate = ToggleSwitchWidget.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
+        var animate = ToggleSwitch.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
             state.meshAnimated.set(enabled);
             mesh.markDirty(DirtyDomain.PAINT);
             state.statusMessage.set(enabled ? m.grRunning() : m.grPaused());
         });
 
-        var presets = FlexWidget.create(FlexDirection.INLINE).gap(6f).children(
+        var presets = Flex.inline(
                 glassPreset(m.grLiquid(), () -> setGlass(state, 1.2f, 28.0f, 4.0f)),
                 glassPreset(m.grFrost(), () -> setGlass(state, 14.0f, 12.0f, 1.0f)),
                 glassPreset(m.grPrism(), () -> setGlass(state, 0.5f, 36.0f, 8.0f)),
-                glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 22.0f, 1.2f)));
+                glassPreset(m.grClear(), () -> setGlass(state, 0.0f, 22.0f, 1.2f)))
+                .gap(6f);
 
-        var sliders = FlexWidget.create(FlexDirection.INLINE).gap(16f).children(
-                FlexLayoutData.grow(1).applyTo(sliderField(m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
+        var sliders = Flex.inline(
+                Flex.grow(1f, sliderField(state, m.grBlur(), state.glassBlur, 0f, 32f, 0.5f,
                         v -> String.format(m.locale(), "%.1f px", v))),
-                FlexLayoutData.grow(1).applyTo(sliderField(m.grRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
+                Flex.grow(1f, sliderField(state, m.grRefraction(), state.glassRefraction, 0f, 40f, 0.5f,
                         v -> String.format(m.locale(), "%.1f", v))),
-                FlexLayoutData.grow(1).applyTo(sliderField(m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
-                        v -> String.format(m.locale(), "%.1f", v))));
+                Flex.grow(1f, sliderField(state, m.grDispersion(), state.glassDispersion, 0f, 10f, 0.5f,
+                        v -> String.format(m.locale(), "%.1f", v))))
+                .gap(16f);
 
-        var headerControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(animate, presets);
+        var headerControls = Flex.inline(animate, presets).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grMeshTitle(), null, headerControls),
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.grMeshTitle(), null, headerControls),
                         stage,
-                        sliders));
+                        sliders)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Updates all optical glass sliders together.
@@ -416,70 +425,75 @@ final class GraphicsPage {
     }
 
     /// Creates a compact optical glass preset button.
-    private static ActionButtonWidget glassPreset(String label, Runnable action) {
-        return ActionButtonWidget.of(label, action)
+    private static ActionButton glassPreset(String label, Runnable action) {
+        return ActionButton.of(label, action)
                 .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
     }
 
-    /// Card hosting OKLab vs sRGB comparison, blend-mode orbs, and draggable cubic Bezier control handles.
-    private static Widget motionCard(GalleryState state) {
+    /// Card hosting OKLab vs sRGB comparison, blend-mode orbs, and spring motion presets.
+    private static WidgetSpec motionCard(GalleryState state) {
         var m = state.messages();
-        var caption = TextWidget.bind(() -> switch (state.motionPreset.get()) {
-            case 1 -> m.grMotSmoothDesc();
-            case 2 -> m.grMotSnappyDesc();
-            case 3 -> m.grMotFadeDesc();
-            default -> m.grMotBouncyDesc();
-        }).maxLines(1);
+        WidgetSpec caption = () -> {
+            var widget = Text.of(Signal.computed(() -> switch (state.motionPreset.get()) {
+                case 1 -> m.grMotSmoothDesc();
+                case 2 -> m.grMotSnappyDesc();
+                case 3 -> m.grMotFadeDesc();
+                default -> m.grMotBouncyDesc();
+            })).maxLines(1).materialize();
+            widget.style(s -> s.fontSize(14f)
+                    .transition(StyleKey.FONT_WEIGHT, new TweenTransition(180_000_000L, Easing.LINEAR))
+                    .bind(StyleKey.FONT_WEIGHT, () -> state.motionPreset.get() == 2 ? 750f : 550f)
+                    .bind(StyleKey.FOREGROUND, () -> {
+                        var p = state.theme.get().palette();
+                        return state.motionPreset.get() == 3 ? p.textPrimary() : p.onAccent();
+                    }));
+            return widget;
+        };
 
-        var stage = BoxWidget.create().height(92f).child(StackWidget.create().alignment(Alignment.CENTER).children(caption));
-        stage.style(s -> s
-                .transition(StyleKey.BACKGROUND, new SpringTransition(SpringSpec.BOUNCY))
-                .transition(StyleKey.CORNER_RADII, new SpringTransition(SpringSpec.BOUNCY))
-                .transition(StyleKey.OPACITY, new TweenTransition(220_000_000L, Easing.LINEAR))
-                .bind(StyleKey.BACKGROUND, () -> {
-                    var p = Theme.from(stage.environment()).palette();
-                    return Brush.solid(switch (state.motionPreset.get()) {
-                        case 1 -> p.positive();
-                        case 2 -> p.informative();
-                        case 3 -> p.surfaceSubtle();
-                        default -> p.accent();
-                    });
-                })
-                .bind(StyleKey.CORNER_RADII, () -> switch (state.motionPreset.get()) {
-                    case 1 -> CornerRadii.all(14f);
-                    case 2 -> CornerRadii.all(6f);
-                    case 3 -> CornerRadii.all(22f);
-                    default -> CornerRadii.all(46f);
-                })
-                .bind(StyleKey.OPACITY, () -> state.motionPreset.get() == 3 ? 0.65f : 1f));
+        var stage = Box.of(Stack.of(caption).alignment(Alignment.CENTER))
+                .height(92f)
+                .styleConfigurer(s -> s
+                        .transition(StyleKey.BACKGROUND, new SpringTransition(SpringSpec.BOUNCY))
+                        .transition(StyleKey.CORNER_RADII, new SpringTransition(SpringSpec.BOUNCY))
+                        .transition(StyleKey.OPACITY, new TweenTransition(220_000_000L, Easing.LINEAR))
+                        .bind(StyleKey.BACKGROUND, () -> {
+                            var p = state.theme.get().palette();
+                            return Brush.solid(switch (state.motionPreset.get()) {
+                                case 1 -> p.positive();
+                                case 2 -> p.informative();
+                                case 3 -> p.surfaceSubtle();
+                                default -> p.accent();
+                            });
+                        })
+                        .bind(StyleKey.CORNER_RADII, () -> switch (state.motionPreset.get()) {
+                            case 1 -> CornerRadii.all(14f);
+                            case 2 -> CornerRadii.all(6f);
+                            case 3 -> CornerRadii.all(22f);
+                            default -> CornerRadii.all(46f);
+                        })
+                        .bind(StyleKey.OPACITY, () -> state.motionPreset.get() == 3 ? 0.65f : 1f));
 
-        caption.style(s -> s.fontSize(14f)
-                .transition(StyleKey.FONT_WEIGHT, new TweenTransition(180_000_000L, Easing.LINEAR))
-                .bind(StyleKey.FONT_WEIGHT, () -> state.motionPreset.get() == 2 ? 750f : 550f)
-                .bind(StyleKey.FOREGROUND, () -> {
-                    var p = Theme.from(caption.environment()).palette();
-                    return state.motionPreset.get() == 3 ? p.textPrimary() : p.onAccent();
-                }));
-
-        var buttons = FlexWidget.create(FlexDirection.INLINE).gap(8f).children(
-                ActionButtonWidget.of(m.grMotBouncy(), () -> state.motionPreset.set(0))
+        var buttons = Flex.inline(
+                ActionButton.of(m.grMotBouncy(), () -> state.motionPreset.set(0))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButtonWidget.of(m.grMotSmooth(), () -> state.motionPreset.set(1))
+                ActionButton.of(m.grMotSmooth(), () -> state.motionPreset.set(1))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButtonWidget.of(m.grMotSnappy(), () -> state.motionPreset.set(2))
+                ActionButton.of(m.grMotSnappy(), () -> state.motionPreset.set(2))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButtonWidget.of(m.grMotFade(), () -> state.motionPreset.set(3))
-                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY));
+                ActionButton.of(m.grMotFade(), () -> state.motionPreset.set(3))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY))
+                .gap(8f);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grMotionTitle(), null, null),
-                        stage, buttons));
+                Flex.block(GalleryComponents.sectionHeader(state.theme, m.grMotionTitle(), null, null), stage, buttons)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Shows QOI while an asynchronous PNG sample is pending.
-    private static Widget imageCodecCard(GalleryState state, DemoImageStore imageStore,
-                                         ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
+    private static WidgetSpec imageCodecCard(GalleryState state, DemoImageStore imageStore,
+                                             ReadableSignal<DemoImageStore.@Nullable CodecAsset> png,
+                                             @Nullable ImageActions actions) {
         var m = state.messages();
         var qoi = imageStore.qoiAsset();
         var selected = Signal.computed(() -> {
@@ -494,48 +508,51 @@ final class GraphicsPage {
                     asset.encodedBytes(), asset.decodeMicros());
         }, GalleryComponents.Tone.INFORMATIVE);
 
-        var preview = SwitchWidget.of(
+        var preview = Switch.of(
                 Signal.computed(() -> selected.get().id() + ":"
                         + state.imageFit.get().name() + ":" + state.imageSampling.get().name()),
                 ignored -> {
                     var asset = selected.peek();
-                    var image = ImageWidget.of(asset.id(), new Size(asset.width(), asset.height()))
+                    var image = Image.of(asset.id(), new Size(asset.width(), asset.height()))
                             .fit(state.imageFit.peek())
                             .sampling(state.imageSampling.peek());
-                    return BoxWidget.create().height(118f).clipContent(true).child(image);
+                    return Box.of(image).height(118f).clipContent(true);
                 });
 
-        var frame = GalleryComponents.subtlePanel(preview);
+        var frame = GalleryComponents.subtlePanel(state.theme, preview);
 
         java.util.function.Consumer<ImageFormat> showSample = format -> {
             state.imageFormat.set(format);
             if (actions != null) actions.reset();
         };
-        var samples = FlexWidget.create(FlexDirection.INLINE).gap(6f).children(
+        var samples = Flex.inline(
                 new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().id().equals(DemoImageStore.PNG_ARTWORK_ID)),
                         "PNG", () -> showSample.accept(ImageFormat.PNG)),
                 new GalleryComponents.FilterChip(Signal.computed(() -> selected.get().id().equals(DemoImageStore.QOI_ARTWORK_ID)),
-                        "QOI", () -> showSample.accept(ImageFormat.QOI)));
+                        "QOI", () -> showSample.accept(ImageFormat.QOI)))
+                .gap(6f);
 
-        var formats = actions == null ? samples : FlexWidget.create(FlexDirection.INLINE).gap(8f).children(
-                samples, ActionButtonWidget.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY),
-                ActionButtonWidget.of(m.pdfExportDlg(), () -> actions.export(selected.peek()))
-                        .size(ControlSize.S).variant(ControlVariant.SECONDARY));
+        WidgetSpec formats = actions == null ? samples : Flex.inline(
+                samples,
+                ActionButton.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY),
+                ActionButton.of(m.pdfExportDlg(), () -> actions.export(selected.peek()))
+                        .size(ControlSize.S).variant(ControlVariant.SECONDARY))
+                .gap(8f);
 
-        var fitSelect = ComboBoxWidget.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
-        var nearest = ToggleSwitchWidget.controlled(m.grImgNearest(),
+        var fitSelect = ComboBox.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
+        var nearest = ToggleSwitch.controlled(m.grImgNearest(),
                 Signal.computedBoolean(() -> state.imageSampling.get() == ImageSampling.NEAREST),
                 on -> state.imageSampling.set(on ? ImageSampling.NEAREST : ImageSampling.LINEAR));
 
-        var controls = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(fitSelect, nearest);
+        var controls = Flex.inline(fitSelect, nearest).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grImageTitle(), null, metaBadge),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                frame),
-                        formats, controls));
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.grImageTitle(), null, metaBadge),
+                        EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, frame),
+                        formats, controls)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Builds a deep-space cosmic nebula mesh displaced gently by animation phase.

@@ -81,13 +81,13 @@ final class SliverFeed {
         physics.testTag("sliver-physics");
         var progress = toolbar.shrinkProgressSignal();
         var metrics = controller.metricsSignal();
-        var readout = GalleryComponents.boundText(() -> messages.coSliverStats(
-                Math.round(metrics.get().offset()), Math.round(progress.get() * 100)), 12, 600, true).maxLines(1);
+        var readout = GalleryComponents.boundText(state.theme, () -> messages.coSliverStats(
+                Math.round(metrics.get().offset()), Math.round(progress.get() * 100)), 12, 600, true).maxLines(1).materialize();
         var row = RowWidget.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER).children(physics,
                 jump("banner", messages.coSliverBanner()), jump("feed", messages.coSliverFeed()),
                 jump("media", messages.coSliverMedia()), resize("sliver-resize"),
                 FlexLayoutData.grow(1).applyTo(BoxWidget.create()), readout);
-        var subtitle = GalleryComponents.text(messages.coSliverHint(), 14, 500, true).maxLines(2);
+        var subtitle = GalleryComponents.text(state.theme, messages.coSliverHint(), 14, 500, true).maxLines(2).materialize();
         var detail = BoxWidget.create().clipContent(true).child(subtitle);
         detail.style(s -> s.paddingBlock(6).bind(StyleKey.OPACITY, () -> 1f - progress.get()));
         var background = BoxWidget.create().clipContent(true).child(column(0).children(
@@ -114,11 +114,11 @@ final class SliverFeed {
 
     /// Demonstrates how changing an earlier section preserves the current reading position.
     private Widget announcement() {
-        var title = GalleryComponents.text(messages.coSliverAnnouncement(), 16, 650, false).maxLines(1);
+        var title = GalleryComponents.text(state.theme, messages.coSliverAnnouncement(), 16, 650, false).maxLines(1).materialize();
         var heading = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).gap(8).children(
                 FlexLayoutData.grow(1).applyTo(title), resize("sliver-card-resize"));
         var body = SwitchWidget.of(Signal.computed(expanded::get), open -> open
-                ? GalleryComponents.text(messages.coSliverExplanation(), 14, 400, true).maxLines(4) : BoxWidget.create());
+                ? GalleryComponents.text(state.theme, messages.coSliverExplanation(), 14, 400, true).maxLines(4).materialize() : BoxWidget.create());
         var card = BoxWidget.create().child(column(10).children(heading, body));
         card.style(s -> s.paddingInline(16).paddingBlock(14).rounded(10).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(card.environment()).palette().selectionFill())));
@@ -128,8 +128,8 @@ final class SliverFeed {
     /// Opaque section labels slide out underneath the main toolbar.
     private SliverHeader label(String name, int count) {
         var bar = BoxWidget.create().child(RowWidget.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryComponents.text(name, 14, 650, false),
-                GalleryComponents.staticBadge(Integer.toString(count), GalleryComponents.Tone.INFORMATIVE)));
+                GalleryComponents.text(state.theme, name, 14, 650, false).materialize(),
+                GalleryComponents.staticBadge(Integer.toString(count), GalleryComponents.Tone.INFORMATIVE).materialize()));
         bar.style(s -> s.paddingInline(16).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(bar.environment()).palette().surfaceSubtle())));
         return SliverHeader.pinned(bar, 36);
@@ -137,11 +137,11 @@ final class SliverFeed {
 
     /// Alternates concise and detailed records while retaining favorites by catalog identity.
     private Widget card(GalleryState.CatalogEntry entry) {
-        var title = GalleryComponents.text(entry.name(), 14, 600, false).maxLines(1);
-        var module = GalleryComponents.text(entry.module(), 12, 400, true).maxLines(1);
+        var title = GalleryComponents.text(state.theme, entry.name(), 14, 600, false).maxLines(1).materialize();
+        var module = GalleryComponents.text(state.theme, entry.module(), 12, 400, true).maxLines(1).materialize();
         var copy = column(4);
         if (entry.id() % 3 == 1) {
-            copy.children(title, module, GalleryComponents.text(entry.folder(), 12, 400, true).maxLines(1));
+            copy.children(title, module, GalleryComponents.text(state.theme, entry.folder(), 12, 400, true).maxLines(1).materialize());
         } else {
             copy.children(title, module);
         }
@@ -151,7 +151,7 @@ final class SliverFeed {
         star.testTag("sliver-star-" + entry.id());
         var row = RowWidget.create().gap(14).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexLayoutData.grow(1).applyTo(copy), GalleryComponents.staticBadge(entry.category(),
-                        GalleryComponents.Tone.INFORMATIVE), star);
+                        GalleryComponents.Tone.INFORMATIVE).materialize(), star);
         var box = BoxWidget.create().child(row);
         box.style(s -> s.paddingInline(16).paddingBlock(12).rounded(10).borderWidth(1)
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().borderSubtle()));
@@ -161,7 +161,7 @@ final class SliverFeed {
     /// A scalable illustration and its catalog caption share each adaptive tile.
     private Widget tile(GalleryState.CatalogEntry entry) {
         var art = BoxWidget.create().style(s -> s.rounded(10)).clipContent(true).child(new Artwork(entry.id()));
-        var caption = GalleryComponents.text(entry.name(), 12, 550, false).maxLines(1);
+        var caption = GalleryComponents.text(state.theme, entry.name(), 12, 550, false).maxLines(1).materialize();
         return BoxWidget.create().style(s -> s.paddingInline(6).paddingBlock(6))
                 .child(column(6).children(FlexLayoutData.grow(1).applyTo(art), caption));
     }
@@ -173,7 +173,7 @@ final class SliverFeed {
         back.testTag("sliver-top");
         return BoxWidget.create().height(72).style(s -> s.paddingInline(16)).child(
                 RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(messages.coSliverSummary())), back));
+                        FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(state.theme, messages.coSliverSummary()).materialize()), back));
     }
 
     /// Stretches children across the available inline extent.

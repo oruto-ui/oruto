@@ -26,7 +26,9 @@ public final class PasswordFieldWidget extends TextFieldWidget {
                         })) : BoxWidget.create()));
     }
 
+    /// Enables or disables the password reveal toggle button.
     public PasswordFieldWidget revealable(boolean enabled) {
+        checkMutation();
         revealable.set(enabled);
         if (!enabled) {
             input().passwordMode(true);

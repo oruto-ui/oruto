@@ -1,29 +1,28 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePairWidget;
-import org.glavo.oruto.core.widgets.ResponsiveGridWidget;
-import org.glavo.oruto.base.color.Color;
+import java.util.List;
+import java.util.function.Function;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.AdaptivePair;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.StackWidget;
-import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
+import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.controller.ControllerInfo;
@@ -32,15 +31,13 @@ import org.glavo.oruto.spi.surface.WindowBackdrop;
 import org.glavo.oruto.spi.surface.WindowBackdropCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ComboBoxWidget;
-import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
-import java.util.List;
-import java.util.function.Function;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.ToggleSwitch;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,17 +48,18 @@ final class DesktopPage {
     private DesktopPage() {}
 
     /// Builds the embedded desktop integration panel inside Hybrid & Platform.
-    static Widget embed(GalleryState state, CaptureUtility utility, WindowSurface window) {
+    static WidgetSpec embed(GalleryState state, CaptureUtility utility, WindowSurface window) {
         var telemetryCard = backdropAndTelemetryCard(state, utility, window);
-        var bottomRow = AdaptivePairWidget.of(740f,
+        var bottomRow = AdaptivePair.of(740f,
                 captureCard(state, utility), displaysCard(state, utility)).gap(16f);
 
-        return FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(telemetryCard, bottomRow);
+        return Flex.block(telemetryCard, bottomRow)
+                .gap(14f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Card combining OS WindowBackdrop material selection, live KPI telemetry, and shell/gamepad actions.
-    private static Widget backdropAndTelemetryCard(GalleryState state, CaptureUtility utility, WindowSurface window) {
+    private static WidgetSpec backdropAndTelemetryCard(GalleryState state, CaptureUtility utility, WindowSurface window) {
         var m = state.messages();
         @Nullable var backdrop = window.queryCapability(WindowBackdropCapability.class);
         boolean supported = false;
@@ -82,123 +80,141 @@ final class DesktopPage {
             case ACRYLIC -> m.dkAcrylic();
             case LIQUID_GLASS -> m.dkLiquidGlass();
         };
-        var selector = ComboBoxWidget.controlled(List.of(WindowBackdrop.values()), label, selected, value -> {
+        var selector = ComboBox.controlled(List.of(WindowBackdrop.values()), label, selected, value -> {
             if (backdrop != null && backdrop.setBackdrop(value)) {
                 selected.set(value);
                 status.set(m.dkActiveBackdrop(label.apply(value)));
             } else {
                 status.set(m.dkMatUnavailable());
             }
-        });
-        selector.disabled(!supported);
+        }).disabled(!supported);
 
-        var backdropRow = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(m.dkBackdropLabel())),
+        var backdropRow = Flex.inline(
+                Flex.grow(1f, GalleryComponents.fieldLabel(state.theme, m.dkBackdropLabel())),
                 GalleryComponents.badge(status::get, supported
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL),
-                selector);
+                selector)
+                .gap(12f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var kpis = ResponsiveGridWidget.of(160f, List.of(
-                GalleryComponents.kpiTile(m.dkPower(), utility::describePower),
-                GalleryComponents.kpiTile(m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get())),
-                GalleryComponents.kpiTile(m.dkControllers(), () -> String.valueOf(utility.controllers().get().size())),
-                GalleryComponents.kpiTile(m.dkInput(), () -> switch (utility.inputMode().get()) {
+        var kpis = ResponsiveGrid.of(160f,
+                GalleryComponents.kpiTile(state.theme, m.dkPower(), utility::describePower),
+                GalleryComponents.kpiTile(state.theme, m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get())),
+                GalleryComponents.kpiTile(state.theme, m.dkControllers(), () -> String.valueOf(utility.controllers().get().size())),
+                GalleryComponents.kpiTile(state.theme, m.dkInput(), () -> switch (utility.inputMode().get()) {
                     case MOUSE_KEYBOARD -> m.dkMouse();
                     case GAMEPAD -> m.dkPad();
                     case TOUCH -> m.dkTouch();
-                }))).gap(10f).uniformRowHeight(false);
+                }))
+                .gap(10f).uniformRowHeight(false);
 
-        var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButtonWidget.of(m.dkDocs(), utility::openDocs)
+        var actions = Flex.inline(
+                ActionButton.of(m.dkDocs(), utility::openDocs)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsLaunch()),
-                ActionButtonWidget.of(m.dkReveal(), utility::revealWorkingDir)
+                ActionButton.of(m.dkReveal(), utility::revealWorkingDir)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsLaunch()),
-                SwitchWidget.of(utility.controllers(), devices -> {
+                Switch.of(utility.controllers(), devices -> {
                     var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
-                    return ActionButtonWidget.of(m.dkRumble(), () -> pad.ifPresent(utility::testRumble))
+                    return ActionButton.of(m.dkRumble(), () -> pad.ifPresent(utility::testRumble))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE)
                             .disabled(pad.isEmpty());
-                }));
+                }))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.dkBackdropTitle(), null, null),
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.dkBackdropTitle(), null, null),
                         backdropRow,
                         kpis,
-                        actions));
+                        actions)
+                        .gap(14f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Card hosting in-memory region capture, vector highlight toggle, PNG copy, and floating pin window.
-    private static Widget captureCard(GalleryState state, CaptureUtility utility) {
+    private static WidgetSpec captureCard(GalleryState state, CaptureUtility utility) {
         var m = state.messages();
-        var badge = SwitchWidget.of(utility.hasSnapshot(), ready -> GalleryComponents.staticBadge(
+        var badge = Switch.of(utility.hasSnapshot(), ready -> GalleryComponents.staticBadge(
                 ready ? m.dkReady() : m.dkEmpty(),
                 ready ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL));
 
-        var preview = SwitchWidget.of(Signal.computed(() -> {
+        var preview = Switch.of(Signal.computed(() -> {
             var id = utility.currentSnapshotId().get();
             boolean hl = utility.marked().get();
             return (id == null ? "none" : id.value()) + ":" + hl;
         }), ignored -> {
             @Nullable var id = utility.currentSnapshotId().peek();
             if (id == null) {
-                var empty = BoxWidget.create().size(320f, 200f).child(
-                        StackWidget.create().alignment(Alignment.CENTER).children(
-                                FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                        GalleryComponents.text(m.dkEmptyTitle(), 13f, 600, false),
-                                        GalleryComponents.text(m.dkEmptyDetails(), 11.5f, 400, true))));
-                empty.style(s -> s.rounded(10f).borderWidth(1f)
-                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(empty.environment()).palette().surfaceSubtle()))
-                        .bind(StyleKey.BORDER_COLOR, () -> Theme.from(empty.environment()).palette().border()));
-                return empty;
+                return Box.of(
+                        Stack.of(
+                                Flex.block(
+                                        GalleryComponents.text(state.theme, m.dkEmptyTitle(), 13f, 600, false),
+                                        GalleryComponents.text(state.theme, m.dkEmptyDetails(), 11.5f, 400, true))
+                                        .gap(4f)
+                                        .crossAxisAlignment(CrossAxisAlignment.CENTER))
+                                .alignment(Alignment.CENTER))
+                        .size(320f, 200f)
+                        .cornerRadius(10f)
+                        .borderWidth(BorderWidth.dp(1f))
+                        .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surfaceSubtle())))
+                        .borderColor(Signal.computed(() -> state.theme.get().palette().border()));
             }
-            return BoxWidget.create().size(320f, 200f).clipContent(true).style(s -> s.rounded(10f))
-                    .child(new CaptureUtility.Picture(id, utility.marked().peek()));
+            WidgetSpec picture = () -> new CaptureUtility.Picture(id, utility.marked().peek());
+            return Box.of(picture).size(320f, 200f).clipContent(true).cornerRadius(10f);
         });
 
-        var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButtonWidget.of(m.dkCaptureBtn(), utility::capture)
+        var actions = Flex.inline(
+                ActionButton.of(m.dkCaptureBtn(), utility::capture)
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL)
                         .disabled(!utility.supportsCapture()),
-                ActionButtonWidget.of(m.dkCopyPng(), utility::copy)
+                ActionButton.of(m.dkCopyPng(), utility::copy)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsCapture()),
-                ActionButtonWidget.of(m.dkPin(), utility::pin)
+                ActionButton.of(m.dkPin(), utility::pin)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
-                        .disabled(!utility.supportsCapture()));
+                        .disabled(!utility.supportsCapture()))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.dkCaptureTitle(), null, badge),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                preview),
-                        ToggleSwitchWidget.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set)
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.dkCaptureTitle(), null, badge),
+                        EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, preview),
+                        ToggleSwitch.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set)
                                 .disabled(!utility.supportsCapture()),
                         actions,
-                        GalleryComponents.boundText(utility.supportsCapture() ? utility::status : m::dkNoCapture, 12f, 400, true).maxLines(2)));
+                        GalleryComponents.boundText(state.theme,
+                                utility.supportsCapture() ? utility::status : m::dkNoCapture, 12f, 400, true).maxLines(2))
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Card visualizing multi-monitor bounds proportionally alongside tray hibernation and global hotkey controls.
-    private static Widget displaysCard(GalleryState state, CaptureUtility utility) {
+    private static WidgetSpec displaysCard(GalleryState state, CaptureUtility utility) {
         var m = state.messages();
-        var canvas = new MonitorTopologyCanvas(utility);
-        var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButtonWidget.of(m.dkHideTray(), utility::hideToTray)
+        WidgetSpec canvas = () -> new MonitorTopologyCanvas(utility);
+        var actions = Flex.inline(
+                ActionButton.of(m.dkHideTray(), utility::hideToTray)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsTray()),
-                ActionButtonWidget.of(m.dkToggleHotkey(), utility::toggleShortcut)
+                ActionButton.of(m.dkToggleHotkey(), utility::toggleShortcut)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
-                        .disabled(!utility.supportsShortcuts()));
+                        .disabled(!utility.supportsShortcuts()))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.dkDisplaysTitle(), null, null),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                canvas),
-                        GalleryComponents.subtlePanel(GalleryComponents.boundText(utility::describeMonitors, 12f, 400, false).maxLines(4)),
-                        actions));
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.dkDisplaysTitle(), null, null),
+                        EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, canvas),
+                        GalleryComponents.subtlePanel(state.theme,
+                                GalleryComponents.boundText(state.theme, utility::describeMonitors, 12f, 400, false).maxLines(4)),
+                        actions)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Proportional multi-monitor layout visualizer derived from DisplayTopologyCapability bounds.

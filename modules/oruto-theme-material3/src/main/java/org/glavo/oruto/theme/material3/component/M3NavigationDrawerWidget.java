@@ -128,10 +128,11 @@ public final class M3NavigationDrawerWidget extends Component {
     }
 
     /// Sets an optional drawer header widget.
-    public M3NavigationDrawerWidget header(@Nullable Widget widget) { header = widget; return this; }
+    public M3NavigationDrawerWidget header(@Nullable Widget widget) { checkBeforeMount(); header = widget; return this; }
 
     /// Overrides the drawer width (default `360dp`).
     public M3NavigationDrawerWidget width(float value) {
+        checkBeforeMount();
         width = Math.max(220f, value);
         markDirty(DirtyDomain.LAYOUT);
         return this;
@@ -139,12 +140,14 @@ public final class M3NavigationDrawerWidget extends Component {
 
     /// Inserts a `titleSmall` section header immediately before destination `beforeIndex`.
     public M3NavigationDrawerWidget sectionHeader(int beforeIndex, String title) {
+        checkBeforeMount();
         sectionHeaders.put(beforeIndex, Objects.requireNonNull(title));
         return this;
     }
 
     /// Inserts a horizontal hairline divider immediately before destination `beforeIndex`.
     public M3NavigationDrawerWidget dividerBefore(int beforeIndex) {
+        checkBeforeMount();
         dividers.add(beforeIndex);
         return this;
     }
@@ -453,8 +456,9 @@ public final class M3NavigationDrawerWidget extends Component {
             var row = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
             var rowSlots = new ArrayList<Widget>();
             if (item.icon() != null) {
-                var baseIcon = item.icon();
-                var selIcon = item.selectedIcon();
+                Widget baseIcon = item.icon().materialize();
+                @Nullable Widget selIcon = item.selectedIcon() == null ? null
+                        : item.selectedIcon() == item.icon() ? baseIcon : item.selectedIcon().materialize();
                 baseIcon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
                     var colors = Material3Tokens.from(environment()).colors();
                     if (selected.get()) return colors.onSecondaryContainer();

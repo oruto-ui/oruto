@@ -79,13 +79,15 @@ final class DeclarativeMotionShowcase {
     /// Keeps the two stages fixed while their contents move.
     Widget view() {
         var m = gallery.messages();
-        var live = GalleryComponents.boundText(() -> m.grDeclLive(count.get()), 13, 600, false).maxLines(1);
+        var live = GalleryComponents.boundText(gallery.theme, () -> m.grDeclLive(count.get()), 13, 600, false)
+                .maxLines(1).materialize();
         live.testTag("motion-live");
         var toggle = command(m.grDeclToggle(), "motion-axis", () -> grid.withAnimation(SpringSpec.SMOOTH, () -> {
             vertical = !vertical;
             grid.direction(vertical ? FlexDirection.COLUMN : FlexDirection.ROW);
         }));
-        var notes = GalleryComponents.subtlePanel(GalleryComponents.text(m.grDeclDescription(), 13, 400, false));
+        var notes = (BoxWidget) GalleryComponents.subtlePanel(gallery.theme,
+                GalleryComponents.text(gallery.theme, m.grDeclDescription(), 13, 400, false)).materialize();
         notes.height(0).clipContent(true);
         notes.animateLayout(LayoutAnimationSpec.boundsClip(SpringSpec.SMOOTH));
         notes.testTag("motion-notes");
@@ -97,13 +99,18 @@ final class DeclarativeMotionShowcase {
         explain.bindLabel(() -> (open.get() ? "− " : "+ ") + m.grDeclExplain());
         var commands = row().children(FlexLayoutData.grow(2).applyTo(toggle), FlexLayoutData.grow(1).applyTo(add),
                 FlexLayoutData.grow(1).applyTo(remove), FlexLayoutData.grow(1).applyTo(explain));
-        var reflow = GalleryComponents.subtlePanel(BoxWidget.create().height(176)
-                .child(StackWidget.create().alignment(Alignment.CENTER).children(grid)));
-        var shared = GalleryComponents.subtlePanel(column().children(
-                GalleryComponents.sectionHeader(m.grDeclLandscapes(), null, back), BoxWidget.create().height(134).child(stage)));
+        var reflow = GalleryComponents.subtlePanel(gallery.theme,
+                () -> BoxWidget.create().height(176).child(StackWidget.create().alignment(Alignment.CENTER).children(grid)))
+                .materialize();
+        var shared = GalleryComponents.subtlePanel(gallery.theme,
+                () -> column().children(
+                        GalleryComponents.sectionHeader(gallery.theme, m.grDeclLandscapes(), null, () -> back).materialize(),
+                        BoxWidget.create().height(134).child(stage)))
+                .materialize();
         var examples = row().children(FlexLayoutData.grow(1).applyTo(reflow), FlexLayoutData.grow(1).applyTo(shared));
-        return GalleryComponents.surfaceCard(column().children(
-                GalleryComponents.sectionHeader(m.grDeclTitle(), m.grDeclHelp(), live), commands, examples, notes));
+        return GalleryComponents.surfaceCard(() -> column().children(
+                GalleryComponents.sectionHeader(gallery.theme, m.grDeclTitle(), m.grDeclHelp(), () -> live).materialize(),
+                commands, examples, notes)).materialize();
     }
 
     /// A row of controls or equal-width examples.

@@ -44,6 +44,15 @@ public final class M3AdaptiveNavigationScaffold extends AbstractWidgetSpec<M3Ada
         this.fabFactory = fabFactory;
     }
 
+    /// Creates an adaptive Material 3 navigation scaffold spec from a static list of destinations.
+    public static M3AdaptiveNavigationScaffold of(List<M3NavigationItem> items,
+                                                  ReadableSignal<String> selectedId,
+                                                  Consumer<String> onSelect,
+                                                  Supplier<WidgetSpec> bodyFactory) {
+        var copy = List.copyOf(Objects.requireNonNull(items, "items"));
+        return of(() -> copy, selectedId, onSelect, bodyFactory);
+    }
+
     /// Creates an adaptive Material 3 navigation scaffold spec.
     public static M3AdaptiveNavigationScaffold of(Supplier<List<M3NavigationItem>> itemsFactory,
                                                   ReadableSignal<String> selectedId,

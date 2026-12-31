@@ -28,7 +28,7 @@ import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.SkinRegistry;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.theme.fluent2.Fluent2Tokens;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.editor.TextEditorWidget;
@@ -90,8 +90,8 @@ final class Fluent2SkinCompletenessTest {
 
     @Test
     void skinsRegistryResolvesAllControlClasses() {
-        var skins = Fluent2Themes.skins();
-        assertNotNull(Fluent2Themes.metrics());
+        var skins = Fluent2Theme.skins();
+        assertNotNull(Fluent2Theme.metrics());
         assertDedicatedSkin(skins, ActionButtonWidget.of("Save"));
         assertDedicatedSkin(skins, IconButtonWidget.of(StandardIcon.SEARCH, "Search", () -> {}));
         assertDedicatedSkin(skins, Button.of("Core", () -> {}));
@@ -116,7 +116,7 @@ final class Fluent2SkinCompletenessTest {
 
     @Test
     void iconButtonAndActionButtonPaintIcons() {
-        var theme = Fluent2Themes.light();
+        var theme = Fluent2Theme.light();
         try (var h = HeadlessTestPlatform.create(new Size(64, 64), 1f, Color.WHITE)) {
             var iconBtn = IconButtonWidget.of(StandardIcon.SEARCH, "Search", () -> {})
                     .controlStyle(ControlStyle.QUIET);
@@ -138,7 +138,7 @@ final class Fluent2SkinCompletenessTest {
 
     @Test
     void focusedTextInputShowsBottomAccentBar() {
-        var theme = Fluent2Themes.light();
+        var theme = Fluent2Theme.light();
         try (var h = HeadlessTestPlatform.create(new Size(220, 48), 1f, Color.WHITE)) {
             var input = TextInput.of("hello");
             h.mount(input, env(theme));
@@ -151,7 +151,7 @@ final class Fluent2SkinCompletenessTest {
 
     @Test
     void comboBoxPopupRendersVerticalAccentSelectionPill() {
-        var theme = Fluent2Themes.light();
+        var theme = Fluent2Theme.light();
         try (var h = HeadlessTestPlatform.create(new Size(240, 200), 1f, Color.WHITE)) {
             var combo = ComboBoxWidget.of(List.of("Alpha", "Beta", "Gamma"), "Beta");
             h.mount(combo, env(theme));
@@ -164,7 +164,7 @@ final class Fluent2SkinCompletenessTest {
 
     @Test
     void indeterminateProgressBarAndSpinnerRenderAcrossAppearances() {
-        for (var theme : List.of(Fluent2Themes.light(), Fluent2Themes.dark(), Fluent2Themes.highContrast())) {
+        for (var theme : List.of(Fluent2Theme.light(), Fluent2Theme.dark(), Fluent2Theme.highContrast())) {
             try (var h = HeadlessTestPlatform.create(new Size(200, 48), 1f, theme.palette().canvas())) {
                 var bar = ProgressBarWidget.indeterminate();
                 h.mount(bar, env(theme));
@@ -180,10 +180,10 @@ final class Fluent2SkinCompletenessTest {
 
     @Test
     void customDensityAndAccentMaintainContrast() {
-        var theme = Fluent2Themes.of(ThemeAppearance.DARK, Color.srgb(0.9f, 0.25f, 0.1f), Density.COMPACT);
+        var theme = Fluent2Theme.of(ThemeAppearance.DARK, Color.srgb(0.9f, 0.25f, 0.1f), Density.COMPACT);
         assertEquals(ThemeAppearance.DARK, theme.appearance());
         assertEquals(Density.COMPACT, theme.density());
-        assertTrue(theme.height(ControlSize.M) <= Fluent2Themes.dark().height(ControlSize.M));
+        assertTrue(theme.height(ControlSize.M) <= Fluent2Theme.dark().height(ControlSize.M));
         assertTrue(Fluent2Tokens.contrastRatio(theme.palette().accent(), theme.palette().onAccent()) >= 4.5f);
     }
 }

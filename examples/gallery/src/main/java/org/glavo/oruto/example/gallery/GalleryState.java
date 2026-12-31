@@ -18,7 +18,7 @@ import org.glavo.oruto.devtools.reload.ReloadableStateRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
@@ -337,7 +337,7 @@ final class GalleryState {
             return Material3Theme.of(mode, seed, m3Variant.get(), contrast, motion, density.get());
         }
         if (pack == ThemePack.FLUENT2) {
-            return Fluent2Themes.of(mode, fluent2Accent.get(), density.get());
+            return Fluent2Theme.of(mode, fluent2Accent.get(), density.get());
         }
         Theme preset = switch (mode) {
             case LIGHT -> Themes.light();

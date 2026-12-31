@@ -258,7 +258,7 @@ final class DemoSmokeHarness {
             if (pack == GalleryState.ThemePack.FLUENT2) {
                 if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())
                         || current.density() != Density.COMPACT
-                        || current.skins() != org.glavo.oruto.theme.fluent2.Fluent2Themes.skins()
+                        || current.skins() != org.glavo.oruto.theme.fluent2.Fluent2Theme.skins()
                         || ui.lastFailure() != null) {
                     throw new AssertionError("Theme pack switch failed: " + pack, ui.lastFailure());
                 }

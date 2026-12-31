@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
@@ -35,6 +36,10 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
     private final @Nullable Boolean dismissOnEscape;
     /// Optional close veto callback.
     private final @Nullable BooleanSupplier onCloseRequest;
+    /// Optional framed chrome override.
+    private final @Nullable Boolean framed;
+    /// Optional scrim tint override.
+    private final @Nullable Color scrimColor;
 
     /// Full immutable constructor.
     private Modal(
@@ -48,7 +53,9 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
             @Nullable Float maxHeight,
             @Nullable Boolean dismissOnBackdropClick,
             @Nullable Boolean dismissOnEscape,
-            @Nullable BooleanSupplier onCloseRequest
+            @Nullable BooleanSupplier onCloseRequest,
+            @Nullable Boolean framed,
+            @Nullable Color scrimColor
     ) {
         super(modifiers);
         this.controller = controller;
@@ -61,63 +68,84 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
         this.dismissOnBackdropClick = dismissOnBackdropClick;
         this.dismissOnEscape = dismissOnEscape;
         this.onCloseRequest = onCloseRequest;
+        this.framed = framed;
+        this.scrimColor = scrimColor;
     }
 
     /// Creates a modal bound to {@code controller}.
     public static Modal of(ModalController controller, Supplier<? extends WidgetSpec> content) {
         Objects.requireNonNull(controller, "controller");
         return new Modal(WidgetModifiers.EMPTY, controller, controller.isOpenSignal(),
-                controller::setOpen, content, null, null, null, null, null, null);
+                controller::setOpen, content, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled modal driven by external visibility state.
     public static Modal controlled(ReadableBooleanSignal visible, Consumer<Boolean> onVisibleChange,
                                    Supplier<? extends WidgetSpec> content) {
         return new Modal(WidgetModifiers.EMPTY, null, visible, onVisibleChange, content,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected Modal withModifiers(WidgetModifiers next) {
         return new Modal(next, controller, visible, onVisibleChange, content,
-                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest,
+                framed, scrimColor);
     }
 
     /// Returns a copy setting the accessible modal title.
     public Modal title(String title) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
                 Objects.requireNonNull(title, "title"), maxWidth, maxHeight,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, onCloseRequest, framed, scrimColor);
     }
 
     /// Returns a copy capping the modal content width.
     public Modal maxWidth(float width) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                title, width, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                title, width, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest,
+                framed, scrimColor);
     }
 
     /// Returns a copy capping the modal content height.
     public Modal maxHeight(float height) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                title, maxWidth, height, dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                title, maxWidth, height, dismissOnBackdropClick, dismissOnEscape, onCloseRequest,
+                framed, scrimColor);
     }
 
     /// Returns a copy toggling dismissal on backdrop clicks.
     public Modal dismissOnBackdropClick(boolean enabled) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                title, maxWidth, maxHeight, enabled, dismissOnEscape, onCloseRequest);
+                title, maxWidth, maxHeight, enabled, dismissOnEscape, onCloseRequest, framed, scrimColor);
     }
 
     /// Returns a copy toggling dismissal on Escape.
     public Modal dismissOnEscape(boolean enabled) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                title, maxWidth, maxHeight, dismissOnBackdropClick, enabled, onCloseRequest);
+                title, maxWidth, maxHeight, dismissOnBackdropClick, enabled, onCloseRequest,
+                framed, scrimColor);
     }
 
     /// Returns a copy registering a close veto callback.
     public Modal onCloseRequest(@Nullable BooleanSupplier allowClose) {
         return new Modal(modifiers, controller, visible, onVisibleChange, content,
-                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, allowClose);
+                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, allowClose,
+                framed, scrimColor);
+    }
+
+    /// Returns a copy toggling the themed frame and default padding around modal content.
+    public Modal framed(boolean enabled) {
+        return new Modal(modifiers, controller, visible, onVisibleChange, content,
+                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest,
+                enabled, scrimColor);
+    }
+
+    /// Returns a copy overriding the backdrop scrim color.
+    public Modal scrimColor(@Nullable Color color) {
+        return new Modal(modifiers, controller, visible, onVisibleChange, content,
+                title, maxWidth, maxHeight, dismissOnBackdropClick, dismissOnEscape, onCloseRequest,
+                framed, color);
     }
 
     @Override
@@ -129,6 +157,8 @@ public final class Modal extends AbstractWidgetSpec<Modal> {
         if (dismissOnBackdropClick != null) modal.dismissOnBackdropClick(dismissOnBackdropClick);
         if (dismissOnEscape != null) modal.dismissOnEscape(dismissOnEscape);
         if (onCloseRequest != null) modal.onCloseRequest(onCloseRequest);
+        if (framed != null) modal.framed(framed);
+        if (scrimColor != null) modal.scrimColor(scrimColor);
         if (controller != null) {
             var ctrl = controller;
             modal.attachMountEffect(scope -> {

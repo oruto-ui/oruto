@@ -51,7 +51,7 @@ final class M3Destination extends Component implements HoverBoundary {
     /// Rail destinations use a narrower pill and vertical traversal.
     private final boolean rail;
     /// Label policy.
-    private final M3NavigationRailWidget.LabelBehavior behavior;
+    private final M3NavigationLabelBehavior behavior;
     /// Fixed, independently centered icon and badge stack.
     private final PillHost pill = new PillHost();
     /// Destination metadata.
@@ -70,7 +70,7 @@ final class M3Destination extends Component implements HoverBoundary {
     private final BooleanSignal pressed = Signal.ofBoolean(false);
 
     /// Constructs one bottom navigation tab.
-    M3Destination(M3NavigationItem item, boolean rail, M3NavigationRailWidget.LabelBehavior behavior, ReadableSignal<Boolean> selected,
+    M3Destination(M3NavigationItem item, boolean rail, M3NavigationLabelBehavior behavior, ReadableSignal<Boolean> selected,
            Runnable activate, Consumer<Integer> moveFocus) {
         this.item = item;
         this.rail = rail;
@@ -167,8 +167,9 @@ final class M3Destination extends Component implements HoverBoundary {
     @Override
     protected Widget build(BuildContext cx) {
         var pillChildren = new java.util.ArrayList<Widget>();
-        @Nullable Widget baseIcon = item.icon();
-        @Nullable Widget selIcon = item.selectedIcon();
+        @Nullable Widget baseIcon = item.icon() == null ? null : item.icon().materialize();
+        @Nullable Widget selIcon = item.selectedIcon() == null ? null
+                : item.selectedIcon() == item.icon() ? baseIcon : item.selectedIcon().materialize();
         if (baseIcon != null) {
             Widget icon = selIcon == null || selIcon == baseIcon ? baseIcon
                     : SwitchWidget.of(selected, active -> active ? Objects.requireNonNull(selIcon) : baseIcon);
@@ -197,14 +198,14 @@ final class M3Destination extends Component implements HoverBoundary {
 
         var col = ColumnWidget.create().gap(4f).mainAxisAlignment(MainAxisAlignment.CENTER)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
-        if (behavior != M3NavigationRailWidget.LabelBehavior.NONE) {
+        if (behavior != M3NavigationLabelBehavior.NONE) {
             var label = TextWidget.of(item.label()).maxLines(1);
             var weight = Material3MotionScheme.springDriver();
             M3Typography.apply(label, Material3TypeScale::labelMedium);
             label.style(s -> s
                     .bind(StyleKey.FONT_WEIGHT, () -> 500f + 200f * weight.bind(this, selected.get() ? 1f : 0f,
                             Material3Tokens.from(environment()).motion().fastEffects()))
-                    .bind(StyleKey.OPACITY, () -> behavior == M3NavigationRailWidget.LabelBehavior.ALL || selected.get() ? 1f : 0f)
+                    .bind(StyleKey.OPACITY, () -> behavior == M3NavigationLabelBehavior.ALL || selected.get() ? 1f : 0f)
                     .bind(StyleKey.FOREGROUND, () -> {
                         var tokens = Material3Tokens.from(environment());
                         var colors = tokens.colors();
@@ -271,7 +272,7 @@ final class M3Destination extends Component implements HoverBoundary {
         /// Centers the icon first, then offsets the badge from the same center (RTL mirrored).
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             boolean expressive = Material3Tokens.from(environment()).motion().expressive();
-            boolean circularRail = rail && behavior == M3NavigationRailWidget.LabelBehavior.NONE;
+            boolean circularRail = rail && behavior == M3NavigationLabelBehavior.NONE;
             float pillW = circularRail ? 56f : rail ? 56f : (expressive ? 56f : 64f);
             float pillH = circularRail ? 56f : 32f;
             var size = limits.constrain(new Size(pillW, pillH));

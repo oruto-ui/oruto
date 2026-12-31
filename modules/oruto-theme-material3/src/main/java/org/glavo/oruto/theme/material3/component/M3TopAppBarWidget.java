@@ -34,25 +34,6 @@ import org.jetbrains.annotations.Nullable;
 /// Material Design 3 top app bar (`SMALL`, `CENTER_ALIGNED`, `MEDIUM`, `LARGE`) with scroll-linked tonal tint.
 @NotNullByDefault
 public final class M3TopAppBarWidget extends Component {
-    /// Canonical MD3 top app bar layout variants.
-    @NotNullByDefault
-    public enum Style {
-        /// Compact `64dp` start-aligned top bar.
-        SMALL(64f),
-        /// Compact `64dp` center-aligned top bar.
-        CENTER_ALIGNED(64f),
-        /// Two-row `112dp` bar collapsing toward `64dp` when scrolled.
-        MEDIUM(112f),
-        /// Prominent `152dp` display bar collapsing toward `64dp` when scrolled.
-        LARGE(152f);
-
-        /// Expanded logical height in dp.
-        final float height;
-
-        /// Stores expanded height for this style.
-        Style(float height) { this.height = height; }
-    }
-
     /// Bar title text.
     private final String title;
     /// Optional subtitle text displayed beneath the title.
@@ -60,7 +41,7 @@ public final class M3TopAppBarWidget extends Component {
     /// Scroll-triggered surface tint.
     private final SpringDriver tint = Material3MotionScheme.springDriver();
     /// Layout style.
-    private Style style = Style.SMALL;
+    private M3TopAppBarStyle style = M3TopAppBarStyle.SMALL;
     /// Optional leading navigation icon widget.
     private @Nullable Widget navigationIcon;
     /// Trailing action widgets.
@@ -87,7 +68,8 @@ public final class M3TopAppBarWidget extends Component {
     public static M3TopAppBarWidget of(String title) { return new M3TopAppBarWidget(title); }
 
     /// Selects the top app bar style.
-    public M3TopAppBarWidget style(Style value) {
+    public M3TopAppBarWidget style(M3TopAppBarStyle value) {
+        checkBeforeMount();
         style = Objects.requireNonNull(value);
         markDirty(DirtyDomain.LAYOUT);
         return this;
@@ -95,6 +77,7 @@ public final class M3TopAppBarWidget extends Component {
 
     /// Sets an optional subtitle rendered beneath the title in `bodyMedium`.
     public M3TopAppBarWidget subtitle(@Nullable String text) {
+        checkBeforeMount();
         subtitle = text;
         markDirty(DirtyDomain.LAYOUT);
         return this;
@@ -102,18 +85,21 @@ public final class M3TopAppBarWidget extends Component {
 
     /// Sets an optional leading navigation button slot.
     public M3TopAppBarWidget navigationIcon(@Nullable Widget icon) {
+        checkBeforeMount();
         navigationIcon = icon;
         return this;
     }
 
     /// Adds trailing action widgets.
     public M3TopAppBarWidget actions(Widget... widgets) {
+        checkBeforeMount();
         actions.addAll(List.of(widgets));
         return this;
     }
 
     /// Binds a `ScrollController` to animate tonal elevation (`surface -> surfaceContainer`) when scrolled.
     public M3TopAppBarWidget scrollController(@Nullable ScrollController controller) {
+        checkBeforeMount();
         scrollController = controller;
         markDirty(DirtyDomain.STYLE);
         return this;
@@ -166,8 +152,8 @@ public final class M3TopAppBarWidget extends Component {
         }
 
         var smallTitle = titleBlock(title, subtitle, Material3TypeScale::titleLarge, 1,
-                style == Style.CENTER_ALIGNED);
-        if (style == Style.MEDIUM || style == Style.LARGE) {
+                style == M3TopAppBarStyle.CENTER_ALIGNED);
+        if (style == M3TopAppBarStyle.MEDIUM || style == M3TopAppBarStyle.LARGE) {
             smallTitle.style(s -> s.bind(StyleKey.OPACITY, () -> {
                 if (scrollController != null && scrollController.isAttached()) {
                     scrollController.metricsSignal().get();
@@ -179,7 +165,7 @@ public final class M3TopAppBarWidget extends Component {
         Widget topRow;
         float leadPad = navigationIcon != null ? 4f : 16f;
         float trailPad = 4f;
-        if (style == Style.CENTER_ALIGNED) {
+        if (style == M3TopAppBarStyle.CENTER_ALIGNED) {
             topRow = new CenteredTopRow(navigationIcon, smallTitle, actions.isEmpty() ? null : actionsRow,
                     leadPad, trailPad);
         } else {
@@ -195,9 +181,9 @@ public final class M3TopAppBarWidget extends Component {
                     .child(new AsymmetricInlinePadding(row, leadPad, trailPad));
         }
 
-        if (style == Style.MEDIUM || style == Style.LARGE) {
+        if (style == M3TopAppBarStyle.MEDIUM || style == M3TopAppBarStyle.LARGE) {
             java.util.function.Function<Material3TypeScale, Material3TypeScale.TypeRole> bigRole =
-                    style == Style.LARGE ? Material3TypeScale::headlineMedium : Material3TypeScale::headlineSmall;
+                    style == M3TopAppBarStyle.LARGE ? Material3TypeScale::headlineMedium : Material3TypeScale::headlineSmall;
             var bigTitle = titleBlock(title, subtitle, bigRole, 2, false);
             bigTitle.style(s -> s.bind(StyleKey.OPACITY, () -> {
                 if (scrollController != null && scrollController.isAttached()) {
@@ -205,7 +191,7 @@ public final class M3TopAppBarWidget extends Component {
                 }
                 return Math.clamp(1f - scrolledFraction() * 2f, 0f, 1f);
             }));
-            float bottomPad = expressive ? 12f : (style == Style.LARGE ? 28f : 24f);
+            float bottomPad = expressive ? 12f : (style == M3TopAppBarStyle.LARGE ? 28f : 24f);
             var paddedBig = new AsymmetricPadding(bigTitle, 16f, 16f, 0f, bottomPad);
             var col = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(topRow, paddedBig);

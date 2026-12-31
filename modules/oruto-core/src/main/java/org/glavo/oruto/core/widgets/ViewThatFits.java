@@ -15,12 +15,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 public final class ViewThatFits extends AbstractWidgetSpec<ViewThatFits> {
     /// Axes considered when choosing the first fitting candidate.
-    private final ViewThatFitsWidget.FitAxes axes;
+    private final FitAxes axes;
     /// Ordered candidate descriptions.
     private final @Unmodifiable List<WidgetSpec> candidates;
 
     /// Full immutable constructor.
-    private ViewThatFits(WidgetModifiers modifiers, ViewThatFitsWidget.FitAxes axes, @Unmodifiable List<WidgetSpec> candidates) {
+    private ViewThatFits(WidgetModifiers modifiers, FitAxes axes, @Unmodifiable List<WidgetSpec> candidates) {
         super(modifiers);
         this.axes = Objects.requireNonNull(axes, "axes");
         this.candidates = candidates;
@@ -28,11 +28,11 @@ public final class ViewThatFits extends AbstractWidgetSpec<ViewThatFits> {
 
     /// Creates a spec fitting both axes across {@code candidates}.
     public static ViewThatFits of(WidgetSpec... candidates) {
-        return new ViewThatFits(WidgetModifiers.EMPTY, ViewThatFitsWidget.FitAxes.BOTH, List.of(candidates));
+        return new ViewThatFits(WidgetModifiers.EMPTY, FitAxes.BOTH, List.of(candidates));
     }
 
     /// Creates a spec fitting {@code axes} across {@code candidates}.
-    public static ViewThatFits of(ViewThatFitsWidget.FitAxes axes, WidgetSpec... candidates) {
+    public static ViewThatFits of(FitAxes axes, WidgetSpec... candidates) {
         return new ViewThatFits(WidgetModifiers.EMPTY, axes, List.of(candidates));
     }
 
@@ -42,7 +42,7 @@ public final class ViewThatFits extends AbstractWidgetSpec<ViewThatFits> {
     }
 
     /// Returns a copy with updated fit axes.
-    public ViewThatFits axes(ViewThatFitsWidget.FitAxes axes) {
+    public ViewThatFits axes(FitAxes axes) {
         return new ViewThatFits(modifiers, axes, candidates);
     }
 

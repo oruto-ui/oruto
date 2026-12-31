@@ -81,17 +81,20 @@ final class CompositionShowcase extends Component {
         if (gallery.interactive && !cx.environment().get(Environment.REDUCED_MOTION)) {
             scheduleSample(moving, stats);
         }
-        var counts = GalleryComponents.boundText(stats::get, 13, 600, false).maxLines(1);
+        var counts = GalleryComponents.boundText(gallery.theme, stats::get, 13, 600, false)
+                .maxLines(1).materialize();
         counts.testTag("composition-stats");
-        var capability = GalleryComponents.boundText(() -> {
+        var capability = GalleryComponents.boundText(gallery.theme, () -> {
             gallery.backendId.get();
             return session.presentationCapabilities().independentPresentation()
                     ? m.grCompIndependent() : m.grCompInline();
-        }, 12, 500, true).maxLines(1);
-        return GalleryComponents.surfaceCard(FlexWidget.create(FlexDirection.BLOCK).gap(14)
+        }, 12, 500, true).maxLines(1).materialize();
+        return GalleryComponents.surfaceCard(() -> FlexWidget.create(FlexDirection.BLOCK).gap(14)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grCompTitle(), m.grCompHelp(), SpinnerWidget.create()),
-                        row(stage(reveal), stage(moving)), row(reverse, block), row(counts, capability)));
+                        GalleryComponents.sectionHeader(gallery.theme, m.grCompTitle(), m.grCompHelp(),
+                                SpinnerWidget::create).materialize(),
+                        row(stage(reveal), stage(moving)), row(reverse, block), row(counts, capability)))
+                .materialize();
     }
 
     /// Gives both actions and their examples the same width in each writing direction.
@@ -101,9 +104,9 @@ final class CompositionShowcase extends Component {
     }
 
     /// Reserves clearance for position and scale overshoot.
-    private static Widget stage(Widget child) {
-        return GalleryComponents.subtlePanel(BoxWidget.create().height(48)
-                .child(StackWidget.create().alignment(Alignment.CENTER).children(child)));
+    private Widget stage(Widget child) {
+        return GalleryComponents.subtlePanel(gallery.theme, () -> BoxWidget.create().height(48)
+                .child(StackWidget.create().alignment(Alignment.CENTER).children(child))).materialize();
     }
 
     /// Lifts on hover and compresses on press without a UI animation ticker.
@@ -121,8 +124,9 @@ final class CompositionShowcase extends Component {
 
     /// A contrasting surface so the animated aperture and its rounded edges remain visible.
     private Widget revealCard() {
-        var label = GalleryComponents.text(gallery.messages().grCompClip(), 14, 600, false);
-        label.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().onAccent()));
+        var label = GalleryComponents.text(gallery.theme, gallery.messages().grCompClip(), 14, 600, false)
+                .color(Signal.computed(() -> gallery.theme.get().palette().onAccent()))
+                .materialize();
         var card = BoxWidget.create().size(192, 40).child(StackWidget.create().alignment(Alignment.CENTER).children(label));
         card.style(s -> s.rounded(8).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(card.environment()).palette().accent())));

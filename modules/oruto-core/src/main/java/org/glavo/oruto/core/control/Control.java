@@ -106,6 +106,26 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return inputMapOverride;
     }
 
+    /// Optional explicit {@link KeymapPreset} overriding {@link KeymapPreset#KEY} for this control.
+    private @Nullable KeymapPreset keymapPresetOverride;
+
+    /// Overrides the active {@link KeymapPreset} for this control (null restores environment lookup).
+    public final C keymapPreset(@Nullable KeymapPreset preset) {
+        checkMutation();
+        keymapPresetOverride = preset;
+        return self();
+    }
+
+    /// Returns the explicit {@link KeymapPreset} override, or {@code null} when inheriting from environment.
+    public final @Nullable KeymapPreset keymapPreset() {
+        return keymapPresetOverride;
+    }
+
+    /// Resolves the effective {@link KeymapPreset} honoring per-control overrides over environment defaults.
+    private KeymapPreset effectiveKeymapPreset() {
+        return keymapPresetOverride != null ? keymapPresetOverride : environment().get(KeymapPreset.KEY);
+    }
+
     /// Allows controls (such as {@link TextInput} during active IME preedit) to bypass input-map dispatch.
     protected boolean shouldConsultInputMap(KeyEvent event) {
         return true;
@@ -115,7 +135,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     public final boolean claimsInputMapOverride(KeyEvent event) {
         if (isDisabled() || !shouldConsultInputMap(event)) return false;
         int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
-        var preset = environment().get(KeymapPreset.KEY);
+        var preset = effectiveKeymapPreset();
         return InputMap.claimsShortcutOverride(
                 event, primaryMask, inputMapOverride, behavior.presetInputMap(preset), behavior.defaultInputMap());
     }
@@ -484,7 +504,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         if (isDisabled() || partDisabled) return;
         if (shouldConsultInputMap(cx.event())) {
             int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
-            var preset = environment().get(KeymapPreset.KEY);
+            var preset = effectiveKeymapPreset();
             var result = InputMap.resolveAndDispatch(
                     self(), cx, primaryMask,
                     inputMapOverride, behavior.presetInputMap(preset), behavior.defaultInputMap());

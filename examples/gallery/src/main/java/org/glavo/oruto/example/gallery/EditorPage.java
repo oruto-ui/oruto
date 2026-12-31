@@ -1,33 +1,33 @@
 package org.glavo.oruto.example.gallery;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.layout.BorderWidth;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.i18n.LocaleFormatter;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.SplitOrientation;
-import org.glavo.oruto.widgets.SplitPaneWidget;
-import org.glavo.oruto.widgets.SplitPaneItem;
-import org.glavo.oruto.widgets.editor.HighlightSpan;
-import org.glavo.oruto.widgets.editor.SelectionRegionWidget;
-import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemePalette;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.SplitOrientation;
+import org.glavo.oruto.widgets.SplitPane;
+import org.glavo.oruto.widgets.SplitPaneItem;
+import org.glavo.oruto.widgets.editor.HighlightSpan;
+import org.glavo.oruto.widgets.editor.SelectionRegion;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,8 +48,8 @@ final class EditorPage {
     }
 
     /// Builds the full-height Code Editor tab embedded inside Data & Editing without a duplicate page header.
-    static Widget embed(GalleryState state, FileActions files, DemoFonts fonts,
-                        ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
+    static WidgetSpec embed(GalleryState state, FileActions files, DemoFonts fonts,
+                            ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var holder = new TextEditorWidget[1];
         var editor = new TextEditorWidget(state.document).showLineNumbers(true).highlighter((snapshot, index) -> {
@@ -60,61 +60,71 @@ final class EditorPage {
         holder[0] = editor;
         editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
 
-        var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButtonWidget.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
+        var toolbar = Flex.inline(
+                ActionButton.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButtonWidget.of(m.edSave(), () -> files.choose(true)).size(ControlSize.S)
+                ActionButton.of(m.edSave(), () -> files.choose(true)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButtonWidget.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                ActionButtonWidget.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                FlexLayoutData.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
+                ActionButton.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
+                ActionButton.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
+                Flex.grow(1f, GalleryComponents.boundText(state.theme, files::status, 12f, 400, true).maxLines(1)))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var editorBox = BoxWidget.create().clipContent(true).child(editor);
-        editorBox.style(s -> s.rounded(12f).borderWidth(1f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(editorBox.environment()).palette().surface()))
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(editorBox.environment()).palette().borderSubtle()));
+        var editorBox = Box.of(() -> editor)
+                .clipContent(true)
+                .cornerRadius(12f)
+                .borderWidth(BorderWidth.dp(1f))
+                .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surface())))
+                .borderColor(Signal.computed(() -> state.theme.get().palette().borderSubtle()));
 
-        var stats = new SelectionRegionWidget(
-                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        statLine(m.edLines(), () -> {
+        var stats = SelectionRegion.of(
+                Flex.block(
+                        statLine(state, m.edLines(), () -> {
                             state.documentRevision.get();
                             return LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().lineCount());
                         }),
-                        statLine(m.edWords(), () -> {
+                        statLine(state, m.edWords(), () -> {
                             state.documentRevision.get();
                             return LocaleFormatter.formatInteger(m.locale(), countWords(state.document.snapshot().fullText()));
                         }),
-                        statLine(m.edChars(), () -> {
+                        statLine(state, m.edChars(), () -> {
                             state.documentRevision.get();
                             return LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().length());
                         }),
-                        statLine(m.edRevision(), () -> {
+                        statLine(state, m.edRevision(), () -> {
                             state.documentRevision.get();
                             return "#" + LocaleFormatter.formatInteger(m.locale(), state.document.snapshot().editRevision());
-                        })));
+                        }))
+                        .gap(8f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
 
-        var editorSurface = new EditorFontBinder(state, fonts, editor, editorBox);
+        WidgetSpec editorSurface = () -> new EditorFontBinder(state, fonts, editor, editorBox.materialize());
 
-        var editorFontField = FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(
-                        GalleryComponents.fieldLabel(m.edFont()),
-                        FontPicker.trigger(state, FontPicker.Mode.EDITOR, state.editorFontFamily,
-                                state::editorFontDisplayLabel, activeFontPicker, state.editorFontFamily::set,
-                                openFontPicker));
+        WidgetSpec editorFontField = Flex.block(
+                GalleryComponents.fieldLabel(state.theme, m.edFont()),
+                () -> FontPicker.trigger(state, FontPicker.Mode.EDITOR, state.editorFontFamily,
+                        state::editorFontDisplayLabel, activeFontPicker, state.editorFontFamily::set,
+                        openFontPicker))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
         var inspector = GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                Flex.block(
                         editorFontField,
                         GalleryComponents.divider(state.vertical()),
-                        GalleryComponents.subtlePanel(stats)));
+                        GalleryComponents.subtlePanel(state.theme, stats))
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
 
-        var split = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
+        var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(editorSurface, state.vertical() ? 320f : 360f, Float.POSITIVE_INFINITY, 0.70f, false),
                 new SplitPaneItem(inspector, 220f, Float.POSITIVE_INFINITY, 0.30f, true)));
 
-        return BoxWidget.create().style(s -> s.paddingBlock(12f)).child(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(toolbar, FlexLayoutData.grow(1).applyTo(split)));
+        return Box.of(Flex.block(toolbar, Flex.grow(1f, split))
+                .gap(12f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                .paddingBlock(12f);
     }
 
     /// Highlights one line of RFC 8259 JSON with ordered, non-overlapping spans.
@@ -310,10 +320,12 @@ final class EditorPage {
     }
 
     /// Builds one compact selectable key-value metric line for the editor inspector.
-    private static Widget statLine(String label, java.util.function.Supplier<String> value) {
-        return FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexLayoutData.grow(1).applyTo(GalleryComponents.text(label, 12f, 500, true).maxLines(1)),
-                GalleryComponents.boundText(value, 13f, 600, false).maxLines(1));
+    private static WidgetSpec statLine(GalleryState state, String label, Supplier<String> value) {
+        return Flex.inline(
+                Flex.grow(1f, GalleryComponents.text(state.theme, label, 12f, 500, true).maxLines(1)),
+                GalleryComponents.boundText(state.theme, value, 13f, 600, false).maxLines(1))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// Counts whitespace-delimited words without regex allocation.

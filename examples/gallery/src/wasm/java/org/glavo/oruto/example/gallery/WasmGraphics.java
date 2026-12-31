@@ -1,7 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.image.ImageFormat;
@@ -43,7 +43,7 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
     }
 
     /// Starts the browser PNG round trip on first visit.
-    Widget build() {
+    WidgetSpec build() {
         if (!pending && png.peek() == null) {
             pending = true;
             int width = DemoImageStore.ARTWORK_WIDTH;

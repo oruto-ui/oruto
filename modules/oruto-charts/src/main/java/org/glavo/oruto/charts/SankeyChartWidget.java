@@ -68,6 +68,7 @@ public final class SankeyChartWidget extends Widget implements OverlayPainter {
     }
 
     public SankeyChartWidget onExportPDF(@Nullable Consumer<Scene> exporter) {
+        checkMutation();
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

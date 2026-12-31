@@ -1,4 +1,6 @@
-package org.glavo.oruto.theme.fluent2;
+package org.glavo.oruto.theme.fluent2.component;
+
+import org.glavo.oruto.theme.fluent2.Fluent2Acrylic;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -161,7 +163,10 @@ public final class Fluent2Surface extends AbstractWidgetSpec<Fluent2Surface> {
         if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) return p.border();
         return switch (kind) {
             case CARD, ACRYLIC_DEFAULT, ACRYLIC_THIN -> p.border();
-            case ACRYLIC_ACCENT -> Fluent2Drawing.withAlpha(p.accent(), 0.45f);
+            case ACRYLIC_ACCENT -> {
+                Color accent = p.accent();
+                yield Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.45f);
+            }
             case CARD_SECONDARY, LAYER, MICA, MICA_ALT -> p.borderSubtle();
         };
     }

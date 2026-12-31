@@ -19,7 +19,7 @@ public final class M3TopAppBar extends AbstractWidgetSpec<M3TopAppBar> {
     /// Optional subtitle text.
     private final @Nullable String subtitle;
     /// Optional layout style override.
-    private final @Nullable M3TopAppBarWidget.Style style;
+    private final @Nullable M3TopAppBarStyle style;
     /// Optional leading navigation icon spec.
     private final @Nullable WidgetSpec navigationIcon;
     /// Trailing action specs.
@@ -28,7 +28,7 @@ public final class M3TopAppBar extends AbstractWidgetSpec<M3TopAppBar> {
     private final @Nullable ScrollController scrollController;
 
     private M3TopAppBar(WidgetModifiers modifiers, String title, @Nullable String subtitle,
-                        @Nullable M3TopAppBarWidget.Style style, @Nullable WidgetSpec navigationIcon,
+                        @Nullable M3TopAppBarStyle style, @Nullable WidgetSpec navigationIcon,
                         List<WidgetSpec> actions, @Nullable ScrollController scrollController) {
         super(modifiers);
         this.title = Objects.requireNonNull(title, "title");
@@ -45,7 +45,7 @@ public final class M3TopAppBar extends AbstractWidgetSpec<M3TopAppBar> {
     }
 
     /// Returns a copy selecting a bar layout style.
-    public M3TopAppBar style(M3TopAppBarWidget.Style value) {
+    public M3TopAppBar style(M3TopAppBarStyle value) {
         return new M3TopAppBar(modifiers, title, subtitle, Objects.requireNonNull(value, "value"),
                 navigationIcon, actions, scrollController);
     }

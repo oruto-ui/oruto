@@ -239,4 +239,37 @@ class DialogAndTitlebarTest {
                     & org.glavo.oruto.core.style.PseudoState.FOCUS_VISIBLE.mask()) != 0);
         }
     }
+
+    /// Dialog backdrop click blocks background interaction without stealing focus or closing; Escape honors veto and restores focus.
+    @Test void backdropClickIsBlockedAndEscapeDismissesViaModalWidget() {
+        var allowed = new AtomicBoolean(false);
+        var triggerClicks = new AtomicInteger();
+        var dialog = DialogWidget.of("Archive", BoxWidget.create().size(180, 40)).onCloseRequest(allowed::get);
+        var trigger = ActionButtonWidget.of("Open", () -> {
+            triggerClicks.incrementAndGet();
+            dialog.open();
+        });
+        try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
+            h.mount(StackWidget.create().children(trigger, dialog));
+            var openButton = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Open"));
+            h.click(openButton);
+            assertTrue(dialog.isOpen());
+            assertEquals(1, triggerClicks.get());
+            var insideFocus = requireNonNull(h.runtime().focusManager().currentFocus());
+            assertNotSame(trigger, insideFocus.widget());
+
+            // Clicking the composed ModalWidget scrim barrier is blocked and keeps dialog focus intact.
+            h.click(20f, 20f);
+            assertTrue(dialog.isOpen(), "Dialog backdrop click must not dismiss");
+            assertEquals(insideFocus, h.runtime().focusManager().currentFocus());
+
+            h.pressKey(PhysicalKey.ESCAPE, 0, null);
+            assertTrue(dialog.isOpen(), "Vetoed Escape must keep dialog open");
+
+            allowed.set(true);
+            h.pressKey(PhysicalKey.ESCAPE, 0, null);
+            assertFalse(dialog.isOpen(), "Allowed Escape must dismiss dialog");
+            assertSame(trigger, requireNonNull(h.runtime().focusManager().currentFocus()).widget());
+        }
+    }
 }

@@ -88,8 +88,8 @@ public final class TypedDialog<R extends @Nullable Object>
     @Override
     @SuppressWarnings("unchecked")
     protected Widget createWidget() {
-        var dialog = DialogWidget.controlled(title, body.materialize(), controller.isOpenSignal(),
-                        controller::setOpenFromDialog)
+        var dialog = DialogWidget.controlled(controller.isOpenSignal(),
+                        controller::setOpenFromDialog, title, body.materialize())
                 .buttonBar(actions);
         dialog.onTypedResult(result -> controller.completeFromAction((R) result));
         if (autoFocusCancel != null) dialog.autoFocusCancel(autoFocusCancel);

@@ -68,16 +68,19 @@ public final class PieChartWidget extends Widget implements OverlayPainter {
     }
 
     public PieChartWidget selectedSlice(Signal<@Nullable String> signal) {
+        checkBeforeMount();
         this.selectedIdSignal = Objects.requireNonNull(signal, "signal");
         return this;
     }
 
     public PieChartWidget onSliceSelect(@Nullable Consumer<@Nullable PieSlice> listener) {
+        checkMutation();
         this.selectListener = listener;
         return this;
     }
 
     public PieChartWidget onExportPDF(@Nullable Consumer<Scene> exporter) {
+        checkMutation();
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

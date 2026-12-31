@@ -57,7 +57,7 @@ final class Slice124AWidgetsRegressionTest {
     @Test
     void dialogSingleActionOmitsCancelButton() {
         var open = Signal.ofBoolean(true);
-        var dialog = DialogWidget.controlled("Notice", BoxWidget.create().size(40f, 20f), open, open::set)
+        var dialog = DialogWidget.controlled(open, open::set, "Notice", BoxWidget.create().size(40f, 20f))
                 .actions("OK", null);
         try (var host = HeadlessTestPlatform.create(new Size(480, 320), 1f, Color.WHITE)) {
             host.mount(StackWidget.create().children(dialog), env());

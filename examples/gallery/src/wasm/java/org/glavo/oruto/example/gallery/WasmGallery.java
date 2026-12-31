@@ -1,24 +1,22 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.scene.SubpixelLayout;
-
+import java.util.List;
+import java.util.Locale;
 import org.glavo.oruto.app.wasm.WasmFontCatalog;
 import org.glavo.oruto.app.wasm.WasmPresenter;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
-import org.glavo.oruto.core.widgets.StackWidget;
+import org.glavo.oruto.core.toast.ToastRequest;
+import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.platform.wasm.WasmFileDropListener;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.spi.dialog.FileTransferPayload;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.core.toast.ToastRequest;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
-
-import java.util.List;
-import java.util.Locale;
 
 /// Browser services for the shared gallery.
 @NotNullByDefault
@@ -104,11 +102,11 @@ public final class WasmGallery {
         var shell = new GalleryShell(state, session, window, fonts, utility, notes,
                 new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
                 graphics::build, pdf::chart);
-        var root = StackWidget.create().children(shell.view(), picker.modal);
+        var root = Stack.of(shell.view(), picker.modal).materialize();
         session.setBackgroundColor(state.theme.peek().palette().canvas());
         session.mount(root, environment.with(WindowManager.CURRENT, manager));
         picker.observe(root);
-        GalleryShell.observe(root, state, fonts, session, manager, picker.modal::close);
+        GalleryShell.observe(root, state, fonts, session, manager, picker.modalController::close);
         root.mountScope().effect(() -> {
             String id = backendId(presenter);
             if (!id.equals(state.backendId.peek())) {

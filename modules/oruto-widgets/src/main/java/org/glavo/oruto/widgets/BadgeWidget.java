@@ -54,10 +54,10 @@ public final class BadgeWidget extends FormControl<BadgeWidget> {
         return badge;
     }
 
-    public BadgeWidget variant(BadgeVariant value) { variant = value; return this; }
-    public BadgeWidget icon(@Nullable StandardIcon value) { icon = value; return this; }
-    public BadgeWidget size(ControlSize value) { size = value; return this; }
-    public BadgeWidget showZero(boolean value) { showZero = value; return this; }
+    public BadgeWidget variant(BadgeVariant value) { checkMutation(); variant = value; markDirty(org.glavo.oruto.core.DirtyDomain.PAINT); return this; }
+    public BadgeWidget icon(@Nullable StandardIcon value) { checkMutation(); icon = value; markDirty(org.glavo.oruto.core.DirtyDomain.LAYOUT); return this; }
+    public BadgeWidget size(ControlSize value) { checkMutation(); size = value; markDirty(org.glavo.oruto.core.DirtyDomain.LAYOUT); return this; }
+    public BadgeWidget showZero(boolean value) { checkMutation(); showZero = value; markDirty(org.glavo.oruto.core.DirtyDomain.LAYOUT); return this; }
 
     /// Displayed label after count formatting and zero suppression.
     public String label() { return isMounted() ? text : readLabel(); }

@@ -147,30 +147,35 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
 
     /// Binds the active zoomed X range to an external signal for multi-chart synchronization.
     public CartesianChartWidget xRange(Signal<@Nullable AxisRange> sharedXRange) {
+        checkBeforeMount();
         this.xRangeSignal = Objects.requireNonNull(sharedXRange, "sharedXRange");
         return this;
     }
 
     /// Binds the active zoomed primary Y range to an external signal.
     public CartesianChartWidget yRange(Signal<@Nullable AxisRange> sharedYRange) {
+        checkBeforeMount();
         this.yRangeSignal = Objects.requireNonNull(sharedYRange, "sharedYRange");
         return this;
     }
 
     /// Binds the active zoomed secondary Y range to an external signal.
     public CartesianChartWidget secondaryYRange(Signal<@Nullable AxisRange> sharedY2Range) {
+        checkBeforeMount();
         this.y2RangeSignal = Objects.requireNonNull(sharedY2Range, "sharedY2Range");
         return this;
     }
 
     /// Binds the hovered X data coordinate to an external signal so linked charts sync crosshairs live.
     public CartesianChartWidget hoverX(Signal<@Nullable Double> sharedHoverX) {
+        checkBeforeMount();
         this.hoverXSignal = Objects.requireNonNull(sharedHoverX, "sharedHoverX");
         return this;
     }
 
     /// Sets the initial drag tool ({@link ChartTool#ZOOM_BOX} or {@link ChartTool#PAN}).
     public CartesianChartWidget tool(ChartTool initialTool) {
+        checkMutation();
         toolSignal.set(Objects.requireNonNull(initialTool, "initialTool"));
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -178,6 +183,7 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
 
     /// Enables the ModeBar PDF export action delivering a clean vector {@link Scene} snapshot.
     public CartesianChartWidget onExportPDF(@Nullable Consumer<Scene> exporter) {
+        checkMutation();
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -185,24 +191,28 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
 
     /// Registers a listener receiving {@link ChartRenderStats} after rendering.
     public CartesianChartWidget onStats(@Nullable Consumer<ChartRenderStats> listener) {
+        checkMutation();
         this.statsListener = listener;
         return this;
     }
 
     /// Binds active brush selection state to an external signal.
     public CartesianChartWidget selection(Signal<@Nullable ChartSelection> sharedSelection) {
+        checkBeforeMount();
         this.selectionSignal = Objects.requireNonNull(sharedSelection, "sharedSelection");
         return this;
     }
 
     /// Registers a listener invoked whenever brush selection changes.
     public CartesianChartWidget onSelectionChange(@Nullable Consumer<@Nullable ChartSelection> listener) {
+        checkMutation();
         this.selectionListener = listener;
         return this;
     }
 
     /// Enforces minimum left and right margins in logical pixels so stacked subplots align vertically.
     public CartesianChartWidget minMargins(float leftPx, float rightPx) {
+        checkMutation();
         float l = Math.max(0f, leftPx);
         float r = Math.max(0f, rightPx);
         if (Math.abs(l - minLeftMargin) > 0.25f || Math.abs(r - minRightMargin) > 0.25f) {

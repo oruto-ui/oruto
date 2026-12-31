@@ -200,17 +200,12 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     protected Widget createWidget() {
         NumberFieldWidget field;
         if (doubleSource != null) {
-            var s = doubleSource;
-            ReadableSignal<Double> bridged = new ReadableSignal<>() {
-                @Override public Double get() { return s.get(); }
-                @Override public Double peek() { return s.peek(); }
-            };
-            field = NumberFieldWidget.controlled(bridged, Objects.requireNonNull(onChange));
+            field = NumberFieldWidget.controlled(doubleSource, Objects.requireNonNull(onChange)::accept);
         } else if (boxedSource != null) {
             field = NumberFieldWidget.controlled(boxedSource, Objects.requireNonNull(onChange));
         } else {
             field = NumberFieldWidget.of(initial);
-            if (onChange != null) field.onChange(onChange);
+            if (onChange != null) field.onChange(onChange::accept);
         }
         if (min != null && max != null) field.range(min, max);
         if (step != null) field.step(step);
@@ -220,13 +215,7 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         if (suffix != null) field.suffix(suffix);
         if (size != null) field.size(size);
         if (readOnly != null) field.readOnly(readOnly);
-        if (invalid != null) {
-            var inv = invalid;
-            field.invalid(new ReadableSignal<>() {
-                @Override public Boolean get() { return inv.get(); }
-                @Override public Boolean peek() { return inv.peek(); }
-            });
-        }
+        if (invalid != null) field.invalid(invalid);
         if (wheelFocusPolicy != null) field.wheelFocusPolicy(wheelFocusPolicy);
         return field;
     }

@@ -646,11 +646,15 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     }
 
     /// Displays controller-specific navigation hints while gamepad input is active.
-    Widget promptBar() {
-        return ShowWidget.when(() -> inputMode.get() == InputModality.GAMEPAD, () -> {
-            var bar = BoxWidget.create().child(TextWidget.bind(this::prompt).style(s -> s.foreground(Color.WHITE)));
-            if (state.vertical()) bar.height(136f);
-            return bar.style(s -> s.bg(Color.argb8(0xff192337)).paddingInline(12f).paddingBlock(10f));
+    org.glavo.oruto.core.component.WidgetSpec promptBar() {
+        return org.glavo.oruto.core.widgets.Show.when(() -> inputMode.get() == InputModality.GAMEPAD, () -> {
+            var bar = org.glavo.oruto.core.widgets.Box.of(
+                    org.glavo.oruto.core.widgets.Text.of(
+                            org.glavo.oruto.base.reactive.Signal.computed(this::prompt))
+                            .color(Color.WHITE))
+                    .background(Color.argb8(0xff192337))
+                    .padding(12f, 10f);
+            return state.vertical() ? bar.height(136f) : bar;
         });
     }
 

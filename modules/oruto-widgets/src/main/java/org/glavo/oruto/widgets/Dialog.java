@@ -149,7 +149,7 @@ public final class Dialog extends AbstractWidgetSpec<Dialog> {
 
     @Override
     protected Widget createWidget() {
-        var dialog = DialogWidget.controlled(title, body.materialize(), visible, onVisibleChange);
+        var dialog = DialogWidget.controlled(visible, onVisibleChange, title, body.materialize());
         if (confirmLabel != null && cancelLabel != null) dialog.actions(confirmLabel, cancelLabel);
         if (confirmRole != null) dialog.confirmRole(confirmRole);
         if (autoFocusCancel != null) dialog.autoFocusCancel(autoFocusCancel);

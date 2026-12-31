@@ -66,6 +66,11 @@ public final class Wrap extends AbstractWidgetSpec<Wrap> {
                 mainAxisAlignment, crossAxisAlignment, children);
     }
 
+    /// Returns a copy setting both main-axis and cross-axis gaps.
+    public Wrap gap(float gap) {
+        return new Wrap(modifiers, direction, gap, gap, mainAxisAlignment, crossAxisAlignment, children);
+    }
+
     /// Returns a copy with main-axis item spacing.
     public Wrap spacing(float spacing) {
         return new Wrap(modifiers, direction, spacing, runSpacing, mainAxisAlignment, crossAxisAlignment, children);

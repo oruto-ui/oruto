@@ -67,6 +67,7 @@ public final class M3SnackbarWidget extends Component implements UnderlayPainter
 
     /// Adds an optional inverse-primary action button (persists indefinitely unless [duration] is set explicitly).
     public M3SnackbarWidget action(String label, Runnable handler) {
+        checkBeforeMount();
         actionLabel = Objects.requireNonNull(label);
         actionHandler = Objects.requireNonNull(handler);
         return this;
@@ -74,12 +75,14 @@ public final class M3SnackbarWidget extends Component implements UnderlayPainter
 
     /// Shows or hides the trailing close button.
     public M3SnackbarWidget dismissible(boolean enabled) {
+        checkBeforeMount();
         dismissible = enabled;
         return this;
     }
 
     /// Sets the auto-dismiss duration (`Duration.ZERO` disables timeout).
     public M3SnackbarWidget duration(Duration value) {
+        checkBeforeMount();
         duration = Objects.requireNonNull(value);
         explicitDuration = true;
         return this;
@@ -87,6 +90,7 @@ public final class M3SnackbarWidget extends Component implements UnderlayPainter
 
     /// Registers a callback fired when the snackbar dismisses.
     public M3SnackbarWidget onDismiss(@Nullable Runnable handler) {
+        checkMutation();
         onDismiss = handler;
         return this;
     }

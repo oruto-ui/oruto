@@ -30,10 +30,10 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         commit(delta);
         return true;
     }
-    private final ReadableSignal<Double> source;
-    private final @Nullable Signal<Double> local;
+    private final ReadableDoubleSignal source;
+    private final @Nullable DoubleSignal local;
     private final Signal<@Nullable String> draft = Signal.of(null);
-    private Consumer<Double> change;
+    private DoubleConsumer change;
     private double min = -Double.MAX_VALUE;
     private double max = Double.MAX_VALUE;
     private double step = 1;
@@ -42,7 +42,7 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private String unit = "";
     private ControlSize size = ControlSize.M;
     private final Signal<Boolean> locked = Signal.of(false);
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    private ReadableBooleanSignal invalid = Signal.ofBoolean(false);
     private boolean evaluateExpressions = true;
     /// Controls whether mouse-wheel events modify this field while unfocused.
     private WheelFocusPolicy wheelFocusPolicy = WheelFocusPolicy.STRONG_FOCUS;
@@ -50,11 +50,11 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private boolean adaptiveStep;
     private @Nullable TextFieldWidget field;
 
-    private NumberFieldWidget(double initial, @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
+    private NumberFieldWidget(double initial, @Nullable ReadableDoubleSignal external, DoubleConsumer listener) {
         if (!Double.isFinite(initial)) throw new IllegalArgumentException("Non-finite value");
-        local = external == null ? Signal.of(initial) : null;
+        local = external == null ? Signal.ofDouble(initial) : null;
         source = external == null ? java.util.Objects.requireNonNull(local) : external;
-        change = listener;
+        change = java.util.Objects.requireNonNull(listener, "listener");
         onKey(EventPhase.CAPTURING, this::key);
         onPointer(EventPhase.CAPTURING, this::wheel);
         onFocusOut(event -> {
@@ -67,8 +67,18 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     }
 
     public static NumberFieldWidget of(double initial) { return new NumberFieldWidget(initial, null, ignored -> {}); }
-    public static NumberFieldWidget controlled(ReadableSignal<Double> source, Consumer<Double> change) {
+    /// Creates a controlled number field bound directly to an unboxed {@link ReadableDoubleSignal}.
+    public static NumberFieldWidget controlled(ReadableDoubleSignal source, DoubleConsumer change) {
+        java.util.Objects.requireNonNull(source, "source");
         return new NumberFieldWidget(source.peek(), source, change);
+    }
+    public static NumberFieldWidget controlled(ReadableSignal<Double> source, Consumer<Double> change) {
+        java.util.Objects.requireNonNull(source, "source");
+        java.util.Objects.requireNonNull(change, "change");
+        return new NumberFieldWidget(source.peek(), new ReadableDoubleSignal() {
+            @Override public double get() { return source.get(); }
+            @Override public double peek() { return source.peek(); }
+        }, change::accept);
     }
 
     public NumberFieldWidget min(double value) { return range(value, max); }
@@ -97,15 +107,25 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     public NumberFieldWidget suffix(String value) { checkBeforeMount(); unit = value; return this; }
     public NumberFieldWidget size(ControlSize value) { checkBeforeMount(); size = value; return this; }
     public NumberFieldWidget readOnly(boolean value) {
+        checkMutation();
         locked.set(value);
         if (field != null) field.readOnly(value);
         return this;
     }
-    public NumberFieldWidget invalid(boolean value) { return invalid(Signal.of(value)); }
-    public NumberFieldWidget invalid(ReadableSignal<Boolean> signal) {
-        invalid = signal;
-        if (field != null) field.invalid(signal);
+    public NumberFieldWidget invalid(boolean value) { return invalid(Signal.ofBoolean(value)); }
+    /// Binds unboxed reactive validation state.
+    public NumberFieldWidget invalid(ReadableBooleanSignal signal) {
+        checkMutation();
+        invalid = java.util.Objects.requireNonNull(signal, "signal");
+        if (field != null) field.invalid(invalid);
         return this;
+    }
+    public NumberFieldWidget invalid(ReadableSignal<Boolean> signal) {
+        java.util.Objects.requireNonNull(signal, "signal");
+        return invalid(new ReadableBooleanSignal() {
+            @Override public boolean get() { return signal.get(); }
+            @Override public boolean peek() { return signal.peek(); }
+        });
     }
     /// Enables or disables safe arithmetic expression evaluation (`+ - * / ( )`) on commit.
     public NumberFieldWidget evaluateExpressions(boolean enabled) {
@@ -171,7 +191,12 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         cx.stopPropagation();
     }
 
-    public NumberFieldWidget onChange(Consumer<Double> listener) { change = listener; return this; }
+    /// Replaces the primitive value change listener.
+    public NumberFieldWidget onChange(DoubleConsumer listener) {
+        checkMutation();
+        change = java.util.Objects.requireNonNull(listener, "listener");
+        return this;
+    }
     public double value() { return Math.clamp(source.peek(), min, max); }
 
     /// Returns the editor while mounted.

@@ -41,68 +41,14 @@ import org.jetbrains.annotations.NotNullByDefault;
 public final class M3FabWidget extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
     /// Fractional hover elevation in logical dp.
     private final SpringDriver lift = Material3MotionScheme.springDriver();
-    /// Canonical MD3 FAB dimension tiers.
-    @NotNullByDefault
-    public enum FabSize {
-        /// Small `40x40dp` FAB (`12dp` corner radius, `24dp` icon).
-        SMALL(40f, 24f),
-        /// Standard `56x56dp` FAB (`16dp` corner radius, `24dp` icon).
-        REGULAR(56f, 24f),
-        /// Expressive medium `80x80dp` FAB (`20dp` corner radius, `28dp` icon).
-        MEDIUM(80f, 28f),
-        /// Large `96x96dp` FAB (`28dp` corner radius, `36dp` icon).
-        LARGE(96f, 36f);
-
-        /// Square edge dimension in logical units.
-        final float edge;
-        /// Maximum icon edge dimension in logical units.
-        final float iconEdge;
-
-        /// Stores the container and icon dimensions for this tier.
-        FabSize(float edge, float iconEdge) {
-            this.edge = edge;
-            this.iconEdge = iconEdge;
-        }
-    }
-
-    /// Canonical MD3 FAB color tone roles.
-    @NotNullByDefault
-    public enum ColorTone {
-        /// Default `primaryContainer` / `onPrimaryContainer`.
-        PRIMARY_CONTAINER,
-        /// Prominent `primary` / `onPrimary`.
-        PRIMARY,
-        /// Secondary container `secondaryContainer` / `onSecondaryContainer`.
-        SECONDARY_CONTAINER,
-        /// Vibrant secondary `secondary` / `onSecondary`.
-        SECONDARY,
-        /// Tertiary container `tertiaryContainer` / `onTertiaryContainer`.
-        TERTIARY_CONTAINER,
-        /// Vibrant tertiary `tertiary` / `onTertiary`.
-        TERTIARY,
-        /// Tonal `surfaceContainerHigh` / `primary`.
-        SURFACE
-    }
-
-    /// Elevation modes supported by MD3 floating action buttons.
-    @NotNullByDefault
-    public enum ElevationMode {
-        /// Standard resting Level 3 (`6dp`) raising to Level 4 (`8dp`) on hover.
-        STANDARD,
-        /// Lowered resting Level 1 (`1dp`) raising to Level 2 (`3dp`) on hover.
-        LOWERED,
-        /// Flat (`0dp`) elevation used inside navigation rails and headers.
-        FLAT
-    }
-
     /// Centered icon widget.
     private final Widget icon;
     /// Size tier.
-    private FabSize fabSize = FabSize.REGULAR;
+    private M3FabSize fabSize = M3FabSize.REGULAR;
     /// Color tone role.
-    private ColorTone tone = ColorTone.PRIMARY_CONTAINER;
+    private M3FabColorTone tone = M3FabColorTone.PRIMARY_CONTAINER;
     /// Shadow elevation behavior.
-    private ElevationMode elevationMode = ElevationMode.STANDARD;
+    private M3FabElevationMode elevationMode = M3FabElevationMode.STANDARD;
     /// Activation listener.
     private final Runnable onClick;
     /// Bounded ripple state.
@@ -173,7 +119,8 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     }
 
     /// Selects the FAB size tier.
-    public M3FabWidget size(FabSize size) {
+    public M3FabWidget size(M3FabSize size) {
+        checkMutation();
         fabSize = Objects.requireNonNull(size);
         markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.LAYOUT);
@@ -181,7 +128,8 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     }
 
     /// Selects the FAB color tone role.
-    public M3FabWidget tone(ColorTone value) {
+    public M3FabWidget tone(M3FabColorTone value) {
+        checkMutation();
         tone = Objects.requireNonNull(value);
         markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.PAINT);
@@ -189,14 +137,15 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     }
 
     /// Selects the FAB elevation behavior.
-    public M3FabWidget elevationMode(ElevationMode mode) {
+    public M3FabWidget elevationMode(M3FabElevationMode mode) {
+        checkMutation();
         elevationMode = Objects.requireNonNull(mode);
         markDirty(DirtyDomain.PAINT);
         return this;
     }
 
     /// Active elevation mode.
-    public ElevationMode elevationMode() { return elevationMode; }
+    public M3FabElevationMode elevationMode() { return elevationMode; }
 
     /// Resolves the corner radius token for the active size tier.
     private float resolveRadius() {
@@ -220,7 +169,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     }
 
     /// Resolves the MD3 container fill color for [tone].
-    static Color containerColor(ColorTone tone, Material3ColorScheme colors) {
+    static Color containerColor(M3FabColorTone tone, Material3ColorScheme colors) {
         return switch (tone) {
             case PRIMARY -> colors.primary();
             case SECONDARY_CONTAINER -> colors.secondaryContainer();
@@ -233,7 +182,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     }
 
     /// Resolves the MD3 content ink color for [tone].
-    static Color contentColor(ColorTone tone, Material3ColorScheme colors) {
+    static Color contentColor(M3FabColorTone tone, Material3ColorScheme colors) {
         return switch (tone) {
             case PRIMARY -> colors.onPrimary();
             case SECONDARY_CONTAINER -> colors.onSecondaryContainer();
@@ -256,12 +205,12 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     }
 
     /// Paints MD3 two-layer elevation shadows matching [mode], dropping back to rest level while pressed.
-    static void paintElevation(Widget owner, SpringDriver lift, ElevationMode mode,
+    static void paintElevation(Widget owner, SpringDriver lift, M3FabElevationMode mode,
                                boolean hovered, boolean pressed, Canvas canvas,
                                RoundedRect shape, Material3Tokens tokens) {
-        if (mode == ElevationMode.FLAT) return;
-        int restLevel = mode == ElevationMode.LOWERED ? Material3Elevation.LEVEL_1 : Material3Elevation.LEVEL_3;
-        int hoverLevel = mode == ElevationMode.LOWERED ? Material3Elevation.LEVEL_2 : Material3Elevation.LEVEL_4;
+        if (mode == M3FabElevationMode.FLAT) return;
+        int restLevel = mode == M3FabElevationMode.LOWERED ? Material3Elevation.LEVEL_1 : Material3Elevation.LEVEL_3;
+        int hoverLevel = mode == M3FabElevationMode.LOWERED ? Material3Elevation.LEVEL_2 : Material3Elevation.LEVEL_4;
         float maxDp = Material3Elevation.dp(hoverLevel);
         float targetDp = hovered && !pressed ? maxDp : Material3Elevation.dp(restLevel);
         float depth = lift.animateTo(owner, targetDp, tokens.motion().fastEffects());
@@ -334,7 +283,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
         M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, radii);
     }
 
-    /// Square container centering the FAB icon at the active [FabSize].
+    /// Square container centering the FAB icon at the active [M3FabSize].
     @NotNullByDefault
     private final class SquareFrame extends ContainerWidget {
         /// Measures and centers the icon inside the square FAB target.

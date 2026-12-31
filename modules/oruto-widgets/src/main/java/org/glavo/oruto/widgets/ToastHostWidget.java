@@ -47,9 +47,10 @@ public final class ToastHostWidget extends ContainerWidget {
     /// Hosts notifications above the supplied application subtree.
     public static ToastHostWidget of(ToastController controller, Widget child) { return new ToastHostWidget(controller, child); }
     /// Configures the stack anchor before mounting.
-    public ToastHostWidget position(ToastPosition value) { position = Objects.requireNonNull(value); return this; }
+    public ToastHostWidget position(ToastPosition value) { checkBeforeMount(); position = Objects.requireNonNull(value); return this; }
     /// Sets a positive visible limit before mounting.
     public ToastHostWidget maxVisible(int count) {
+        checkBeforeMount();
         if (count < 1) throw new IllegalArgumentException("Expected a positive count");
         limit = count;
         return this;

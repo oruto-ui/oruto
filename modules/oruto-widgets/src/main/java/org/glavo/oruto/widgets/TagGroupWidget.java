@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.environment.Environment;
@@ -16,8 +17,21 @@ public final class TagGroupWidget extends ContainerWidget {
     private TagGroupWidget(List<TagWidget> tags) { children(tags.toArray(Widget[]::new)); }
     public static TagGroupWidget of(List<TagWidget> tags) { return new TagGroupWidget(tags); }
     public static TagGroupWidget of(TagWidget... tags) { return of(List.of(tags)); }
-    public TagGroupWidget gap(float spacing) { gap = Math.max(0, spacing); return this; }
-    public TagGroupWidget wrap(boolean enabled) { wrap = enabled; return this; }
+    /// Sets the logical spacing between tags.
+    public TagGroupWidget gap(float spacing) {
+        checkMutation();
+        gap = Math.max(0, spacing);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Controls whether tags wrap onto additional lines.
+    public TagGroupWidget wrap(boolean enabled) {
+        checkMutation();
+        wrap = enabled;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
 
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         var mode = cx.writingMode();

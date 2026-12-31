@@ -173,24 +173,28 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
 
     /// Enables or disables left-drag orbiting.
     public Viewport3DWidget orbitEnabled(boolean value) {
+        checkMutation();
         this.orbitEnabled = value;
         return this;
     }
 
     /// Enables or disables right-drag and Shift+left-drag panning.
     public Viewport3DWidget panEnabled(boolean value) {
+        checkMutation();
         this.panEnabled = value;
         return this;
     }
 
     /// Enables or disables scroll-wheel and keyboard zoom.
     public Viewport3DWidget zoomEnabled(boolean value) {
+        checkMutation();
         this.zoomEnabled = value;
         return this;
     }
 
     /// Selects hardware GPU 3D composition (with lazy software fallback) or forces pure-Java software Z-buffer rasterization.
     public Viewport3DWidget preferHardwareGPU(boolean value) {
+        checkMutation();
         if (this.preferHardwareGpu != value) {
             this.preferHardwareGpu = value;
             if (isMounted()) markDirty(DirtyDomain.PAINT);
@@ -205,6 +209,7 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
 
     /// Overrides the physical render scale factor (clamped to {@code [1, 2]}).
     public Viewport3DWidget renderScaleFactor(float scale) {
+        checkMutation();
         if (!Float.isFinite(scale) || scale <= 0f) {
             throw new IllegalArgumentException("Invalid render scale factor: " + scale);
         }
@@ -215,12 +220,14 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
 
     /// Registers a listener invoked on primary non-drag clicks with the ray-pick result (or {@code null} on miss).
     public Viewport3DWidget onPick(@Nullable Consumer<@Nullable PickHit3D> listener) {
+        checkMutation();
         this.pickListener = listener;
         return this;
     }
 
     /// Registers a listener notified whenever interactive gestures, keys, or {@link #resetView()} mutate the camera.
     public Viewport3DWidget onCameraChanged(@Nullable Runnable listener) {
+        checkMutation();
         this.cameraChangeListener = listener;
         return this;
     }
@@ -642,6 +649,7 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
 
     /// Enables relative orbit and pan while dragging with a mouse.
     public Viewport3DWidget pointerLockOnOrbit(boolean enabled) {
+        checkMutation();
         lockOnOrbit = enabled;
         if (!enabled) releaseOrbitLock();
         return this;

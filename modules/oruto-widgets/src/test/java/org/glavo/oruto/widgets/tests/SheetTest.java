@@ -89,4 +89,38 @@ final class SheetTest {
         assertEquals(0f, sheet.currentHeight(), 1e-2f);
         assertFalse(sheet.isActive());
     }
+
+    /// Modal sheet saves previously focused control on open and restores focus on dismiss and unmount.
+    @Test void focusSaveAndRestoreOnOpenDismissAndUnmount() {
+        var trigger = org.glavo.oruto.widgets.ActionButtonWidget.of("Open Sheet", () -> {});
+        var inside = org.glavo.oruto.widgets.ActionButtonWidget.of("Sheet Action", () -> {});
+        var sheet = SheetWidget.of(inside).detents(PresentationDetent.MEDIUM, PresentationDetent.LARGE)
+                .showDragHandle(false);
+
+        try (var h = HeadlessTestPlatform.create(new Size(400, 600), 1f, Color.WHITE)) {
+            var root = StackWidget.create().children(trigger, sheet);
+            h.mount(root, Environment.empty().with(Environment.REDUCED_MOTION, true));
+            h.pressKey(PhysicalKey.TAB, 0, null);
+            var fm = h.runtime().focusManager();
+            assertSame(trigger, Objects.requireNonNull(fm.currentFocus()).widget());
+
+            h.runtime().runEventBatch(sheet::open);
+            h.commit();
+            assertTrue(sheet.isOpen());
+            assertSame(inside, Objects.requireNonNull(fm.currentFocus()).widget());
+
+            h.pressKey(PhysicalKey.ESCAPE, 0, null);
+            h.commit();
+            assertFalse(sheet.isOpen());
+            assertSame(trigger, Objects.requireNonNull(fm.currentFocus()).widget());
+
+            // Open again and remove sheet from the tree: focus returns to the saved trigger.
+            h.runtime().runEventBatch(sheet::open);
+            h.commit();
+            assertSame(inside, Objects.requireNonNull(fm.currentFocus()).widget());
+            h.runtime().runEventBatch(() -> root.children(trigger));
+            h.commit();
+            assertSame(trigger, Objects.requireNonNull(fm.currentFocus()).widget());
+        }
+    }
 }

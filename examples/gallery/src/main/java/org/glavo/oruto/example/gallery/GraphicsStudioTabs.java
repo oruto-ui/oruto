@@ -1,6 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePairWidget;
+import org.glavo.oruto.core.widgets.AdaptivePair;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
@@ -19,9 +19,8 @@ import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.EventPhase;
@@ -37,17 +36,10 @@ import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.style.TweenTransition;
-import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.ImageFit;
-import org.glavo.oruto.core.widgets.ImageWidget;
-import org.glavo.oruto.core.widgets.MeshWidget;
-import org.glavo.oruto.core.widgets.StackWidget;
-import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.Brush;
@@ -80,17 +72,16 @@ import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ColorPickerWidget;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ColorPicker;
+import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.svg.SVGIcons;
-import org.glavo.oruto.widgets.editor.TextAreaWidget;
-import org.glavo.oruto.widgets.FormFieldWidget;
-import org.glavo.oruto.widgets.ComboBoxWidget;
-import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.print.PDFDocument;
 import org.glavo.oruto.print.PDFExportOptions;
 import org.glavo.oruto.print.PDFMetadata;
@@ -119,24 +110,25 @@ final class GraphicsStudioTabs {
     private GraphicsStudioTabs() {}
 
     /// Builds the 3D & Vector studio tab containing Viewport3DWidget, SVG Studio, and Bezier lab.
-    static Widget studioTab(GalleryState state, PDFExportOptions pdfOptions) {
-        return FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(viewport3DCard(state), svgStudioCard(state, pdfOptions), vectorLabCard(state));
+    static WidgetSpec studioTab(GalleryState state, PDFExportOptions pdfOptions) {
+        return Flex.block(viewport3DCard(state), svgStudioCard(state, pdfOptions), vectorLabCard(state))
+                .gap(14f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Builds the Codecs & Bench tab pairing image codec controls with the SDF stress benchmark.
-    static Widget codecsTab(GalleryState state, Widget codecCard) {
-        return AdaptivePairWidget.of(720f, codecCard, benchmarkCard(state)).gap(16f);
+    static WidgetSpec codecsTab(GalleryState state, WidgetSpec codecCard) {
+        return AdaptivePair.of(720f, codecCard, benchmarkCard(state)).gap(16f);
     }
 
     /// Delegates slider field construction to {@link GraphicsPage}.
-    private static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
-                                      java.util.function.Function<Float, String> format) {
-        return GraphicsPage.sliderField(label, value, min, max, step, format);
+    private static WidgetSpec sliderField(GalleryState state, String label, Signal<Float> value, float min, float max, float step,
+                                          java.util.function.Function<Float, String> format) {
+        return GraphicsPage.sliderField(state, label, value, min, max, step, format);
     }
 
     /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
-    private static Widget viewport3DCard(GalleryState state) {
+    private static WidgetSpec viewport3DCard(GalleryState state) {
         var m = state.messages();
         var controller = new OrbitCameraController(new Vec3(0f, 0.2f, 0f), 5.8f, 0.62f, 0.36f, 45f);
         var lit = Signal.ofBoolean(true);
@@ -203,14 +195,14 @@ final class GraphicsStudioTabs {
 
         var spinner = new AutoRotate3DHost(autoRotate, spinAngle, viewport);
 
-        var resetBtn = ActionButtonWidget.of(m.gr3dReset(), viewport::resetView)
+        var resetBtn = ActionButton.of(m.gr3dReset(), viewport::resetView)
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
-        var litToggle = ToggleSwitchWidget.controlled(m.gr3dLit(), lit, lit::set);
-        var rotateToggle = ToggleSwitchWidget.controlled(m.gr3dAutorotate(), autoRotate, on -> {
+        var litToggle = ToggleSwitch.controlled(m.gr3dLit(), lit, lit::set);
+        var rotateToggle = ToggleSwitch.controlled(m.gr3dAutorotate(), autoRotate, on -> {
             autoRotate.set(on);
             spinner.markDirty(DirtyDomain.PAINT);
         });
-        var gpuToggle = ToggleSwitchWidget.controlled(m.gr3dHw(), useGpu3d, on -> {
+        var gpuToggle = ToggleSwitch.controlled(m.gr3dHw(), useGpu3d, on -> {
             useGpu3d.set(on);
             viewport.preferHardwareGPU(on);
         });
@@ -218,18 +210,19 @@ final class GraphicsStudioTabs {
         var modeBadge = GalleryComponents.badge(
                 () -> useGpu3d.get() ? state.messages().gr3dHw() : state.messages().gr3dSw(),
                 GalleryComponents.Tone.INFORMATIVE);
-        var headerControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(modeBadge, gpuToggle, litToggle, rotateToggle, resetBtn);
+        var headerControls = Flex.inline(modeBadge, gpuToggle, litToggle, rotateToggle, resetBtn)
+                .gap(12f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var pickCaption = GalleryComponents.boundText(pickedText::get, 12, 500, true);
-        var frame = new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                BoxWidget.create().height(300f).clipContent(true).style(s -> s.rounded(12f)).child(spinner));
+        var pickCaption = GalleryComponents.boundText(state.theme, pickedText::get, 12, 500, true);
+        var frame = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB,
+                Box.of(() -> spinner).height(300f).clipContent(true).cornerRadius(12f));
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.gr3dTitle(), null, headerControls),
-                        frame,
-                        pickCaption));
+                Flex.block(GalleryComponents.sectionHeader(state.theme, m.gr3dTitle(), null, headerControls),
+                        frame, pickCaption)
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Zero-idle-wakeup wrapper advancing the 3D scene rotation only while auto-rotate is enabled.
@@ -306,59 +299,67 @@ final class GraphicsStudioTabs {
 
     /// Card featuring a fluid triangle mesh and a pointer-draggable OpticalGlassSpec lens.
 
-    private static Widget vectorLabCard(GalleryState state) {
+    private static WidgetSpec vectorLabCard(GalleryState state) {
         var m = state.messages();
         var dashed = Signal.ofBoolean(false);
         var blend = Signal.of(BlendMode.SRC_OVER);
         var canvas = new InteractiveVectorCanvas(dashed, blend);
 
-        var controls = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ToggleSwitchWidget.controlled(m.grDashed(), dashed, dashed::set),
-                FlexLayoutData.grow(1).applyTo(ComboBoxWidget.controlled(
+        var controls = Flex.inline(
+                ToggleSwitch.controlled(m.grDashed(), dashed, dashed::set),
+                Flex.grow(1f, ComboBox.controlled(
                         List.of(BlendMode.SRC_OVER, BlendMode.MULTIPLY, BlendMode.SCREEN, BlendMode.OVERLAY),
                         BlendMode::name, blend, blend::set)),
-                ActionButtonWidget.of(m.grResetCurve(), canvas::resetCurve)
-                        .size(ControlSize.S).controlStyle(ControlStyle.QUIET));
+                ActionButton.of(m.grResetCurve(), canvas::resetCurve)
+                        .size(ControlSize.S).controlStyle(ControlStyle.QUIET))
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grVectorTitle(), null, null),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                canvas),
-                        controls));
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.grVectorTitle(), null, null),
+                        EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, () -> canvas),
+                        controls)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Card hosting the real-time SDF primitive stress benchmark.
-    private static Widget benchmarkCard(GalleryState state) {
+    private static WidgetSpec benchmarkCard(GalleryState state) {
         var m = state.messages();
         var fpsText = Signal.of(m.grBenchStats(0, 0f));
         var canvas = new StressBenchmarkCanvas(state, fpsText);
 
-        var runBtn = ActionButtonWidget.of(m.grBenchRun(), () -> {
-            boolean next = !state.benchRunning.peek();
-            state.benchRunning.set(next);
-            canvas.markDirty(DirtyDomain.PAINT);
-        }).bindLabel(() -> state.benchRunning.get() ? state.messages().grBenchPause() : state.messages().grBenchRun())
+        var runBtn = ActionButton.of(
+                Signal.computed(() -> state.benchRunning.get() ? state.messages().grBenchPause() : state.messages().grBenchRun()),
+                () -> {
+                    boolean next = !state.benchRunning.peek();
+                    state.benchRunning.set(next);
+                    canvas.markDirty(DirtyDomain.PAINT);
+                })
                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
 
-        var counts = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var counts = Flex.inline(
                 benchChip(state, 100),
                 benchChip(state, 500),
                 benchChip(state, 1500),
-                benchChip(state, 3000));
+                benchChip(state, 3000))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grBenchTitle(), null,
+                Flex.block(
+                        GalleryComponents.sectionHeader(state.theme, m.grBenchTitle(), null,
                                 GalleryComponents.badge(fpsText::get, GalleryComponents.Tone.POSITIVE)),
-                        new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
-                                BoxWidget.create().clipContent(true).style(s -> s.rounded(10f)).child(canvas)),
-                        FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(runBtn, counts)));
+                        EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB,
+                                Box.of(() -> canvas).clipContent(true).cornerRadius(10f)),
+                        Flex.inline(runBtn, counts).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER))
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Creates a primitive-count selector chip for the stress benchmark.
-    private static Widget benchChip(GalleryState state, int count) {
+    private static WidgetSpec benchChip(GalleryState state, int count) {
         return new GalleryComponents.FilterChip(
                 Signal.computed(() -> state.benchCount.get() == count),
                 String.valueOf(count),
@@ -754,7 +755,7 @@ final class GraphicsStudioTabs {
             """;
 
     /// Builds the interactive Pure-Java SVG Vector Studio card.
-    private static Widget svgStudioCard(GalleryState state, PDFExportOptions pdfOptions) {
+    private static WidgetSpec svgStudioCard(GalleryState state, PDFExportOptions pdfOptions) {
         var m = state.messages();
         var preset = Signal.of("emblem");
         var zoom = Signal.of(1.0f);
@@ -779,7 +780,7 @@ final class GraphicsStudioTabs {
             }
         };
 
-        var presetSelector = SegmentedControlWidget.controlled(List.of(
+        var presetSelector = SegmentedControl.controlled(List.of(
                 SegmentOption.of("emblem", m.grSvgPresetEmblem()),
                 SegmentOption.of("arcs", m.grSvgPresetArcs()),
                 SegmentOption.of("icons", m.grSvgPresetIcons())),
@@ -793,21 +794,27 @@ final class GraphicsStudioTabs {
                     }
                 });
 
-        var zoomSlider = sliderField(m.grSvgZoom(), zoom, 0.5f, 8.0f, 0.25f,
+        var zoomSlider = sliderField(state, m.grSvgZoom(), zoom, 0.5f, 8.0f, 0.25f,
                 v -> String.format("%.2fx", v));
-        var tintPicker = FormFieldWidget.of(m.grSvgTint(), ColorPickerWidget.controlled(tint, tint::set));
+        var tintPicker = FormField.of(m.grSvgTint(), ColorPicker.controlled(tint, tint::set));
 
-        var preview = new SVGStudioPreview(docSignal, zoom, tint);
+        WidgetSpec preview = () -> new SVGStudioPreview(docSignal, zoom, tint);
 
-        var iconRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                IconButtonWidget.custom(SVGIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
-                IconButtonWidget.custom(SVGIcons.painter(layersDoc), "Layers", () -> applySource.accept(SVG_ICON_LAYERS)),
-                IconButtonWidget.custom(SVGIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
-                IconButtonWidget.custom(SVGIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
+        var iconRow = Flex.inline(
+                () -> IconButtonWidget.custom(SVGIcons.painter(sparkDoc), "Spark",
+                        () -> applySource.accept(SVG_ICON_SPARK)),
+                () -> IconButtonWidget.custom(SVGIcons.painter(layersDoc), "Layers",
+                        () -> applySource.accept(SVG_ICON_LAYERS)),
+                () -> IconButtonWidget.custom(SVGIcons.painter(compassDoc), "Compass",
+                        () -> applySource.accept(SVG_ICON_COMPASS)),
+                () -> IconButtonWidget.custom(SVGIcons.painter(penDoc), "Pen",
+                        () -> applySource.accept(SVG_ICON_PEN)))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var editor = TextAreaWidget.controlled(source, applySource::accept).rows(8);
+        var editor = TextArea.controlled(source, applySource::accept).rows(8);
 
-        var exportButton = ActionButtonWidget.of(m.grSvgExportPdf(), () -> {
+        var exportButton = ActionButton.of(m.grSvgExportPdf(), () -> {
             var doc = docSignal.peek();
             var scene = doc.toScene(doc.intrinsicSize(), Color.WHITE,
                     SVGRenderOptions.DEFAULT.withCurrentColor(tint.peek()).withFit(SVGAspectFit.CONTAIN));
@@ -816,22 +823,24 @@ final class GraphicsStudioTabs {
             statusText.set(m.grSvgExportDone(Integer.toString(pdfBytes.length)));
         }).variant(ControlVariant.ACCENT).size(ControlSize.S);
 
-        var controls = FlexWidget.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                presetSelector,
-                iconRow,
-                exportButton);
+        var controls = Flex.inline(presetSelector, iconRow, exportButton)
+                .gap(14f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var bodyRow = AdaptivePairWidget.of(680f,
-                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(preview, zoomSlider, tintPicker),
-                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(
-                                FormFieldWidget.of(m.grSvgSource(), editor),
-                                GalleryComponents.boundText(statusText::get, 11, 500, false))).gap(16f);
+        var bodyRow = AdaptivePair.of(680f,
+                Flex.block(preview, zoomSlider, tintPicker)
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH),
+                Flex.block(
+                        FormField.of(m.grSvgSource(), editor),
+                        GalleryComponents.boundText(state.theme, statusText::get, 11, 500, false))
+                        .gap(8f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH)).gap(16f);
 
         return GalleryComponents.surfaceCard(
-                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(GalleryComponents.text(m.grSvgTitle(), 15f, 600, false), controls, bodyRow));
+                Flex.block(GalleryComponents.text(state.theme, m.grSvgTitle(), 15f, 600, false), controls, bodyRow)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }
 
     /// Zoomable vector preview surface for the SVG Vector Studio card.

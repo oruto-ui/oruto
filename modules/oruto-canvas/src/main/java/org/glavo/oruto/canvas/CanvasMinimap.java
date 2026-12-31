@@ -10,38 +10,27 @@ import org.jetbrains.annotations.Nullable;
 /// Immutable declarative description for {@link CanvasMinimapWidget}.
 @NotNullByDefault
 public final class CanvasMinimap extends AbstractWidgetSpec<CanvasMinimap> {
-    /// Optional direct retained target view.
-    private final @Nullable CanvasViewWidget target;
-    /// Optional decoupled canvas controller target.
-    private final @Nullable CanvasController controller;
+    /// Decoupled canvas controller target.
+    private final CanvasController controller;
 
     /// Full immutable constructor.
-    private CanvasMinimap(WidgetModifiers modifiers, @Nullable CanvasViewWidget target,
-                          @Nullable CanvasController controller) {
+    private CanvasMinimap(WidgetModifiers modifiers, CanvasController controller) {
         super(modifiers);
-        this.target = target;
-        this.controller = controller;
+        this.controller = Objects.requireNonNull(controller, "controller");
     }
 
     /// Creates a declarative overview minimap linked to {@code controller}.
     public static CanvasMinimap of(CanvasController controller) {
-        return new CanvasMinimap(WidgetModifiers.EMPTY, null, Objects.requireNonNull(controller, "controller"));
-    }
-
-    /// Creates a declarative overview minimap linked directly to {@code target}.
-    public static CanvasMinimap of(CanvasViewWidget target) {
-        return new CanvasMinimap(WidgetModifiers.EMPTY, Objects.requireNonNull(target, "target"), null);
+        return new CanvasMinimap(WidgetModifiers.EMPTY, controller);
     }
 
     @Override
     protected CanvasMinimap withModifiers(WidgetModifiers next) {
-        return new CanvasMinimap(next, target, controller);
+        return new CanvasMinimap(next, controller);
     }
 
     @Override
     protected Widget createWidget() {
-        return controller != null
-                ? new CanvasMinimapWidget(controller)
-                : new CanvasMinimapWidget(Objects.requireNonNull(target));
+        return new CanvasMinimapWidget(controller);
     }
 }

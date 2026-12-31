@@ -105,15 +105,15 @@ public final class AutocompleteWidget<T> extends Component {
     /// Creates an ordered multi-selection.
     public static <T> AutocompleteWidget<T> multi(List<AutocompleteOption<T>> items, List<T> initial) {
         var values = Signal.of(List.copyOf(initial));
-        return multiControlled(items, values, values::set);
+        return controlledMulti(items, values, values::set);
     }
     /// Binds multiple values to a fixed catalog.
-    public static <T> AutocompleteWidget<T> multiControlled(List<AutocompleteOption<T>> items,
+    public static <T> AutocompleteWidget<T> controlledMulti(List<AutocompleteOption<T>> items,
             ReadableSignal<List<T>> selected, Consumer<List<T>> change) {
-        return multiControlled(Signal.of(List.copyOf(items)), selected, change);
+        return controlledMulti(Signal.of(List.copyOf(items)), selected, change);
     }
     /// Binds multiple values to a live catalog.
-    public static <T> AutocompleteWidget<T> multiControlled(ReadableSignal<List<AutocompleteOption<T>>> items,
+    public static <T> AutocompleteWidget<T> controlledMulti(ReadableSignal<List<AutocompleteOption<T>>> items,
             ReadableSignal<List<T>> selected, Consumer<List<T>> change) {
         return new AutocompleteWidget<>(items, selected, change, true);
     }
@@ -125,31 +125,31 @@ public final class AutocompleteWidget<T> extends Component {
     /// Current popup state.
     public boolean isOpen() { return open.peek(); }
     /// Sets the empty field prompt.
-    public AutocompleteWidget<T> placeholder(String text) { field.placeholder(text); return this; }
+    public AutocompleteWidget<T> placeholder(String text) { checkMutation(); field.placeholder(text); return this; }
     /// Sets the empty dropdown caption.
-    public AutocompleteWidget<T> emptyText(String text) { empty = text; return this; }
+    public AutocompleteWidget<T> emptyText(String text) { checkMutation(); empty = text; return this; }
     /// Chooses field size.
-    public AutocompleteWidget<T> size(ControlSize value) { field.size(value); return this; }
+    public AutocompleteWidget<T> size(ControlSize value) { checkMutation(); field.size(value); return this; }
     /// Enables the clear action.
-    public AutocompleteWidget<T> clearable(boolean value) { field.clearable(value); return this; }
+    public AutocompleteWidget<T> clearable(boolean value) { checkMutation(); field.clearable(value); return this; }
     /// Replaces fuzzy ranking with source-order filtering.
     public AutocompleteWidget<T> filter(@Nullable BiPredicate<AutocompleteOption<T>, String> value) {
-        predicate = value; return this;
+        checkMutation(); predicate = value; return this;
     }
     /// Supplies a custom row body.
     public AutocompleteWidget<T> optionRenderer(@Nullable Function<AutocompleteOption<T>, Widget> value) {
-        renderer = value; return this;
+        checkMutation(); renderer = value; return this;
     }
     /// Limits the popup height.
-    public AutocompleteWidget<T> maxDropdownHeight(float value) { height = Math.max(1, value); return this; }
+    public AutocompleteWidget<T> maxDropdownHeight(float value) { checkMutation(); height = Math.max(1, value); return this; }
     /// Sets constant validation state.
-    public AutocompleteWidget<T> invalid(boolean value) { field.invalid(value); return this; }
+    public AutocompleteWidget<T> invalid(boolean value) { checkMutation(); field.invalid(value); return this; }
     /// Binds validation feedback.
-    public AutocompleteWidget<T> invalid(ReadableSignal<Boolean> value) { field.invalid(value); return this; }
+    public AutocompleteWidget<T> invalid(ReadableSignal<Boolean> value) { checkMutation(); field.invalid(value); return this; }
     /// Keeps the label selectable but prevents editing.
-    public AutocompleteWidget<T> readOnly(boolean value) { field.readOnly(value); if (value) dismiss(); return this; }
+    public AutocompleteWidget<T> readOnly(boolean value) { checkMutation(); field.readOnly(value); if (value) dismiss(); return this; }
     /// Receives filter changes for asynchronous sources.
-    public AutocompleteWidget<T> onQueryChange(Consumer<String> value) { queryListener = value; return this; }
+    public AutocompleteWidget<T> onQueryChange(Consumer<String> value) { checkMutation(); queryListener = value; return this; }
 
     /// Whether user changes are blocked.
     private boolean locked() { return isDisabled() || input().isReadOnly(); }

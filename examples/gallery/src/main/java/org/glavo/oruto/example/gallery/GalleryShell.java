@@ -1,33 +1,40 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
-import org.glavo.oruto.core.widgets.ReadableStageWidget;
-import org.glavo.oruto.theme.material3.Material3Tokens;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
-import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.SwitchWidget;
+import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BreakpointSwitch;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.RowWidget;
-import org.glavo.oruto.core.widgets.ScrollViewWidget;
-import org.glavo.oruto.core.widgets.StackWidget;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ReadableStage;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.scene.Brush;
@@ -39,35 +46,30 @@ import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextOrientation;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
-import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
-import org.glavo.oruto.widgets.ComboBoxWidget;
-import org.glavo.oruto.widgets.CommandItem;
-import org.glavo.oruto.widgets.CommandPaletteWidget;
-import org.glavo.oruto.widgets.DrawerWidget;
-import org.glavo.oruto.widgets.DrawerSide;
-import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.MenuBarWidget;
-import org.glavo.oruto.widgets.MenuBarMenu;
-import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.TitlebarWidget;
-import org.glavo.oruto.widgets.ToastHostWidget;
-import org.glavo.oruto.widgets.TooltipWidget;
-import org.glavo.oruto.widgets.TooltipPlacement;
-import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
+import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
+import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.CommandItem;
+import org.glavo.oruto.widgets.CommandPalette;
+import org.glavo.oruto.widgets.CommandPaletteController;
+import org.glavo.oruto.widgets.Drawer;
+import org.glavo.oruto.widgets.DrawerSide;
+import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.MenuBar;
+import org.glavo.oruto.widgets.MenuBarMenu;
+import org.glavo.oruto.widgets.MenuItem;
+import org.glavo.oruto.widgets.Titlebar;
+import org.glavo.oruto.widgets.ToastHost;
+import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.TooltipPlacement;
+import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -77,7 +79,7 @@ import org.jetbrains.annotations.Unmodifiable;
 record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface window, DemoFonts fonts,
                     CaptureUtility utility, EditorPage.FileActions files, FontActions picker,
                     Renderers renderers, @Nullable DesktopActions desktop,
-                    Supplier<Widget> graphics, Consumer<Scene> exportChart) {
+                    Supplier<WidgetSpec> graphics, Consumer<Scene> exportChart) {
     /// Physical viewport width breakpoint collapsing the sidebar rail into a navigation drawer.
     private static final float COMPACT_BREAKPOINT = 900f;
     /// Maximum readable width for scrollable horizontal showcase pages.
@@ -199,48 +201,50 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Keeps the control mounted while the selected renderer changes.
-    private Widget backendControl() {
+    private WidgetSpec backendControl() {
         var options = Signal.computed(() -> renderers.options().apply(state.backendId.get()));
-        return SwitchWidget.of(options, choices -> choices.size() == 1
+        return Switch.of(options, choices -> choices.size() == 1
                 ? GalleryComponents.badge(() -> state.backendLabel(choices.getFirst()), GalleryComponents.Tone.INFORMATIVE)
                 : buildBackendCombo(choices));
     }
 
     /// Restores the focused editor after a pointer-driven handoff.
-    private Widget buildBackendCombo(@Unmodifiable List<BackendOption> choices) {
-        var selected = Signal.computed(() -> {
-            String id = state.backendId.get();
-            @Nullable Integer index = state.backendAdapterIndex.get();
-            if (index != null) {
-                for (var option : choices) {
-                    if (option.id().equals(id) && option.adapter() != null
-                            && option.adapter().adapterIndex() == index) {
-                        return option;
+    private WidgetSpec buildBackendCombo(@Unmodifiable List<BackendOption> choices) {
+        return () -> {
+            var selected = Signal.computed(() -> {
+                String id = state.backendId.get();
+                @Nullable Integer index = state.backendAdapterIndex.get();
+                if (index != null) {
+                    for (var option : choices) {
+                        if (option.id().equals(id) && option.adapter() != null
+                                && option.adapter().adapterIndex() == index) {
+                            return option;
+                        }
                     }
                 }
-            }
-            for (var option : choices) {
-                if (option.id().equals(id)) return option;
-            }
-            return choices.getLast();
-        });
-        var previous = new AtomicReference<@Nullable FocusTarget>();
-        var control = ComboBoxWidget.controlled(choices, state::backendLabel, selected, option -> {
-            var focus = session.runtime().focusManager();
-            var trigger = focus.currentFocus();
-            var restore = previous.getAndSet(null);
-            selectRenderer(option, () -> {
-                if (restore != null && restore.widget().isMounted() && Objects.equals(trigger, focus.currentFocus())) {
-                    focus.requestFocus(restore, FocusOrigin.PROGRAMMATIC);
+                for (var option : choices) {
+                    if (option.id().equals(id)) return option;
                 }
+                return choices.getLast();
             });
-        });
-        control.testTag("gallery.renderer");
-        control.onFocus(event -> {
-            if (event.origin() == FocusOrigin.POINTER) previous.set(event.relatedTarget());
-        });
-        control.onBlur(event -> previous.set(null));
-        return control;
+            var previous = new AtomicReference<@Nullable FocusTarget>();
+            var control = ComboBoxWidget.controlled(choices, state::backendLabel, selected, option -> {
+                var focus = session.runtime().focusManager();
+                var trigger = focus.currentFocus();
+                var restore = previous.getAndSet(null);
+                selectRenderer(option, () -> {
+                    if (restore != null && restore.widget().isMounted() && Objects.equals(trigger, focus.currentFocus())) {
+                        focus.requestFocus(restore, FocusOrigin.PROGRAMMATIC);
+                    }
+                });
+            });
+            control.testTag("gallery.renderer");
+            control.onFocus(event -> {
+                if (event.origin() == FocusOrigin.POINTER) previous.set(event.relatedTarget());
+            });
+            control.onBlur(event -> previous.set(null));
+            return control;
+        };
     }
 
     /// Applies OS appearance changes when following the system color scheme.
@@ -260,7 +264,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Retains the gallery model while rebuilding localized controls.
-    Widget view() {
+    WidgetSpec view() {
         applySystemTheme(session.systemAppearance());
         session.setAppearanceListener(this::applySystemTheme);
 
@@ -269,7 +273,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             state.chineseVertical.get();
             return new Layout(locale, state.writingMode());
         });
-        return ToastHostWidget.of(state.toasts, SwitchWidget.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
+        return ToastHost.of(state.toasts,
+                Switch.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
     }
 
     /// Locale and writing mode determine the layout direction.
@@ -277,92 +282,104 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     private record Layout(Locale locale, WritingMode mode) {}
 
     /// Builds the responsive application chrome, navigation drawer, and active room router.
-    private Widget localizedView(StudioMessages m) {
+    private WidgetSpec localizedView(StudioMessages m) {
         @Nullable var tools = desktop == null ? null : desktop.tools();
         var overlays = ControlsPage.overlays(state);
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.uiFontFamily.get(),
                 state.backendId.get()));
-        var launcher = launcher(m, overlays.reset()::open);
-        var navDrawer = DrawerWidget.controlled(state.navDrawerOpen, state.navDrawerOpen::set, m.appTitle(),
+        var launcherController = new CommandPaletteController();
+        var launcher = launcher(m, launcherController, overlays.reset()::open);
+        var navDrawer = Drawer.controlled(state.navDrawerOpen, state.navDrawerOpen::set, m.appTitle(),
                 () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
-        var responsiveBody = BreakpointSwitchWidget.ofCompact(COMPACT_BREAKPOINT, compact -> {
+        var responsiveBody = BreakpointSwitch.ofCompact(COMPACT_BREAKPOINT, compact -> {
             // Create menus per responsive branch so switching compact/wide never re-attaches a live child.
-            var menus = SwitchWidget.of(checks, current -> buildMenuBar(m, current));
-            var controls = headerControls(tools, m, launcher, compact);
-            var header = buildHeader(state.vertical() ? BoxWidget.create() : menus,
-                    state.vertical() ? BoxWidget.create() : controls, m, compact);
-            var workspace = buildWorkspace(m, overlays, compact);
-            var body = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            var menus = Switch.of(checks, current -> buildMenuBar(m, current));
+            var controls = headerControls(tools, m, launcherController, compact);
+            var header = buildHeader(state.vertical() ? Box.create() : menus,
+                    state.vertical() ? Box.create() : controls, m, compact);
+            var workspace = buildWorkspace(overlays, compact);
+            Flex body;
             if (state.vertical()) {
-                var stripItems = new ArrayList<Widget>();
+                var stripItems = new ArrayList<WidgetSpec>();
                 if (compact) stripItems.add(navToggle(m));
                 stripItems.add(menus);
-                stripItems.add(FlexLayoutData.grow(1).applyTo(BoxWidget.create()));
+                stripItems.add(Flex.grow(1f, Box.create()));
                 stripItems.add(controls);
-                var strip = BoxWidget.create().child(FlexWidget.create(FlexDirection.INLINE).gap(6f)
-                        .crossAxisAlignment(CrossAxisAlignment.CENTER).children(stripItems.toArray(Widget[]::new)));
-                strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
-                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(strip, false))));
-                var center = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+                var strip = Box.of(Flex.inline(stripItems).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER))
+                        .padding(4f, 8f)
+                        .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), false))));
+                Flex center;
                 if (compact) {
-                    center.children(strip, chromeDivider(true),
-                            FlexLayoutData.grow(1).applyTo(workspace),
-                            chromeDivider(true), buildStatusBar(m));
+                    center = Flex.block(strip, chromeDivider(true),
+                            Flex.grow(1f, workspace),
+                            chromeDivider(true), buildStatusBar(m))
+                            .crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 } else {
-                    center.children(strip, chromeDivider(true), buildRail(m),
-                            chromeDivider(true), FlexLayoutData.grow(1).applyTo(workspace),
-                            chromeDivider(true), buildStatusBar(m));
+                    center = Flex.block(strip, chromeDivider(true), buildRail(m),
+                            chromeDivider(true), Flex.grow(1f, workspace),
+                            chromeDivider(true), buildStatusBar(m))
+                            .crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 }
-                var topTitle = new EnvironmentProvider(
-                        Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), header);
-                body.children(topTitle, FlexLayoutData.grow(1).applyTo(center), utility.promptBar());
+                var topTitle = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, header);
+                body = Flex.column(topTitle, Flex.grow(1f, center), utility.promptBar())
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH);
             } else {
                 var center = compact
                         ? workspace
-                        : FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                buildRail(m), chromeDivider(true), FlexLayoutData.grow(1).applyTo(workspace));
-                body.children(header, FlexLayoutData.grow(1).applyTo(center),
-                        chromeDivider(false), buildStatusBar(m), utility.promptBar());
+                        : Flex.inline(buildRail(m), chromeDivider(true), Flex.grow(1f, workspace))
+                                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+                body = Flex.column(header, Flex.grow(1f, center),
+                        chromeDivider(false), buildStatusBar(m), utility.promptBar())
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH);
             }
-            body.onNavigation(cx -> {
-                if (cx.isDefaultPrevented()) return;
-                int step = switch (cx.event().action()) {
-                    case PAGE_PREV -> -1;
-                    case PAGE_NEXT -> 1;
-                    default -> 0;
-                };
-                if (step == 0) return;
-                state.page.set(Math.floorMod(state.page.peek() + step, GalleryState.PAGE_COUNT));
-                cx.preventDefault();
-                cx.stopPropagation();
-            });
-            return body;
+            return () -> {
+                var widget = body.materialize();
+                widget.onNavigation(cx -> {
+                    if (cx.isDefaultPrevented()) return;
+                    int step = switch (cx.event().action()) {
+                        case PAGE_PREV -> -1;
+                        case PAGE_NEXT -> 1;
+                        default -> 0;
+                    };
+                    if (step == 0) return;
+                    state.page.set(Math.floorMod(state.page.peek() + step, GalleryState.PAGE_COUNT));
+                    cx.preventDefault();
+                    cx.stopPropagation();
+                });
+                return widget;
+            };
         });
 
-        var canvas = BoxWidget.create().child(responsiveBody);
-        canvas.style(s -> s
-                .textOrientation(state.verticalRl() ? TextOrientation.CJK_SMART : TextOrientation.MIXED)
-                .combineDigits(state.verticalRl() ? 2 : 0)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(canvas, true)))
-                .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-        var shell = StackWidget.create().children(canvas, navDrawer, overlays.reset(), overlays.apply(), overlays.drawer(),
-                overlays.preview(), launcher, Material3Page.snackbar(state), Material3Page.sheet(state),
+        var canvas = Box.of(responsiveBody)
+                .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), true))))
+                .styleConfigurer(s -> s
+                        .textOrientation(state.verticalRl() ? TextOrientation.CJK_SMART : TextOrientation.MIXED)
+                        .combineDigits(state.verticalRl() ? 2 : 0)
+                        .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
+        var dialogSpecs = ControlsPage.overlaySpecs(state, overlays);
+        return Stack.of(
+                canvas,
+                navDrawer,
+                dialogSpecs.reset(),
+                dialogSpecs.apply(),
+                dialogSpecs.drawer(),
+                dialogSpecs.preview(),
+                launcher,
+                Material3Page.snackbar(state),
+                Material3Page.sheet(state),
                 Material3Page.dialog(state));
-        launcher.registerShortcut(shell);
-        return shell;
     }
 
     /// Reserves divider space only for themes using wireframe separation.
-    private Widget chromeDivider(boolean vertical) {
-        return SwitchWidget.of(Signal.computed(() -> state.theme.get().extension(Material3Tokens.class) != null),
-                tonal -> tonal ? BoxWidget.create().size(0f, 0f) : GalleryComponents.divider(vertical));
+    private WidgetSpec chromeDivider(boolean vertical) {
+        return Switch.of(Signal.computed(() -> state.theme.get().extension(Material3Tokens.class) != null),
+                tonal -> tonal ? Box.create().size(0f, 0f) : GalleryComponents.divider(vertical));
     }
 
     /// Selects the window canvas or a recessed navigation surface.
-    private static Color chrome(Widget widget, boolean canvas) {
-        var theme = Theme.from(widget.environment());
-        @Nullable var tokens = GalleryComponents.m3Tokens(widget.environment());
+    private static Color chrome(Theme theme, boolean canvas) {
+        @Nullable var tokens = theme.extension(Material3Tokens.class);
         if (tokens == null) return canvas ? theme.palette().canvas() : theme.palette().surface();
         var colors = tokens.colors();
         boolean dark = theme.appearance() == ThemeAppearance.DARK;
@@ -371,11 +388,11 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Routes the six showcase rooms, wrapping scrollable rooms in a centered ContentStage.
-    private Widget buildWorkspace(StudioMessages m, ControlsPage.Overlays overlays, boolean compact) {
+    private WidgetSpec buildWorkspace(ControlsPage.Overlays overlays, boolean compact) {
         var host = session.platformHost();
         var activeFontPicker = picker.active();
         var fontOpener = picker.open();
-        return SwitchWidget.of(state.page, current -> {
+        return Switch.of(state.page, current -> {
             var content = switch (current) {
                 case GalleryState.PAGE_DESIGN -> ControlsPage.build(state, overlays,
                         desktop == null ? null : () -> state.openSyncedInspector.run(),
@@ -395,19 +412,16 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     || current == GalleryState.PAGE_PLATFORM) {
                 return content;
             }
-            var staged = ReadableStageWidget.of(STAGE_MAX_WIDTH, content).compact(compact);
-            var scroll = ScrollViewWidget.of(staged);
-            scroll.testTag("gallery.workspaceScroll");
-            return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
+            var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compact(compact);
+            var scroll = state.vertical() ? ScrollView.horizontal(staged) : ScrollView.vertical(staged);
+            return scroll.testTag("gallery.workspaceScroll");
         });
     }
 
     /// Builds the compact navigation drawer toggle button.
-    private IconButtonWidget navToggle(StudioMessages m) {
-        var button = headerButton(() -> GalleryIcons.Icon.MENU, m.navDrawerOpen(),
-                () -> state.navDrawerOpen.set(!state.navDrawerOpen.peek()));
-        button.testTag("gallery.navToggle");
-        return button;
+    private WidgetSpec navToggle(StudioMessages m) {
+        return headerButton(() -> GalleryIcons.Icon.MENU, m.navDrawerOpen(),
+                () -> state.navDrawerOpen.set(!state.navDrawerOpen.peek()), null, "gallery.navToggle");
     }
 
     /// Preferences that invalidate the immutable menu descriptors.
@@ -421,7 +435,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Builds the application menus for the current locale and preferences.
-    private MenuBarWidget buildMenuBar(StudioMessages m, MenuChecks checks) {
+    private MenuBar buildMenuBar(StudioMessages m, MenuChecks checks) {
         var viewItems = new ArrayList<MenuItem>();
         viewItems.add(MenuItem.submenu(m.menuLanguage(), List.of(
                 languageItem(m.menuAutomatic(), null, checks),
@@ -461,7 +475,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             fileItems.add(MenuItem.separator());
             fileItems.add(MenuItem.of(m.menuQuit(), desktop.quit()));
         }
-        return MenuBarWidget.of(List.of(
+        return MenuBar.of(List.of(
                 new MenuBarMenu(m.menuFile(), fileItems),
                 new MenuBarMenu(m.menuView(), viewItems),
                 new MenuBarMenu(m.menuRenderer(), renderers.options().apply(checks.backend()).stream().map(option ->
@@ -472,8 +486,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Quick actions share the menu bar's density and writing direction.
-    private Widget headerControls(@Nullable DevToolsSession tools, StudioMessages m, CommandPaletteWidget launcher,
-                                  boolean compact) {
+    private WidgetSpec headerControls(@Nullable DevToolsSession tools, StudioMessages m,
+                                      CommandPaletteController launcher, boolean compact) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
@@ -485,25 +499,25 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             var next = state.theme.peek().appearance() == ThemeAppearance.DARK
                     ? Spectrum2Appearance.LIGHT : Spectrum2Appearance.DARK;
             state.selectAppearance(next);
-        });
-        appearance.testTag("gallery.theme");
-        var items = new ArrayList<Widget>();
-        items.add(TooltipWidget.of(IconButtonWidget.of(StandardIcon.SEARCH, m.cmdPalette(), launcher::open)
+        }, null, "gallery.theme");
+        var items = new ArrayList<WidgetSpec>();
+        items.add(Tooltip.of(IconButton.of(StandardIcon.SEARCH, m.cmdPalette(), launcher::open)
                 .size(ControlSize.S), m.cmdPalette()).shortcut("Ctrl+K").placement(placement));
         if (state.isChinese()) {
             Supplier<String> writing = () -> m.writingMode() + " · "
                     + (state.verticalRl() ? m.writingVerticalRl() : m.writingHorizontal());
             var toggle = headerButton(() -> state.verticalRl()
                     ? GalleryIcons.Icon.WRITING_VERTICAL : GalleryIcons.Icon.WRITING_HORIZONTAL,
-                    writing.get(), () -> state.setChineseVertical(!state.verticalRl())).selected(state.verticalRl());
-            items.add(TooltipWidget.of(toggle, writing).placement(placement));
+                    writing.get(), () -> state.setChineseVertical(!state.verticalRl()),
+                    Signal.computedBoolean(state::verticalRl), null);
+            items.add(Tooltip.of(toggle, Signal.computed(writing)).placement(placement));
         }
         items.add(AppearanceStudio.build(state, this::followSystem, picker, placement));
-        items.add(TooltipWidget.of(appearance, () -> {
+        items.add(Tooltip.of(appearance, Signal.computed(() -> {
             String mode = GalleryState.appearanceLabel(state.effectiveAppearance.get(), m);
             String detail = state.followSystem.get() ? m.followSystem() + " (" + mode + ")" : mode;
             return m.menuTheme() + " · " + detail;
-        }).placement(placement));
+        })).placement(placement));
 
         if (!compact) {
             Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.density.get()) {
@@ -519,18 +533,17 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 };
                 state.density.set(next);
                 state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
-            });
-            density.testTag("gallery.density");
-            items.add(TooltipWidget.of(density, () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m))
+            }, null, "gallery.density");
+            items.add(Tooltip.of(density, Signal.computed(
+                    () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m)))
                     .placement(placement));
         }
         if (tools != null) {
-            var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle)
-                    .selected(tools.state().open());
-            items.add(TooltipWidget.of(inspector, m.inspector()).shortcut("F12").placement(placement));
+            var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle,
+                    Signal.computedBoolean(() -> tools.state().open().get()), null);
+            items.add(Tooltip.of(inspector, m.inspector()).shortcut("F12").placement(placement));
         }
-        return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(items.toArray(Widget[]::new));
+        return Flex.inline(items).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// Localized density shown by the tooltip and status bar.
@@ -544,74 +557,70 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Separates utilities from right-hand native caption controls only.
     @NotNullByDefault
-    private static final class HeaderTrailing extends Component {
-        /// Toolbar preceding the native caption buttons.
-        private final Widget controls;
-
-        /// Wraps the localized header controls.
-        HeaderTrailing(Widget controls) { this.controls = controls; }
-
+    private record HeaderTrailing(ReadableSignal<Theme> theme, WidgetSpec controls) implements View {
         /// Places the separator beside right-aligned caption controls.
-        @Override protected Widget build(BuildContext cx) {
+        @Override
+        public WidgetSource build(BuildContext cx) {
             if (!cx.environment().get(PlatformEtiquette.KEY).windowControlsOnRight()) return controls;
-            var separator = BoxWidget.create().size(1f, 16f);
-            separator.style(s -> s.bind(StyleKey.BACKGROUND,
-                    () -> Brush.solid(GalleryComponents.m3Tokens(separator.environment()) == null
-                            ? Theme.from(separator.environment()).palette().borderSubtle() : Color.TRANSPARENT)));
-            return RowWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(controls, separator);
+            var separator = Box.create().size(1f, 16f)
+                    .background(Signal.computed(() -> Brush.solid(
+                            theme.get().extension(Material3Tokens.class) == null
+                                    ? theme.get().palette().borderSubtle() : Color.TRANSPARENT)));
+            return Flex.row(controls, separator).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
         }
     }
 
     /// Uses native caption integration when available and shows a drawer toggle when compact.
-    private Widget buildHeader(Widget menus, Widget trailing, StudioMessages m, boolean compact) {
-        var brand = RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryIcons.brandEmblem(24f),
-                GalleryComponents.text(m.appTitle(), 14f, 700, false).maxLines(1));
-        Widget leading;
+    private WidgetSpec buildHeader(WidgetSpec menus, WidgetSpec trailing, StudioMessages m, boolean compact) {
+        WidgetSpec emblem = () -> GalleryIcons.brandEmblem(24f);
+        var brand = Flex.row(emblem, GalleryComponents.text(state.theme, m.appTitle(), 14f, 700, false).maxLines(1))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
+        WidgetSpec leading;
         if (state.vertical()) {
-            leading = compact ? RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(navToggle(m), brand) : brand;
+            leading = compact
+                    ? Flex.row(navToggle(m), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    : brand;
         } else if (compact) {
-            leading = RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(navToggle(m), brand);
+            leading = Flex.row(navToggle(m), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
         } else {
-            leading = RowWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                    BoxWidget.create().style(s -> s.paddingInline(6f)).child(brand),
-                    BoxWidget.create().size(1f, 18f).style(s -> s.bind(StyleKey.BACKGROUND,
-                            () -> Brush.solid(GalleryComponents.m3Tokens(brand.environment()) == null
-                            ? Theme.from(brand.environment()).palette().borderSubtle() : Color.TRANSPARENT))),
-                    menus);
+            leading = Flex.row(
+                    Box.of(brand).paddingInline(6f),
+                    Box.create().size(1f, 18f).background(Signal.computed(() -> Brush.solid(
+                            state.theme.get().extension(Material3Tokens.class) == null
+                                    ? state.theme.get().palette().borderSubtle() : Color.TRANSPARENT))),
+                    menus)
+                    .gap(10f)
+                    .crossAxisAlignment(CrossAxisAlignment.CENTER);
         }
 
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         if (capability != null) {
-            var utilities = state.vertical() ? trailing : new HeaderTrailing(trailing);
-            return TitlebarWidget.of("").bind(capability).leading(leading).trailing(utilities)
+            var utilities = state.vertical() ? trailing : new HeaderTrailing(state.theme, trailing);
+            return Titlebar.of("").bind(capability).leading(leading).trailing(utilities)
                     .onClose(session.platformHost().eventLoop()::requestExit);
         }
 
-        var bar = BoxWidget.create().child(
-                RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        leading, FlexLayoutData.grow(1).applyTo(BoxWidget.create()), trailing));
-        bar.style(s -> s.paddingInline(14f).paddingBlock(8f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));
-        return FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(bar, chromeDivider(false));
+        var bar = Box.of(
+                Flex.row(leading, Flex.grow(1f, Box.create()), trailing)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER))
+                .padding(14f, 8f)
+                .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), false))));
+        return Flex.block(bar, chromeDivider(false)).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Builds the persistent wide sidebar rail with six curated destinations.
-    private Widget buildRail(StudioMessages m) {
-        var rail = BoxWidget.create();
-        rail.width(state.vertical() ? 268f : 220f);
-        rail.child(buildRailContent(m, false));
-        rail.style(s -> s.paddingInline(12f).paddingBlock(14f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(rail, false))));
-        return rail;
+    private WidgetSpec buildRail(StudioMessages m) {
+        return Box.of(buildRailContent(m, false))
+                .width(state.vertical() ? 268f : 220f)
+                .padding(12f, 14f)
+                .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), false))));
     }
 
     /// Builds the grouped navigation items and renderer selector shared by the rail and compact drawer.
-    private Widget buildRailContent(StudioMessages m, boolean inDrawer) {
-        var navContent = FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+    private WidgetSpec buildRailContent(StudioMessages m, boolean inDrawer) {
+        var navContent = Flex.block(
                 navGroup(m.navDiscover(), List.of(
                         new NavSpec(GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
                         new NavSpec(GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS, m.navControls()),
@@ -621,28 +630,30 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         new NavSpec(GalleryState.PAGE_DATA, GalleryIcons.Icon.DATA, m.navData()),
                         new NavSpec(GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
                         new NavSpec(GalleryState.PAGE_PLATFORM, GalleryIcons.Icon.PLATFORM, m.navPlatform())),
-                        inDrawer));
+                        inDrawer))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        var footer = FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var footer = Flex.block(
                 chromeDivider(state.vertical() && !inDrawer),
-                GalleryComponents.text(m.menuRenderer(), 10.5f, 700, true).maxLines(1),
-                backendControl());
+                GalleryComponents.text(state.theme, m.menuRenderer(), 10.5f, 700, true).maxLines(1),
+                backendControl())
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
         if (inDrawer) {
             // Drawer already wraps its body in a ScrollView; avoid nesting an unbounded inner ScrollView.
-            return FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(navContent, footer);
+            return Flex.block(navContent, footer).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         }
-        var navScroll = state.vertical()
-                ? ScrollViewWidget.of(navContent).fitHeight(true)
-                : ScrollViewWidget.of(navContent).fitWidth(true);
+        var navScroll = state.vertical() ? ScrollView.horizontal(navContent) : ScrollView.vertical(navContent);
         if (state.vertical()) {
-            return RowWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexLayoutData.grow(1).applyTo(navScroll),
-                    footer);
+            return Flex.row(Flex.grow(1f, navScroll), footer)
+                    .gap(10f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
         }
-        return FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexLayoutData.grow(1).applyTo(navScroll), footer);
+        return Flex.block(Flex.grow(1f, navScroll), footer)
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Descriptor for one sidebar navigation destination.
@@ -650,10 +661,10 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     private record NavSpec(int page, GalleryIcons.Icon icon, String label) {}
 
     /// Builds a grouped sidebar navigation section.
-    private Widget navGroup(String caption, List<NavSpec> specs, boolean closeDrawerOnClick) {
-        var list = new ArrayList<Widget>(specs.size() + 1);
-        list.add(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(6f))
-                .child(GalleryComponents.text(caption, 10f, 700, true).maxLines(1)));
+    private WidgetSpec navGroup(String caption, List<NavSpec> specs, boolean closeDrawerOnClick) {
+        var list = new ArrayList<WidgetSpec>(specs.size() + 1);
+        list.add(Box.of(GalleryComponents.text(state.theme, caption, 10f, 700, true).maxLines(1))
+                .padding(10f, 6f));
         for (var spec : specs) {
             var selected = Signal.computed(() -> state.page.get() == spec.page());
             list.add(new GalleryComponents.NavItem(selected, spec.icon(), spec.label(), () -> {
@@ -662,49 +673,54 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 state.statusMessage.set(state.messages().opened(spec.label()));
             }, "gallery.page." + spec.page()));
         }
-        return FlexWidget.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(list.toArray(Widget[]::new));
+        return Flex.block(list).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Builds the quiet bottom status strip reporting live status, mirroring state, active UI font, and locale.
-    private Widget buildStatusBar(StudioMessages m) {
-        var left = GalleryComponents.boundText(() -> state.statusMessage.get().isEmpty()
+    private WidgetSpec buildStatusBar(StudioMessages m) {
+        var left = GalleryComponents.boundText(state.theme, () -> state.statusMessage.get().isEmpty()
                 ? m.ready() : state.statusMessage.get(), 11.5f, 400, true).maxLines(1);
 
-        var rightItems = new ArrayList<Widget>();
+        var rightItems = new ArrayList<WidgetSpec>();
         if (state.mirroring) {
-            rightItems.add(TextWidget.bind(() -> {
+            rightItems.add(Text.of(Signal.computed(() -> {
                 int v = state.viewers.get();
                 int c = state.controllers.get();
                 return v + c == 0 ? "" : m.mirror(v, c);
-            }).maxLines(1).style(s -> s.fontSize(11.5f).fontWeight(600).foreground(Color.argb8(0xffe04b38))));
+            })).maxLines(1).fontSize(11.5f).fontWeight(600).color(Color.argb8(0xffe04b38)));
         }
-        rightItems.add(GalleryComponents.boundText(state::uiFontDisplayLabel, 11.5f, 500, true).maxLines(1));
-        rightItems.add(GalleryComponents.text("·", 11.5f, 400, true));
-        rightItems.add(GalleryComponents.boundText(() -> {
+        rightItems.add(GalleryComponents.boundText(state.theme, state::uiFontDisplayLabel, 11.5f, 500, true).maxLines(1));
+        rightItems.add(GalleryComponents.text(state.theme, "·", 11.5f, 400, true));
+        rightItems.add(GalleryComponents.boundText(state.theme, () -> {
             var loc = state.locale.get();
             String dir = loc.getScript().equals("Mong") ? "V-LR" : state.messages().isRightToLeft() ? "RTL" : "LTR";
             return loc.toLanguageTag() + " " + dir;
         }, 11.5f, 500, true).maxLines(1));
 
-        var bar = BoxWidget.create().child(
-                FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexLayoutData.grow(1).applyTo(left),
-                        FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(rightItems.toArray(Widget[]::new))));
-        bar.style(s -> s.paddingInline(16f).paddingBlock(6f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));
-        return bar;
+        return Box.of(
+                Flex.inline(
+                        Flex.grow(1f, left),
+                        Flex.inline(rightItems).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER))
+                        .gap(10f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER))
+                .padding(16f, 6f)
+                .background(Signal.computed(() -> Brush.solid(chrome(state.theme.get(), false))));
     }
 
     /// Matches the small menu targets using Gallery's custom vector artwork.
-    private static IconButtonWidget headerButton(Supplier<GalleryIcons.Icon> icon, String name, Runnable action) {
-        return IconButtonWidget.custom((canvas, bounds, tint, stroke) ->
-                GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
+    private static WidgetSpec headerButton(Supplier<GalleryIcons.Icon> icon, String name, Runnable action,
+                                           @Nullable ReadableBooleanSignal selected, @Nullable String testTag) {
+        return () -> {
+            var button = IconButtonWidget.custom((canvas, bounds, tint, stroke) ->
+                    GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
+            if (selected != null) button.selected(selected);
+            if (testTag != null) button.testTag(testTag);
+            return button;
+        };
     }
 
     /// Provides searchable commands for all six rooms, key sub-tabs, preferences, and window actions.
-    private CommandPaletteWidget launcher(StudioMessages m, Runnable reset) {
+    private CommandPalette launcher(StudioMessages m, CommandPaletteController controller, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var rooms = List.of(m.navOverview(), m.navControls(), m.navTypography(),
                 m.navData(), m.navGraphics(), m.navPlatform());
@@ -799,7 +815,10 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             commands.add(CommandItem.of("synced-inspector", m.mwOpen(), () -> state.openSyncedInspector.run())
                     .withGroup(m.cmdTools()));
         }
-        commands.add(CommandItem.of("reset", m.menuResetState(), reset).withGroup(m.cmdTools()));
-        return CommandPaletteWidget.of(commands).placeholder(m.cmdSearch()).emptyText(m.cmdEmpty()).footerHint(m.cmdHint());
+        commands.add(CommandItem.of("reset-form", m.menuResetState(), reset).withGroup(m.cmdTools()));
+        return CommandPalette.of(controller, Signal.of(List.copyOf(commands)))
+                .placeholder(m.cmdSearch())
+                .emptyText(m.cmdEmpty())
+                .registerShortcut(true);
     }
 }

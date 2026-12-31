@@ -32,26 +32,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Material Design 3 vertical navigation rail (`80dp` wide, optional header/FAB, `56x32dp` active pill).
 @NotNullByDefault
 public final class M3NavigationRailWidget extends Component implements OverlayPainter {
-    /// Label visibility policies for rail destinations.
-    @NotNullByDefault
-    public enum LabelBehavior {
-        /// Always show labels beneath icons.
-        ALL,
-        /// Show labels only for the active destination.
-        SELECTED,
-        /// Hide all rail labels.
-        NONE
-    }
-
-    /// Vertical alignment of the destination group inside the rail.
-    @NotNullByDefault
-    public enum GroupAlignment {
-        /// Anchors destinations near the top below the optional header.
-        TOP,
-        /// Centers destinations vertically in the remaining rail height.
-        CENTER
-    }
-
     /// Ordered destinations.
     private final @Unmodifiable List<M3NavigationItem> items;
     /// Active destination ID signal.
@@ -61,9 +41,9 @@ public final class M3NavigationRailWidget extends Component implements OverlayPa
     /// Optional header widget (for example menu icon button and/or `M3FabWidget`).
     private @Nullable Widget header;
     /// Label visibility policy.
-    private LabelBehavior labelBehavior = LabelBehavior.ALL;
+    private M3NavigationLabelBehavior labelBehavior = M3NavigationLabelBehavior.ALL;
     /// Destination group vertical alignment.
-    private GroupAlignment groupAlignment = GroupAlignment.TOP;
+    private M3NavigationGroupAlignment groupAlignment = M3NavigationGroupAlignment.TOP;
     /// Whether to draw the trailing hairline divider (defaults to `false` per MD3 spec).
     private boolean showDivider;
     /// Destination tab references for Up/Down arrow navigation.
@@ -88,29 +68,33 @@ public final class M3NavigationRailWidget extends Component implements OverlayPa
 
     /// Sets an optional header widget (such as a menu button or `M3FabWidget`, flattened inside the rail).
     public M3NavigationRailWidget header(@Nullable Widget widget) {
+        checkBeforeMount();
         if (widget instanceof M3FabWidget fab) {
-            fab.elevationMode(M3FabWidget.ElevationMode.FLAT);
+            fab.elevationMode(M3FabElevationMode.FLAT);
         } else if (widget instanceof M3ExtendedFabWidget extFab) {
-            extFab.elevationMode(M3FabWidget.ElevationMode.FLAT);
+            extFab.elevationMode(M3FabElevationMode.FLAT);
         }
         header = widget;
         return this;
     }
 
     /// Sets the label visibility behavior.
-    public M3NavigationRailWidget labelBehavior(LabelBehavior value) {
+    public M3NavigationRailWidget labelBehavior(M3NavigationLabelBehavior value) {
+        checkBeforeMount();
         labelBehavior = Objects.requireNonNull(value);
         return this;
     }
 
     /// Sets vertical alignment of the destination group.
-    public M3NavigationRailWidget groupAlignment(GroupAlignment value) {
+    public M3NavigationRailWidget groupAlignment(M3NavigationGroupAlignment value) {
+        checkBeforeMount();
         groupAlignment = Objects.requireNonNull(value);
         return this;
     }
 
     /// Enables or disables the optional trailing hairline divider (default `false`).
     public M3NavigationRailWidget showDivider(boolean value) {
+        checkMutation();
         showDivider = value;
         return this;
     }
@@ -129,7 +113,7 @@ public final class M3NavigationRailWidget extends Component implements OverlayPa
         tabs.clear();
         var group = ColumnWidget.create().gap(12f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .mainAxisAlignment(groupAlignment == GroupAlignment.CENTER
+                .mainAxisAlignment(groupAlignment == M3NavigationGroupAlignment.CENTER
                         ? MainAxisAlignment.CENTER : MainAxisAlignment.START);
         var entries = new ArrayList<Widget>();
         for (int i = 0; i < items.size(); i++) {

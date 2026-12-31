@@ -21,6 +21,7 @@ public final class WebViewWidget extends Component {
 
     /// Configures host shortcuts before mounting.
     public WebViewWidget acceleratorPreemptor(@Nullable java.util.function.Predicate<org.glavo.oruto.spi.surface.HostKeyEvent> value) {
+        checkBeforeMount();
         accelerators = value;
         return this;
     }

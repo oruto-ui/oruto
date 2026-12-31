@@ -46,7 +46,7 @@ public final class TextAreaWidget extends Component implements FormInputContaine
     /// Read-only chrome.
     private final BooleanSignal locked = Signal.ofBoolean(false);
     /// Validation status.
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    private ReadableBooleanSignal invalid = Signal.ofBoolean(false);
 
     /// Binds one editor for the lifetime of the field.
     private TextAreaWidget(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
@@ -95,38 +95,53 @@ public final class TextAreaWidget extends Component implements FormInputContaine
     /// Exposes the inner editor for semantic labeling inside {@link org.glavo.oruto.widgets.FormFieldWidget}.
     @Override public Widget formInputTarget() { return editor; }
     /// Sets the empty-state prompt.
-    public TextAreaWidget placeholder(String text) { editor.placeholder(text); return this; }
+    public TextAreaWidget placeholder(String text) { checkMutation(); editor.placeholder(text); return this; }
     /// Sets a fixed visible line count.
     public TextAreaWidget rows(int count) { return autoResize(count, count); }
     /// Grows with the line count until the upper limit.
     public TextAreaWidget autoResize(int low, int high) {
+        checkMutation();
         if (low < 1 || high < low) throw new IllegalArgumentException("Invalid row range");
         min = low; max = high;
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
     /// Limits user edits in UTF-16 units.
-    public TextAreaWidget maxLength(int limit) { editor.maxLength(limit); return this; }
+    public TextAreaWidget maxLength(int limit) { checkMutation(); editor.maxLength(limit); return this; }
     /// Includes a trailing length indicator.
-    public TextAreaWidget showCharacterCount(boolean enabled) { counter = enabled; return this; }
+    public TextAreaWidget showCharacterCount(boolean enabled) { checkBeforeMount(); counter = enabled; return this; }
     /// Retains selection while blocking edits.
-    public TextAreaWidget readOnly(boolean value) { locked.set(value); editor.readOnly(value); return this; }
+    public TextAreaWidget readOnly(boolean value) { checkMutation(); locked.set(value); editor.readOnly(value); return this; }
     /// Sets constant validation feedback.
-    public TextAreaWidget invalid(boolean value) { return invalid(Signal.of(value)); }
-    /// Binds reactive validation feedback.
-    public TextAreaWidget invalid(ReadableSignal<Boolean> value) {
-        invalid = value;
+    public TextAreaWidget invalid(boolean value) { return invalid(Signal.ofBoolean(value)); }
+    /// Binds unboxed reactive validation feedback.
+    public TextAreaWidget invalid(ReadableBooleanSignal value) {
+        checkMutation();
+        invalid = java.util.Objects.requireNonNull(value, "value");
         markDirty(DirtyDomain.STYLE);
         return this;
     }
+    /// Binds boxed reactive validation feedback.
+    public TextAreaWidget invalid(ReadableSignal<Boolean> value) {
+        java.util.Objects.requireNonNull(value, "value");
+        return invalid(new ReadableBooleanSignal() {
+            @Override public boolean get() { return value.get(); }
+            @Override public boolean peek() { return value.peek(); }
+        });
+    }
     /// Chooses the themed font size.
-    public TextAreaWidget size(ControlSize value) { size = value; return this; }
+    public TextAreaWidget size(ControlSize value) {
+        checkMutation();
+        size = java.util.Objects.requireNonNull(value, "value");
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
     /// Uses unmodified Enter to submit.
-    public TextAreaWidget submitOnEnter(boolean value) { editor.submitOnEnter(value); return this; }
+    public TextAreaWidget submitOnEnter(boolean value) { checkMutation(); editor.submitOnEnter(value); return this; }
     /// Registers the submit action.
-    public TextAreaWidget onSubmit(Runnable action) { editor.onSubmit(action); return this; }
+    public TextAreaWidget onSubmit(Runnable action) { checkMutation(); editor.onSubmit(action); return this; }
     /// Observes committed user edits.
-    public TextAreaWidget onChange(Consumer<String> action) { listener = action; return this; }
+    public TextAreaWidget onChange(Consumer<String> action) { checkMutation(); listener = action; return this; }
 
     /// Keeps reactive synchronization scoped to this mount.
     @Override protected Widget build(BuildContext cx) {

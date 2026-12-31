@@ -39,7 +39,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.DialogController;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
-import org.glavo.oruto.widgets.editor.TextEditorWidget;
+import org.glavo.oruto.widgets.editor.TextEditorController;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -58,8 +58,8 @@ final class ChatShell implements AutoCloseable {
     private @Nullable ScheduledExecutorService replyTimer;
     /// Composer text buffer retained across conversation and locale switches.
     private final PieceTableDocument composerDoc = new PieceTableDocument("");
-    /// Active composer editor control.
-    private @Nullable TextEditorWidget composerEditor;
+    /// Formal controller for the active composer editor across layout switches.
+    private final TextEditorController composerController = new TextEditorController();
     /// Currently open in-window anchored popover, or null when closed.
     private final Signal<ChatUI.@Nullable ActivePopover> activePopover = Signal.of(null);
     /// Active OS global capture shortcut handle when toggled on.
@@ -106,7 +106,7 @@ final class ChatShell implements AutoCloseable {
                 this::tryAttachClipboardImage,
                 anchor -> toggleEmojiPopover(anchor, store.messages(), false),
                 anchor -> toggleCaptureOptionsPopover(anchor, store.messages(), false),
-                editor -> composerEditor = editor);
+                composerController);
         var verticalComposer = new ComposerBarView.Callbacks(
                 this::submitComposer,
                 () -> screenshot.startCapture(store.hideWindowOnCapture().peek()),
@@ -114,7 +114,7 @@ final class ChatShell implements AutoCloseable {
                 this::tryAttachClipboardImage,
                 anchor -> toggleEmojiPopover(anchor, store.messages(), true),
                 anchor -> toggleCaptureOptionsPopover(anchor, store.messages(), true),
-                editor -> composerEditor = editor);
+                composerController);
         var callbacks = new ChatShellView.Callbacks(
                 this::dismissPopover,
                 this::syncStoreLocale,
@@ -211,27 +211,26 @@ final class ChatShell implements AutoCloseable {
         if (!store.sendMessage(text, this::scheduleAutoReply)) return;
         int len = composerDoc.snapshot().length();
         if (len > 0) composerDoc.delete(0, len);
-        if (composerEditor != null && composerEditor.isMounted()) composerEditor.select(0, 0);
+        composerController.select(0, 0);
         focusComposer();
     }
 
     /// Inserts text directly at the composer's active caret position.
     private void insertText(String snippet) {
-        int start = composerEditor == null ? composerDoc.snapshot().length() : composerEditor.selectionStartUTF16();
-        int end = composerEditor == null ? start : composerEditor.selectionEndUTF16();
+        int docLen = composerDoc.snapshot().length();
+        int start = composerController.selectionStartUTF16(docLen);
+        int end = composerController.selectionEndUTF16(start);
         composerDoc.replace(start, end, snippet);
-        if (composerEditor != null && composerEditor.isMounted()) {
+        if (composerController.isAttached()) {
             int pos = start + snippet.length();
-            composerEditor.select(pos, pos);
+            composerController.select(pos, pos);
             focusComposer();
         }
     }
 
     /// Requests keyboard focus back into the message composer.
     private void focusComposer() {
-        if (composerEditor != null && composerEditor.isMounted()) {
-            ctx.session().runtime().focusManager().requestFocus(new FocusTarget(composerEditor), FocusOrigin.PROGRAMMATIC);
-        }
+        composerController.requestFocus();
     }
 
     /// Attaches a completed screenshot directly to the active chat conversation.

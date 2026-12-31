@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
@@ -30,6 +31,12 @@ public final class Sheet extends AbstractWidgetSpec<Sheet> {
     private final @Nullable PresentationDetent largestUndimmedDetent;
     /// Optional drag handle toggle.
     private final @Nullable Boolean showDragHandle;
+    /// Optional flag controlling whether clicking/activating the drag handle cycles detents.
+    private final @Nullable Boolean dragHandleTogglesDetents;
+    /// Optional detent transition spring override.
+    private final @Nullable SpringSpec spring;
+    /// Optional panel top corner radius override.
+    private final @Nullable Float surfaceCornerRadius;
     /// Optional close veto callback.
     private final @Nullable BooleanSupplier onCloseRequest;
 
@@ -43,6 +50,9 @@ public final class Sheet extends AbstractWidgetSpec<Sheet> {
             @Nullable @Unmodifiable List<PresentationDetent> detents,
             @Nullable PresentationDetent largestUndimmedDetent,
             @Nullable Boolean showDragHandle,
+            @Nullable Boolean dragHandleTogglesDetents,
+            @Nullable SpringSpec spring,
+            @Nullable Float surfaceCornerRadius,
             @Nullable BooleanSupplier onCloseRequest
     ) {
         super(modifiers);
@@ -53,6 +63,9 @@ public final class Sheet extends AbstractWidgetSpec<Sheet> {
         this.detents = detents;
         this.largestUndimmedDetent = largestUndimmedDetent;
         this.showDragHandle = showDragHandle;
+        this.dragHandleTogglesDetents = dragHandleTogglesDetents;
+        this.spring = spring;
+        this.surfaceCornerRadius = surfaceCornerRadius;
         this.onCloseRequest = onCloseRequest;
     }
 
@@ -60,7 +73,7 @@ public final class Sheet extends AbstractWidgetSpec<Sheet> {
     public static Sheet of(SheetController controller, WidgetSpec content) {
         Objects.requireNonNull(controller, "controller");
         return new Sheet(WidgetModifiers.EMPTY, controller, controller.activeDetentSignal(),
-                controller::setActiveDetent, content, null, null, null, null);
+                controller::setActiveDetent, content, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled sheet spec driven by external detent state.
@@ -68,37 +81,63 @@ public final class Sheet extends AbstractWidgetSpec<Sheet> {
                                        Consumer<@Nullable PresentationDetent> onDetentChange,
                                        WidgetSpec content) {
         return new Sheet(WidgetModifiers.EMPTY, null, activeDetent, onDetentChange,
-                content, null, null, null, null);
+                content, null, null, null, null, null, null, null);
     }
 
     @Override
     protected Sheet withModifiers(WidgetModifiers next) {
         return new Sheet(next, controller, activeDetent, onDetentChange, content,
-                detents, largestUndimmedDetent, showDragHandle, onCloseRequest);
+                detents, largestUndimmedDetent, showDragHandle, dragHandleTogglesDetents,
+                spring, surfaceCornerRadius, onCloseRequest);
     }
 
     /// Returns a copy configuring resting detents.
     public Sheet detents(PresentationDetent... values) {
         return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
-                List.of(values), largestUndimmedDetent, showDragHandle, onCloseRequest);
+                List.of(values), largestUndimmedDetent, showDragHandle, dragHandleTogglesDetents,
+                spring, surfaceCornerRadius, onCloseRequest);
     }
 
     /// Returns a copy setting the largest undimmed pass-through detent.
     public Sheet largestUndimmedDetent(@Nullable PresentationDetent detent) {
         return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
-                detents, detent, showDragHandle, onCloseRequest);
+                detents, detent, showDragHandle, dragHandleTogglesDetents,
+                spring, surfaceCornerRadius, onCloseRequest);
     }
 
     /// Returns a copy toggling the drag handle pill.
     public Sheet showDragHandle(boolean enabled) {
         return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
-                detents, largestUndimmedDetent, enabled, onCloseRequest);
+                detents, largestUndimmedDetent, enabled, dragHandleTogglesDetents,
+                spring, surfaceCornerRadius, onCloseRequest);
+    }
+
+    /// Returns a copy controlling whether activating the drag handle toggles detents.
+    public Sheet dragHandleTogglesDetents(boolean enabled) {
+        return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
+                detents, largestUndimmedDetent, showDragHandle, enabled,
+                spring, surfaceCornerRadius, onCloseRequest);
+    }
+
+    /// Returns a copy configuring detent transition spring physics.
+    public Sheet spring(SpringSpec spec) {
+        return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
+                detents, largestUndimmedDetent, showDragHandle, dragHandleTogglesDetents,
+                Objects.requireNonNull(spec, "spec"), surfaceCornerRadius, onCloseRequest);
+    }
+
+    /// Returns a copy overriding the panel top corner radius.
+    public Sheet surfaceCornerRadius(float radius) {
+        return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
+                detents, largestUndimmedDetent, showDragHandle, dragHandleTogglesDetents,
+                spring, radius, onCloseRequest);
     }
 
     /// Returns a copy registering the dismissal veto callback.
     public Sheet onCloseRequest(BooleanSupplier allow) {
         return new Sheet(modifiers, controller, activeDetent, onDetentChange, content,
-                detents, largestUndimmedDetent, showDragHandle, Objects.requireNonNull(allow, "allow"));
+                detents, largestUndimmedDetent, showDragHandle, dragHandleTogglesDetents,
+                spring, surfaceCornerRadius, Objects.requireNonNull(allow, "allow"));
     }
 
     @Override
@@ -107,6 +146,9 @@ public final class Sheet extends AbstractWidgetSpec<Sheet> {
         if (detents != null) sheet.detents(detents);
         if (largestUndimmedDetent != null) sheet.largestUndimmedDetent(largestUndimmedDetent);
         if (showDragHandle != null) sheet.showDragHandle(showDragHandle);
+        if (dragHandleTogglesDetents != null) sheet.dragHandleTogglesDetents(dragHandleTogglesDetents);
+        if (spring != null) sheet.spring(spring);
+        if (surfaceCornerRadius != null) sheet.surfaceCornerRadius(surfaceCornerRadius);
         if (onCloseRequest != null) sheet.onCloseRequest(onCloseRequest);
         if (controller != null) {
             var ctrl = controller;

@@ -14,13 +14,16 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
 import org.glavo.oruto.core.input.EventPhase;
@@ -84,6 +87,18 @@ public final class SheetWidget extends ContainerWidget {
     private float contentHeight = 240f;
     /// Whether the user is actively dragging the sheet.
     private boolean dragging;
+    /// Optional top corner radius override, or negative to use {@code theme.metrics().radiusLg()}.
+    private float surfaceCornerRadius = -1f;
+    /// Previously focused control saved when a modal sheet opens.
+    private @Nullable FocusTarget previousFocus;
+    /// Mount guard preventing focus restoration to a recycled widget.
+    private @Nullable MountGuard previousGuard;
+    /// Whether the previously focused control had a visible focus ring.
+    private boolean previousFocusVisible;
+    /// Cause retained across sheet presentation.
+    private FocusOrigin previousFocusOrigin = FocusOrigin.PROGRAMMATIC;
+    /// Last observed open state for edge-triggered focus save/restore.
+    private boolean wasOpen;
     /// Removal handle for the active LIFO Back handler registration.
     private @Nullable Runnable unregisterBack;
 
@@ -127,6 +142,7 @@ public final class SheetWidget extends ContainerWidget {
         });
         panel.hitTestPolicy(HitTestPolicy.OPAQUE);
         panel.children(handle, content);
+        scrim.children(panel);
         panel.onKey(EventPhase.BUBBLING, cx -> {
             if (isOpen() && cx.event().action() == KeyAction.DOWN
                     && cx.event().physicalKey() == PhysicalKey.ESCAPE) {
@@ -147,6 +163,7 @@ public final class SheetWidget extends ContainerWidget {
                     float raw = currentHeight - update.deltaY();
                     currentHeight = Math.max(0f, PresentationDetent.applyRubberBand(
                             raw, vetoClose ? minH : 0f, maxH, vetoClose, true));
+                    scrim.markDirty(DirtyDomain.LAYOUT);
                     markDirty(DirtyDomain.LAYOUT);
                     markDirty(DirtyDomain.PAINT);
                 })
@@ -155,7 +172,7 @@ public final class SheetWidget extends ContainerWidget {
                     resolveDragEnd(end.velocityY());
                 })
                 .build());
-        children(scrim, panel);
+        children(scrim);
         semanticName("Sheet");
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
     }
@@ -219,6 +236,14 @@ public final class SheetWidget extends ContainerWidget {
     public SheetWidget spring(SpringSpec spec) {
         checkMutation();
         springSpec = Objects.requireNonNull(spec, "spec");
+        return this;
+    }
+
+    /// Overrides the panel's top corner radius, or passes a negative value to use the theme default.
+    public SheetWidget surfaceCornerRadius(float radius) {
+        checkMutation();
+        surfaceCornerRadius = radius;
+        markDirty(DirtyDomain.PAINT);
         return this;
     }
 
@@ -345,6 +370,21 @@ public final class SheetWidget extends ContainerWidget {
 
     /// Emits a detent transition request and updates the spring target.
     private void requestDetent(@Nullable PresentationDetent target) {
+        if (isMounted() && target != null && !wasOpen) {
+            float targetH = resolveHeight(target);
+            boolean targetUndimmed = largestUndimmed != null
+                    && targetH <= largestUndimmed.resolveHeight(viewportHeight, contentHeight) + 0.5f;
+            if (!targetUndimmed) {
+                var focus = focusManager();
+                @Nullable var cur = focus.currentFocus();
+                if (cur != null) {
+                    previousFocus = cur;
+                    previousGuard = cur.widget().mountGuard();
+                    previousFocusVisible = focus.isFocusVisible();
+                    previousFocusOrigin = Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
+                }
+            }
+        }
         onDetentChange.accept(target);
         updateBarrierPolicy();
         syncBackRegistration();
@@ -372,6 +412,7 @@ public final class SheetWidget extends ContainerWidget {
             heightSpring.snap(clamped);
             currentHeight = clamped;
             if (isMounted()) {
+                scrim.markDirty(DirtyDomain.LAYOUT);
                 markDirty(DirtyDomain.LAYOUT);
                 markDirty(DirtyDomain.PAINT);
             }
@@ -387,6 +428,8 @@ public final class SheetWidget extends ContainerWidget {
     private void syncFromSpring() {
         currentHeight = Math.max(0f, heightSpring.value());
         updateBarrierPolicy();
+        scrim.markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -403,6 +446,7 @@ public final class SheetWidget extends ContainerWidget {
         watchLayout(activeDetent::get);
         mountScope().effect(() -> {
             @Nullable var next = activeDetent.get();
+            boolean open = next != null;
             float target = resolveHeight(next);
             boolean shouldStart = !dragging && Math.abs(currentHeight - target) > 0.5f;
             var guard = mountGuard();
@@ -411,19 +455,72 @@ public final class SheetWidget extends ContainerWidget {
                 updateBarrierPolicy();
                 syncBackRegistration();
                 if (shouldStart) startSpring(target);
+                syncFocusTransition(open, guard, shouldStart);
             };
             if (runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) apply.run();
             else runtime().scheduleAfterCommit(apply);
         });
     }
 
-    /// Releases any registered Back handler and stops spring animation on unmount.
+    /// Saves and restores focus across modal open/close transitions.
+    private void syncFocusTransition(boolean open, MountGuard sheetGuard, boolean layoutPending) {
+        var focus = focusManager();
+        if (open && !wasOpen) {
+            wasOpen = true;
+            if (!isUndimmed()) {
+                if (previousFocus == null) {
+                    previousFocus = focus.currentFocus();
+                    previousGuard = previousFocus == null ? null : previousFocus.widget().mountGuard();
+                    previousFocusVisible = focus.isFocusVisible();
+                    previousFocusOrigin = Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
+                }
+                Runnable moveFocus = () -> {
+                    if (sheetGuard.isAlive() && isOpen() && !isUndimmed()) {
+                        focus.focusInitial(panel, FocusOrigin.PROGRAMMATIC);
+                    }
+                };
+                // When layout just snapped/started opening, defer focus lookup until the updated snapshot lands.
+                if (layoutPending) runtime().scheduleAfterCommit(moveFocus);
+                else moveFocus.run();
+            }
+        } else if (!open && wasOpen) {
+            wasOpen = false;
+            @Nullable FocusTarget saved = previousFocus;
+            @Nullable MountGuard savedGuard = previousGuard;
+            boolean showRing = previousFocusVisible;
+            FocusOrigin cause = previousFocusOrigin;
+            previousFocus = null;
+            previousGuard = null;
+            previousFocusVisible = false;
+            if (saved != null && savedGuard != null && savedGuard.isAlive()) {
+                focus.requestFocus(saved, cause, showRing);
+            }
+        }
+    }
+
+    /// Releases any registered Back handler, restores saved focus, and stops spring animation on unmount.
     @Override
     protected void onUnmount() {
         if (unregisterBack != null) {
             unregisterBack.run();
             unregisterBack = null;
         }
+        if (wasOpen && previousFocus != null && previousGuard != null && previousGuard.isAlive()) {
+            FocusTarget saved = previousFocus;
+            MountGuard savedGuard = previousGuard;
+            boolean showRing = previousFocusVisible;
+            FocusOrigin cause = previousFocusOrigin;
+            var focus = focusManager();
+            runtime().scheduleAfterCommit(() -> {
+                if (savedGuard.isAlive()) {
+                    focus.requestFocus(saved, cause, showRing);
+                }
+            });
+        }
+        previousFocus = null;
+        previousGuard = null;
+        previousFocusVisible = false;
+        wasOpen = false;
         heightSpring.detach();
         super.onUnmount();
     }
@@ -461,7 +558,7 @@ public final class SheetWidget extends ContainerWidget {
     @Override
     public @Unmodifiable List<Widget> activeChildren() {
         if (currentHeight <= 0.5f && !isOpen()) return List.of();
-        return List.of(scrim, panel);
+        return List.of(scrim);
     }
 
     /// Measures scrim and bottom-anchored panel against viewport dimensions.
@@ -476,38 +573,37 @@ public final class SheetWidget extends ContainerWidget {
             return LayoutMetrics.of(w, h);
         }
 
-        float handleH = showDragHandle ? 36f : 0f;
-        float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
         float sheetW = w > 720f ? Math.min(640f, w) : w;
-        float naturalContent = cx.intrinsic(panel, org.glavo.oruto.core.layout.IntrinsicKind.MAX_BLOCK, sheetW);
-        contentHeight = naturalContent;
-        if (!dragging && !heightSpring.isRunning() && isOpen()) {
-            currentHeight = resolveHeight(activeDetent.peek());
-        }
-        float sheetH = Math.max(0f, Math.min(h, currentHeight));
-        boolean undimmed = isUndimmed();
-        scrim.alpha = undimmed ? 0f : Math.clamp(sheetH / Math.max(1f, h * 0.5f), 0f, 1f) * 0.36f;
-
-        cx.layout(scrim, undimmed ? new BoxConstraints(0f, 0f, 0f, 0f) : new BoxConstraints(w, w, h, h), false);
+        scrim.panelWidth = sheetW;
+        cx.layout(scrim, new BoxConstraints(w, w, h, h), false);
         cx.place(scrim, 0f, 0f);
-
-        cx.layout(panel, new BoxConstraints(sheetW, sheetW, sheetH, sheetH), false);
-        cx.place(panel, (w - sheetW) / 2f, h - sheetH);
         return LayoutMetrics.of(w, h);
     }
 
-    /// Scrim overlay filling the viewport only when dimmed.
+    /// Scrim overlay hosting {@link Panel} so modal barriers never occlude their own sheet content.
     @NotNullByDefault
     private final class Scrim extends ContainerWidget implements OverlayPainter {
         /// Effective opacity (`0` when undimmed).
         float alpha;
+        /// Resolved panel width for this layout pass.
+        float panelWidth;
 
-        /// Fills assigned constraints.
+        /// Fills assigned constraints, resolves natural panel height, and anchors the panel at bottom center.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            return LayoutMetrics.of(
-                    Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 0f,
-                    Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 0f);
+            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 0f;
+            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 0f;
+            float naturalContent = cx.intrinsic(panel, org.glavo.oruto.core.layout.IntrinsicKind.MAX_BLOCK, panelWidth);
+            contentHeight = naturalContent;
+            if (!dragging && !heightSpring.isRunning() && isOpen()) {
+                currentHeight = resolveHeight(activeDetent.peek());
+            }
+            float sheetH = Math.max(0f, Math.min(h, currentHeight));
+            boolean undimmed = isUndimmed();
+            alpha = undimmed ? 0f : Math.clamp(sheetH / Math.max(1f, h * 0.5f), 0f, 1f) * 0.36f;
+            cx.layout(panel, new BoxConstraints(panelWidth, panelWidth, sheetH, sheetH), false);
+            cx.place(panel, (w - panelWidth) / 2f, h - sheetH);
+            return LayoutMetrics.of(w, h);
         }
 
         /// Paints the theme overlay scrim.
@@ -614,7 +710,7 @@ public final class SheetWidget extends ContainerWidget {
         public void paintOverlay(Canvas canvas, Rect bounds) {
             if (bounds.isEmpty()) return;
             var theme = Theme.from(environment());
-            float r = theme.metrics().radiusLg();
+            float r = surfaceCornerRadius >= 0f ? surfaceCornerRadius : theme.metrics().radiusLg();
             var shape = RoundedRect.of(bounds, new CornerRadii(r, r, 0f, 0f));
             canvas.drawShadow(shape, theme.metrics().elevationLg());
             canvas.fillRoundedRect(shape, Brush.solid(theme.palette().surfaceElevated()));

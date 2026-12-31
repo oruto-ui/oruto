@@ -79,6 +79,11 @@ public final class Spectrum2Theme {
         return of(Spectrum2Appearance.HIGH_CONTRAST, Spectrum2Accent.BLUE, Density.COMFORTABLE);
     }
 
+    /// High-contrast dark preset matching {@code Material3Theme.highContrastDark()}.
+    public static Theme highContrastDark() {
+        return highContrast();
+    }
+
     /// Resolves the best Spectrum 2 theme for {@code appearance}, honoring high-contrast and dark mode.
     public static Theme resolve(org.glavo.oruto.spi.host.SystemAppearance appearance) {
         Objects.requireNonNull(appearance, "appearance");

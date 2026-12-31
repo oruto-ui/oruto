@@ -467,7 +467,7 @@ public final class OrutoShowcase {
         return new GalleryShell(state, session, window, fonts, utility, files, picker, renderers, desktop,
                 () -> GraphicsPage.build(state, session, imageStore),
                 scene -> exportScenePDFAsync(scene, "oruto-chart-export.pdf", window, session, jobs, fonts, imageStore))
-                .view();
+                .view().materialize();
     }
 
     /// Displays an anchored summary popover for the Controls & Forms settings model.
@@ -480,21 +480,24 @@ public final class OrutoShowcase {
                 : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
         var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
         var m = state.messages();
-        var close = ActionButtonWidget.of(m.done(), () -> host.eventLoop().post(this::dismiss))
+        var close = org.glavo.oruto.widgets.ActionButton.of(m.done(), () -> host.eventLoop().post(this::dismiss))
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
-        var content = FlexWidget.create(FlexDirection.BLOCK).gap(10f).children(
-                GalleryComponents.text(m.ctSummary(), 16f, 600, false),
-                GalleryComponents.boundText(() -> m.ctProjectName() + ": " + state.projectName.get(), 12.5f, 500, false),
-                GalleryComponents.boundText(() -> m.ctEnv() + ": " + state.environment.get(), 12.5f, 400, true),
-                GalleryComponents.boundText(() -> m.ctTier() + ": " + state.tier.get(), 12.5f, 400, true),
-                GalleryComponents.boundText(() -> m.ctThreshold() + ": " + Math.round(state.alertThreshold.get()) + "%", 12.5f, 400, true),
-                close);
-        var box = BoxWidget.create().child(content);
-        box.style(s -> s
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surfaceElevated()))
-                .paddingInline(18f).paddingBlock(16f).borderWidth(1f).rounded(12f)
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().border()));
-        popup = session.openPopup(anchor, new Size(272, 240), box);
+        var content = org.glavo.oruto.core.widgets.Flex.block(
+                GalleryComponents.text(state.theme, m.ctSummary(), 16f, 600, false),
+                GalleryComponents.boundText(state.theme, () -> m.ctProjectName() + ": " + state.projectName.get(), 12.5f, 500, false),
+                GalleryComponents.boundText(state.theme, () -> m.ctEnv() + ": " + state.environment.get(), 12.5f, 400, true),
+                GalleryComponents.boundText(state.theme, () -> m.ctTier() + ": " + state.tier.get(), 12.5f, 400, true),
+                GalleryComponents.boundText(state.theme, () -> m.ctThreshold() + ": " + Math.round(state.alertThreshold.get()) + "%", 12.5f, 400, true),
+                close).gap(10f);
+        var box = org.glavo.oruto.core.widgets.Box.of(content)
+                .background(org.glavo.oruto.base.reactive.Signal.computed(
+                        () -> Brush.solid(state.theme.get().palette().surfaceElevated())))
+                .padding(18f, 16f)
+                .borderWidth(org.glavo.oruto.core.layout.BorderWidth.dp(1f))
+                .cornerRadius(12f)
+                .borderColor(org.glavo.oruto.base.reactive.Signal.computed(
+                        () -> state.theme.get().palette().border()));
+        popup = session.openPopup(anchor, new Size(272, 240), box.materialize());
     }
 
     /// Opens (or toggles closed) the JetBrains-style WYSIWYG font picker popup anchored to owner.

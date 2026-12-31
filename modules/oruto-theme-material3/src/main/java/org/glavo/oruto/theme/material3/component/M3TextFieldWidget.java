@@ -49,16 +49,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class M3TextFieldWidget extends ContainerWidget implements UnderlayPainter, HoverBoundary {
     /// Field surface treatment.
-    @NotNullByDefault
-    public enum Variant {
-        /// Transparent field with a label notch.
-        OUTLINED,
-        /// Tonal field with a bottom indicator.
-        FILLED
-    }
-
-    /// Field surface treatment.
-    private final Variant variant;
+    private final M3TextFieldVariant variant;
     /// Accessible name and floating caption.
     private final String label;
     /// Native editing, selection, accessibility and IME host.
@@ -87,7 +78,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     private int limit;
 
     /// Wraps an existing editable or controlled input. Configure adornments before mounting.
-    public M3TextFieldWidget(Variant variant, String label, TextInput input) {
+    public M3TextFieldWidget(M3TextFieldVariant variant, String label, TextInput input) {
         this.variant = Objects.requireNonNull(variant);
         this.label = Objects.requireNonNull(label);
         this.input = input.chromeless(true).skin(new EditorSkin());
@@ -105,7 +96,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
             if (isFieldDisabled() || cx.event().action() != PointerAction.DOWN || cx.event().button() > 1) {
                 return;
             }
-            float topOffset = variant == Variant.OUTLINED ? 8f : 0f;
+            float topOffset = variant == M3TextFieldVariant.OUTLINED ? 8f : 0f;
             if (cx.localY() >= topOffset && cx.localY() <= topOffset + 56f) {
                 focusManager().requestFocus(new FocusTarget(this.input, null), FocusOrigin.POINTER, false);
             }
@@ -114,7 +105,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     }
 
     /// Creates a field with local editing state.
-    public static M3TextFieldWidget of(Variant variant, String label) {
+    public static M3TextFieldWidget of(M3TextFieldVariant variant, String label) {
         return new M3TextFieldWidget(variant, label, TextInput.create());
     }
 
@@ -122,13 +113,14 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     public TextInput input() { return input; }
 
     /// Sets the leading glyph.
-    public M3TextFieldWidget leadingIcon(StandardIcon icon) { leading = icon; return this; }
+    public M3TextFieldWidget leadingIcon(StandardIcon icon) { checkMutation(); leading = icon; markDirty(DirtyDomain.LAYOUT); markDirty(DirtyDomain.PAINT); return this; }
 
     /// Sets the trailing glyph, replaced by a clear button when configured.
-    public M3TextFieldWidget trailingIcon(StandardIcon icon) { trailing = icon; return this; }
+    public M3TextFieldWidget trailingIcon(StandardIcon icon) { checkMutation(); trailing = icon; markDirty(DirtyDomain.LAYOUT); markDirty(DirtyDomain.PAINT); return this; }
 
     /// Adds an accessible action that requests an empty value when text is present and enabled.
     public M3TextFieldWidget clearable() {
+        checkBeforeMount();
         clear = IconButtonWidget.of(StandardIcon.CLOSE, "Clear " + label, () -> input.requestText(""))
                 .controlStyle(ControlStyle.QUIET);
         clear.focusable(false);
@@ -137,15 +129,18 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     }
 
     /// Sets the helper shown when valid.
-    public M3TextFieldWidget supportingText(String text) { support = text; return this; }
+    public M3TextFieldWidget supportingText(String text) { checkMutation(); support = text; markDirty(DirtyDomain.LAYOUT); markDirty(DirtyDomain.PAINT); return this; }
 
     /// Binds the validation message.
-    public M3TextFieldWidget errorText(ReadableSignal<@Nullable String> message) { error = message; return this; }
+    public M3TextFieldWidget errorText(ReadableSignal<@Nullable String> message) { checkBeforeMount(); error = message; return this; }
 
     /// Shows a code point count against an advisory maximum.
     public M3TextFieldWidget maxLength(int maximum) {
+        checkMutation();
         if (maximum <= 0) throw new IllegalArgumentException("Expected a positive limit");
         limit = maximum;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
         return this;
     }
 
@@ -177,7 +172,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-        float topOffset = variant == Variant.OUTLINED ? 8f : 0f;
+        float topOffset = variant == M3TextFieldVariant.OUTLINED ? 8f : 0f;
         float extra = limit > 0 || !support.isEmpty() || error.peek() != null ? 22f : 0f;
         var size = limits.constrain(new Size(280f, topOffset + 56f + extra));
         float startPad = leading == null ? 8f : 44f;
@@ -185,8 +180,8 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
         float inputX = rtl ? endPad : startPad;
         float width = Math.max(0f, size.width() - startPad - endPad);
         float h = Math.min(56f, Math.max(0f, size.height() - topOffset));
-        float inputTop = variant == Variant.FILLED ? Math.min(16f, h) : topOffset;
-        float inputH = variant == Variant.FILLED ? h - inputTop : h;
+        float inputTop = variant == M3TextFieldVariant.FILLED ? Math.min(16f, h) : topOffset;
+        float inputH = variant == M3TextFieldVariant.FILLED ? h - inputTop : h;
         cx.layout(input, new BoxConstraints(width, width, inputH, inputH), false);
         cx.place(input, inputX, inputTop);
         if (clear != null) {
@@ -247,7 +242,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
             }
         }
         boolean focused = !disabled && (input.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-        boolean filled = variant == Variant.FILLED;
+        boolean filled = variant == M3TextFieldVariant.FILLED;
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         float topOffset = filled ? 0f : 8f;
         float w = bounds.width();

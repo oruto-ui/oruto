@@ -80,24 +80,29 @@ public final class CanvasViewWidget extends Widget implements UnderlayPainter, O
 
     /// Updates the camera and requests a repaint.
     public void setCamera(CanvasCamera next) {
+        checkMutation();
         camera.set(Objects.requireNonNull(next, "next"));
         if (isMounted()) markDirty(DirtyDomain.PAINT);
     }
 
     /// Configures grid spacing (`0` disables grid).
     public CanvasViewWidget gridSpacing(float spacing) {
+        checkMutation();
         gridSpacing = Math.max(0f, spacing);
+        markDirty(DirtyDomain.PAINT);
         return this;
     }
 
     /// Enables or disables snapping dragged items to {@link #gridSpacing}.
     public CanvasViewWidget snapToGrid(boolean enabled) {
+        checkMutation();
         snapToGrid = enabled;
         return this;
     }
 
     /// Installs a listener notified when interactive item drags finish.
     public CanvasViewWidget onItemsMoved(@Nullable ItemsMovedListener listener) {
+        checkMutation();
         itemsMovedListener = listener;
         return this;
     }

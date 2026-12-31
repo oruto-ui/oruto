@@ -21,8 +21,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.fluent2.Fluent2Surface;
-import org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;

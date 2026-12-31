@@ -102,6 +102,14 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     }
     /// Sets static invalid state. May be updated before or after mounting.
     public TextFieldWidget invalid(boolean value) { return invalid(Signal.of(value)); }
+    /// Binds unboxed reactive invalid state. May be updated before or after mounting.
+    public TextFieldWidget invalid(ReadableBooleanSignal signal) {
+        java.util.Objects.requireNonNull(signal, "signal");
+        return invalid(new ReadableSignal<>() {
+            @Override public Boolean get() { return signal.get(); }
+            @Override public Boolean peek() { return signal.peek(); }
+        });
+    }
     /// Binds reactive invalid state. May be updated before or after mounting.
     public TextFieldWidget invalid(ReadableSignal<Boolean> signal) {
         checkMutation();
@@ -137,6 +145,12 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     /// Installs or clears a highest-priority {@link InputMap} override on the inner {@link TextInput}.
     public TextFieldWidget inputMapOverride(@Nullable InputMap<TextInput> override) {
         input.inputMapOverride(override);
+        return this;
+    }
+
+    /// Selects an explicit {@link KeymapPreset} for the inner {@link TextInput} (null inherits environment).
+    public TextFieldWidget keymapPreset(@Nullable KeymapPreset preset) {
+        input.keymapPreset(preset);
         return this;
     }
 

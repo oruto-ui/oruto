@@ -70,11 +70,13 @@ public final class TreemapChartWidget extends Widget implements OverlayPainter {
     }
 
     public TreemapChartWidget onNodeSelect(@Nullable Consumer<TreemapNode> listener) {
+        checkMutation();
         this.selectListener = listener;
         return this;
     }
 
     public TreemapChartWidget onExportPDF(@Nullable Consumer<Scene> exporter) {
+        checkMutation();
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

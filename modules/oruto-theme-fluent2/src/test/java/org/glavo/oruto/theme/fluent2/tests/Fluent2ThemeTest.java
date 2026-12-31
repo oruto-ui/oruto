@@ -22,7 +22,7 @@ import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.fluent2.Fluent2Acrylic;
 import org.glavo.oruto.theme.fluent2.Fluent2ElevationBorder;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.theme.fluent2.Fluent2Tokens;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
@@ -38,9 +38,9 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Fluent2ThemeTest {
     /// Verifies presets, AdaptivePolicy.FLUENT_2, dynamic accent resolution, and WCAG AA contrast.
     @Test void presetsContrastAndResolve() {
-        var light = Fluent2Themes.light();
-        var dark = Fluent2Themes.dark();
-        var hc = Fluent2Themes.highContrast();
+        var light = Fluent2Theme.light();
+        var dark = Fluent2Theme.dark();
+        var hc = Fluent2Theme.highContrast();
         assertEquals(ThemeAppearance.LIGHT, light.appearance());
         assertEquals(ThemeAppearance.DARK, dark.appearance());
         assertEquals(ThemeAppearance.HIGH_CONTRAST, hc.appearance());
@@ -50,12 +50,12 @@ final class Fluent2ThemeTest {
         assertTrue(Fluent2Tokens.contrastRatio(light.palette().accent(), light.palette().onAccent()) >= 4.5f);
         assertTrue(Fluent2Tokens.contrastRatio(dark.palette().accent(), dark.palette().onAccent()) >= 4.5f);
 
-        var custom = Fluent2Themes.fromAccent(Color.srgb(0.8f, 0.2f, 0.4f), false);
+        var custom = Fluent2Theme.fromAccent(Color.srgb(0.8f, 0.2f, 0.4f), false);
         assertTrue(Fluent2Tokens.contrastRatio(custom.palette().accent(), custom.palette().onAccent()) >= 4.5f);
 
-        assertSame(hc, Fluent2Themes.resolve(new SystemAppearance(ColorScheme.DARK, true, false)));
-        assertSame(dark, Fluent2Themes.resolve(new SystemAppearance(ColorScheme.DARK, false, false)));
-        assertSame(light, Fluent2Themes.resolve(new SystemAppearance(ColorScheme.LIGHT, false, false)));
+        assertSame(hc, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, true, false)));
+        assertSame(dark, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, false, false)));
+        assertSame(light, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.LIGHT, false, false)));
     }
 
     /// Verifies Fluent2ElevationBorder emits non-degenerate vertical LinearGradient brushes.
@@ -77,7 +77,7 @@ final class Fluent2ThemeTest {
     /// Verifies Fluent2Acrylic applies OpticalGlassSpec when active and degrades on unfocused,
     /// transparency-off, e-paper, and battery-saver environments.
     @Test void acrylicFallbackMatrix() {
-        var activeEnv = Fluent2Themes.light().environment()
+        var activeEnv = Fluent2Theme.light().environment()
                 .with(Environment.WINDOW_FOCUSED, true)
                 .with(Environment.TRANSPARENCY_ENABLED, true)
                 .with(Environment.DISPLAY_MEDIUM, DisplayMedium.STANDARD)
@@ -105,9 +105,9 @@ final class Fluent2ThemeTest {
 
     /// Renders a representative Fluent 2 form under light, dark, and high-contrast themes.
     @Test void cpuRenderProducesDistinctThemes() {
-        byte[] lightPixels = renderSample(Fluent2Themes.light());
-        byte[] darkPixels = renderSample(Fluent2Themes.dark());
-        byte[] hcPixels = renderSample(Fluent2Themes.highContrast());
+        byte[] lightPixels = renderSample(Fluent2Theme.light());
+        byte[] darkPixels = renderSample(Fluent2Theme.dark());
+        byte[] hcPixels = renderSample(Fluent2Theme.highContrast());
         assertFalse(Arrays.equals(lightPixels, darkPixels));
         assertFalse(Arrays.equals(darkPixels, hcPixels));
         assertFalse(Arrays.equals(lightPixels, hcPixels));

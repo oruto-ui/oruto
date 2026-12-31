@@ -46,8 +46,8 @@ import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.widgets.Avatar;
 import org.glavo.oruto.widgets.AvatarStatus;
-import org.glavo.oruto.widgets.AvatarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -240,25 +240,54 @@ final class ChatUI {
         };
     }
 
-    /// Creates a static gradient avatar spec reusing {@link AvatarWidget}.
+    /// Creates a static gradient avatar spec using declarative {@link Avatar}.
     static WidgetSpec chatAvatar(ReadableSignal<Theme> theme, float size, String initials,
                                  Color start, Color end, @Nullable PresenceStatus status, boolean subtleBg) {
-        return new StaticAvatarSpec(theme, size, initials, start, end, status, subtleBg);
+        return Avatar.gradient(initials, start, end)
+                .initials(initials)
+                .size(size)
+                .status(toAvatarStatus(status))
+                .statusRingColor(() -> {
+                    var p = theme.get().palette();
+                    return subtleBg ? p.surfaceSubtle() : p.surface();
+                });
     }
 
     /// Creates a reactive avatar spec bound directly to a conversation signal.
     static WidgetSpec conversationAvatar(ReadableSignal<Theme> theme, ReadableSignal<Conversation> source, float size) {
-        return new ConversationAvatarSpec(theme, source, size);
+        return Avatar.reactive(
+                Signal.computed(() -> source.get().title()),
+                Signal.computed(() -> source.get().avatarStart()),
+                Signal.computed(() -> source.get().avatarEnd()))
+                .initials(Signal.computed(() -> source.get().initials()))
+                .size(size)
+                .status(Signal.computed(() -> {
+                    var c = source.get();
+                    return c.kind() == ConversationKind.DIRECT ? toAvatarStatus(c.presence()) : AvatarStatus.NONE;
+                }))
+                .statusRingColor(() -> theme.get().palette().surface());
     }
 
     /// Creates a reactive avatar spec bound directly to a message signal.
     static WidgetSpec messageAvatar(ReadableSignal<ChatMessage> source, float size) {
-        return new MessageAvatarSpec(source, size);
+        return Avatar.reactive(
+                Signal.computed(() -> source.get().senderName()),
+                Signal.computed(() -> source.get().senderColorStart()),
+                Signal.computed(() -> source.get().senderColorEnd()))
+                .initials(Signal.computed(() -> source.get().senderInitials()))
+                .size(size);
     }
 
     /// Creates a reactive avatar spec bound directly to a member signal.
     static WidgetSpec memberAvatar(ReadableSignal<Theme> theme, ReadableSignal<Member> source, float size) {
-        return new MemberAvatarSpec(theme, source, size);
+        return Avatar.reactive(
+                Signal.computed(() -> source.get().name()),
+                Signal.computed(() -> source.get().avatarStart()),
+                Signal.computed(() -> source.get().avatarEnd()))
+                .initials(Signal.computed(() -> source.get().initials()))
+                .size(size)
+                .status(Signal.computed(() -> toAvatarStatus(source.get().status())))
+                .statusRingColor(() -> theme.get().palette().surface());
     }
 
     /// Creates a clickable container spec with optional hover tracking.
@@ -341,90 +370,6 @@ final class ChatUI {
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme.get().palette().surfaceElevated()))
                     .bind(StyleKey.BORDER_COLOR, () -> theme.get().palette().borderSubtle()));
             return card;
-        }
-    }
-
-    /// Leaf spec creating a static gradient {@link AvatarWidget}.
-    @NotNullByDefault
-    private record StaticAvatarSpec(
-            ReadableSignal<Theme> theme,
-            float size,
-            String initials,
-            Color start,
-            Color end,
-            @Nullable PresenceStatus status,
-            boolean subtleBg
-    ) implements WidgetSpec {
-        @Override
-        public Widget materialize() {
-            var avatar = AvatarWidget.gradient(initials, start, end)
-                    .initials(initials)
-                    .size(size)
-                    .status(toAvatarStatus(status));
-            avatar.statusRingColor(() -> {
-                var p = theme.get().palette();
-                return subtleBg ? p.surfaceSubtle() : p.surface();
-            });
-            return avatar;
-        }
-    }
-
-    /// Leaf spec creating a conversation-bound reactive {@link AvatarWidget}.
-    @NotNullByDefault
-    private record ConversationAvatarSpec(
-            ReadableSignal<Theme> theme,
-            ReadableSignal<Conversation> source,
-            float size
-    ) implements WidgetSpec {
-        @Override
-        public Widget materialize() {
-            var avatar = AvatarWidget.reactive(
-                    Signal.computed(() -> source.get().title()),
-                    Signal.computed(() -> source.get().avatarStart()),
-                    Signal.computed(() -> source.get().avatarEnd()))
-                    .initials(Signal.computed(() -> source.get().initials()))
-                    .size(size)
-                    .status(Signal.computed(() -> {
-                        var c = source.get();
-                        return c.kind() == ConversationKind.DIRECT ? toAvatarStatus(c.presence()) : AvatarStatus.NONE;
-                    }));
-            avatar.statusRingColor(() -> theme.get().palette().surface());
-            return avatar;
-        }
-    }
-
-    /// Leaf spec creating a message-sender reactive {@link AvatarWidget}.
-    @NotNullByDefault
-    private record MessageAvatarSpec(ReadableSignal<ChatMessage> source, float size) implements WidgetSpec {
-        @Override
-        public Widget materialize() {
-            return AvatarWidget.reactive(
-                    Signal.computed(() -> source.get().senderName()),
-                    Signal.computed(() -> source.get().senderColorStart()),
-                    Signal.computed(() -> source.get().senderColorEnd()))
-                    .initials(Signal.computed(() -> source.get().senderInitials()))
-                    .size(size);
-        }
-    }
-
-    /// Leaf spec creating a member-bound reactive {@link AvatarWidget}.
-    @NotNullByDefault
-    private record MemberAvatarSpec(
-            ReadableSignal<Theme> theme,
-            ReadableSignal<Member> source,
-            float size
-    ) implements WidgetSpec {
-        @Override
-        public Widget materialize() {
-            var avatar = AvatarWidget.reactive(
-                    Signal.computed(() -> source.get().name()),
-                    Signal.computed(() -> source.get().avatarStart()),
-                    Signal.computed(() -> source.get().avatarEnd()))
-                    .initials(Signal.computed(() -> source.get().initials()))
-                    .size(size)
-                    .status(Signal.computed(() -> toAvatarStatus(source.get().status())));
-            avatar.statusRingColor(() -> theme.get().palette().surface());
-            return avatar;
         }
     }
 

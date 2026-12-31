@@ -34,7 +34,7 @@ public final class Popover extends AbstractWidgetSpec<Popover> {
     /// Optional max dimensions.
     private final @Nullable Float maxWidth, maxHeight;
     /// Optional dismissal/focus flags.
-    private final @Nullable Boolean dismissOnOutsidePress, dismissOnEscape, autoFocus;
+    private final @Nullable Boolean dismissOnOutsidePress, dismissOnEscape, autoFocus, restoreFocusOnClose;
     /// Optional optical glass backdrop.
     private final @Nullable OpticalGlassSpec opticalGlass;
 
@@ -55,6 +55,7 @@ public final class Popover extends AbstractWidgetSpec<Popover> {
             @Nullable Boolean dismissOnOutsidePress,
             @Nullable Boolean dismissOnEscape,
             @Nullable Boolean autoFocus,
+            @Nullable Boolean restoreFocusOnClose,
             @Nullable OpticalGlassSpec opticalGlass
     ) {
         super(modifiers);
@@ -72,6 +73,7 @@ public final class Popover extends AbstractWidgetSpec<Popover> {
         this.dismissOnOutsidePress = dismissOnOutsidePress;
         this.dismissOnEscape = dismissOnEscape;
         this.autoFocus = autoFocus;
+        this.restoreFocusOnClose = restoreFocusOnClose;
         this.opticalGlass = opticalGlass;
     }
 
@@ -80,84 +82,91 @@ public final class Popover extends AbstractWidgetSpec<Popover> {
                                  Supplier<? extends WidgetSpec> content) {
         Objects.requireNonNull(controller, "controller");
         return new Popover(WidgetModifiers.EMPTY, controller, controller.isOpenSignal(),
-                controller::setOpen, anchor, content, null, null, null, null, null, null, null, null, null, null);
+                controller::setOpen, anchor, content, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled popover spec driven by external open state.
     public static Popover controlled(ReadableBooleanSignal open, Consumer<Boolean> onOpenChange,
                                          WidgetSpec anchor, Supplier<? extends WidgetSpec> content) {
         return new Popover(WidgetModifiers.EMPTY, null, open, onOpenChange,
-                anchor, content, null, null, null, null, null, null, null, null, null, null);
+                anchor, content, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected Popover withModifiers(WidgetModifiers next) {
         return new Popover(next, controller, open, onOpenChange, anchor, content, placement, offset,
                 paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, autoFocus, opticalGlass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy with updated placement.
     public Popover placement(PopoverPlacement placement) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content,
                 Objects.requireNonNull(placement, "placement"), offset, paddingInline, paddingBlock,
-                maxWidth, maxHeight, dismissOnOutsidePress, dismissOnEscape, autoFocus, opticalGlass);
+                maxWidth, maxHeight, dismissOnOutsidePress, dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy with updated anchor gap offset.
     public Popover offset(float offset) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, autoFocus, opticalGlass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy with updated card padding.
     public Popover padding(float inline, float block) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, inline, block, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, autoFocus, opticalGlass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy capping popover width.
     public Popover maxWidth(float maxWidth) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, autoFocus, opticalGlass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy capping popover height.
     public Popover maxHeight(float maxHeight) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, autoFocus, opticalGlass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy configuring outside-press dismissal.
     public Popover dismissOnOutsidePress(boolean enabled) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, enabled,
-                dismissOnEscape, autoFocus, opticalGlass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy configuring Escape dismissal.
     public Popover dismissOnEscape(boolean enabled) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                enabled, autoFocus, opticalGlass);
+                enabled, autoFocus, restoreFocusOnClose, opticalGlass);
     }
 
     /// Returns a copy configuring initial panel auto-focus.
     public Popover autoFocus(boolean enabled) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, enabled, opticalGlass);
+                dismissOnEscape, enabled, restoreFocusOnClose, opticalGlass);
+    }
+
+    /// Returns a copy toggling focus restoration to the previous target on dismissal.
+    public Popover restoreFocusOnClose(boolean enabled) {
+        return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
+                offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
+                dismissOnEscape, autoFocus, enabled, opticalGlass);
     }
 
     /// Returns a copy configuring optional optical glass backdrop.
     public Popover opticalGlass(@Nullable OpticalGlassSpec glass) {
         return new Popover(modifiers, controller, open, onOpenChange, anchor, content, placement,
                 offset, paddingInline, paddingBlock, maxWidth, maxHeight, dismissOnOutsidePress,
-                dismissOnEscape, autoFocus, glass);
+                dismissOnEscape, autoFocus, restoreFocusOnClose, glass);
     }
 
     @Override
@@ -172,6 +181,7 @@ public final class Popover extends AbstractWidgetSpec<Popover> {
         if (dismissOnOutsidePress != null) popover.dismissOnOutsidePress(dismissOnOutsidePress);
         if (dismissOnEscape != null) popover.dismissOnEscape(dismissOnEscape);
         if (autoFocus != null) popover.autoFocus(autoFocus);
+        if (restoreFocusOnClose != null) popover.restoreFocusOnClose(restoreFocusOnClose);
         if (opticalGlass != null) popover.opticalGlass(opticalGlass);
         if (controller != null) {
             var ctrl = controller;

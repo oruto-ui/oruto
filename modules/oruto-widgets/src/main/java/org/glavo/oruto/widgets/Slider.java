@@ -125,17 +125,13 @@ public final class Slider extends AbstractWidgetSpec<Slider> {
     protected Widget createWidget() {
         SliderWidget slider;
         if (doubleSource != null) {
-            var s = doubleSource;
-            ReadableSignal<Double> bridged = new ReadableSignal<>() {
-                @Override public Double get() { return s.get(); }
-                @Override public Double peek() { return s.peek(); }
-            };
-            slider = SliderWidget.controlled(min, max, step, bridged, Objects.requireNonNull(onChange));
+            slider = SliderWidget.controlled(min, max, step, doubleSource,
+                    Objects.requireNonNull(onChange)::accept);
         } else if (boxedSource != null) {
             slider = SliderWidget.controlled(min, max, step, boxedSource, Objects.requireNonNull(onChange));
         } else {
             slider = SliderWidget.of(min, max, step, initial);
-            if (onChange != null) slider.onChange(onChange);
+            if (onChange != null) slider.onChange(onChange::accept);
         }
         if (showTicks != null) slider.showTicks(showTicks);
         if (showValueBubble != null) slider.showValueBubble(showValueBubble);

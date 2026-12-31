@@ -2,10 +2,13 @@ package org.glavo.oruto.widgets.editor;
 
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,7 +19,7 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
     private final String initialText;
     /// Optional authoritative signal when controlled.
     private final @Nullable ReadableSignal<String> source;
-    /// Change callback when controlled.
+    /// Change callback when controlled or observing uncontrolled edits.
     private final @Nullable Consumer<String> onChange;
     /// Optional placeholder text.
     private final @Nullable String placeholder;
@@ -28,6 +31,16 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
     private final @Nullable Integer maxRows;
     /// Optional character counter toggle.
     private final @Nullable Boolean showCharacterCount;
+    /// Optional UTF-16 length limit.
+    private final @Nullable Integer maxLength;
+    /// Optional reactive invalid state signal.
+    private final @Nullable ReadableBooleanSignal invalid;
+    /// Optional control density size.
+    private final @Nullable ControlSize size;
+    /// Optional submit-on-Enter toggle.
+    private final @Nullable Boolean submitOnEnter;
+    /// Optional submit callback.
+    private final @Nullable Runnable onSubmit;
 
     /// Full immutable constructor.
     private TextArea(
@@ -39,7 +52,12 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
             @Nullable Boolean readOnly,
             @Nullable Integer minRows,
             @Nullable Integer maxRows,
-            @Nullable Boolean showCharacterCount
+            @Nullable Boolean showCharacterCount,
+            @Nullable Integer maxLength,
+            @Nullable ReadableBooleanSignal invalid,
+            @Nullable ControlSize size,
+            @Nullable Boolean submitOnEnter,
+            @Nullable Runnable onSubmit
     ) {
         super(modifiers);
         this.initialText = Objects.requireNonNull(initialText, "initialText");
@@ -50,59 +68,130 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
         this.minRows = minRows;
         this.maxRows = maxRows;
         this.showCharacterCount = showCharacterCount;
+        this.maxLength = maxLength;
+        this.invalid = invalid;
+        this.size = size;
+        this.submitOnEnter = submitOnEnter;
+        this.onSubmit = onSubmit;
+    }
+
+    /// Creates an empty uncontrolled declarative text area.
+    public static TextArea create() {
+        return of("");
     }
 
     /// Creates an uncontrolled declarative text area seeded with {@code initialText}.
     public static TextArea of(String initialText) {
-        return new TextArea(WidgetModifiers.EMPTY, initialText, null, null, null, null, null, null, null);
+        return new TextArea(WidgetModifiers.EMPTY, initialText, null, null, null, null,
+                null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled declarative text area synchronized with {@code source}.
     public static TextArea controlled(ReadableSignal<String> source, Consumer<String> onChange) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(onChange, "onChange");
-        return new TextArea(WidgetModifiers.EMPTY, "", source, onChange, null, null, null, null, null);
+        return new TextArea(WidgetModifiers.EMPTY, "", source, onChange, null, null,
+                null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected TextArea withModifiers(WidgetModifiers next) {
         return new TextArea(next, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
     }
 
     /// Returns a copy setting placeholder text.
     public TextArea placeholder(@Nullable String placeholder) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
     }
 
     /// Returns a copy toggling read-only editing.
     public TextArea readOnly(boolean enabled) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, enabled,
-                minRows, maxRows, showCharacterCount);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
+    }
+
+    /// Returns a copy setting a fixed visible row count.
+    public TextArea rows(int count) {
+        return autoResize(count, count);
     }
 
     /// Returns a copy configuring automatic row resizing bounds.
     public TextArea autoResize(int minRows, int maxRows) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
     }
 
     /// Returns a copy toggling the character counter footer.
     public TextArea showCharacterCount(boolean enabled) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, enabled);
+                minRows, maxRows, enabled, maxLength, invalid, size, submitOnEnter, onSubmit);
+    }
+
+    /// Returns a copy setting the maximum UTF-16 character length.
+    public TextArea maxLength(int limit) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, limit, invalid, size, submitOnEnter, onSubmit);
+    }
+
+    /// Returns a copy setting static invalid validation state.
+    public TextArea invalid(boolean value) {
+        return invalid(Signal.ofBoolean(value));
+    }
+
+    /// Returns a copy binding reactive invalid validation state.
+    public TextArea invalid(ReadableBooleanSignal signal) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, maxLength, Objects.requireNonNull(signal, "signal"),
+                size, submitOnEnter, onSubmit);
+    }
+
+    /// Returns a copy setting control density size.
+    public TextArea size(ControlSize size) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, maxLength, invalid,
+                Objects.requireNonNull(size, "size"), submitOnEnter, onSubmit);
+    }
+
+    /// Returns a copy controlling whether unmodified Enter submits the field.
+    public TextArea submitOnEnter(boolean enabled) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, enabled, onSubmit);
+    }
+
+    /// Returns a copy registering the submit action.
+    public TextArea onSubmit(Runnable action) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter,
+                Objects.requireNonNull(action, "action"));
+    }
+
+    /// Returns a copy registering a committed edit listener.
+    public TextArea onChange(Consumer<String> listener) {
+        return new TextArea(modifiers, initialText, source, Objects.requireNonNull(listener, "listener"),
+                placeholder, readOnly, minRows, maxRows, showCharacterCount, maxLength, invalid,
+                size, submitOnEnter, onSubmit);
     }
 
     @Override
     protected Widget createWidget() {
-        var area = source != null
-                ? TextAreaWidget.controlled(source, Objects.requireNonNull(onChange))
-                : TextAreaWidget.of(initialText);
+        TextAreaWidget area;
+        if (source != null) {
+            area = TextAreaWidget.controlled(source, Objects.requireNonNull(onChange));
+        } else {
+            area = TextAreaWidget.of(initialText);
+            if (onChange != null) area.onChange(onChange);
+        }
         if (placeholder != null) area.placeholder(placeholder);
         if (readOnly != null) area.readOnly(readOnly);
         if (minRows != null && maxRows != null) area.autoResize(minRows, maxRows);
         if (showCharacterCount != null) area.showCharacterCount(showCharacterCount);
+        if (maxLength != null) area.maxLength(maxLength);
+        if (invalid != null) area.invalid(invalid);
+        if (size != null) area.size(size);
+        if (submitOnEnter != null) area.submitOnEnter(submitOnEnter);
+        if (onSubmit != null) area.onSubmit(onSubmit);
         return area;
     }
 }

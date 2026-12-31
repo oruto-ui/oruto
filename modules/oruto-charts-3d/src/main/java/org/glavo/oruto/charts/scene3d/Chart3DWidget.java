@@ -140,6 +140,7 @@ public final class Chart3DWidget extends ContainerWidget implements OverlayPaint
 
     /// Replaces the initial framing of the attached orbit controller.
     public Chart3DWidget camera(OrbitCameraController controller) {
+        checkMutation();
         Objects.requireNonNull(controller, "controller");
         cameraController
                 .target(controller.target())
@@ -154,6 +155,7 @@ public final class Chart3DWidget extends ContainerWidget implements OverlayPaint
 
     /// Selects hardware GPU 3D rendering (with lazy software fallback) or forces pure-Java software Z-buffering.
     public Chart3DWidget preferHardwareGPU(boolean value) {
+        checkMutation();
         viewport.preferHardwareGPU(value);
         return this;
     }
@@ -165,12 +167,14 @@ public final class Chart3DWidget extends ContainerWidget implements OverlayPaint
 
     /// Registers a listener notified whenever hover ray picking changes.
     public Chart3DWidget onHover(@Nullable Consumer<@Nullable Hover3DInfo> listener) {
+        checkMutation();
         this.hoverListener = listener;
         return this;
     }
 
     /// Enables the PDF export button in the floating ModeBar.
     public Chart3DWidget onExportPDF(@Nullable Consumer<Scene> exporter) {
+        checkMutation();
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

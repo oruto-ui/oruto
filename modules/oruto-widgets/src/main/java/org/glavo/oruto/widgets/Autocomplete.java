@@ -252,12 +252,12 @@ public final class Autocomplete<T> extends AbstractWidgetSpec<Autocomplete<T>> {
         AutocompleteWidget<T> widget;
         if (multiMode) {
             if (itemsSignal != null) {
-                widget = AutocompleteWidget.multiControlled(itemsSignal,
+                widget = AutocompleteWidget.controlledMulti(itemsSignal,
                         Objects.requireNonNull(selectedMulti), Objects.requireNonNull(onMultiChange));
             } else {
                 var list = Objects.requireNonNull(items);
                 widget = selectedMulti != null
-                        ? AutocompleteWidget.multiControlled(list, selectedMulti, Objects.requireNonNull(onMultiChange))
+                        ? AutocompleteWidget.controlledMulti(list, selectedMulti, Objects.requireNonNull(onMultiChange))
                         : AutocompleteWidget.multi(list, Objects.requireNonNull(initialMulti));
             }
         } else if (itemsSignal != null) {

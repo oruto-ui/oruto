@@ -134,12 +134,14 @@ public final class OSKKeyboardWidget extends Component {
 
     /// Sets the callback invoked when the dismiss key is pressed.
     public OSKKeyboardWidget onDismiss(Runnable callback) {
+        checkMutation();
         this.onDismiss = Objects.requireNonNull(callback);
         return this;
     }
 
     /// Replaces the installed input method engines (empty list reverts to {@link DirectOSKInputMethod#INSTANCE}).
     public OSKKeyboardWidget inputMethods(List<OSKInputMethodEngine> nextEngines) {
+        checkMutation();
         Objects.requireNonNull(nextEngines);
         resetComposition();
         engines = nextEngines.isEmpty() ? List.of(DirectOSKInputMethod.INSTANCE) : List.copyOf(nextEngines);
@@ -149,6 +151,7 @@ public final class OSKKeyboardWidget extends Component {
 
     /// Switches the active keyboard layout and resets layer/cursor/shift state.
     public OSKKeyboardWidget setLayout(OSKLayout nextLayout) {
+        checkMutation();
         Objects.requireNonNull(nextLayout);
         if (layout.peek().equals(nextLayout)) {
             return this;

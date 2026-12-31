@@ -12,6 +12,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
@@ -69,57 +70,65 @@ final class WebViewPage {
     }
 
     /// Builds the embedded WebView workbench inside Hybrid & Platform without a duplicate page header.
-    static Widget embed(GalleryState state, PlatformHost host, WindowHostSession session, DemoFonts fonts) {
+    static WidgetSpec embed(GalleryState state, PlatformHost host, WindowHostSession session, DemoFonts fonts) {
         return new WebViewPage(state, host, session).workbench(fonts);
     }
 
-    private Widget workbench(DemoFonts fonts) {
+    private WidgetSpec workbench(DemoFonts fonts) {
         var progress = Signal.computed(() -> {
             state.markdownRevision.get();
             return tasks(state.markdownDocument.snapshot());
         });
-        var badges = row().children(SwitchWidget.of(progress, value -> GalleryComponents.staticBadge(
-                m.wvTaskProgress(value.done(), value.total()), value.done() == value.total() && value.total() > 0
-                        ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.INFORMATIVE)),
+        var badges = row().children(
+                Switch.of(progress, value -> GalleryComponents.staticBadge(
+                        m.wvTaskProgress(value.done(), value.total()), value.done() == value.total() && value.total() > 0
+                                ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.INFORMATIVE)),
                 GalleryComponents.badge(() -> nativeMode.get() && provider != null
                         ? m.wvStatusActive(provider.id())
                         : offscreen != null ? m.wvStatusActive(offscreen.id()) : m.wvModeOsr(), GalleryComponents.Tone.NEUTRAL));
-        var viewport = SwitchWidget.of(nativeMode, nativeView -> {
-            if (nativeView && provider != null) return preview = new MarkdownPreview(provider);
-            preview = offscreen == null ? null : new MarkdownPreview(offscreen);
-            return framed(new OSRViewport(preview));
+        var viewport = Switch.of(nativeMode, nativeView -> {
+            if (nativeView && provider != null) {
+                var p = new MarkdownPreview(provider);
+                preview = p;
+                return () -> p;
+            }
+            var p = offscreen == null ? null : new MarkdownPreview(offscreen);
+            preview = p;
+            return framed(() -> new OSRViewport(p));
         });
-        var split = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
-                new SplitPaneItem(new MarkdownEditor(fonts), 240, Float.POSITIVE_INFINITY, .44f, false),
+        WidgetSpec editor = () -> new MarkdownEditor(fonts);
+        var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+                new SplitPaneItem(editor, 240, Float.POSITIVE_INFINITY, .44f, false),
                 new SplitPaneItem(viewport, 280, Float.POSITIVE_INFINITY, .56f, false)));
-        var horizontal = new EnvironmentProvider(Environment.empty()
-                .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split);
+        var horizontal = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, split);
         var modeRow = row().children(
                 new GalleryComponents.FilterChip(nativeMode, m.wvModeNative(), () -> selectMode(true)),
                 new GalleryComponents.FilterChip(Signal.computed(() -> !nativeMode.get()), m.wvModeOsr(),
                         () -> selectMode(false)),
-                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
+                Flex.grow(1f, Box.create()),
                 badges);
-        var body = FlexWidget.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(modeRow, actionRow(), FlexLayoutData.grow(1).applyTo(horizontal));
-        var content = BoxWidget.create().child(body).style(s -> s.paddingBlock(10));
-        return new LensOverlayStage(content, state.webViewLensVisible);
+        var body = Flex.block(modeRow, actionRow(), Flex.grow(1f, horizontal))
+                .gap(10)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var content = Box.of(body).paddingBlock(10);
+        return () -> new LensOverlayStage(content.materialize(), state.webViewLensVisible);
     }
 
-    private static FlexWidget row() {
-        return FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
+    private static Flex row() {
+        return Flex.inline().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
-    private static Widget framed(Widget content) {
-        var box = BoxWidget.create().clipContent(true).child(content);
-        box.style(s -> s.rounded(14).borderWidth(1)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().border()));
-        return box;
+    private WidgetSpec framed(WidgetSpec content) {
+        return Box.of(content)
+                .clipContent(true)
+                .cornerRadius(14)
+                .borderWidth(BorderWidth.dp(1))
+                .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surface())))
+                .borderColor(Signal.computed(() -> state.theme.get().palette().border()));
     }
 
-    private static ActionButtonWidget action(String label, Runnable run) {
-        return ActionButtonWidget.of(label, run).size(ControlSize.S).variant(ControlVariant.SECONDARY)
+    private static ActionButton action(String label, Runnable run) {
+        return ActionButton.of(label, run).size(ControlSize.S).variant(ControlVariant.SECONDARY)
                 .controlStyle(ControlStyle.OUTLINE);
     }
 
@@ -136,22 +145,22 @@ final class WebViewPage {
         state.statusMessage.set(nativeMode.peek() ? m.wvLensNativeHint() : m.wvLensOsrHint());
     }
 
-    private Widget actionRow() {
-        var context = SwitchWidget.of(nativeMode, nativeView -> {
+    private WidgetSpec actionRow() {
+        var context = Switch.of(nativeMode, nativeView -> {
             var reload = action(m.wvReload(), () -> { if (preview != null) preview.reload(); });
             if (nativeView) return reload;
-            var card = ToggleSwitchWidget.controlled(m.wvOsrOverlay(), overlay, overlay::set);
+            var card = ToggleSwitch.controlled(m.wvOsrOverlay(), overlay, overlay::set);
             if (offscreen != null) return row().children(reload, card);
-            return row().children(ToggleSwitchWidget.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
+            return row().children(ToggleSwitch.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
                     state.webViewOsrAnimating::set), action(m.wvOsrStep(), osr::step), card);
         });
-        var lens = ToggleSwitchWidget.controlled(m.wvSummonLens(), state.webViewLensVisible, on -> {
+        var lens = ToggleSwitch.controlled(m.wvSummonLens(), state.webViewLensVisible, on -> {
             state.webViewLensVisible.set(on);
             if (on) lensHint();
             else state.statusMessage.set("");
         });
         return row().children(action(m.wvResetMd(), state::resetMarkdownSample), context,
-                FlexLayoutData.grow(1).applyTo(BoxWidget.create()), lens);
+                Flex.grow(1f, Box.create()), lens);
     }
 
     @NotNullByDefault
@@ -193,7 +202,7 @@ final class WebViewPage {
                     if (editor.isMounted()) editor.monospace(chain);
                 });
             });
-            return framed(editor);
+            return framed(() -> editor).materialize();
         }
     }
 
@@ -326,15 +335,18 @@ final class WebViewPage {
         }
 
         private Widget buildOverlayPanel() {
-            var title = row().children(FlexLayoutData.grow(1).applyTo(
-                    GalleryComponents.text(m.wvOsrOverlayTitle(), 14, 700, false)),
+            var title = row().children(
+                    Flex.grow(1f, GalleryComponents.text(state.theme, m.wvOsrOverlayTitle(), 14, 700, false)),
                     action("×", () -> overlay.set(false)));
-            var panel = BoxWidget.create().child(FlexWidget.create(FlexDirection.BLOCK).gap(8)
-                    .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title,
-                            GalleryComponents.text(m.wvOsrOverlayBody(), 13, 400, true)));
-            panel.style(s -> s.rounded(12).paddingInline(16).paddingBlock(14)
-                    .bind(StyleKey.SHADOW, () -> Theme.from(panel.environment()).metrics().elevationMd())
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(panel.environment()).palette().surfaceElevated())));
+            var panel = Box.of(Flex.block(title,
+                    GalleryComponents.text(state.theme, m.wvOsrOverlayBody(), 13, 400, true))
+                    .gap(8)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                    .cornerRadius(12)
+                    .padding(16, 14)
+                    .shadow(Signal.computed(() -> state.theme.get().metrics().elevationMd()))
+                    .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surfaceElevated())))
+                    .materialize();
             panel.hitTestPolicy(HitTestPolicy.OPAQUE);
             return panel;
         }

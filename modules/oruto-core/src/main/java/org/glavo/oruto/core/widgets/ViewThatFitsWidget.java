@@ -21,17 +21,6 @@ public final class ViewThatFitsWidget extends ContainerWidget {
     /// Floating-point tolerance avoiding boundary flip jitter.
     private static final float EPSILON = 1e-3f;
 
-    /// Axes checked when testing candidate fit.
-    @NotNullByDefault
-    public enum FitAxes {
-        /// Tests only the current writing mode's inline axis.
-        INLINE,
-        /// Tests only the current writing mode's block axis.
-        BLOCK,
-        /// Tests both inline and block axes.
-        BOTH
-    }
-
     /// Axes evaluated during candidate selection.
     private final FitAxes axes;
     /// Index of the currently active candidate, or {@code -1} before the first layout pass.

@@ -66,9 +66,9 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     /// Controlled expansion state.
     private final ReadableBooleanSignal expanded;
     /// Color tone role.
-    private M3FabWidget.ColorTone tone = M3FabWidget.ColorTone.PRIMARY_CONTAINER;
+    private M3FabColorTone tone = M3FabColorTone.PRIMARY_CONTAINER;
     /// Shadow elevation behavior.
-    private M3FabWidget.ElevationMode elevationMode = M3FabWidget.ElevationMode.STANDARD;
+    private M3FabElevationMode elevationMode = M3FabElevationMode.STANDARD;
     /// Activation callback.
     private final Runnable onClick;
     /// Bounded ripple state.
@@ -152,7 +152,8 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     }
 
     /// Selects the color tone role.
-    public M3ExtendedFabWidget tone(M3FabWidget.ColorTone value) {
+    public M3ExtendedFabWidget tone(M3FabColorTone value) {
+        checkMutation();
         tone = Objects.requireNonNull(value);
         markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.PAINT);
@@ -160,14 +161,15 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     }
 
     /// Selects the elevation behavior.
-    public M3ExtendedFabWidget elevationMode(M3FabWidget.ElevationMode mode) {
+    public M3ExtendedFabWidget elevationMode(M3FabElevationMode mode) {
+        checkMutation();
         elevationMode = Objects.requireNonNull(mode);
         markDirty(DirtyDomain.PAINT);
         return this;
     }
 
     /// Active elevation mode.
-    public M3FabWidget.ElevationMode elevationMode() { return elevationMode; }
+    public M3FabElevationMode elevationMode() { return elevationMode; }
 
     /// Tracks pointer hover across the extended FAB and its children for MD3 elevation and state layers.
     @Override

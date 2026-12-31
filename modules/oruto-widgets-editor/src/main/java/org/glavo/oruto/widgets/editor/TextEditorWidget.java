@@ -170,9 +170,9 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     /// Current insertion limit.
     public int maxLength() { return maxLength; }
     /// Reserves unmodified Enter for submission.
-    public TextEditorWidget submitOnEnter(boolean enabled) { submitOnEnter = enabled; return this; }
+    public TextEditorWidget submitOnEnter(boolean enabled) { checkMutation(); submitOnEnter = enabled; return this; }
     /// Sets the submission callback.
-    public TextEditorWidget onSubmit(Runnable action) { submit = action; return this; }
+    public TextEditorWidget onSubmit(Runnable action) { checkMutation(); submit = action; return this; }
 
     /// Allows deletion even if an external replacement exceeded the limit.
     private boolean exceedsLimit(int first, int last, String text) {

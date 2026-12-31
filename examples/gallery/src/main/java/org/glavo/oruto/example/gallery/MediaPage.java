@@ -1,27 +1,43 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.control.TextInput;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.media.*;
-import org.glavo.oruto.media.spi.*;
-import org.glavo.oruto.spi.dialog.FileDialogRequest;
-import org.glavo.oruto.spi.dialog.FileFilter;
-import org.glavo.oruto.spi.host.PlatformHost;
-import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
-
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.component.BuildContext;
+import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ImageFit;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.media.spi.MediaBackendRegistry;
+import org.glavo.oruto.media.MediaPlayer;
+import org.glavo.oruto.media.MediaPlayerConfig;
+import org.glavo.oruto.media.MediaPlayerWidget;
+import org.glavo.oruto.media.MediaSource;
+import org.glavo.oruto.media.MediaState;
+import org.glavo.oruto.media.MediaTrack;
+import org.glavo.oruto.media.MediaTrackKind;
+import org.glavo.oruto.media.spi.SyntheticMediaBackend;
+import org.glavo.oruto.media.spi.MediaBackendProvider;
+import org.glavo.oruto.spi.dialog.FileDialogRequest;
+import org.glavo.oruto.spi.dialog.FileFilter;
+import org.glavo.oruto.spi.host.PlatformHost;
+import org.glavo.oruto.spi.surface.WindowSurface;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Disclosure;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.example.gallery.GalleryComponents.*;
 
@@ -54,8 +70,8 @@ final class MediaPage extends Component {
     }
 
     /// Centered inline group.
-    private static FlexWidget row() {
-        return FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
+    private static Flex row() {
+        return Flex.inline().gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// A silent PCM timeline allows switching the offline preview to a real audio decoder.
@@ -110,15 +126,18 @@ final class MediaPage extends Component {
                 }
             }
         });
-        var backends = SwitchWidget.of(revision, ignored -> {
-            var items = new java.util.ArrayList<Widget>();
-            items.add(fieldLabel(m.mediaBackend()));
+        var backends = Switch.of(revision, ignored -> {
+            var items = new ArrayList<WidgetSpec>();
+            items.add(fieldLabel(state.theme, m.mediaBackend()));
             items.add(backend(player, preview));
             for (var provider : MediaBackendRegistry.available(host)) items.add(backend(player, provider));
-            return row().children(items.toArray(Widget[]::new));
+            return row().children(items);
         });
-        var modes = row().children(fieldLabel(m.mediaFit()), mode(view, ImageFit.CONTAIN, m.mediaContain()),
-                mode(view, ImageFit.COVER, m.mediaCover()), mode(view, ImageFit.FILL, m.mediaFill()),
+        var modes = row().children(
+                fieldLabel(state.theme, m.mediaFit()),
+                mode(view, ImageFit.CONTAIN, m.mediaContain()),
+                mode(view, ImageFit.COVER, m.mediaCover()),
+                mode(view, ImageFit.FILL, m.mediaFill()),
                 mode(view, ImageFit.NONE, m.mediaNone()));
         var url = styledInput(TextInput.create().placeholder(m.mediaUrl()));
         Runnable open = () -> {
@@ -133,10 +152,10 @@ final class MediaPage extends Component {
                 state.notifyUser(m.mediaUrl());
             }
         };
-        var fields = new java.util.ArrayList<Widget>();
-        fields.add(FlexLayoutData.grow(1).applyTo(url.onSubmit(open)));
-        fields.add(ActionButtonWidget.of(m.mediaOpen(), open));
-        if (probe != null) fields.add(ActionButtonWidget.of(m.mediaFile(), () -> {
+        var fields = new ArrayList<WidgetSpec>();
+        fields.add(Flex.grow(1f, () -> url.onSubmit(open)));
+        fields.add(ActionButton.of(m.mediaOpen(), open));
+        if (probe != null) fields.add(ActionButton.of(m.mediaFile(), () -> {
             @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
             if (dialogs == null) {
                 state.notifyUser(m.dkNoPicker());
@@ -149,18 +168,25 @@ final class MediaPage extends Component {
                 else if (!files.isEmpty()) play(player, MediaSource.of(files.getFirst()));
             }, environment().get(Environment.UI_EXECUTOR));
         }));
-        var inputs = row().children(fields.toArray(Widget[]::new));
-        var content = ColumnWidget.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        var header = pageHeader(m.navMedia(), "640 × 360  ·  30 fps  ·  00:30", ActionButtonWidget.of(m.mediaPreview(), reset));
-        var panel = surfaceCard(ColumnWidget.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(backends, boundText(() -> {
+        var inputs = row().children(fields);
+        var header = pageHeader(state.theme, m.navMedia(), "640 × 360  ·  30 fps  ·  00:30",
+                ActionButton.of(m.mediaPreview(), reset));
+        var panel = surfaceCard(Flex.column(
+                backends,
+                boundText(state.theme, () -> {
                     var caps = player.capabilitiesSignal().get();
                     return player.backendIdSignal().get() + "   ·   " + m.mediaSeek() + flag(caps.seeking())
                             + m.mediaRate() + flag(caps.variablePlaybackRate()) + m.mediaStep() + flag(caps.frameStepping());
-                }, 13, 500, true), modes, inputs));
-        var viewport = BoxWidget.create().height(408).child(view);
-        if (probe == null) return content.children(header, viewport, panel);
-        return content.children(header, viewport, panel, diagnostics(m, probe));
+                }, 13, 500, true),
+                modes,
+                inputs)
+                .gap(10)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH));
+        var viewport = Box.of(() -> view).height(408);
+        var content = probe == null
+                ? Flex.column(header, viewport, panel)
+                : Flex.column(header, viewport, panel, diagnostics(m, probe));
+        return content.gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH).materialize();
     }
 
     /// Human-readable boolean capability.
@@ -180,13 +206,13 @@ final class MediaPage extends Component {
     }
 
     /// Preserves time and play intent across engine handoff.
-    private Widget backend(MediaPlayer player, MediaBackendProvider provider) {
+    private WidgetSpec backend(MediaPlayer player, MediaBackendProvider provider) {
         return new FilterChip(Signal.computed(() -> player.backendIdSignal().get().equals(provider.id())), provider.id(),
                 () -> player.switchBackend(provider));
     }
 
     /// Changes the image transform without reopening the source.
-    private Widget mode(MediaPlayerWidget view, ImageFit value, String title) {
+    private WidgetSpec mode(MediaPlayerWidget view, ImageFit value, String title) {
         return new FilterChip(Signal.computed(() -> fit.get() == value), title, () -> {
             fit.set(value);
             view.fit(value);
@@ -195,19 +221,21 @@ final class MediaPage extends Component {
 
     /// A successful probe refreshes backend discovery without resetting the player.
     /// Wrapped in a collapsed Disclosure so the primary playback view remains uncluttered.
-    private Widget diagnostics(StudioMessages m, Function<String, Probe> action) {
+    private WidgetSpec diagnostics(StudioMessages m, Function<String, Probe> action) {
         var path = styledInput(TextInput.create().placeholder(m.mediaPath()));
         var status = Signal.of(new Probe(true, ""));
-        var apply = ActionButtonWidget.of(m.mediaProbe(), () -> {
+        var apply = ActionButton.of(m.mediaProbe(), () -> {
             var result = action.apply(path.text());
             status.set(result);
             if (result.ok()) revision.set(revision.peek() + 1);
         });
-        var body = ColumnWidget.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row().children(FlexLayoutData.grow(1).applyTo(path), apply),
-                        SwitchWidget.of(status, result -> result.message().isEmpty() ? BoxWidget.create()
-                                : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE)));
-        return surfaceCard(org.glavo.oruto.widgets.DisclosureWidget.of("libmpv · " + m.mediaProbe(), body)
+        var body = Flex.column(
+                row().children(Flex.grow(1f, () -> path), apply),
+                Switch.of(status, result -> result.message().isEmpty() ? Box.create()
+                        : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE)))
+                .gap(8)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        return surfaceCard(Disclosure.of("libmpv · " + m.mediaProbe(), body)
                 .keepMounted(true).initiallyExpanded(false));
     }
 }

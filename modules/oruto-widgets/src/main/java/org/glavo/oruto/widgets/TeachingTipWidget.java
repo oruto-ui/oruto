@@ -68,6 +68,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Sets the heading label.
     public TeachingTipWidget title(String value) {
+        checkMutation();
         title = Objects.requireNonNull(value, "title");
         rebuildCard();
         return this;
@@ -75,6 +76,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Sets the descriptive body text.
     public TeachingTipWidget subtitle(String value) {
+        checkMutation();
         subtitle = Objects.requireNonNull(value, "subtitle");
         rebuildCard();
         return this;
@@ -82,6 +84,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Installs or clears an optional hero header widget.
     public TeachingTipWidget heroContent(@Nullable Widget content) {
+        checkMutation();
         heroContent = content;
         rebuildCard();
         return this;
@@ -89,6 +92,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Installs or clears an optional icon.
     public TeachingTipWidget icon(@Nullable StandardIcon value) {
+        checkMutation();
         icon = value;
         rebuildCard();
         return this;
@@ -96,6 +100,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Sets or clears the target widget this tip anchors to.
     public TeachingTipWidget target(@Nullable Widget widget) {
+        checkMutation();
         target = widget;
         markDirty(DirtyDomain.LAYOUT);
         return this;
@@ -103,6 +108,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Sets the preferred placement relative to {@link #target}.
     public TeachingTipWidget preferredPlacement(PopoverPlacement placement) {
+        checkMutation();
         preferredPlacement = Objects.requireNonNull(placement, "placement");
         markDirty(DirtyDomain.LAYOUT);
         return this;
@@ -115,6 +121,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Controls whether clicking outside dismisses this tip (default {@code false}).
     public TeachingTipWidget lightDismiss(boolean enabled) {
+        checkMutation();
         lightDismiss = enabled;
         return this;
     }

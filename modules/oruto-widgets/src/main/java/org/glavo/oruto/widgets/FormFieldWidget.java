@@ -30,12 +30,18 @@ public final class FormFieldWidget extends Component {
     }
 
     public static FormFieldWidget of(String label, Widget control) { return new FormFieldWidget(label, control); }
-    public FormFieldWidget required(boolean value) { required = value; return this; }
-    public FormFieldWidget trailing(@Nullable Widget accessory) { trailing = accessory; return this; }
-    public FormFieldWidget description(@Nullable String text) { description = text == null ? null : () -> text; return this; }
-    public FormFieldWidget description(Supplier<String> text) { description = text; return this; }
+    /// Marks whether the field displays a required indicator before mounting.
+    public FormFieldWidget required(boolean value) { checkBeforeMount(); required = value; return this; }
+    /// Sets an optional trailing accessory widget before mounting.
+    public FormFieldWidget trailing(@Nullable Widget accessory) { checkBeforeMount(); trailing = accessory; return this; }
+    /// Sets a static helper description before mounting.
+    public FormFieldWidget description(@Nullable String text) { checkBeforeMount(); description = text == null ? null : () -> text; return this; }
+    /// Sets a helper description supplier before mounting.
+    public FormFieldWidget description(Supplier<String> text) { checkBeforeMount(); description = text; return this; }
+    /// Sets a static validation error message before mounting.
     public FormFieldWidget error(@Nullable String message) { return error(Signal.of(message)); }
-    public FormFieldWidget error(ReadableSignal<@Nullable String> message) { error = message; return this; }
+    /// Binds a reactive validation error signal before mounting.
+    public FormFieldWidget error(ReadableSignal<@Nullable String> message) { checkBeforeMount(); error = message; return this; }
 
     /// Keeps form labels accessible on hosts without installed fonts.
     public static Widget caption(Environment env, Supplier<String> text) {

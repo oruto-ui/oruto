@@ -210,4 +210,32 @@ final class TextEditorTest {
         }
     }
 
+    /// Declarative TextEditor binds TextEditorController and stays synchronized with an external text signal.
+    @Test void controllerBindingSelectionAndControlledSync() {
+        var text = org.glavo.oruto.base.reactive.Signal.of("hello");
+        var controller = new org.glavo.oruto.widgets.editor.TextEditorController();
+        var spec = org.glavo.oruto.widgets.editor.TextEditor.controlled(text, text::set)
+                .controller(controller)
+                .monospace(TestFonts.chain());
+        try (var h = host()) {
+            h.mount(spec.materialize());
+            assertTrue(controller.isAttached());
+            controller.select(1, 4);
+            assertEquals(1, controller.selectionStartUTF16(-1));
+            assertEquals(4, controller.selectionEndUTF16(-1));
+            assertFalse(controller.hasPreedit());
+
+            h.runtime().runEventBatch(() -> text.set("world"));
+            h.commit();
+            h.commit();
+            h.runtime().runEventBatch(() -> {
+                controller.requestFocus();
+                controller.select(0, 5);
+            });
+            h.pressKey(PhysicalKey.A, 0, "X");
+            assertEquals("X", text.peek());
+        }
+        assertFalse(controller.isAttached());
+    }
+
 }

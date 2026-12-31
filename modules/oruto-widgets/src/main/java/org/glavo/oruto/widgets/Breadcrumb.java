@@ -13,16 +13,19 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class Breadcrumb extends AbstractWidgetSpec<Breadcrumb> {
     /// Ordered breadcrumb trail items.
     private final @Unmodifiable List<BreadcrumbItem> items;
+    /// Maximum visible items before collapsing middle ancestors.
+    private final int maxVisible;
 
     /// Full immutable constructor.
-    private Breadcrumb(WidgetModifiers modifiers, List<BreadcrumbItem> items) {
+    private Breadcrumb(WidgetModifiers modifiers, List<BreadcrumbItem> items, int maxVisible) {
         super(modifiers);
         this.items = List.copyOf(Objects.requireNonNull(items, "items"));
+        this.maxVisible = maxVisible;
     }
 
     /// Creates a breadcrumb from {@code items}.
     public static Breadcrumb of(List<BreadcrumbItem> items) {
-        return new Breadcrumb(WidgetModifiers.EMPTY, items);
+        return new Breadcrumb(WidgetModifiers.EMPTY, items, Integer.MAX_VALUE);
     }
 
     /// Creates a breadcrumb from varargs {@code items}.
@@ -30,13 +33,20 @@ public final class Breadcrumb extends AbstractWidgetSpec<Breadcrumb> {
         return of(List.of(items));
     }
 
+    /// Returns a copy collapsing middle items when more than {@code count} items are present.
+    public Breadcrumb maxVisible(int count) {
+        return new Breadcrumb(modifiers, items, count < 2 ? Integer.MAX_VALUE : count);
+    }
+
     @Override
     protected Breadcrumb withModifiers(WidgetModifiers next) {
-        return new Breadcrumb(next, items);
+        return new Breadcrumb(next, items, maxVisible);
     }
 
     @Override
     protected Widget createWidget() {
-        return BreadcrumbWidget.of(items);
+        var widget = BreadcrumbWidget.of(items);
+        if (maxVisible != Integer.MAX_VALUE) widget.maxVisible(maxVisible);
+        return widget;
     }
 }

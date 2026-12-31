@@ -25,7 +25,12 @@ public final class BreadcrumbWidget extends Component {
 
     public static BreadcrumbWidget of(List<BreadcrumbItem> items) { return new BreadcrumbWidget(items); }
     public static BreadcrumbWidget of(BreadcrumbItem... items) { return of(List.of(items)); }
-    public BreadcrumbWidget maxVisible(int count) { limit = count < 2 ? Integer.MAX_VALUE : count; return this; }
+    /// Configures the maximum visible items before mounting.
+    public BreadcrumbWidget maxVisible(int count) {
+        checkBeforeMount();
+        limit = count < 2 ? Integer.MAX_VALUE : count;
+        return this;
+    }
     @Override public SemanticRole semanticRole() { return SemanticRole.GROUP; }
 
     @Override protected Widget build(BuildContext cx) {

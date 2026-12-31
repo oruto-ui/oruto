@@ -21,14 +21,14 @@ public final class M3ExtendedFab extends AbstractWidgetSpec<M3ExtendedFab> {
     /// Activation handler.
     private final Runnable onClick;
     /// Optional color tone override.
-    private final @Nullable M3FabWidget.ColorTone tone;
+    private final @Nullable M3FabColorTone tone;
     /// Optional elevation mode override.
-    private final @Nullable M3FabWidget.ElevationMode elevationMode;
+    private final @Nullable M3FabElevationMode elevationMode;
 
     private M3ExtendedFab(WidgetModifiers modifiers, @Nullable WidgetSpec icon, String label,
                           ReadableBooleanSignal expanded, Runnable onClick,
-                          @Nullable M3FabWidget.ColorTone tone,
-                          @Nullable M3FabWidget.ElevationMode elevationMode) {
+                          @Nullable M3FabColorTone tone,
+                          @Nullable M3FabElevationMode elevationMode) {
         super(modifiers);
         this.icon = icon;
         this.label = Objects.requireNonNull(label, "label");
@@ -45,13 +45,13 @@ public final class M3ExtendedFab extends AbstractWidgetSpec<M3ExtendedFab> {
     }
 
     /// Returns a copy selecting a color tone.
-    public M3ExtendedFab tone(M3FabWidget.ColorTone value) {
+    public M3ExtendedFab tone(M3FabColorTone value) {
         return new M3ExtendedFab(modifiers, icon, label, expanded, onClick,
                 Objects.requireNonNull(value, "value"), elevationMode);
     }
 
     /// Returns a copy selecting an elevation mode.
-    public M3ExtendedFab elevationMode(M3FabWidget.ElevationMode value) {
+    public M3ExtendedFab elevationMode(M3FabElevationMode value) {
         return new M3ExtendedFab(modifiers, icon, label, expanded, onClick,
                 tone, Objects.requireNonNull(value, "value"));
     }

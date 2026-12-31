@@ -54,19 +54,19 @@ public final class MediaPlayerWidget extends ContainerWidget {
     public MediaControlsWidget controls() { return controls; }
 
     /// Changes how video fits the viewport.
-    public MediaPlayerWidget fit(ImageFit fit) { video.fit(fit); return this; }
+    public MediaPlayerWidget fit(ImageFit fit) { checkMutation(); video.fit(fit); return this; }
 
     /// Sets frame reconstruction.
-    public MediaPlayerWidget sampling(ImageSampling sampling) { video.sampling(sampling); return this; }
+    public MediaPlayerWidget sampling(ImageSampling sampling) { checkMutation(); video.sampling(sampling); return this; }
 
     /// Sets the letterbox fill.
-    public MediaPlayerWidget background(@Nullable Brush fill) { video.background(fill); return this; }
+    public MediaPlayerWidget background(@Nullable Brush fill) { checkMutation(); video.background(fill); return this; }
 
     /// Sets the image displayed before the first frame.
-    public MediaPlayerWidget poster(@Nullable ImageHandle poster) { video.poster(poster); return this; }
+    public MediaPlayerWidget poster(@Nullable ImageHandle poster) { checkMutation(); video.poster(poster); return this; }
 
     /// Allows pausing on the last unmount.
-    public MediaPlayerWidget pauseOnUnmount(boolean pause) { video.pauseOnUnmount(pause); return this; }
+    public MediaPlayerWidget pauseOnUnmount(boolean pause) { checkMutation(); video.pauseOnUnmount(pause); return this; }
 
     /// Collapses the toolbar and its hit targets.
     public MediaPlayerWidget showControls(boolean show) {

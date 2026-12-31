@@ -6,11 +6,13 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.text.unicode.UnicodeProperties;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ModalWidget;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Modal;
+import org.glavo.oruto.widgets.ModalController;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -42,9 +44,13 @@ final class WasmFontPicker {
     final Signal<@Nullable Widget> active = Signal.of(null);
     /// Content for the current trigger.
     private @Nullable Widget content;
+    /// Inline substitute controller for the host popup.
+    final ModalController modalController = new ModalController();
     /// Inline substitute for the host popup.
-    final ModalWidget modal = ModalWidget.of(() -> Objects.requireNonNull(content)).framed(false)
-            .maxWidth(360).maxHeight(408);
+    final Modal modal = Modal.of(modalController, () -> () -> Objects.requireNonNull(content))
+            .framed(false)
+            .maxWidth(360)
+            .maxHeight(408);
 
     /// Reuses the initial font and the same authorized snapshot throughout the window's lifetime.
     private final WasmFontCatalog catalog;
@@ -186,26 +192,26 @@ final class WasmFontPicker {
     void open(Widget owner, FontPicker.Mode mode, ReadableSignal<String> selected, Consumer<String> onSelect) {
         var view = FontPicker.buildPopupContent(state, fonts, mode, selected,
                 name -> select(mode, selected, onSelect, name), () -> load(onSelect),
-                accessButton(), modal::close, () -> session.runtime().scheduleAfterCommit(() -> {
+                accessButton(), modalController::close, () -> session.runtime().scheduleAfterCommit(() -> {
                     if (active.peek() == owner) {
                         active.set(null);
                         content = null;
                     }
                 }));
-        content = BoxWidget.create().size(360, 408).child(view.root());
+        content = Box.of(() -> view.root()).size(360, 408).materialize();
         active.set(owner);
-        modal.title(state.messages().menuFont()).open();
+        modalController.open();
     }
 
     /// Optional access is always initiated by a user gesture in the picker.
     private @Nullable Widget accessButton() {
         if (!catalog.canRequestAccess()) return null;
-        return SwitchWidget.of(Signal.computed(() -> {
+        return Switch.of(Signal.computed(() -> {
             state.fontCatalogRevision.get();
             if (!catalog.canRequestAccess()) return "";
             return retry.get() ? state.messages().fontAccessRetry() : state.messages().fontAccess();
-        }), label -> label.isEmpty() ? BoxWidget.create() : ActionButtonWidget.of(label, this::requestAccess)
-                .size(ControlSize.S).variant(ControlVariant.ACCENT));
+        }), label -> label.isEmpty() ? Box.create() : ActionButton.of(label, this::requestAccess)
+                .size(ControlSize.S).variant(ControlVariant.ACCENT)).materialize();
     }
 
     /// Publishes a grant without remounting the gallery or losing manually imported fonts.

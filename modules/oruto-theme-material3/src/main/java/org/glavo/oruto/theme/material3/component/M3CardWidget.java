@@ -41,19 +41,8 @@ import org.jetbrains.annotations.Nullable;
 public final class M3CardWidget extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
     /// Fractional hover elevation in logical dp.
     private final SpringDriver lift = Material3MotionScheme.springDriver();
-    /// Visual emphasis variants defined by Material Design 3.
-    @NotNullByDefault
-    public enum Variant {
-        /// Low tonal surface with Level 1 shadow.
-        ELEVATED,
-        /// Highest tonal container surface without border.
-        FILLED,
-        /// Surface background with `1dp` `outlineVariant` border.
-        OUTLINED
-    }
-
     /// Card visual style.
-    private final Variant variant;
+    private final M3CardVariant variant;
     /// Optional content child placed inside card padding.
     private final @Nullable Widget content;
     /// Optional click handler enabling focus, keyboard activation, state layer, and ripple.
@@ -74,7 +63,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     private final BooleanSignal pressed = Signal.ofBoolean(false);
 
     /// Constructs a card with the given [variant] and optional content child.
-    public M3CardWidget(Variant variant, @Nullable Widget content) {
+    public M3CardWidget(M3CardVariant variant, @Nullable Widget content) {
         this.variant = Objects.requireNonNull(variant);
         this.content = content;
         style(s -> s
@@ -93,9 +82,9 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
                         case OUTLINED -> colors.surface();
                     });
                 })
-                .bind(StyleKey.BORDER_WIDTH, () -> this.variant == Variant.OUTLINED ? 1f : 0f)
+                .bind(StyleKey.BORDER_WIDTH, () -> this.variant == M3CardVariant.OUTLINED ? 1f : 0f)
                 .bind(StyleKey.BORDER_COLOR, () -> {
-                    if (this.variant != Variant.OUTLINED) return Color.TRANSPARENT;
+                    if (this.variant != M3CardVariant.OUTLINED) return Color.TRANSPARENT;
                     var colors = Material3Tokens.from(environment()).colors();
                     if (M3Typography.isEffectivelyDisabled(this)) {
                         return M3StateLayer.overlayColor(colors.outline(), M3StateLayer.DISABLED_CONTAINER_ALPHA);
@@ -156,16 +145,17 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     }
 
     /// Creates an elevated MD3 card wrapping [content].
-    public static M3CardWidget elevated(Widget content) { return new M3CardWidget(Variant.ELEVATED, content); }
+    public static M3CardWidget elevated(Widget content) { return new M3CardWidget(M3CardVariant.ELEVATED, content); }
 
     /// Creates a filled MD3 card wrapping [content].
-    public static M3CardWidget filled(Widget content) { return new M3CardWidget(Variant.FILLED, content); }
+    public static M3CardWidget filled(Widget content) { return new M3CardWidget(M3CardVariant.FILLED, content); }
 
     /// Creates an outlined MD3 card wrapping [content].
-    public static M3CardWidget outlined(Widget content) { return new M3CardWidget(Variant.OUTLINED, content); }
+    public static M3CardWidget outlined(Widget content) { return new M3CardWidget(M3CardVariant.OUTLINED, content); }
 
     /// Sets inner padding in logical units.
     public M3CardWidget padding(float horizontal, float vertical) {
+        checkMutation();
         paddingX = Math.max(0f, horizontal);
         paddingY = Math.max(0f, vertical);
         markDirty(DirtyDomain.LAYOUT);
@@ -174,6 +164,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
 
     /// Overrides the corner radius (`< 0` restores `shapes.medium()`).
     public M3CardWidget cornerRadius(float radius) {
+        checkMutation();
         cornerRadius = radius;
         markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.PAINT);
@@ -182,6 +173,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
 
     /// Installs an activation callback making the card interactive and keyboard-focusable.
     public M3CardWidget onClick(@Nullable Runnable action) {
+        checkMutation();
         onClick = action;
         focusable(action != null);
         markDirty(DirtyDomain.STYLE);
@@ -191,7 +183,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     }
 
     /// Active card style variant.
-    public Variant variant() { return variant; }
+    public M3CardVariant variant() { return variant; }
 
     /// Resolves the active corner radius before clamping to half the box extent.
     private float resolveRadius() {
@@ -223,7 +215,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
         boolean disabled = M3Typography.isEffectivelyDisabled(this);
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         var shape = RoundedRect.of(bounds, radii);
-        if (variant == Variant.ELEVATED) {
+        if (variant == M3CardVariant.ELEVATED) {
             if (disabled || onClick == null) {
                 Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_1, 1f);
             } else {

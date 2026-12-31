@@ -10,6 +10,8 @@ import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Surface;
+import org.glavo.oruto.theme.fluent2.component.Fluent2SurfaceKind;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Applies Fluent 2 in-app Acrylic backdrop blur with automatic solid-color fallback when the window is

@@ -11,7 +11,6 @@ import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.WidgetSpec;
-import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BorderWidth;
@@ -34,7 +33,8 @@ import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Tooltip;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
-import org.glavo.oruto.widgets.editor.TextEditorWidget;
+import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorController;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -50,7 +50,7 @@ final class ComposerBarView implements View {
             BooleanSupplier onTryPasteClipboardImage,
             Consumer<Widget> onToggleEmoji,
             Consumer<Widget> onToggleCaptureOptions,
-            Consumer<TextEditorWidget> onEditorCreated
+            TextEditorController editorController
     ) {}
 
     /// Reactive theme signal.
@@ -90,7 +90,28 @@ final class ComposerBarView implements View {
     @Override
     public WidgetSource build(BuildContext cx) {
         var toolbar = buildToolbar(vertical);
-        var editorSpec = new ComposerEditorSpec(composerDoc, callbacks);
+        var ctrl = callbacks.editorController();
+        var editorSpec = TextEditor.of(composerDoc)
+                .controller(ctrl)
+                .showLineNumbers(false)
+                .chromeless(true)
+                .onKeyCapturing(keyCx -> {
+                    var e = keyCx.event();
+                    if (e.action() != KeyAction.DOWN) return;
+                    int mods = e.modifiersMask();
+                    boolean shift = (mods & 1) != 0;
+                    boolean ctrlOrMeta = (mods & (2 | 8)) != 0;
+                    if (e.physicalKey() == PhysicalKey.ENTER && !shift && !ctrlOrMeta && !ctrl.hasPreedit()) {
+                        callbacks.onSubmit().run();
+                        keyCx.preventDefault();
+                        keyCx.stopPropagation();
+                    } else if (e.physicalKey() == PhysicalKey.V && ctrlOrMeta && !ctrl.hasPreedit()) {
+                        if (callbacks.onTryPasteClipboardImage().getAsBoolean()) {
+                            keyCx.preventDefault();
+                            keyCx.stopPropagation();
+                        }
+                    }
+                });
         var sendBtn = ActionButton.of(messages.btnSend(), callbacks.onSubmit())
                 .size(ControlSize.S)
                 .variant(ControlVariant.ACCENT)
@@ -218,33 +239,5 @@ final class ComposerBarView implements View {
                     }
                     return ScrollView.horizontal(Flex.inline(chips).gap(8f));
                 }));
-    }
-
-    /// Leaf spec hosting the shared chromeless {@link TextEditorWidget} with Enter-to-send and image paste hooks.
-    @NotNullByDefault
-    private record ComposerEditorSpec(PieceTableDocument doc, Callbacks callbacks) implements WidgetSpec {
-        @Override
-        public Widget materialize() {
-            var editor = new TextEditorWidget(doc).showLineNumbers(false).chromeless(true);
-            callbacks.onEditorCreated().accept(editor);
-            editor.onKey(EventPhase.CAPTURING, cx -> {
-                var e = cx.event();
-                if (e.action() != KeyAction.DOWN) return;
-                int mods = e.modifiersMask();
-                boolean shift = (mods & 1) != 0;
-                boolean ctrlOrMeta = (mods & (2 | 8)) != 0;
-                if (e.physicalKey() == PhysicalKey.ENTER && !shift && !ctrlOrMeta && !editor.hasPreedit()) {
-                    callbacks.onSubmit().run();
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                } else if (e.physicalKey() == PhysicalKey.V && ctrlOrMeta && !editor.hasPreedit()) {
-                    if (callbacks.onTryPasteClipboardImage().getAsBoolean()) {
-                        cx.preventDefault();
-                        cx.stopPropagation();
-                    }
-                }
-            });
-            return editor;
-        }
     }
 }

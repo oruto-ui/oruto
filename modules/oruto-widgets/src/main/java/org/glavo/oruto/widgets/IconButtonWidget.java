@@ -67,27 +67,51 @@ public final class IconButtonWidget extends FormControl<IconButtonWidget> {
         return new IconButtonWidget(painter, name, action);
     }
     /// Sets the command color.
-    public IconButtonWidget variant(ControlVariant value) { variant = value; markDirty(DirtyDomain.PAINT); return this; }
+    public IconButtonWidget variant(ControlVariant value) { checkMutation(); variant = value; markDirty(DirtyDomain.PAINT); return this; }
     /// Sets the surface treatment.
-    public IconButtonWidget controlStyle(ControlStyle value) { treatment = value; markDirty(DirtyDomain.PAINT); return this; }
+    public IconButtonWidget controlStyle(ControlStyle value) { checkMutation(); treatment = value; markDirty(DirtyDomain.PAINT); return this; }
     /// Sets the square target size.
-    public IconButtonWidget size(ControlSize value) { size = value; markDirty(DirtyDomain.LAYOUT); return this; }
+    public IconButtonWidget size(ControlSize value) { checkMutation(); size = value; markDirty(DirtyDomain.LAYOUT); return this; }
     /// Sets the surface shape.
-    public IconButtonWidget shape(IconButtonShape value) { shape = value; markDirty(DirtyDomain.PAINT); return this; }
+    public IconButtonWidget shape(IconButtonShape value) { checkMutation(); shape = value; markDirty(DirtyDomain.PAINT); return this; }
     /// Configures constant selection.
     public IconButtonWidget selected(boolean value) { return selected(Signal.of(value)); }
     /// Binds a selected highlight.
-    public IconButtonWidget selected(ReadableSignal<Boolean> value) { selected = value; return this; }
+    public IconButtonWidget selected(ReadableSignal<Boolean> value) { checkMutation(); selected = value; markDirty(DirtyDomain.PAINT); return this; }
+    /// Binds an unboxed selected highlight.
+    public IconButtonWidget selected(ReadableBooleanSignal value) {
+        return selected(new ReadableSignal<>() {
+            @Override public Boolean get() { return value.get(); }
+            @Override public Boolean peek() { return value.peek(); }
+        });
+    }
+    /// Shows a static notification dot.
+    public IconButtonWidget badgeDot(boolean visible, Tone tone) {
+        return badgeDot(Signal.of(visible), tone);
+    }
     /// Shows a dot instead of a count.
     public IconButtonWidget badgeDot(ReadableSignal<Boolean> visible, Tone tone) {
-        dot = visible; count = null; badge = tone; return this;
+        checkMutation();
+        dot = visible; count = null; badge = tone; markDirty(DirtyDomain.PAINT); return this;
+    }
+    /// Shows an unboxed reactive dot instead of a count.
+    public IconButtonWidget badgeDot(ReadableBooleanSignal visible, Tone tone) {
+        return badgeDot(new ReadableSignal<>() {
+            @Override public Boolean get() { return visible.get(); }
+            @Override public Boolean peek() { return visible.peek(); }
+        }, tone);
+    }
+    /// Shows a static positive count up to 99+.
+    public IconButtonWidget badgeCount(int value, Tone tone) {
+        return badgeCount(Signal.ofInt(value), tone);
     }
     /// Shows positive counts up to 99+.
     public IconButtonWidget badgeCount(ReadableIntSignal value, Tone tone) {
-        count = value; dot = null; badge = tone; return this;
+        checkMutation();
+        count = value; dot = null; badge = tone; markDirty(DirtyDomain.PAINT); return this;
     }
     /// Changes the command.
-    public IconButtonWidget onClick(Runnable value) { action = value; return this; }
+    public IconButtonWidget onClick(Runnable value) { checkMutation(); action = value; return this; }
 
     /// Painter for the current icon, including any live glyph binding.
     public IconPainter painter() { return painter; }

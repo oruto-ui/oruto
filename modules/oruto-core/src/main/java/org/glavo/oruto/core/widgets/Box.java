@@ -36,6 +36,11 @@ public final class Box extends AbstractWidgetSpec<Box> {
             null, null, null, null, null, null, false, null
     );
 
+    /// Returns an empty box spec (alias of {@link #EMPTY}).
+    public static Box create() {
+        return EMPTY;
+    }
+
     /// Optional single child spec.
     private final @Nullable WidgetSpec child;
     /// Optional explicit width slot.

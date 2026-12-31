@@ -2,13 +2,18 @@ package org.glavo.oruto.widgets.collection;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.data.ListDeltaSource;
+import org.glavo.oruto.core.scroll.ScrollBehavior;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.scroll.ScrollPhysics;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.core.widgets.ScrollBarPolicy;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -42,6 +47,18 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
     private final @Nullable SortSpec sortBy;
     /// Optional multi-column initial sort specifications.
     private final @Nullable @Unmodifiable List<SortSpec> sortSpecs;
+    /// Optional scrollbar visibility policies.
+    private final @Nullable ScrollBarPolicy verticalScrollBarPolicy, horizontalScrollBarPolicy;
+    /// Optional scroll behavior override.
+    private final @Nullable ScrollBehavior behavior;
+    /// Optional column reorder listener.
+    private final @Nullable Consumer<@Unmodifiable List<String>> onColumnOrderChange;
+    /// Optional column resize listener.
+    private final @Nullable BiConsumer<String, Float> onColumnWidthChange;
+    /// Optional inline edit commit-on-blur policy.
+    private final @Nullable Boolean commitOnBlur;
+    /// Optional multi-level grouped header layout.
+    private final @Nullable GroupedHeaderLayout<T> groupedHeader;
 
     /// Full immutable constructor.
     private VirtualTable(
@@ -57,7 +74,14 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
             @Nullable ScrollController horizontalController,
             @Nullable ScrollController verticalController,
             @Nullable SortSpec sortBy,
-            @Nullable @Unmodifiable List<SortSpec> sortSpecs
+            @Nullable @Unmodifiable List<SortSpec> sortSpecs,
+            @Nullable ScrollBarPolicy verticalScrollBarPolicy,
+            @Nullable ScrollBarPolicy horizontalScrollBarPolicy,
+            @Nullable ScrollBehavior behavior,
+            @Nullable Consumer<@Unmodifiable List<String>> onColumnOrderChange,
+            @Nullable BiConsumer<String, Float> onColumnWidthChange,
+            @Nullable Boolean commitOnBlur,
+            @Nullable GroupedHeaderLayout<T> groupedHeader
     ) {
         super(modifiers);
         this.deltaSource = deltaSource;
@@ -72,6 +96,13 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
         this.verticalController = verticalController;
         this.sortBy = sortBy;
         this.sortSpecs = sortSpecs;
+        this.verticalScrollBarPolicy = verticalScrollBarPolicy;
+        this.horizontalScrollBarPolicy = horizontalScrollBarPolicy;
+        this.behavior = behavior;
+        this.onColumnOrderChange = onColumnOrderChange;
+        this.onColumnWidthChange = onColumnWidthChange;
+        this.commitOnBlur = commitOnBlur;
+        this.groupedHeader = groupedHeader;
     }
 
     /// Creates a spec backed by an incremental {@link ListDeltaSource}.
@@ -81,7 +112,8 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
             List<TableColumn<T>> columns
     ) {
         return new VirtualTable<>(WidgetModifiers.EMPTY, Objects.requireNonNull(source, "source"),
-                null, keyExtractor, columns, null, null, null, null, null, null, null, null);
+                null, keyExtractor, columns, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null);
     }
 
     /// Creates a spec backed by a snapshot {@link ReadableSignal}.
@@ -91,70 +123,155 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
             List<TableColumn<T>> columns
     ) {
         return new VirtualTable<>(WidgetModifiers.EMPTY, null, Objects.requireNonNull(items, "items"),
-                keyExtractor, columns, null, null, null, null, null, null, null, null);
+                keyExtractor, columns, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null);
     }
 
     @Override
     protected VirtualTable<T> withModifiers(WidgetModifiers next) {
         return new VirtualTable<>(next, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
-                sortBy, sortSpecs);
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy binding a caller-owned {@link SelectionModel}.
     public VirtualTable<T> selection(@Nullable SelectionModel<Object> selection) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
-                sortBy, sortSpecs);
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy configuring fixed or variable {@link RowExtentPolicy}.
     public VirtualTable<T> rowExtentPolicy(RowExtentPolicy<T> policy) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, Objects.requireNonNull(policy, "policy"), headerHeight, overscanExtent,
-                horizontalController, verticalController, sortBy, sortSpecs);
+                horizontalController, verticalController, sortBy, sortSpecs,
+                verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy configuring the fixed header bar height.
     public VirtualTable<T> headerHeight(float headerHeight) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
-                sortBy, sortSpecs);
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy configuring vertical overscan realization distance.
     public VirtualTable<T> overscanExtent(float overscanExtent) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
-                sortBy, sortSpecs);
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy binding a horizontal {@link ScrollController}.
     public VirtualTable<T> horizontalController(@Nullable ScrollController controller) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, controller, verticalController,
-                sortBy, sortSpecs);
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy binding a vertical {@link ScrollController}.
     public VirtualTable<T> verticalController(@Nullable ScrollController controller) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, controller,
-                sortBy, sortSpecs);
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy configuring an initial single-column {@link SortSpec}.
     public VirtualTable<T> sortBy(SortSpec spec) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
-                Objects.requireNonNull(spec, "spec"), null);
+                Objects.requireNonNull(spec, "spec"), null, verticalScrollBarPolicy, horizontalScrollBarPolicy,
+                behavior, onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
     }
 
     /// Returns a copy configuring multi-column {@link SortSpec}s.
     public VirtualTable<T> sortBy(List<SortSpec> specs) {
         return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
                 selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
-                null, List.copyOf(Objects.requireNonNull(specs, "specs")));
+                null, List.copyOf(Objects.requireNonNull(specs, "specs")),
+                verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy setting both scrollbar visibility policies.
+    public VirtualTable<T> scrollBarPolicy(ScrollBarPolicy policy) {
+        Objects.requireNonNull(policy, "policy");
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, policy, policy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy setting the vertical scrollbar visibility policy.
+    public VirtualTable<T> verticalScrollBarPolicy(ScrollBarPolicy policy) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, Objects.requireNonNull(policy, "policy"), horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy setting the horizontal scrollbar visibility policy.
+    public VirtualTable<T> horizontalScrollBarPolicy(ScrollBarPolicy policy) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, verticalScrollBarPolicy, Objects.requireNonNull(policy, "policy"), behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy configuring scroll behavior.
+    public VirtualTable<T> behavior(ScrollBehavior behavior) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy,
+                Objects.requireNonNull(behavior, "behavior"),
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy updating scroll boundary and coasting physics.
+    public VirtualTable<T> physics(ScrollPhysics physics) {
+        return behavior((behavior == null ? ScrollBehavior.DEFAULT : behavior)
+                .withPhysics(Objects.requireNonNull(physics, "physics")));
+    }
+
+    /// Returns a copy observing column order changes.
+    public VirtualTable<T> onColumnOrderChange(@Nullable Consumer<@Unmodifiable List<String>> listener) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                listener, onColumnWidthChange, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy observing column width changes.
+    public VirtualTable<T> onColumnWidthChange(@Nullable BiConsumer<String, Float> listener) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, listener, commitOnBlur, groupedHeader);
+    }
+
+    /// Returns a copy configuring whether inline edits commit on focus loss.
+    public VirtualTable<T> commitOnBlur(boolean enabled) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, enabled, groupedHeader);
+    }
+
+    /// Returns a copy installing a multi-level grouped column header layout.
+    public VirtualTable<T> groupedHeader(GroupedHeaderLayout<T> headerLayout) {
+        return new VirtualTable<>(modifiers, deltaSource, snapshotSource, keyExtractor, columns,
+                selection, rowExtentPolicy, headerHeight, overscanExtent, horizontalController, verticalController,
+                sortBy, sortSpecs, verticalScrollBarPolicy, horizontalScrollBarPolicy, behavior,
+                onColumnOrderChange, onColumnWidthChange, commitOnBlur,
+                Objects.requireNonNull(headerLayout, "headerLayout"));
     }
 
     @Override
@@ -169,6 +286,13 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
         if (overscanExtent != null) table.overscanExtent(overscanExtent);
         if (horizontalController != null) table.horizontalController(horizontalController);
         if (verticalController != null) table.verticalController(verticalController);
+        if (verticalScrollBarPolicy != null) table.verticalScrollBarPolicy(verticalScrollBarPolicy);
+        if (horizontalScrollBarPolicy != null) table.horizontalScrollBarPolicy(horizontalScrollBarPolicy);
+        if (behavior != null) table.behavior(behavior);
+        if (onColumnOrderChange != null) table.onColumnOrderChange(onColumnOrderChange);
+        if (onColumnWidthChange != null) table.onColumnWidthChange(onColumnWidthChange);
+        if (commitOnBlur != null) table.commitOnBlur(commitOnBlur);
+        if (groupedHeader != null) table.groupedHeader(groupedHeader);
         if (sortBy != null) table.sortBy(sortBy);
         else if (sortSpecs != null) table.sortBy(sortSpecs);
         return table;

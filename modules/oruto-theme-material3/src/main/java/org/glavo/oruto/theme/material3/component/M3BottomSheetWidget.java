@@ -14,6 +14,7 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.widgets.SheetWidget;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -48,7 +49,8 @@ public final class M3BottomSheetWidget extends ContainerWidget {
                         Objects.requireNonNull(content, "content"),
                         Objects.requireNonNull(detent, "detent"),
                         Objects.requireNonNull(onDetentChange, "onDetentChange"))
-                .detents(List.of(PresentationDetent.MEDIUM, PresentationDetent.LARGE));
+                .detents(List.of(PresentationDetent.MEDIUM, PresentationDetent.LARGE))
+                .surfaceCornerRadius(28f);
         if (mode == Mode.STANDARD) {
             this.sheet.largestUndimmedDetent(PresentationDetent.LARGE);
         }
@@ -129,6 +131,14 @@ public final class M3BottomSheetWidget extends ContainerWidget {
     @Override
     public boolean isOverlay() {
         return mode == Mode.MODAL && sheet.isOverlay();
+    }
+
+    /// Applies the active MD3 extraLarge surface corner token once mounted outside layout.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        float radius = Material3Tokens.from(environment()).shapes().extraLarge();
+        sheet.surfaceCornerRadius(radius);
     }
 
     @Override

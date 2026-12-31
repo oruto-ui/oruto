@@ -14,8 +14,6 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.scene.Path;
-import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.ThemedControl;
 import org.glavo.oruto.widgets.Tone;
@@ -184,62 +182,34 @@ final class M3Drawing {
         };
     }
 
-    /// Draws a pure-vector checkmark centered inside `box`.
+    /// Draws a checkmark centered inside {@code box} using {@link VectorIcons}.
     static void drawCheckmark(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        var path = Path.builder();
-        path.moveTo(box.x() + box.width() * 0.18f, box.y() + box.height() * 0.52f);
-        path.lineTo(box.x() + box.width() * 0.42f, box.y() + box.height() * 0.76f);
-        path.lineTo(box.x() + box.width() * 0.84f, box.y() + box.height() * 0.26f);
-        canvas.strokePath(path.build(), Stroke.width(strokeWidth).capRound().joinRound(), Brush.solid(color));
+        VectorIcons.paint(canvas, StandardIcon.CHECK, box, color, strokeWidth);
     }
 
-    /// Draws a pure-vector horizontal minus/indeterminate bar centered inside `box`.
+    /// Draws a horizontal minus/indeterminate bar centered inside {@code box} using {@link VectorIcons}.
     static void drawMinus(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        var path = Path.builder();
-        path.moveTo(box.x() + box.width() * 0.20f, box.centerY());
-        path.lineTo(box.x() + box.width() * 0.80f, box.centerY());
-        canvas.strokePath(path.build(), Stroke.width(strokeWidth).capRound(), Brush.solid(color));
+        VectorIcons.paint(canvas, StandardIcon.MINUS, box, color, strokeWidth);
     }
 
-    /// Draws a pure-vector close (X) icon centered inside `box`.
+    /// Draws a close (X) icon centered inside {@code box} using {@link VectorIcons}.
     static void drawClose(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        var path = Path.builder();
-        float x0 = box.x() + box.width() * 0.22f;
-        float x1 = box.x() + box.width() * 0.78f;
-        float y0 = box.y() + box.height() * 0.22f;
-        float y1 = box.y() + box.height() * 0.78f;
-        path.moveTo(x0, y0);
-        path.lineTo(x1, y1);
-        path.moveTo(x1, y0);
-        path.lineTo(x0, y1);
-        canvas.strokePath(path.build(), Stroke.width(strokeWidth).capRound(), Brush.solid(color));
+        VectorIcons.paint(canvas, StandardIcon.CLOSE, box, color, strokeWidth);
     }
 
-    /// Draws a pure-vector downward chevron inside `box`.
+    /// Draws a downward chevron inside {@code box} using {@link VectorIcons}.
     static void drawChevronDown(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        var path = Path.builder();
-        path.moveTo(box.x() + box.width() * 0.22f, box.y() + box.height() * 0.36f);
-        path.lineTo(box.centerX(), box.y() + box.height() * 0.66f);
-        path.lineTo(box.x() + box.width() * 0.78f, box.y() + box.height() * 0.36f);
-        canvas.strokePath(path.build(), Stroke.width(strokeWidth).capRound().joinRound(), Brush.solid(color));
+        VectorIcons.paint(canvas, StandardIcon.CHEVRON_DOWN, box, color, strokeWidth);
     }
 
-    /// Draws a pure-vector upward chevron inside `box`.
+    /// Draws an upward chevron inside {@code box} using {@link VectorIcons}.
     static void drawChevronUp(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        var path = Path.builder();
-        path.moveTo(box.x() + box.width() * 0.22f, box.y() + box.height() * 0.64f);
-        path.lineTo(box.centerX(), box.y() + box.height() * 0.34f);
-        path.lineTo(box.x() + box.width() * 0.78f, box.y() + box.height() * 0.64f);
-        canvas.strokePath(path.build(), Stroke.width(strokeWidth).capRound().joinRound(), Brush.solid(color));
+        VectorIcons.paint(canvas, StandardIcon.CHEVRON_UP, box, color, strokeWidth);
     }
 
-    /// Draws a pure-vector right-pointing chevron inside `box`.
+    /// Draws a right-pointing chevron inside {@code box} using {@link VectorIcons}.
     static void drawChevronRight(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        var path = Path.builder();
-        path.moveTo(box.x() + box.width() * 0.36f, box.y() + box.height() * 0.22f);
-        path.lineTo(box.x() + box.width() * 0.66f, box.centerY());
-        path.lineTo(box.x() + box.width() * 0.36f, box.y() + box.height() * 0.78f);
-        canvas.strokePath(path.build(), Stroke.width(strokeWidth).capRound().joinRound(), Brush.solid(color));
+        VectorIcons.paint(canvas, StandardIcon.CHEVRON_RIGHT, box, color, strokeWidth);
     }
 
     /// Chooses readable foreground ink on top of an opaque solid badge fill.

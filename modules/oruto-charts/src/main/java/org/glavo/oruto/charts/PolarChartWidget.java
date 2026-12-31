@@ -71,6 +71,7 @@ public final class PolarChartWidget extends Widget implements OverlayPainter {
     }
 
     public PolarChartWidget onExportPDF(@Nullable Consumer<Scene> exporter) {
+        checkMutation();
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

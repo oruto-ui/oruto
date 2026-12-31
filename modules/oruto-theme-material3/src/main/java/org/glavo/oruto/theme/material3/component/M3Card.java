@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class M3Card extends AbstractWidgetSpec<M3Card> {
     /// Card visual style.
-    private final M3CardWidget.Variant variant;
+    private final M3CardVariant variant;
     /// Optional content spec placed inside card padding.
     private final @Nullable WidgetSpec content;
     /// Optional click handler.
@@ -24,7 +24,7 @@ public final class M3Card extends AbstractWidgetSpec<M3Card> {
     /// Optional corner radius override.
     private final @Nullable Float cornerRadius;
 
-    private M3Card(WidgetModifiers modifiers, M3CardWidget.Variant variant, @Nullable WidgetSpec content,
+    private M3Card(WidgetModifiers modifiers, M3CardVariant variant, @Nullable WidgetSpec content,
                    @Nullable Runnable onClick, @Nullable Float paddingX, @Nullable Float paddingY,
                    @Nullable Float cornerRadius) {
         super(modifiers);
@@ -38,24 +38,24 @@ public final class M3Card extends AbstractWidgetSpec<M3Card> {
 
     /// Creates an elevated Material 3 card spec.
     public static M3Card elevated(WidgetSpec content) {
-        return new M3Card(WidgetModifiers.EMPTY, M3CardWidget.Variant.ELEVATED,
+        return new M3Card(WidgetModifiers.EMPTY, M3CardVariant.ELEVATED,
                 Objects.requireNonNull(content, "content"), null, null, null, null);
     }
 
     /// Creates a filled Material 3 card spec.
     public static M3Card filled(WidgetSpec content) {
-        return new M3Card(WidgetModifiers.EMPTY, M3CardWidget.Variant.FILLED,
+        return new M3Card(WidgetModifiers.EMPTY, M3CardVariant.FILLED,
                 Objects.requireNonNull(content, "content"), null, null, null, null);
     }
 
     /// Creates an outlined Material 3 card spec.
     public static M3Card outlined(WidgetSpec content) {
-        return new M3Card(WidgetModifiers.EMPTY, M3CardWidget.Variant.OUTLINED,
+        return new M3Card(WidgetModifiers.EMPTY, M3CardVariant.OUTLINED,
                 Objects.requireNonNull(content, "content"), null, null, null, null);
     }
 
-    /// Creates a Material 3 card spec with explicit {@link M3CardWidget.Variant}.
-    public static M3Card of(M3CardWidget.Variant variant, WidgetSpec content) {
+    /// Creates a Material 3 card spec with explicit {@link M3CardVariant}.
+    public static M3Card of(M3CardVariant variant, WidgetSpec content) {
         return new M3Card(WidgetModifiers.EMPTY, variant,
                 Objects.requireNonNull(content, "content"), null, null, null, null);
     }

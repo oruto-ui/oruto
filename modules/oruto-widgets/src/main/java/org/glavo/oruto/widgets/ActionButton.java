@@ -148,11 +148,8 @@ public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
             var lbl = Objects.requireNonNull(label);
             button = lbl.isDynamic()
                     ? ActionButtonWidget.of(Objects.requireNonNullElse(lbl.peek(), ""), Objects.requireNonNull(onClick))
-                            .bindLabel(() -> Objects.requireNonNullElse(lbl.peek(), ""))
+                            .bindLabel(() -> Objects.requireNonNullElse(lbl.get(), ""))
                     : ActionButtonWidget.of(Objects.requireNonNullElse(lbl.peek(), ""), Objects.requireNonNull(onClick));
-            if (lbl.isDynamic()) {
-                lbl.apply(button, next -> button.bindLabel(() -> Objects.requireNonNullElse(next, "")));
-            }
         }
         if (variant != null) {
             variant.apply(button, v -> {

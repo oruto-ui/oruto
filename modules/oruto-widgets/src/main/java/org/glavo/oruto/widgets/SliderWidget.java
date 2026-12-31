@@ -61,37 +61,52 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
     }
 
     private final double min, max, step;
-    private final ReadableSignal<Double> source;
-    private final @Nullable Signal<Double> local;
-    private Consumer<Double> change;
+    private final ReadableDoubleSignal source;
+    private final @Nullable DoubleSignal local;
+    private DoubleConsumer change;
     private boolean ticks, bubble, wheel;
     private int pointer = -1;
     private DoubleFunction<String> format = v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP)
             .stripTrailingZeros().toPlainString();
 
     private SliderWidget(double min, double max, double step, double initial,
-                   @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
+                   @Nullable ReadableDoubleSignal external, DoubleConsumer listener) {
         super(new Behavior(), new Skin());
         if (!(max > min) || !Double.isFinite(max - min) || !Double.isFinite(step)
                 || step < 0 || !Double.isFinite(initial)) throw new IllegalArgumentException("Invalid slider range");
         this.min = min;
         this.max = max;
         this.step = step;
-        local = external == null ? Signal.of(snap(initial)) : null;
+        local = external == null ? Signal.ofDouble(snap(initial)) : null;
         source = external == null ? java.util.Objects.requireNonNull(local) : external;
-        change = listener;
+        change = java.util.Objects.requireNonNull(listener, "listener");
     }
 
     public static SliderWidget of(double min, double max, double step, double initial) {
         return new SliderWidget(min, max, step, initial, null, ignored -> {});
     }
+    /// Creates a controlled slider bound directly to an unboxed {@link ReadableDoubleSignal}.
     public static SliderWidget controlled(double min, double max, double step,
-                                    ReadableSignal<Double> source, Consumer<Double> listener) {
+                                    ReadableDoubleSignal source, DoubleConsumer listener) {
+        java.util.Objects.requireNonNull(source, "source");
         return new SliderWidget(min, max, step, source.peek(), source, listener);
     }
+    public static SliderWidget controlled(double min, double max, double step,
+                                    ReadableSignal<Double> source, Consumer<Double> listener) {
+        java.util.Objects.requireNonNull(source, "source");
+        java.util.Objects.requireNonNull(listener, "listener");
+        return new SliderWidget(min, max, step, source.peek(), new ReadableDoubleSignal() {
+            @Override public double get() { return source.get(); }
+            @Override public double peek() { return source.peek(); }
+        }, listener::accept);
+    }
 
-    /// Replaces the value change callback. May be updated before or after mounting.
-    public SliderWidget onChange(Consumer<Double> listener) { checkMutation(); change = listener; return this; }
+    /// Replaces the primitive value change callback. May be updated before or after mounting.
+    public SliderWidget onChange(DoubleConsumer listener) {
+        checkMutation();
+        change = java.util.Objects.requireNonNull(listener, "listener");
+        return this;
+    }
     /// Toggles tick mark rendering. May be updated before or after mounting.
     public SliderWidget showTicks(boolean enabled) { checkMutation(); ticks = enabled; markDirty(DirtyDomain.PAINT); return this; }
     /// Toggles floating value bubble rendering. May be updated before or after mounting.

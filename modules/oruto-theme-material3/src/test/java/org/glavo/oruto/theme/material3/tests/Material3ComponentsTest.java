@@ -22,6 +22,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
@@ -44,6 +45,9 @@ import org.glavo.oruto.theme.material3.component.M3CardWidget;
 import org.glavo.oruto.theme.material3.component.M3Dialog;
 import org.glavo.oruto.theme.material3.component.M3DialogWidget;
 import org.glavo.oruto.theme.material3.component.M3ExtendedFabWidget;
+import org.glavo.oruto.theme.material3.component.M3FabColorTone;
+import org.glavo.oruto.theme.material3.component.M3FabElevationMode;
+import org.glavo.oruto.theme.material3.component.M3FabSize;
 import org.glavo.oruto.theme.material3.component.M3FabWidget;
 import org.glavo.oruto.theme.material3.component.M3ListItemWidget;
 import org.glavo.oruto.theme.material3.component.M3NavigationBarWidget;
@@ -52,7 +56,9 @@ import org.glavo.oruto.theme.material3.component.M3NavigationItem;
 import org.glavo.oruto.theme.material3.component.M3NavigationRailWidget;
 import org.glavo.oruto.theme.material3.component.M3SnackbarWidget;
 import org.glavo.oruto.theme.material3.component.M3Text;
+import org.glavo.oruto.theme.material3.component.M3TextFieldVariant;
 import org.glavo.oruto.theme.material3.component.M3TextFieldWidget;
+import org.glavo.oruto.theme.material3.component.M3TopAppBarStyle;
 import org.glavo.oruto.theme.material3.component.M3TopAppBarWidget;
 import org.glavo.oruto.widgets.PresentationDetent;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -228,7 +234,7 @@ final class Material3ComponentsTest {
     @Test
     void topAppBarTracksScrollOffset() {
         var controller = new ScrollController();
-        var bar = M3TopAppBarWidget.of("Gallery").style(M3TopAppBarWidget.Style.MEDIUM).scrollController(controller);
+        var bar = M3TopAppBarWidget.of("Gallery").style(M3TopAppBarStyle.MEDIUM).scrollController(controller);
         var scroll = ScrollViewWidget.of(BoxWidget.create().size(300, 1200)).verticalController(controller);
         var root = ColumnWidget.create().children(bar, scroll);
         try (var platform = HeadlessTestPlatform.create(new Size(360, 400), 1f, Color.WHITE)) {
@@ -359,7 +365,7 @@ final class Material3ComponentsTest {
         var root = org.glavo.oruto.core.widgets.Flex.column(
                 M3Text.of("Heading"),
                 M3Card.elevated(M3Text.of("Card body").muted(true)),
-                M3Dialog.controlled("Title", M3Text.of("Body"), open, () -> open.set(false)),
+                M3Dialog.controlled(open, () -> open.set(false), "Title", M3Text.of("Body")),
                 M3BottomSheet.modal(M3Text.of("Sheet body"), detent, detent::set));
         try (var platform = HeadlessTestPlatform.create(new Size(400, 600), 1f, Color.WHITE)) {
             platform.mount(root.materialize(), env());
@@ -370,13 +376,13 @@ final class Material3ComponentsTest {
 
     /// Samples transparent outline gaps (`y = 8`/`63`) and focused filled indicator (`y = 54`/`55`).
     @Test void fieldNotchFocusAndError() {
-        for (var variant : M3TextFieldWidget.Variant.values()) {
+        for (var variant : M3TextFieldVariant.values()) {
             var error = Signal.of(false);
             var field = M3TextFieldWidget.of(variant, "Title").maxLength(24).supportingText("Optional")
                     .errorText(Signal.computed(() -> error.get() ? "Required" : null));
             try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
                 platform.mount(field, env());
-                boolean outline = variant == M3TextFieldWidget.Variant.OUTLINED;
+                boolean outline = variant == M3TextFieldVariant.OUTLINED;
                 int before = pixel(platform, 13, outline ? 8 : 54);
                 assertTrue(platform.runtime().focusManager().requestFocus(new FocusTarget(field.input(), null), true));
                 platform.commit();
@@ -445,7 +451,7 @@ final class Material3ComponentsTest {
                     Objects.requireNonNull(closeBtns.getFirst().layoutGeometry()).logicalBounds().x(), 1f);
         }
 
-        var rtlField = M3TextFieldWidget.of(M3TextFieldWidget.Variant.OUTLINED, "Name").clearable();
+        var rtlField = M3TextFieldWidget.of(M3TextFieldVariant.OUTLINED, "Name").clearable();
         try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
             platform.mount(rtlField, env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
             var clears = new java.util.ArrayList<org.glavo.oruto.widgets.IconButtonWidget>();
@@ -466,7 +472,7 @@ final class Material3ComponentsTest {
             assertEquals(0f, Objects.requireNonNull(clears.getFirst().layoutGeometry()).logicalBounds().width());
         }
 
-        var noLabel = M3TextFieldWidget.of(M3TextFieldWidget.Variant.OUTLINED, "");
+        var noLabel = M3TextFieldWidget.of(M3TextFieldVariant.OUTLINED, "");
         try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
             platform.mount(noLabel, env());
             int topBorderRest = pixel(platform, 13, 8);
@@ -496,11 +502,11 @@ final class Material3ComponentsTest {
     @Test
     void cardFabExtendedFabAndListItemSpec() {
         var mediumFab = M3FabWidget.of(BoxWidget.create().size(24, 24), "Medium", () -> {})
-                .size(M3FabWidget.FabSize.MEDIUM)
-                .tone(M3FabWidget.ColorTone.SECONDARY)
-                .elevationMode(M3FabWidget.ElevationMode.FLAT);
+                .size(M3FabSize.MEDIUM)
+                .tone(M3FabColorTone.SECONDARY)
+                .elevationMode(M3FabElevationMode.FLAT);
         var stdFab = M3FabWidget.of(BoxWidget.create().size(24, 24), "Standard", () -> {})
-                .tone(M3FabWidget.ColorTone.TERTIARY);
+                .tone(M3FabColorTone.TERTIARY);
         try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.WHITE)) {
             platform.mount(StackWidget.create().children(mediumFab), env());
             var mediumBounds = Objects.requireNonNull(mediumFab.layoutGeometry()).logicalBounds();
@@ -638,6 +644,71 @@ final class Material3ComponentsTest {
             session.mount(scaffold, env());
             assertEquals(WindowSizeClass.LARGE, scaffold.activeSizeClass());
             assertEquals(1, built.get());
+        }
+    }
+
+    /// Locates the first descendant BoxWidget carrying an explicit corner radius.
+    private static @org.jetbrains.annotations.Nullable org.glavo.oruto.base.geometry.CornerRadii
+    findCardRadii(org.glavo.oruto.core.component.Widget root) {
+        if (root instanceof BoxWidget box) {
+            var radii = box.presented(org.glavo.oruto.core.style.StyleKey.CORNER_RADII);
+            if (radii != null && radii.topLeft() >= 20f) return radii;
+        }
+        for (var child : root.children()) {
+            var found = findCardRadii(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /// M3Dialog and M3BottomSheet apply the MD3 28dp extraLarge corner token and bind formal controllers.
+    @Test void m3DialogAndBottomSheetUseExtraLargeCornerTokenAndControllers() {
+        var dialogController = new org.glavo.oruto.widgets.DialogController();
+        var m3Dialog = M3Dialog.of(dialogController, "Settings", M3Text.of("Body"))
+                .actions("Save", "Cancel");
+        try (var h = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
+            var root = m3Dialog.materialize();
+            h.mount(StackWidget.create().children(root), env().with(Environment.REDUCED_MOTION, true));
+            assertFalse(dialogController.isOpen());
+            h.runtime().runEventBatch(dialogController::open);
+            h.commit();
+            assertTrue(dialogController.isOpen());
+            var radii = findCardRadii(root);
+            assertNotNull(radii, "Expected MD3 dialog card with extraLarge corner radii");
+            assertEquals(28f, radii.topLeft(), 0.01f);
+            h.runtime().runEventBatch(dialogController::close);
+            h.commit();
+            assertFalse(dialogController.isOpen());
+        }
+
+        // State-first M3Dialog.controlled signature opens and dismisses cleanly.
+        var open = Signal.ofBoolean(true);
+        var controlledDialog = M3Dialog.controlled(open, () -> open.set(false), "Confirm", M3Text.of("Proceed?"));
+        try (var h = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
+            h.mount(StackWidget.create().children(controlledDialog.materialize()),
+                    env().with(Environment.REDUCED_MOTION, true));
+            assertNotNull(h.findByRoleAndName(SemanticRole.DIALOG, "Confirm"));
+            h.pressKey(org.glavo.oruto.core.input.PhysicalKey.ESCAPE, 0, null);
+            assertFalse(open.peek());
+        }
+
+        // M3BottomSheet binds SheetController and renders a 28dp top-left corner radius (distinct from 12-16dp).
+        var sheetController = new org.glavo.oruto.widgets.SheetController();
+        var sheet = M3BottomSheet.of(sheetController, Box.create().size(200, 120));
+        try (var h = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
+            h.mount(StackWidget.create().children(sheet.materialize()),
+                    env().with(Environment.REDUCED_MOTION, true));
+            h.runtime().runEventBatch(() -> sheetController.open(PresentationDetent.MEDIUM));
+            h.commit();
+            assertEquals(PresentationDetent.MEDIUM, sheetController.activeDetent());
+            int sheetTop = 400;
+            int outsideArc = pixel(h, 8, sheetTop + 8);
+            int insidePanel = pixel(h, 40, sheetTop + 8);
+            assertNotEquals(insidePanel, outsideArc,
+                    "Expected (8, 408) to lie outside the 28dp rounded top-left MD3 bottom sheet corner");
+            h.runtime().runEventBatch(sheetController::close);
+            h.commit();
+            assertNull(sheetController.activeDetent());
         }
     }
 }

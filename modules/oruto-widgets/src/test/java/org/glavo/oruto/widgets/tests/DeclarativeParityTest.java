@@ -1,165 +1,161 @@
 package org.glavo.oruto.widgets.tests;
 
-import static org.junit.jupiter.api.Assertions.*;
-
-import java.time.LocalDate;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.dnd.DragDataKey;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Flex;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Text;
-import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.Themes;
-import org.glavo.oruto.widgets.AdaptiveDestination;
-import org.glavo.oruto.widgets.AdaptiveScaffold;
-import org.glavo.oruto.widgets.AdaptiveScaffoldWidget;
-import org.glavo.oruto.widgets.Autocomplete;
-import org.glavo.oruto.widgets.AutocompleteOption;
+import org.glavo.oruto.test.HeadlessTestPlatform;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Avatar;
+import org.glavo.oruto.widgets.AvatarStatus;
+import org.glavo.oruto.widgets.AvatarWidget;
 import org.glavo.oruto.widgets.Badge;
-import org.glavo.oruto.widgets.Calendar;
-import org.glavo.oruto.widgets.ColorPicker;
-import org.glavo.oruto.widgets.CommandBar;
-import org.glavo.oruto.widgets.CommandBarFlyout;
-import org.glavo.oruto.widgets.CommandBarItem;
-import org.glavo.oruto.widgets.CommandBarLabelPosition;
-import org.glavo.oruto.widgets.DatePicker;
-import org.glavo.oruto.widgets.Disclosure;
-import org.glavo.oruto.widgets.Drawer;
-import org.glavo.oruto.widgets.DrawerSide;
-import org.glavo.oruto.widgets.DropIndicator;
-import org.glavo.oruto.widgets.DropZone;
-import org.glavo.oruto.widgets.InspectorPane;
-import org.glavo.oruto.widgets.ListDetailPane;
-import org.glavo.oruto.widgets.NumberField;
-import org.glavo.oruto.widgets.NumericRollDirection;
-import org.glavo.oruto.widgets.NumericText;
-import org.glavo.oruto.widgets.PasswordField;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.ScrollBar;
-import org.glavo.oruto.widgets.SearchField;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.TextField;
-import org.glavo.oruto.widgets.TextFieldWidget;
+import org.glavo.oruto.widgets.BadgeVariant;
+import org.glavo.oruto.widgets.BadgeWidget;
+import org.glavo.oruto.widgets.EmptyState;
+import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.TabActivationMode;
+import org.glavo.oruto.widgets.TabItem;
+import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
+import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Verifies Slice 121A declarative parity, state-first controlled signatures, primitive signals,
-/// and retained-widget pre-mount guards.
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies declarative spec parity for Badge, Avatar, EmptyState, Tabs, and IconButton.
 @NotNullByDefault
 final class DeclarativeParityTest {
-    private static final DragDataKey<String> TEXT_KEY = DragDataKey.of("text/plain");
-
-    private static Environment testEnv() {
-        return Environment.empty()
-                .with(TextWidget.FONTS, TestFonts.chain())
-                .with(Theme.KEY, Themes.light());
-    }
-
-    @Test
-    void materializesFullParityControlsAndPrimitiveSignals() {
-        var expanded = Signal.ofBoolean(true);
-        var drawerOpen = Signal.ofBoolean(false);
-        var sliderValue = Signal.ofDouble(40.0);
-        var count = Signal.ofInt(12);
-        var progress = Signal.ofDouble(0.75);
-        var weight = Signal.ofFloat(600f);
-        var selectedDate = Signal.<LocalDate>of(LocalDate.of(2026, 6, 15));
-        var selectedColor = Signal.of(Color.srgb(0.2f, 0.5f, 0.8f));
-        var selectedOption = Signal.<String>of("alpha");
-        var selectedNav = Signal.of("home");
-        var dropObserved = new AtomicReference<String>();
-        var actionFired = new AtomicBoolean();
-
-        var root = Flex.column(
-                Text.of("Weighted").fontWeight(weight).testTag("weighted-text"),
-                ScrollView.vertical(Text.of("Scrollable")).scrollChaining(false),
-                DropZone.of(Text.of("Drop here"), TEXT_KEY)
-                        .indicator(DropIndicator.INSIDE)
-                        .cornerRadius(6f)
-                        .onDrop(dropObserved::set),
-                CommandBar.of(CommandBarItem.of("Run", () -> actionFired.set(true)))
-                        .secondaryCommands(CommandBarItem.of("More", () -> {}))
-                        .labelPosition(CommandBarLabelPosition.COLLAPSED)
-                        .overflowButtonVisible(true),
-                CommandBarFlyout.of(CommandBarItem.of("Cut", () -> {}))
-                        .secondaryCommands(CommandBarItem.of("Copy", () -> {})),
-                Disclosure.controlled(expanded, expanded::set, "Details", () -> Text.of("Body"))
-                        .keepMounted(true),
-                Drawer.controlled(drawerOpen, drawerOpen::set, "Menu", () -> Text.of("Nav"))
-                        .side(DrawerSide.START)
-                        .extent(280f)
-                        .showHeader(true),
-                Slider.controlled(0, 100, 5, sliderValue, sliderValue::set)
-                        .showTicks(true)
-                        .showValueBubble(true)
-                        .wheelEnabled(false),
-                NumberField.controlled(sliderValue, sliderValue::set)
-                        .range(0, 100)
-                        .invalid(false),
-                ScrollBar.vertical(Signal.ofDouble(1000), Signal.ofDouble(200), sliderValue, sliderValue::set),
-                Badge.count(count),
-                ProgressBar.of(progress),
-                NumericText.of(count).rollDirection(NumericRollDirection.UP).tabularFigures(true),
-                NumericText.of(sliderValue, v -> String.format("%.1f", v)),
-                DatePicker.controlled(selectedDate, selectedDate::set).clearable(true),
-                Calendar.controlled(selectedDate, selectedDate::set).showTodayButton(true),
-                Autocomplete.controlled(List.of(AutocompleteOption.of("alpha", "Alpha")),
-                        selectedOption, selectedOption::set).clearable(true).placeholder("Filter"),
-                ColorPicker.panel(selectedColor.peek()).showAlpha(true).onChange(selectedColor::set),
-                TextField.of("hello").invalid(false),
-                SearchField.create().placeholder("Search").invalid(false),
-                PasswordField.create().placeholder("Secret").invalid(false),
-                AdaptiveScaffold.controlled(
-                        List.of(AdaptiveDestination.of("home", "Home", StandardIcon.INFO)),
-                        selectedNav, selectedNav::set, () -> Text.of("Main"))
-                        .title("App")
-                        .compactBreakpoint(640f)
-                        .expandedBreakpoint(960f),
-                InspectorPane.of(() -> Text.of("Primary"), () -> Text.of("Inspector"))
-                        .title("Details")
-                        .resizable(true),
-                ListDetailPane.controlled(expanded, () -> expanded.set(false),
-                        () -> Text.of("List"), () -> Text.of("Detail"))
-                        .breakpoint(720f)
-        ).gap(4f).materialize();
-
-        try (var runtime = new UIRuntime()) {
-            runtime.configureViewport(new Size(1024, 768), 1f, Color.WHITE);
-            runtime.mount(root, testEnv());
-            runtime.commitFrame(0);
-            assertEquals(24, root.children().size());
+    /// Badge forwards variant, icon, size, and showZero options accurately.
+    @Test void badgeDeclarativeParity() {
+        var zero = (BadgeWidget) Badge.count(0)
+                .variant(BadgeVariant.OUTLINE)
+                .size(ControlSize.S)
+                .showZero(true)
+                .materialize();
+        var labeled = (BadgeWidget) Badge.of("Synced", Tone.POSITIVE)
+                .variant(BadgeVariant.SOLID)
+                .icon(StandardIcon.CHECK)
+                .size(ControlSize.L)
+                .materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(320, 120), 1f, Color.WHITE)) {
+            h.mount(org.glavo.oruto.core.widgets.RowWidget.create().gap(8f).children(zero, labeled));
+            assertEquals("0", zero.semanticName());
+            assertEquals("Synced", labeled.semanticName());
+            assertTrue(Objects.requireNonNull(labeled.layoutGeometry()).logicalBounds().height()
+                    > Objects.requireNonNull(zero.layoutGeometry()).logicalBounds().height());
         }
     }
 
-    @Test
-    void mountedRetainedWidgetsRejectPreMountOnlySetters() {
-        var field = TextFieldWidget.of("hello");
-        var scaffold = AdaptiveScaffoldWidget.controlled(
-                List.of(AdaptiveDestination.of("home", "Home", StandardIcon.INFO)),
-                Signal.of("home"), ignored -> {}, () -> TextWidget.of("Body"));
-        var root = Flex.column().materialize();
-        try (var runtime = new UIRuntime()) {
-            runtime.configureViewport(new Size(800, 600), 1f, Color.WHITE);
-            runtime.mount(field, testEnv());
-            runtime.commitFrame(0);
-            assertThrows(IllegalStateException.class, () -> field.leadingIcon(StandardIcon.SEARCH));
-            assertThrows(IllegalStateException.class, () -> field.trailingIcon(StandardIcon.CLOSE));
+    /// Avatar supports gradient, reactive name, explicit initials, and status ring color overrides.
+    @Test void avatarDeclarativeParity() {
+        var name = Signal.of("Ada Lovelace");
+        var start = Signal.of(Color.srgb(0.2f, 0.4f, 0.9f));
+        var end = Signal.of(Color.srgb(0.5f, 0.2f, 0.8f));
+        var reactive = (AvatarWidget) Avatar.reactive(name, start, end)
+                .initials("AL")
+                .size(44f)
+                .status(AvatarStatus.ONLINE)
+                .statusRingColor(Color.WHITE)
+                .materialize();
+        var gradient = (AvatarWidget) Avatar.gradient("Grace Hopper", Color.BLACK, Color.WHITE)
+                .size(36f)
+                .materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(240, 120), 1f, Color.WHITE)) {
+            h.mount(org.glavo.oruto.core.widgets.RowWidget.create().gap(8f).children(reactive, gradient));
+            assertEquals("AL", reactive.initials());
+            assertEquals(44f, Objects.requireNonNull(reactive.layoutGeometry()).logicalBounds().width(), 0.5f);
+            assertEquals("GH", gradient.initials());
+            assertEquals(36f, Objects.requireNonNull(gradient.layoutGeometry()).logicalBounds().width(), 0.5f);
         }
-        try (var runtime = new UIRuntime()) {
-            runtime.configureViewport(new Size(800, 600), 1f, Color.WHITE);
-            runtime.mount(scaffold, testEnv());
-            runtime.commitFrame(0);
-            assertThrows(IllegalStateException.class, () -> scaffold.title("Later"));
+    }
+
+    /// EmptyState materializes icon/graphic, description, primary/secondary actions, and compact sizing.
+    @Test void emptyStateDeclarativeParity() {
+        var primaryClicks = new AtomicInteger();
+        var secondaryClicks = new AtomicInteger();
+        var compact = EmptyState.of("Nothing here")
+                .description("Create an item to get started.")
+                .icon(StandardIcon.INFO)
+                .primaryAction(ActionButton.of("Create", primaryClicks::incrementAndGet))
+                .secondaryAction(ActionButton.of("Learn more", secondaryClicks::incrementAndGet))
+                .compact(true)
+                .materialize();
+        var custom = EmptyState.of("Custom")
+                .graphic(Box.create().size(24f, 24f))
+                .materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
+            h.mount(org.glavo.oruto.core.widgets.ColumnWidget.create().children(compact, custom));
+            h.click(Objects.requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Create")));
+            h.click(Objects.requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Learn more")));
+            assertEquals(1, primaryClicks.get());
+            assertEquals(1, secondaryClicks.get());
         }
-        assertNotNull(root);
+    }
+
+    /// Tabs forwards dynamic items, barTestTag, scrollable, activationMode, onClose, onAdd, and onReorder.
+    @Test void tabsDeclarativeParity() {
+        var items = Signal.of(List.of(
+                TabItem.of("a", "Alpha", Box.create().size(40f, 20f)),
+                TabItem.of("b", "Beta", Box.create().size(40f, 20f))));
+        var selected = Signal.of("a");
+        var closed = new AtomicReference<String>();
+        var added = new AtomicInteger();
+        var reordered = new AtomicInteger();
+        @SuppressWarnings("unchecked")
+        var tabs = (TabsWidget<String>) Tabs.dynamic(items, selected, selected::set)
+                .onClose(closed::set)
+                .onAdd(added::incrementAndGet)
+                .scrollable(true)
+                .onReorder((_, _) -> reordered.incrementAndGet())
+                .activationMode(TabActivationMode.MANUAL)
+                .barTestTag("parity.tabs")
+                .materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(480, 200), 1f, Color.WHITE)) {
+            h.mount(tabs);
+            assertEquals("parity.tabs", tabs.bar().testTag());
+            h.pressKey(org.glavo.oruto.core.input.PhysicalKey.TAB, 0, null);
+            h.pressKey(org.glavo.oruto.core.input.PhysicalKey.RIGHT, 0, null);
+            assertEquals("a", selected.peek(), "MANUAL activation mode must not select on arrow focus move");
+            var addButton = Objects.requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "New tab"));
+            h.click(addButton);
+            assertEquals(1, added.get());
+        }
+    }
+
+    /// IconButton accepts unboxed selected/badgeDot signals, badgeCount, and invokes onClick.
+    @Test void iconButtonDeclarativeParity() {
+        var selected = Signal.ofBoolean(false);
+        var dot = Signal.ofBoolean(true);
+        var count = Signal.ofInt(5);
+        var clicks = new AtomicInteger();
+        var spec = IconButton.of(StandardIcon.CHECK, "Sync", () -> {
+                    clicks.incrementAndGet();
+                    selected.set(!selected.peek());
+                })
+                .selected(selected)
+                .badgeDot(dot, Tone.POSITIVE)
+                .size(ControlSize.S);
+        var counted = (IconButtonWidget) IconButton.of(StandardIcon.INFO, "Alerts", () -> {})
+                .badgeCount(count, Tone.WARNING)
+                .materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(240, 120), 1f, Color.WHITE)) {
+            var toggle = spec.materialize();
+            h.mount(org.glavo.oruto.core.widgets.RowWidget.create().gap(8f).children(toggle, counted));
+            h.click(Objects.requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Sync")));
+            assertEquals(1, clicks.get());
+            assertTrue(selected.peek());
+            assertTrue(counted.isMounted());
+        }
     }
 }

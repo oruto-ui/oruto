@@ -28,7 +28,11 @@ public final class MenuBarWidget extends Component {
     /// Creates an application menu bar.
     public static MenuBarWidget of(List<MenuBarMenu> menus) { return new MenuBarWidget(menus); }
     /// Selects the preferred presentation before mounting.
-    public MenuBarWidget useNativeMenuBarWhenAvailable(boolean value) { useNative = value; return this; }
+    public MenuBarWidget useNativeMenuBarWhenAvailable(boolean value) {
+        checkBeforeMount();
+        useNative = value;
+        return this;
+    }
     @Override public SemanticRole semanticRole() { return SemanticRole.MENU_BAR; }
 
     @Override protected Widget build(BuildContext cx) {

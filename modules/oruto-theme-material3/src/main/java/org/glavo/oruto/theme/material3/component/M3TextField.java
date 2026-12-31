@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class M3TextField extends AbstractWidgetSpec<M3TextField> {
     /// Visual variant (`OUTLINED` or `FILLED`).
-    private final M3TextFieldWidget.Variant variant;
+    private final M3TextFieldVariant variant;
     /// Floating label text.
     private final String label;
     /// Optional supporting helper text.
@@ -29,7 +29,7 @@ public final class M3TextField extends AbstractWidgetSpec<M3TextField> {
     /// Optional advisory max length.
     private final @Nullable Integer maxLength;
 
-    private M3TextField(WidgetModifiers modifiers, M3TextFieldWidget.Variant variant, String label,
+    private M3TextField(WidgetModifiers modifiers, M3TextFieldVariant variant, String label,
                         @Nullable String support, @Nullable ReadableSignal<@Nullable String> error,
                         @Nullable StandardIcon leading, @Nullable StandardIcon trailing,
                         @Nullable Boolean clearable, @Nullable Integer maxLength) {
@@ -45,7 +45,7 @@ public final class M3TextField extends AbstractWidgetSpec<M3TextField> {
     }
 
     /// Creates a Material 3 text field spec.
-    public static M3TextField of(M3TextFieldWidget.Variant variant, String label) {
+    public static M3TextField of(M3TextFieldVariant variant, String label) {
         return new M3TextField(WidgetModifiers.EMPTY, variant, label, null, null, null, null, null, null);
     }
 

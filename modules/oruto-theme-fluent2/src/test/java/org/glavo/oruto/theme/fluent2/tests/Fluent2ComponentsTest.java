@@ -16,9 +16,9 @@ import org.glavo.oruto.widgets.tests.Fluent2TestFonts;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.fluent2.Fluent2Surface;
-import org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Surface;
+import org.glavo.oruto.theme.fluent2.component.Fluent2SurfaceKind;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Card;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Expander;
@@ -75,7 +75,7 @@ final class Fluent2ComponentsTest {
         var expanded = Signal.ofBoolean(false);
         var dismissed = new AtomicBoolean(false);
         var clicked = new AtomicInteger(0);
-        var env = Fluent2Themes.light().environment().with(TextWidget.FONTS, Fluent2TestFonts.chain());
+        var env = Fluent2Theme.light().environment().with(TextWidget.FONTS, Fluent2TestFonts.chain());
         try (var h = HeadlessTestPlatform.create(new Size(420, 320), 1f, Color.WHITE)) {
             var expander = Fluent2Expander.of("Options", Text.of("Expanded body"))
                     .expanded(expanded, expanded::set)
@@ -105,7 +105,7 @@ final class Fluent2ComponentsTest {
 
     @Test
     void navItemRendersVerticalAccentPillAcrossAppearances() {
-        for (Theme theme : List.of(Fluent2Themes.light(), Fluent2Themes.dark(), Fluent2Themes.highContrast())) {
+        for (Theme theme : List.of(Fluent2Theme.light(), Fluent2Theme.dark(), Fluent2Theme.highContrast())) {
             try (var h = HeadlessTestPlatform.create(new Size(220, 48), 1f, theme.palette().canvas())) {
                 var nav = Fluent2NavItem.of("Display").icon(StandardIcon.EYE).selected(true).materialize();
                 h.mount(nav, theme.environment());

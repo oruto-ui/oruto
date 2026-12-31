@@ -44,6 +44,11 @@ public final class Prop<T> {
         return signal != null ? signal.peek() : constant;
     }
 
+    /// Returns the current value, registering a reactive dependency when backed by a signal.
+    public @Nullable T get() {
+        return signal != null ? signal.get() : constant;
+    }
+
     /// Writes this slot into {@code builder}, using zero-subscription {@code set} for static values.
     public void bindStyle(StyleBuilder builder, StyleKey<T> key) {
         Objects.requireNonNull(builder, "builder");

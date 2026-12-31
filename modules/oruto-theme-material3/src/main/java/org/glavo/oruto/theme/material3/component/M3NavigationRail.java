@@ -24,17 +24,17 @@ public final class M3NavigationRail extends AbstractWidgetSpec<M3NavigationRail>
     /// Optional header spec.
     private final @Nullable WidgetSpec header;
     /// Optional label visibility behavior.
-    private final @Nullable M3NavigationRailWidget.LabelBehavior labelBehavior;
+    private final @Nullable M3NavigationLabelBehavior labelBehavior;
     /// Optional group alignment.
-    private final @Nullable M3NavigationRailWidget.GroupAlignment groupAlignment;
+    private final @Nullable M3NavigationGroupAlignment groupAlignment;
     /// Optional trailing divider toggle.
     private final @Nullable Boolean showDivider;
 
     private M3NavigationRail(WidgetModifiers modifiers, List<M3NavigationItem> items,
                              ReadableSignal<String> selectedId, Consumer<String> onSelect,
                              @Nullable WidgetSpec header,
-                             @Nullable M3NavigationRailWidget.LabelBehavior labelBehavior,
-                             @Nullable M3NavigationRailWidget.GroupAlignment groupAlignment,
+                             @Nullable M3NavigationLabelBehavior labelBehavior,
+                             @Nullable M3NavigationGroupAlignment groupAlignment,
                              @Nullable Boolean showDivider) {
         super(modifiers);
         this.items = List.copyOf(Objects.requireNonNull(items, "items"));
@@ -59,13 +59,13 @@ public final class M3NavigationRail extends AbstractWidgetSpec<M3NavigationRail>
     }
 
     /// Returns a copy configuring label visibility.
-    public M3NavigationRail labelBehavior(M3NavigationRailWidget.LabelBehavior value) {
+    public M3NavigationRail labelBehavior(M3NavigationLabelBehavior value) {
         return new M3NavigationRail(modifiers, items, selectedId, onSelect, header,
                 Objects.requireNonNull(value, "value"), groupAlignment, showDivider);
     }
 
     /// Returns a copy configuring group alignment.
-    public M3NavigationRail groupAlignment(M3NavigationRailWidget.GroupAlignment value) {
+    public M3NavigationRail groupAlignment(M3NavigationGroupAlignment value) {
         return new M3NavigationRail(modifiers, items, selectedId, onSelect, header, labelBehavior,
                 Objects.requireNonNull(value, "value"), showDivider);
     }

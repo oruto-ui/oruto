@@ -86,11 +86,35 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
     /// Wraps an anchor with a hint.
     public static TooltipWidget of(Widget target, Supplier<String> text) { return new TooltipWidget(target, text); }
     /// Sets the preferred side.
-    public TooltipWidget placement(TooltipPlacement value) { placement = Objects.requireNonNull(value); return this; }
+    public TooltipWidget placement(TooltipPlacement value) {
+        checkMutation();
+        placement = Objects.requireNonNull(value);
+        if (isOpen()) {
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
     /// Supplies the optional keyboard hint.
-    public TooltipWidget shortcut(@Nullable String value) { shortcut = value; return this; }
+    public TooltipWidget shortcut(@Nullable String value) {
+        checkMutation();
+        shortcut = value;
+        if (isOpen()) {
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
     /// Controls whether the anchor's registered {@link KeyboardAccelerator} is appended automatically.
-    public TooltipWidget showAccelerator(boolean enabled) { showAccelerator = enabled; return this; }
+    public TooltipWidget showAccelerator(boolean enabled) {
+        checkMutation();
+        showAccelerator = enabled;
+        if (isOpen()) {
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
     /// Resolves the explicit shortcut string or formats the anchor's first accelerator for the active platform.
     public @Nullable String effectiveShortcut() {
         if (shortcut != null) return shortcut;
@@ -103,9 +127,9 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
                 etiquette.primaryModifierMask() == KeyEvent.META);
     }
     /// Sets the cold hover delay in milliseconds.
-    public TooltipWidget openDelayMillis(long value) { openDelay = delay(value); return this; }
+    public TooltipWidget openDelayMillis(long value) { checkMutation(); openDelay = delay(value); return this; }
     /// Sets the exit delay in milliseconds.
-    public TooltipWidget closeDelayMillis(long value) { closeDelay = delay(value); return this; }
+    public TooltipWidget closeDelayMillis(long value) { checkMutation(); closeDelay = delay(value); return this; }
     /// Requires a nonnegative delay representable in nanoseconds.
     private static long delay(long value) {
         if (value < 0 || value > Long.MAX_VALUE / 1_000_000) throw new IllegalArgumentException("Invalid delay");

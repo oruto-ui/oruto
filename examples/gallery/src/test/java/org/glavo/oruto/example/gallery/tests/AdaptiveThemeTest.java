@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
 import org.glavo.oruto.widgets.*;
@@ -31,10 +31,10 @@ class AdaptiveThemeTest {
             theme.set(Material3Theme.light());
             app.commit();
             assertEquals(AdaptiveNavigationMode.BOTTOM_BAR, shell.activeMode().peek());
-            theme.set(Fluent2Themes.light());
+            theme.set(Fluent2Theme.light());
             app.commit();
             assertEquals(AdaptiveNavigationMode.DRAWER, shell.activeMode().peek());
-            theme.set(Fluent2Themes.dark());
+            theme.set(Fluent2Theme.dark());
             app.commit();
             assertEquals(AdaptiveNavigationMode.DRAWER, shell.activeMode().peek());
         }

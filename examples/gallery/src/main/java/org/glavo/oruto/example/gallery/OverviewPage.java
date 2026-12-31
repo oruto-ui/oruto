@@ -1,8 +1,9 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePairWidget;
-import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
-import org.glavo.oruto.core.widgets.ResponsiveGridWidget;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
@@ -11,8 +12,8 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -26,31 +27,30 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.BreakpointSwitch;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ComboBoxWidget;
-import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.function.Consumer;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.SegmentOption;
+import org.glavo.oruto.widgets.SegmentedControl;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -61,13 +61,13 @@ final class OverviewPage {
     private OverviewPage() {}
 
     /// Builds the redesigned Overview room.
-    static Widget build(GalleryState state, Consumer<@Nullable Locale> selectLocale,
-                        ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
+    static WidgetSpec build(GalleryState state, Consumer<@Nullable Locale> selectLocale,
+                            ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var hero = buildHero(state);
         var quickBar = buildLiveStudioBar(state, selectLocale, activeFontPicker, openFontPicker);
-        var roomsHeader = GalleryComponents.sectionHeader(m.ovShowcaseTitle(), m.ovShowcaseHelp(), null);
-        var grid = ResponsiveGridWidget.of(280f, List.of(
+        var roomsHeader = GalleryComponents.sectionHeader(state.theme, m.ovShowcaseTitle(), m.ovShowcaseHelp(), null);
+        var grid = ResponsiveGrid.of(280f,
                 roomCard(state, GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS,
                         m.navControls(), m.ovCardControls(), m.ovTagControls(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY,
@@ -78,33 +78,34 @@ final class OverviewPage {
                 roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
                         m.navGraphics(), m.ovCardGraphics(), m.ovTagGraphics(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_PLATFORM, GalleryIcons.Icon.PLATFORM,
-                        m.navPlatform(), m.ovCardPlatform(), m.ovTagWebview(), GalleryComponents.Tone.NOTICE))).gap(14f).uniformRowHeight(false);
-        return FlexWidget.create(FlexDirection.BLOCK).gap(state.vertical() ? 26f : 16f)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(hero, quickBar, roomsHeader, grid);
+                        m.navPlatform(), m.ovCardPlatform(), m.ovTagWebview(), GalleryComponents.Tone.NOTICE))
+                .gap(14f).uniformRowHeight(false);
+        return Flex.block(hero, quickBar, roomsHeader, grid)
+                .gap(state.vertical() ? 26f : 16f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Builds the flagship aurora hero with a cached animated backdrop and draggable optical glass lens.
-    private static Widget buildHero(GalleryState state) {
+    private static WidgetSpec buildHero(GalleryState state) {
         var m = state.messages();
         var eyebrow = GalleryComponents.staticBadge(m.ovEyebrow(), GalleryComponents.Tone.INFORMATIVE);
-        var title = TextWidget.of(m.ovTitle()).maxLines(1)
-                .style(s -> s.fontSize(28f).fontWeight(700).foreground(Color.WHITE));
-        var subtitle = TextWidget.of(m.ovSubtitle()).maxLines(2)
-                .style(s -> s.fontSize(13.5f).foreground(Color.argb8(0xdce8f1ff)));
+        var title = Text.of(m.ovTitle()).maxLines(1).fontSize(28f).fontWeight(700).color(Color.WHITE);
+        var subtitle = Text.of(m.ovSubtitle()).maxLines(2).fontSize(13.5f).color(Color.argb8(0xdce8f1ff));
 
-        var motionBtn = ActionButtonWidget.of(m.ovAnimate(), () -> {
-            boolean next = !state.heroAnimating.peek();
-            state.heroAnimating.set(next);
-            state.statusMessage.set(next ? state.messages().ovAnimating() : state.messages().ovIdle());
-        }).bindLabel(() -> state.heroAnimating.get() ? state.messages().ovPause() : state.messages().ovAnimate())
-                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).size(ControlSize.M);
-        motionBtn.testTag("gallery.motion");
+        var motionBtn = ActionButton.of(
+                Signal.computed(() -> state.heroAnimating.get() ? state.messages().ovPause() : state.messages().ovAnimate()),
+                () -> {
+                    boolean next = !state.heroAnimating.peek();
+                    state.heroAnimating.set(next);
+                    state.statusMessage.set(next ? state.messages().ovAnimating() : state.messages().ovIdle());
+                })
+                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).size(ControlSize.M)
+                .testTag("gallery.motion");
 
-        var controlsBtn = ActionButtonWidget.of(m.ovExploreControls(), () -> state.page.set(GalleryState.PAGE_DESIGN))
+        var controlsBtn = ActionButton.of(m.ovExploreControls(), () -> state.page.set(GalleryState.PAGE_DESIGN))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.M);
 
-        var graphicsBtn = ActionButtonWidget.of(m.ovOpenGraphics(), () -> state.page.set(GalleryState.PAGE_GRAPHICS))
+        var graphicsBtn = ActionButton.of(m.ovOpenGraphics(), () -> state.page.set(GalleryState.PAGE_GRAPHICS))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
 
         var heroTheme = Theme.dynamic(Signal.computed(() -> {
@@ -112,83 +113,96 @@ final class OverviewPage {
             return current.appearance() == ThemeAppearance.HIGH_CONTRAST
                     ? current : current.withAppearance(ThemeAppearance.DARK);
         }));
-        var actions = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(motionBtn, controlsBtn, graphicsBtn);
+        var actions = Flex.inline(motionBtn, controlsBtn, graphicsBtn)
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var copy = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(eyebrow, title, subtitle, actions);
-        var foreground = new EnvironmentProvider(heroTheme.environment(),
-                BoxWidget.create().style(s -> s.paddingInline(28f).paddingBlock(state.vertical() ? 38f : 28f)).child(copy));
+        var copy = Flex.block(eyebrow, title, subtitle, actions)
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.START);
+        var foreground = EnvironmentScope.with(Theme.KEY, heroTheme,
+                Box.of(copy).padding(28f, state.vertical() ? 38f : 28f));
 
-        var lens = new HeroGlassLens(state);
-        return BoxWidget.create().clipContent(true).style(s -> s.rounded(18f))
-                .child(new HeroGlassStage(new HeroAuroraCanvas(state), foreground, lens));
+        WidgetSpec stage = () -> new HeroGlassStage(new HeroAuroraCanvas(state), foreground.materialize(),
+                new HeroGlassLens(state));
+        return Box.of(stage).clipContent(true).cornerRadius(18f);
     }
 
     /// Groups live appearance and localization controls into labeled, responsive columns.
-    private static Widget buildLiveStudioBar(GalleryState state, Consumer<@Nullable Locale> selectLocale,
-                                             ReadableSignal<@Nullable Widget> activeFontPicker,
-                                             FontPicker.Opener openFontPicker) {
+    private static WidgetSpec buildLiveStudioBar(GalleryState state, Consumer<@Nullable Locale> selectLocale,
+                                                 ReadableSignal<@Nullable Widget> activeFontPicker,
+                                                 FontPicker.Opener openFontPicker) {
         var m = state.messages();
-        var languages = ComboBoxWidget.controlled(StudioMessages.supportedLocales(), GalleryState::languageLabel,
-                state.locale, selectLocale::accept);
-        languages.semanticName(m.menuLanguage());
-        languages.testTag("gallery.overview.language");
+        var languages = ComboBox.controlled(StudioMessages.supportedLocales(), GalleryState::languageLabel,
+                state.locale, selectLocale::accept)
+                .semanticName(m.menuLanguage())
+                .testTag("gallery.overview.language");
 
-        var packs = BreakpointSwitchWidget.ofCompact(464f, compact -> {
-            Widget selector = compact
-                    ? ComboBoxWidget.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
+        var packs = BreakpointSwitch.ofCompact(464f, compact -> {
+            WidgetSpec selector = compact
+                    ? ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
                             state.themePack, state.themePack::set)
-                    : SegmentedControlWidget.controlled(List.of(
+                            .semanticName(m.menuTheme())
+                            .testTag("gallery.overview.themePack")
+                    : SegmentedControl.controlled(List.of(
                             SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                             SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                             SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
                             SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
-                            state.themePack, state.themePack::set).size(ControlSize.M).fullWidth(true);
-            selector.semanticName(m.menuTheme());
-            return selector.testTag("gallery.overview.themePack");
+                            state.themePack, state.themePack::set)
+                            .size(ControlSize.M).fullWidth(true)
+                            .semanticName(m.menuTheme())
+                            .testTag("gallery.overview.themePack");
+            return selector;
         });
 
-        var fontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
-                state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);
-        fontPicker.testTag("gallery.overview.font");
+        WidgetSpec fontPicker = () -> FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
+                state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker)
+                .testTag("gallery.overview.font");
 
-        var preferences = AdaptivePairWidget.of(388f,
-                GalleryComponents.studioField(m.menuLanguage(), languages), GalleryComponents.studioField(m.tyUiFont(), fontPicker)).gap(12f);
-        var bar = AdaptivePairWidget.of(880f,
-                GalleryComponents.studioField(m.menuTheme(), packs), preferences).gap(16f).weights(1.2f, 1f);
+        var preferences = AdaptivePair.of(388f,
+                GalleryComponents.studioField(state.theme, m.menuLanguage(), languages),
+                GalleryComponents.studioField(state.theme, m.tyUiFont(), fontPicker)).gap(12f);
+        var bar = AdaptivePair.of(880f,
+                GalleryComponents.studioField(state.theme, m.menuTheme(), packs), preferences).gap(16f).weights(1.2f, 1f);
         return GalleryComponents.surfaceCard(bar);
     }
 
     /// Builds one clickable capability room card.
-    private static Widget roomCard(GalleryState state, int destination, GalleryIcons.Icon icon,
-                                   String title, String description, @Nullable String subtleMeta,
-                                   GalleryComponents.Tone tone) {
-        var iconTile = BoxWidget.create().size(34f, 34f).child(
-                BoxWidget.create().style(s -> s.paddingInline(9f).paddingBlock(9f))
-                        .child(GalleryIcons.of(icon, 16f, t -> GalleryComponents.toneFg(t, tone))));
-        iconTile.style(s -> s.rounded(9f).borderWidth(1f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(GalleryComponents.toneBg(Theme.from(iconTile.environment()), tone)))
-                .bind(StyleKey.BORDER_COLOR, () -> GalleryComponents.toneBorder(Theme.from(iconTile.environment()), tone)));
+    private static WidgetSpec roomCard(GalleryState state, int destination, GalleryIcons.Icon icon,
+                                       String title, String description, @Nullable String subtleMeta,
+                                       GalleryComponents.Tone tone) {
+        WidgetSpec iconLeaf = () -> GalleryIcons.of(icon, 16f, t -> GalleryComponents.toneFg(t, tone));
+        var iconTile = Box.of(Box.of(iconLeaf).padding(9f, 9f))
+                .size(34f, 34f)
+                .cornerRadius(9f)
+                .styleConfigurer(s -> s.borderWidth(1f)
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(GalleryComponents.toneBg(state.theme.get(), tone)))
+                        .bind(StyleKey.BORDER_COLOR, () -> GalleryComponents.toneBorder(state.theme.get(), tone)));
 
-        var top = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(iconTile, FlexLayoutData.grow(1).applyTo(GalleryComponents.text(title, 14.5f, 600, false).maxLines(1)));
-        var desc = GalleryComponents.text(description, 12.5f, 400, true).maxLines(3);
-        var content = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var top = Flex.inline(iconTile,
+                Flex.grow(1f, GalleryComponents.text(state.theme, title, 14.5f, 600, false).maxLines(1)))
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var desc = GalleryComponents.text(state.theme, description, 12.5f, 400, true).maxLines(3);
+        WidgetSpec content;
         if (subtleMeta == null) {
-            content.children(top, desc);
+            content = Flex.block(top, desc).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         } else {
-            var metaRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(GalleryComponents.staticBadge(subtleMeta, tone), FlexLayoutData.grow(1).applyTo(BoxWidget.create()));
-            content.children(top, desc, metaRow);
+            var metaRow = Flex.inline(GalleryComponents.staticBadge(subtleMeta, tone), Flex.grow(1f, Box.create()))
+                    .gap(8f)
+                    .crossAxisAlignment(CrossAxisAlignment.CENTER);
+            content = Flex.block(top, desc, metaRow).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         }
 
-        var card = new ClickableCard(() -> {
-            state.page.set(destination);
-            state.statusMessage.set(state.messages().opened(title));
-        }, title, state.vertical());
-        card.child(content);
-        return card;
+        return () -> {
+            var card = new ClickableCard(() -> {
+                state.page.set(destination);
+                state.statusMessage.set(state.messages().opened(title));
+            }, title, state.vertical());
+            card.child(content.materialize());
+            return card;
+        };
     }
 
     /// Accessible clickable card with hover border tint and keyboard focus ring.
@@ -281,17 +295,13 @@ final class OverviewPage {
         /// Builds the refractive capsule with live backend and motion telemetry.
         HeroGlassLens(GalleryState state) {
             var m = state.messages();
-            var label = TextWidget.of(m.ovLensTitle()).maxLines(1)
-                    .style(s -> s.fontSize(13f).fontWeight(700).foreground(Color.WHITE));
-            var hint = TextWidget.of(m.ovLensHint()).maxLines(1)
-                    .style(s -> s.fontSize(11.5f).foreground(Color.argb8(0xd6e6f3ff)));
+            var label = Text.of(m.ovLensTitle()).maxLines(1).fontSize(13f).fontWeight(700).color(Color.WHITE);
+            var hint = Text.of(m.ovLensHint()).maxLines(1).fontSize(11.5f).color(Color.argb8(0xd6e6f3ff));
             var statusText = Signal.computed(() -> state.backendId.get().toUpperCase(Locale.ROOT)
                     + " · " + (state.heroAnimating.get() ? m.ovAnimating() : m.ovIdle()));
-            var status = TextWidget.bind(statusText::get).maxLines(1)
-                    .style(s -> s.fontSize(11f).fontWeight(600).foreground(Color.argb8(0xffb5f5ec)));
-            glass = BoxWidget.create().child(
-                    FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.START)
-                            .children(label, hint, status));
+            var status = Text.of(statusText).maxLines(1).fontSize(11f).fontWeight(600).color(Color.argb8(0xffb5f5ec));
+            glass = BoxWidget.create().child(Flex.block(label, hint, status)
+                    .gap(4f).crossAxisAlignment(CrossAxisAlignment.START).materialize());
             glass.style(s -> s.rounded(18f).paddingInline(18f).paddingBlock(14f).borderWidth(1f)
                     .borderColor(Color.argb8(0x70ffffff))
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(state.heroAnimating.get()

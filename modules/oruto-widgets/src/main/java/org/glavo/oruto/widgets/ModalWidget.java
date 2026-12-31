@@ -215,10 +215,10 @@ public final class ModalWidget extends Component {
             stage.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(scrim == null
                     ? Theme.from(environment()).palette().overlayScrim() : scrim)));
             stage.onPointer(EventPhase.AT_TARGET, cx -> {
-                if (backdrop && cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
+                if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
                     cx.preventDefault();
                     cx.stopPropagation();
-                    close();
+                    if (backdrop) close();
                 }
             });
         } else stage.hitTestPolicy(HitTestPolicy.PASSTHROUGH);

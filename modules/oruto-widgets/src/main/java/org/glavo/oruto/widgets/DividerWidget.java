@@ -1,6 +1,7 @@
 package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
@@ -28,8 +29,24 @@ public final class DividerWidget extends ThemedControl<DividerWidget> {
     public static DividerWidget auto() { return new DividerWidget(null); }
     public static DividerWidget horizontal() { return new DividerWidget(false); }
     public static DividerWidget vertical() { return new DividerWidget(true); }
-    public DividerWidget label(@Nullable String text) { label = text; return this; }
-    public DividerWidget inset(float logicalPx) { inset = Math.max(0, logicalPx); return this; }
+    /// Sets an optional centered label on the divider.
+    public DividerWidget label(@Nullable String text) {
+        checkMutation();
+        label = text;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        markDirty(DirtyDomain.SEMANTICS);
+        return this;
+    }
+
+    /// Sets the start and end inset in logical pixels.
+    public DividerWidget inset(float logicalPx) {
+        checkMutation();
+        inset = Math.max(0, logicalPx);
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
     @Override public SemanticRole semanticRole() { return SemanticRole.SEPARATOR; }
     @Override public @Nullable String semanticName() { return label; }
 

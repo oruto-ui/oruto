@@ -7,6 +7,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -83,7 +84,9 @@ public final class DockWorkspaceWidget extends Component implements OverlayPaint
 
     /// Updates or clears the active drop preview rectangle during interactive drags.
     public void setDropPreview(@Nullable Rect targetBounds, @Nullable DockZone zone) {
+        checkMutation();
         previewBounds = (targetBounds == null || zone == null) ? null : previewRectFor(targetBounds, zone);
+        markDirty(DirtyDomain.PAINT);
     }
 
     /// Paints the active translucent drop-zone preview highlight.

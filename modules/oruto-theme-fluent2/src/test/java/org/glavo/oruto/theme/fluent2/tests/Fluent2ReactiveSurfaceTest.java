@@ -16,9 +16,9 @@ import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.fluent2.Fluent2Acrylic;
-import org.glavo.oruto.theme.fluent2.Fluent2Surface;
-import org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind;
-import org.glavo.oruto.theme.fluent2.Fluent2Themes;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Surface;
+import org.glavo.oruto.theme.fluent2.component.Fluent2SurfaceKind;
+import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +36,7 @@ final class Fluent2ReactiveSurfaceTest {
 
     @Test
     void acrylicSurfaceReactsLiveToFocusTransparencyPowerDisplayAndContrast() {
-        var light = Fluent2Themes.light();
+        var light = Fluent2Theme.light();
         var env = baseEnv(light);
         var box = assertInstanceOf(BoxWidget.class,
                 Fluent2Surface.of(Fluent2SurfaceKind.ACRYLIC_DEFAULT, Text.of("Panel")).materialize());
@@ -76,7 +76,7 @@ final class Fluent2ReactiveSurfaceTest {
             assertNull(box.opticalGlass(), "E-paper display must fall back to opaque fill");
 
             // High-contrast theme -> opaque fallback.
-            provider.setOverrides(baseEnv(Fluent2Themes.highContrast()));
+            provider.setOverrides(baseEnv(Fluent2Theme.highContrast()));
             h.commit();
             assertNull(box.opticalGlass(), "High-contrast theme must disable Acrylic blur");
         }

@@ -120,17 +120,17 @@ public final class CommandPaletteWidget extends Component {
     /// Authoritative visibility.
     public boolean isOpen() { return modal.isOpen(); }
     /// Changes the search prompt.
-    public CommandPaletteWidget placeholder(String value) { placeholder = value; return this; }
+    public CommandPaletteWidget placeholder(String value) { checkBeforeMount(); placeholder = value; return this; }
     /// Changes the empty result caption.
-    public CommandPaletteWidget emptyText(String value) { empty = value; return this; }
+    public CommandPaletteWidget emptyText(String value) { checkBeforeMount(); empty = value; return this; }
     /// Changes the navigation hint.
-    public CommandPaletteWidget footerHint(String value) { hint = value; return this; }
+    public CommandPaletteWidget footerHint(String value) { checkBeforeMount(); hint = value; return this; }
     /// Sets preferred card width.
-    public CommandPaletteWidget width(float value) { width = Math.max(1, value); return this; }
+    public CommandPaletteWidget width(float value) { checkBeforeMount(); width = Math.max(1, value); return this; }
     /// Sets the maximum result viewport height.
-    public CommandPaletteWidget maxResultsHeight(float value) { height = Math.max(1, value); return this; }
+    public CommandPaletteWidget maxResultsHeight(float value) { checkBeforeMount(); height = Math.max(1, value); return this; }
     /// Substitutes an optical material for the opaque card.
-    public CommandPaletteWidget opticalGlass(@Nullable OpticalGlassSpec value) { glass = value; return this; }
+    public CommandPaletteWidget opticalGlass(@Nullable OpticalGlassSpec value) { checkBeforeMount(); glass = value; return this; }
 
     /// Recognizes platform command shortcuts without intercepting ordinary typing.
     private boolean shortcut(KeyEvent event) {

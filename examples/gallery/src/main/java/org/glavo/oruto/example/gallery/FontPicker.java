@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.TextInput;
@@ -24,6 +25,7 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -32,13 +34,14 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.AnchorGravity;
-import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualListWidget;
+import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -57,7 +60,7 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ControlSize;
@@ -185,57 +188,61 @@ final class FontPicker {
             }
         });
 
-        var filters = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var filters = Flex.inline(
                 filterChip(state, filter, "all", m.tyFilterAll()),
                 filterChip(state, filter, "variable", m.tyFilterVar()),
                 filterChip(state, filter, "custom", m.tyFilterCustom()),
-                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
+                Flex.grow(1f, Box.create()),
                 GalleryComponents.badge(() -> state.messages().tyFontCount(matchCount.get()),
-                        GalleryComponents.Tone.NEUTRAL));
+                        GalleryComponents.Tone.NEUTRAL))
+                .gap(6f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var body = SwitchWidget.of(Signal.computed(() -> matchCount.get() == 0), empty -> {
+        var body = Switch.of(Signal.computed(() -> matchCount.get() == 0), empty -> {
             if (empty) {
-                return BoxWidget.create().style(s -> s.paddingInline(14f).paddingBlock(18f))
-                        .child(GalleryComponents.text(state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2));
+                return Box.of(GalleryComponents.text(state.theme, state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2))
+                        .padding(14f, 18f);
             }
-            return new VirtualListWidget<>(items, PickerItem::id,
-                    (item, index) -> pickerRow(state, item, selected, onSelect, dismiss),
-                    34f, 96f, 24, AnchorGravity.START);
+            return VirtualList.of(items, PickerItem::id,
+                    (item, index) -> pickerRow(state, item, selected, onSelect, dismiss))
+                    .estimatedItemExtent(34f)
+                    .overscan(96)
+                    .anchorGravity(AnchorGravity.START);
         });
 
-        var footer = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButtonWidget.of(m.fontLoadFile(), () -> {
+        var footer = Flex.inline(
+                ActionButton.of(m.fontLoadFile(), () -> {
                     dismiss.run();
                     onLoadFontFile.run();
                 }).size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET),
-                FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
-                ActionButtonWidget.of(m.fontReset(), () -> {
+                Flex.grow(1f, Box.create()),
+                ActionButton.of(m.fontReset(), () -> {
                     onSelect.accept(defaultValue(mode));
                     dismiss.run();
-                }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
+                }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET))
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        var controls = FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        if (catalogAction == null) controls.children(search, filters);
-        else controls.children(search, filters, catalogAction);
-        var header = BoxWidget.create().style(s -> s.paddingInline(12f).paddingBlock(10f)).child(controls);
-        var footerWrap = BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(8f)).child(footer);
+        WidgetSpec searchSpec = () -> search;
+        var controls = catalogAction == null
+                ? Flex.block(searchSpec, filters).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                : Flex.block(searchSpec, filters, () -> catalogAction).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var header = Box.of(controls).padding(12f, 10f);
+        var footerWrap = Box.of(footer).padding(10f, 8f);
 
-        var card = BoxWidget.create().clipContent(true).child(
-                FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        header,
-                        GalleryComponents.divider(false),
-                        FlexLayoutData.grow(1).applyTo(body),
-                        GalleryComponents.divider(false),
-                        footerWrap));
-        card.style(s -> s
-                .rounded(12f).borderWidth(1f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(card.environment()).palette().surfaceElevated()))
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(card.environment()).palette().border())
-                .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
+        var card = Box.of(
+                Flex.block(header, GalleryComponents.divider(false), Flex.grow(1f, body),
+                        GalleryComponents.divider(false), footerWrap)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                .clipContent(true)
+                .cornerRadius(12f)
+                .borderWidth(BorderWidth.dp(1f))
+                .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surfaceElevated())))
+                .borderColor(Signal.computed(() -> state.theme.get().palette().border()))
+                .styleConfigurer(s -> s.bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
 
-        var horizontal = new EnvironmentProvider(
-                Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), card);
-        return new PopupView(new PopupSurfaceBox(horizontal, onUnmountCallback), search);
+        var horizontal = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, card);
+        return new PopupView(new PopupSurfaceBox(horizontal.materialize(), onUnmountCallback), search);
     }
 
     /// Groups matching presets and font families by source.
@@ -336,71 +343,74 @@ final class FontPicker {
     }
 
     /// Creates a popup filter chip bound to the ephemeral filter signal.
-    private static Widget filterChip(GalleryState state, Signal<String> filter, String key, String label) {
+    private static WidgetSpec filterChip(GalleryState state, Signal<String> filter, String key, String label) {
         var selected = Signal.computed(() -> filter.get().equals(key));
         return new GalleryComponents.FilterChip(selected, label, () -> filter.set(key));
     }
 
     /// Builds one recyclable VirtualList slot switching cleanly between section captions and selectable rows.
-    private static Widget pickerRow(GalleryState state, ReadableSignal<PickerItem> item,
-                                    ReadableSignal<String> selected, Consumer<String> onSelect, Runnable dismiss) {
-        return SwitchWidget.of(Signal.computed(() -> item.get().kind() == Kind.SECTION), isSection -> {
+    private static WidgetSpec pickerRow(GalleryState state, ReadableSignal<PickerItem> item,
+                                        ReadableSignal<String> selected, Consumer<String> onSelect, Runnable dismiss) {
+        return Switch.of(Signal.computed(() -> item.get().kind() == Kind.SECTION), isSection -> {
             if (isSection) {
-                var label = GalleryComponents.boundText(() -> item.get().label(), 10.5f, 700, true).maxLines(1);
-                return BoxWidget.create().style(s -> s.paddingInline(12f).paddingBlock(8f)).child(label);
+                var label = GalleryComponents.boundText(state.theme, () -> item.get().label(), 10.5f, 700, true).maxLines(1);
+                return Box.of(label).padding(12f, 8f);
             }
             return optionRow(state, item, selected, onSelect, dismiss);
         });
     }
 
     /// Builds a clickable WYSIWYG font option row with active checkmark and capability metadata.
-    private static Widget optionRow(GalleryState state, ReadableSignal<PickerItem> item,
-                                    ReadableSignal<String> selected, Consumer<String> onSelect, Runnable dismiss) {
-        var check = new CheckMark(item, selected);
-        var name = TextWidget.bind(() -> item.get().label())
-                .selectable(false).maxLines(1).overflow(TextOverflow.ELLIPSIS);
-        name.style(s -> s
-                .fontSize(13f)
-                .bind(StyleKey.FONT_FAMILY, () -> {
-                    var entry = item.get();
-                    return entry.previewInOwnFont() ? entry.previewStack()
-                            : DemoFonts.familyStack(state.uiFontFamily.get());
-                })
-                .bind(StyleKey.FOREGROUND, () -> Theme.from(name.environment()).palette().textPrimary()));
+    private static WidgetSpec optionRow(GalleryState state, ReadableSignal<PickerItem> item,
+                                        ReadableSignal<String> selected, Consumer<String> onSelect, Runnable dismiss) {
+        WidgetSpec check = () -> new CheckMark(item, selected);
+        WidgetSpec name = () -> {
+            var widget = Text.of(Signal.computed(() -> item.get().label()))
+                    .selectable(false).maxLines(1).overflow(TextOverflow.ELLIPSIS)
+                    .fontSize(13f)
+                    .color(Signal.computed(() -> state.theme.get().palette().textPrimary()))
+                    .materialize();
+            widget.style(s -> s.bind(StyleKey.FONT_FAMILY, () -> {
+                var entry = item.get();
+                return entry.previewInOwnFont() ? entry.previewStack()
+                        : DemoFonts.familyStack(state.uiFontFamily.get());
+            }));
+            return widget;
+        };
 
-        var meta = GalleryComponents.boundText(() -> item.get().meta(), 10.5f, 500, true)
+        var meta = GalleryComponents.boundText(state.theme, () -> item.get().meta(), 10.5f, 500, true)
                 .selectable(false).maxLines(1);
 
-        var row = BoxWidget.create().child(
-                FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(check, FlexLayoutData.grow(1).applyTo(name), meta));
-        row.style(s -> s
-                .rounded(6f).paddingInline(10f).paddingBlock(6f)
-                .bind(StyleKey.BACKGROUND, () -> {
-                    var p = Theme.from(row.environment()).palette();
-                    boolean active = selected.get().equals(item.get().value());
-                    return Brush.solid(active ? p.selectionFill() : Color.TRANSPARENT);
-                })
-                .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BACKGROUND,
-                        () -> Brush.solid(Theme.from(row.environment()).palette().surfaceHover()))));
+        var row = Box.of(Flex.inline(check, Flex.grow(1f, name), meta)
+                .gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER))
+                .cornerRadius(6f)
+                .padding(10f, 6f)
+                .styleConfigurer(s -> s
+                        .bind(StyleKey.BACKGROUND, () -> {
+                            var p = state.theme.get().palette();
+                            boolean active = selected.get().equals(item.get().value());
+                            return Brush.solid(active ? p.selectionFill() : Color.TRANSPARENT);
+                        })
+                        .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BACKGROUND,
+                                () -> Brush.solid(state.theme.get().palette().surfaceHover()))));
 
-        var click = new OptionRowBox(row, () -> {
+        WidgetSpec click = () -> new OptionRowBox(row.materialize(), () -> {
             var entry = item.peek();
             if (entry.kind() == Kind.SECTION) return;
             onSelect.accept(entry.value());
             dismiss.run();
         });
-        return BoxWidget.create().style(s -> s.paddingInline(6f).paddingBlock(1f)).child(click);
+        return Box.of(click).padding(6f, 1f);
     }
 
     /// Clickable container handling pointer release/press cleanly across child labels.
     @NotNullByDefault
     private static final class OptionRowBox extends ContainerWidget {
         /// Inner styled row widget.
-        private final BoxWidget content;
+        private final Widget content;
 
         /// Attaches pointer handlers invoking onPick.
-        OptionRowBox(BoxWidget content, Runnable onPick) {
+        OptionRowBox(Widget content, Runnable onPick) {
             this.content = content;
             children(content);
             onPointer(EventPhase.AT_TARGET, cx -> {

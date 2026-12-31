@@ -18,15 +18,15 @@ public final class M3Fab extends AbstractWidgetSpec<M3Fab> {
     /// Activation handler.
     private final Runnable onClick;
     /// Optional size tier override.
-    private final @Nullable M3FabWidget.FabSize fabSize;
+    private final @Nullable M3FabSize fabSize;
     /// Optional color tone override.
-    private final @Nullable M3FabWidget.ColorTone tone;
+    private final @Nullable M3FabColorTone tone;
     /// Optional elevation mode override.
-    private final @Nullable M3FabWidget.ElevationMode elevationMode;
+    private final @Nullable M3FabElevationMode elevationMode;
 
     private M3Fab(WidgetModifiers modifiers, WidgetSpec icon, String name, Runnable onClick,
-                  @Nullable M3FabWidget.FabSize fabSize, @Nullable M3FabWidget.ColorTone tone,
-                  @Nullable M3FabWidget.ElevationMode elevationMode) {
+                  @Nullable M3FabSize fabSize, @Nullable M3FabColorTone tone,
+                  @Nullable M3FabElevationMode elevationMode) {
         super(modifiers);
         this.icon = Objects.requireNonNull(icon, "icon");
         this.name = Objects.requireNonNull(name, "name");
@@ -42,17 +42,17 @@ public final class M3Fab extends AbstractWidgetSpec<M3Fab> {
     }
 
     /// Returns a copy selecting a size tier.
-    public M3Fab size(M3FabWidget.FabSize value) {
+    public M3Fab size(M3FabSize value) {
         return new M3Fab(modifiers, icon, name, onClick, Objects.requireNonNull(value, "value"), tone, elevationMode);
     }
 
     /// Returns a copy selecting a color tone.
-    public M3Fab tone(M3FabWidget.ColorTone value) {
+    public M3Fab tone(M3FabColorTone value) {
         return new M3Fab(modifiers, icon, name, onClick, fabSize, Objects.requireNonNull(value, "value"), elevationMode);
     }
 
     /// Returns a copy selecting an elevation mode.
-    public M3Fab elevationMode(M3FabWidget.ElevationMode value) {
+    public M3Fab elevationMode(M3FabElevationMode value) {
         return new M3Fab(modifiers, icon, name, onClick, fabSize, tone, Objects.requireNonNull(value, "value"));
     }
 

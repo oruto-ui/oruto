@@ -15,8 +15,6 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.fluent2.Fluent2Surface;
-import org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

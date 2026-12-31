@@ -71,9 +71,6 @@ public final class DialogWidget extends Component {
     }
 
     /// Cause retained across the modal barrier.
-    private FocusOrigin previousOrigin = FocusOrigin.PROGRAMMATIC;
-
-    /// Accessible caption.
     private final String title;
     /// Content retained across openings.
     private final Widget body;
@@ -95,12 +92,8 @@ public final class DialogWidget extends Component {
     private String accept = "OK";
     /// Optional dismissal button label; null omits the cancel button (single-action mode).
     private @Nullable String cancel = "Cancel";
-    /// Previously focused widget or subpart.
-    private @Nullable FocusTarget previous;
-    /// Whether the previous target had keyboard focus ring visible.
-    private boolean previousVisible;
-    /// Prevents focus restoration to a recycled target.
-    private @Nullable MountGuard guard;
+    /// Optional card corner radius override, or negative to use {@code theme.metrics().radiusLg()}.
+    private float surfaceCornerRadius = -1f;
 
     /// Creates a closed modal.
     private DialogWidget(String title, Widget body) {
@@ -113,12 +106,20 @@ public final class DialogWidget extends Component {
         return new DialogWidget(title, body);
     }
 
-    /// Delegates visibility decisions to the caller.
-    public static DialogWidget controlled(String title, Widget body, ReadableBooleanSignal visible, Consumer<Boolean> change) {
+    /// Delegates visibility decisions to the caller (state-first order matching {@link Dialog#controlled}).
+    public static DialogWidget controlled(ReadableBooleanSignal visible, Consumer<Boolean> change,
+                                          String title, Widget body) {
         var dialog = of(title, body);
         dialog.visible = visible;
         dialog.change = change;
         return dialog;
+    }
+
+    /// Overrides the dialog card corner radius, or passes a negative value to use the theme default.
+    public DialogWidget surfaceCornerRadius(float radius) {
+        checkBeforeMount();
+        surfaceCornerRadius = radius;
+        return this;
     }
 
     /// Sets labels for subsequent openings; a null {@code cancel} renders a single-action dialog.
@@ -203,55 +204,29 @@ public final class DialogWidget extends Component {
         return super.measure(cx, limits);
     }
 
-    /// Changes focus only after the new barrier state has been published.
+    /// Delegates overlay scrim, modal barrier, focus trap/restoration, and Escape handling to {@link ModalWidget}.
     @Override
     protected Widget build(BuildContext cx) {
-        var ui = cx.runtime();
-        var focus = ui.focusManager();
         watchPaint(visible::get);
-        cx.scope().effect(() -> {
-            if (visible.get()) {
-                previous = focus.currentFocus();
-                guard = previous == null ? null : previous.widget().mountGuard();
-                previousVisible = focus.isFocusVisible();
-                previousOrigin = java.util.Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
-                ui.scheduleAfterCommit(() -> {
-                    if (isMounted() && isOpen()) focus.focusInitial(this, FocusOrigin.PROGRAMMATIC);
-                });
-            } else if (previous != null) {
-                FocusTarget target = previous;
-                @Nullable MountGuard mount = guard;
-                boolean showRing = previousVisible;
-                var cause = previousOrigin;
-                previous = null;
-                guard = null;
-                previousVisible = false;
-                ui.scheduleAfterCommit(() -> {
-                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, cause, showRing);
-                });
-            }
-        });
-        return ShowWidget.when(visible, this::panel);
+        var modal = ModalWidget.controlled(visible, change, this::cardPanel)
+                .title(title)
+                .framed(false)
+                .dismissOnBackdropClick(false)
+                .dismissOnEscape(true)
+                .maxWidth(432f)
+                .maxHeight(Float.POSITIVE_INFINITY)
+                .onCloseRequest(allowClose);
+        modal.onKey(EventPhase.BUBBLING, this::defaultEnterKey);
+        modal.onKey(EventPhase.AT_TARGET, this::defaultEnterKey);
+        return modal;
     }
 
-    /// Releases saved focus references when the dialog unmounts while open.
-    @Override protected void onUnmount() {
-        previous = null;
-        guard = null;
-        previousVisible = false;
-    }
-
-    /// Leaves Escape to a nested control when it has already handled the key; handles Enter default action.
-    private void dialogKey(org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> event) {
+    /// Handles Enter default confirmation for typed multi-role dialogs when focus is not on a button.
+    private void defaultEnterKey(org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> event) {
         if (event.event().action() != KeyAction.DOWN || event.isDefaultPrevented()) {
             return;
         }
-        var key = event.event().physicalKey();
-        if (key == PhysicalKey.ESCAPE) {
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-        } else if (key == PhysicalKey.ENTER && typedActions != null) {
+        if (event.event().physicalKey() == PhysicalKey.ENTER && typedActions != null) {
             var focused = runtime().focusManager().currentFocus();
             if (focused != null && focused.widget() instanceof ActionButtonWidget) {
                 return;
@@ -322,8 +297,8 @@ public final class DialogWidget extends Component {
         return bar;
     }
 
-    /// Provides a centered panel and a full-window modal barrier.
-    private Widget panel() {
+    /// Builds the themed dialog card hosted inside {@link ModalWidget}.
+    private Widget cardPanel() {
         var env = environment();
         var actions = buildFooter();
         Widget heading = env.containsLocal(TextWidget.FONTS)
@@ -331,12 +306,12 @@ public final class DialogWidget extends Component {
                         () -> Theme.from(environment()).fontSize(org.glavo.oruto.theme.ControlSize.XL))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()))
                 : BoxWidget.create();
-        var extent = BoxWidget.create();
-        var card = extent.borderWidth(org.glavo.oruto.core.layout.BorderWidth.dp(1))
+        var card = BoxWidget.create().borderWidth(org.glavo.oruto.core.layout.BorderWidth.dp(1))
                 .style(s -> s.paddingInline(24).paddingBlock(24)
                         .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary())
                         .bind(StyleKey.CORNER_RADII, () -> org.glavo.oruto.base.geometry.CornerRadii.all(
-                                Theme.from(environment()).metrics().radiusLg()))
+                                surfaceCornerRadius >= 0f ? surfaceCornerRadius
+                                        : Theme.from(environment()).metrics().radiusLg()))
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
                         .bind(StyleKey.BORDER_COLOR, () -> {
                             var current = Theme.from(environment());
@@ -346,12 +321,12 @@ public final class DialogWidget extends Component {
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))
                 .child(FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
                         .gap(18).children(heading, new ContentSlotWidget(body), actions));
-        var cardSlot = new org.glavo.oruto.core.component.ContainerWidget() {
+        return new org.glavo.oruto.core.component.ContainerWidget() {
             { children(card); }
             @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
                 boolean vertical = cx.writingMode().isVertical();
-                float maxW = Float.isFinite(limits.maxWidth()) ? Math.max(0, limits.maxWidth() - 32) : 400;
-                float maxH = Float.isFinite(limits.maxHeight()) ? Math.max(0, limits.maxHeight() - 32) : 400;
+                float maxW = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 400;
+                float maxH = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 400;
                 var tight = vertical
                         ? new BoxConstraints(0, maxW, Math.min(400, maxH), Math.min(400, maxH))
                         : new BoxConstraints(Math.min(400, maxW), Math.min(400, maxW), 0, maxH);
@@ -360,12 +335,5 @@ public final class DialogWidget extends Component {
                 return m;
             }
         };
-        var scrim = BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND,
-                        () -> Brush.solid(Theme.from(environment()).palette().overlayScrim())))
-                .child(StackWidget.create().alignment(Alignment.CENTER).children(cardSlot));
-        return scrim.semanticName(title).focusScope(new FocusScopeConfig(true, 0))
-                .hitTestPolicy(HitTestPolicy.MODAL_BARRIER)
-                .onKey(EventPhase.BUBBLING, this::dialogKey)
-                .onKey(EventPhase.AT_TARGET, this::dialogKey);
     }
 }

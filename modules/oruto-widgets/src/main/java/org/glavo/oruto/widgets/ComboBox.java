@@ -49,6 +49,11 @@ public final class ComboBox<T> extends AbstractWidgetSpec<ComboBox<T>> {
                 Objects.requireNonNull(source, "source"), Objects.requireNonNull(onChange, "onChange"));
     }
 
+    /// Returns a copy setting the selection change callback.
+    public ComboBox<T> onChange(Consumer<T> onChange) {
+        return new ComboBox<>(modifiers, items, label, initial, source, Objects.requireNonNull(onChange, "onChange"));
+    }
+
     @Override
     protected ComboBox<T> withModifiers(WidgetModifiers next) {
         return new ComboBox<>(next, items, label, initial, source, onChange);
@@ -56,8 +61,11 @@ public final class ComboBox<T> extends AbstractWidgetSpec<ComboBox<T>> {
 
     @Override
     protected Widget createWidget() {
-        return source != null
-                ? ComboBoxWidget.controlled(items, label, source, Objects.requireNonNull(onChange))
-                : ComboBoxWidget.of(items, label, Objects.requireNonNull(initial));
+        if (source != null) {
+            return ComboBoxWidget.controlled(items, label, source, Objects.requireNonNull(onChange));
+        }
+        var widget = ComboBoxWidget.of(items, label, Objects.requireNonNull(initial));
+        if (onChange != null) widget.onChange(onChange);
+        return widget;
     }
 }

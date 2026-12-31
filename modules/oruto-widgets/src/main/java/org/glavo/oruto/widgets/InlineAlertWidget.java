@@ -34,12 +34,13 @@ public final class InlineAlertWidget extends Component {
 
     public static InlineAlertWidget of(Tone tone, String title) { return of(tone, title, ""); }
     public static InlineAlertWidget of(Tone tone, String title, String message) { return new InlineAlertWidget(tone, title, message); }
-    public InlineAlertWidget icon(@Nullable StandardIcon value) { icon = value; return this; }
+    public InlineAlertWidget icon(@Nullable StandardIcon value) { checkBeforeMount(); icon = value; return this; }
     public InlineAlertWidget action(String label, Runnable onClick) {
+        checkBeforeMount();
         action = ActionButtonWidget.of(label, onClick).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
         return this;
     }
-    public InlineAlertWidget dismissible(Runnable onDismiss) { dismiss = onDismiss; return this; }
+    public InlineAlertWidget dismissible(Runnable onDismiss) { checkBeforeMount(); dismiss = onDismiss; return this; }
 
     @Override public SemanticRole semanticRole() {
         return tone == Tone.WARNING || tone == Tone.NEGATIVE ? SemanticRole.ALERT : SemanticRole.STATUS;

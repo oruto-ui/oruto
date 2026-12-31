@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Public entry points for Microsoft Fluent 2 themes.
 @NotNullByDefault
-public final class Fluent2Themes {
+public final class Fluent2Theme {
     /// Light theme preset with classic Windows accent `#0067C0`.
     private static final Theme LIGHT = build(ThemeAppearance.LIGHT, Fluent2Tokens.LIGHT, null, Density.COMFORTABLE);
     /// Dark theme preset with readable accent `#60CDFF`.
@@ -25,7 +25,7 @@ public final class Fluent2Themes {
     private static final Theme HIGH_CONTRAST = build(ThemeAppearance.HIGH_CONTRAST, Fluent2Tokens.HIGH_CONTRAST, null, Density.COMFORTABLE);
 
     /// Static factories only.
-    private Fluent2Themes() {}
+    private Fluent2Theme() {}
 
     /// Returns the shared immutable Fluent 2 control skin registry.
     public static SkinRegistry skins() {
@@ -59,6 +59,11 @@ public final class Fluent2Themes {
 
     /// Returns the Fluent 2 high-contrast theme preset.
     public static Theme highContrast() {
+        return HIGH_CONTRAST;
+    }
+
+    /// High-contrast dark preset matching {@code Material3Theme.highContrastDark()}.
+    public static Theme highContrastDark() {
         return HIGH_CONTRAST;
     }
 

@@ -14,7 +14,9 @@ import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.theme.*;
+import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 
 /// Controlled physical scrollbar. Track clicks page by 90 percent of the viewport.
 @NotNullByDefault
@@ -22,48 +24,85 @@ public final class ScrollBarWidget extends ThemedControl<ScrollBarWidget> {
     /// Physical axis.
     private final boolean vertical;
     /// Controlled dimensions and position in the same logical units.
-    private final ReadableSignal<Double> content, viewport, offset;
+    private final ReadableDoubleSignal content, viewport, offset;
     /// Receiver of clamped offset requests.
-    private final Consumer<Double> change;
+    private final DoubleConsumer change;
     /// Captured thumb pointer, or -1.
     private int pointer = -1;
     /// Distance from the leading thumb edge.
     private double grab;
 
-    /// Binds live range data.
-    private ScrollBarWidget(ScrollAxis axis, ReadableSignal<Double> content, ReadableSignal<Double> viewport,
-                      ReadableSignal<Double> offset, Consumer<Double> change) {
+    /// Binds live primitive range data.
+    private ScrollBarWidget(ScrollAxis axis, ReadableDoubleSignal content, ReadableDoubleSignal viewport,
+                      ReadableDoubleSignal offset, DoubleConsumer change) {
         super(new Behavior(), new Skin());
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         vertical = axis == ScrollAxis.VERTICAL;
-        this.content = content;
-        this.viewport = viewport;
-        this.offset = offset;
-        this.change = change;
+        this.content = Objects.requireNonNull(content, "content");
+        this.viewport = Objects.requireNonNull(viewport, "viewport");
+        this.offset = Objects.requireNonNull(offset, "offset");
+        this.change = Objects.requireNonNull(change, "change");
+    }
+
+    /// Adapts a boxed double signal to primitive reads.
+    private static ReadableDoubleSignal unbox(ReadableSignal<Double> signal) {
+        Objects.requireNonNull(signal, "signal");
+        return new ReadableDoubleSignal() {
+            @Override public double get() { return signal.get(); }
+            @Override public double peek() { return signal.peek(); }
+        };
+    }
+
+    /// Creates a vertical track with reactive primitive extents.
+    public static ScrollBarWidget vertical(ReadableDoubleSignal content, ReadableDoubleSignal viewport,
+                                     ReadableDoubleSignal offset, DoubleConsumer change) {
+        return new ScrollBarWidget(ScrollAxis.VERTICAL, content, viewport, offset, change);
+    }
+
+    /// Creates a vertical track with fixed extents and a primitive offset signal.
+    public static ScrollBarWidget vertical(double content, double viewport, ReadableDoubleSignal offset,
+                                     DoubleConsumer change) {
+        return vertical(Signal.ofDouble(content), Signal.ofDouble(viewport), offset, change);
     }
 
     /// Creates a vertical track with reactive extents.
     public static ScrollBarWidget vertical(ReadableSignal<Double> content, ReadableSignal<Double> viewport,
                                      ReadableSignal<Double> offset, Consumer<Double> change) {
-        return new ScrollBarWidget(ScrollAxis.VERTICAL, content, viewport, offset, change);
+        return vertical(unbox(content), unbox(viewport), unbox(offset),
+                Objects.requireNonNull(change, "change")::accept);
     }
 
     /// Creates a vertical track with fixed extents.
     public static ScrollBarWidget vertical(double content, double viewport, ReadableSignal<Double> offset,
                                      Consumer<Double> change) {
-        return vertical(Signal.of(content), Signal.of(viewport), offset, change);
+        return vertical(Signal.ofDouble(content), Signal.ofDouble(viewport), unbox(offset),
+                Objects.requireNonNull(change, "change")::accept);
+    }
+
+    /// Creates a horizontal track with reactive primitive extents.
+    public static ScrollBarWidget horizontal(ReadableDoubleSignal content, ReadableDoubleSignal viewport,
+                                     ReadableDoubleSignal offset, DoubleConsumer change) {
+        return new ScrollBarWidget(ScrollAxis.HORIZONTAL, content, viewport, offset, change);
+    }
+
+    /// Creates a horizontal track with fixed extents and a primitive offset signal.
+    public static ScrollBarWidget horizontal(double content, double viewport, ReadableDoubleSignal offset,
+                                     DoubleConsumer change) {
+        return horizontal(Signal.ofDouble(content), Signal.ofDouble(viewport), offset, change);
     }
 
     /// Creates a horizontal track with reactive extents.
     public static ScrollBarWidget horizontal(ReadableSignal<Double> content, ReadableSignal<Double> viewport,
                                      ReadableSignal<Double> offset, Consumer<Double> change) {
-        return new ScrollBarWidget(ScrollAxis.HORIZONTAL, content, viewport, offset, change);
+        return horizontal(unbox(content), unbox(viewport), unbox(offset),
+                Objects.requireNonNull(change, "change")::accept);
     }
 
     /// Creates a horizontal track with fixed extents.
     public static ScrollBarWidget horizontal(double content, double viewport, ReadableSignal<Double> offset,
                                      Consumer<Double> change) {
-        return horizontal(Signal.of(content), Signal.of(viewport), offset, change);
+        return horizontal(Signal.ofDouble(content), Signal.ofDouble(viewport), unbox(offset),
+                Objects.requireNonNull(change, "change")::accept);
     }
 
     /// Keeps the thumb and accessible range synchronized without relayout.

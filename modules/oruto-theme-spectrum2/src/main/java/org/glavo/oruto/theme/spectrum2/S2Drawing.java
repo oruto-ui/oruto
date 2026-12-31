@@ -90,7 +90,7 @@ final class S2Drawing {
         focus(c, canvas, clip, box, radius, part, c.theme().palette().focusRing());
     }
 
-    /// Draws the same inset focus outline in the selected part ink.
+    /// Draws the same inset focus outline in the selected part ink via {@link org.glavo.oruto.widgets.SkinDrawing}.
     static void focus(ThemedControl<?> c, Canvas canvas, Rect clip, Rect box, float radius,
                       @Nullable PartId part, Color ink) {
         if (!(part == null ? c.hasPseudoState(PseudoState.FOCUS_VISIBLE)
@@ -100,12 +100,13 @@ final class S2Drawing {
         float width = m.focusRingWidth(), gap = m.focusRingOffset();
         float room = Math.min(Math.min(box.x() - clip.x(), clip.maxX() - box.maxX()),
                 Math.min(box.y() - clip.y(), clip.maxY() - box.maxY()));
-        float expansion = Math.clamp(room, 0, width + gap);
+        float expansion = Math.clamp(room, 0f, width + gap);
         var outer = box.outset(expansion, expansion).intersect(clip);
         if (outer.isEmpty()) return;
-        float r = Math.min(radius + expansion, Math.min(outer.width(), outer.height()) / 2);
-        border(canvas, outer.inset(width, width), Math.max(0, r - width), gap, p.surface());
-        border(canvas, outer, r, width, ink);
+        float r = Math.min(radius + expansion, Math.min(outer.width(), outer.height()) * 0.5f);
+        border(canvas, outer.inset(width, width), Math.max(0f, r - width), gap, p.surface());
+        org.glavo.oruto.widgets.SkinDrawing.outerFocusRing(c, canvas, clip, box,
+                CornerRadii.all(radius), part, width, gap, ink);
     }
 
     /// Accent ink for an interactive selection.
