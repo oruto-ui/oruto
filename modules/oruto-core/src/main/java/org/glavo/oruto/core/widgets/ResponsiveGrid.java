@@ -24,8 +24,8 @@ public final class ResponsiveGrid extends AbstractWidgetSpec<ResponsiveGrid> {
     private final @Nullable Integer minColumns;
     /// Optional maximum column count.
     private final @Nullable Integer maxColumns;
-    /// Whether rows share a uniform height.
-    private final boolean uniformRowHeight;
+    /// Optional override toggling uniform row height (null keeps {@link ResponsiveGridWidget}'s default).
+    private final @Nullable Boolean uniformRowHeight;
     /// Ordered child specs.
     private final @Unmodifiable List<WidgetSpec> children;
 
@@ -33,7 +33,7 @@ public final class ResponsiveGrid extends AbstractWidgetSpec<ResponsiveGrid> {
     private ResponsiveGrid(WidgetModifiers modifiers, float minColumnWidth,
                                @Nullable Float columnGap, @Nullable Float rowGap,
                                @Nullable Integer minColumns, @Nullable Integer maxColumns,
-                               boolean uniformRowHeight, @Unmodifiable List<WidgetSpec> children) {
+                               @Nullable Boolean uniformRowHeight, @Unmodifiable List<WidgetSpec> children) {
         super(modifiers);
         this.minColumnWidth = minColumnWidth;
         this.columnGap = columnGap;
@@ -46,7 +46,7 @@ public final class ResponsiveGrid extends AbstractWidgetSpec<ResponsiveGrid> {
 
     /// Creates a responsive grid spec with {@code minColumnWidth}.
     public static ResponsiveGrid of(float minColumnWidth, WidgetSpec... children) {
-        return new ResponsiveGrid(WidgetModifiers.EMPTY, minColumnWidth, null, null, null, null, false, List.of(children));
+        return new ResponsiveGrid(WidgetModifiers.EMPTY, minColumnWidth, null, null, null, null, null, List.of(children));
     }
 
     @Override
@@ -98,7 +98,7 @@ public final class ResponsiveGrid extends AbstractWidgetSpec<ResponsiveGrid> {
         if (rowGap != null) grid.rowGap(rowGap);
         if (minColumns != null) grid.minColumns(minColumns);
         if (maxColumns != null) grid.maxColumns(maxColumns);
-        if (uniformRowHeight) grid.uniformRowHeight(true);
+        if (uniformRowHeight != null) grid.uniformRowHeight(uniformRowHeight);
         return grid;
     }
 }

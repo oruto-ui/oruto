@@ -219,8 +219,7 @@ public final class CommandBarWidget extends ContainerWidget {
         float totalPrimaryWidth = 0f;
         int visibleCount = 0;
 
-        var childLimits = BoxConstraints.loose(new Size(
-                Float.isFinite(maxW) ? maxW : Float.POSITIVE_INFINITY, constraints.maxHeight()));
+        var childLimits = new BoxConstraints(0f, maxW, 0f, constraints.maxHeight());
         var measured = new LayoutMetrics[n];
         for (int i = 0; i < n; i++) {
             var m = cx.layout(primaryWidgets.get(i), childLimits, false);

@@ -234,8 +234,13 @@ public final class NumericTextWidget extends ContainerWidget implements OverlayP
         return text;
     }
 
-    /// Computes roll direction and updates per-slot springs without snapping mid-flight animations.
+    /// Updates text immediately without triggering digit-roll springs.
     private void applyUpdate(String nextText, @Nullable Double numericValue) {
+        applyUpdate(nextText, numericValue, false);
+    }
+
+    /// Computes roll direction and updates per-slot springs without snapping mid-flight animations.
+    private void applyUpdate(String nextText, @Nullable Double numericValue, boolean initial) {
         if (text.equals(nextText)) {
             if (numericValue != null) lastNumber = numericValue;
             return;
@@ -266,7 +271,7 @@ public final class NumericTextWidget extends ContainerWidget implements OverlayP
             }
         }
 
-        boolean reduced = !isMounted() || environment().get(Environment.REDUCED_MOTION);
+        boolean reduced = !isMounted() || initial || environment().get(Environment.REDUCED_MOTION);
         int oldLen = oldText.length();
         int newLen = nextText.length();
         int suffix = 0;
@@ -406,13 +411,13 @@ public final class NumericTextWidget extends ContainerWidget implements OverlayP
         runtime().addTicker(mountScope(), this);
         if (numberSupplier != null && formatter != null) {
             Number initial = Objects.requireNonNull(numberSupplier.get(), "number");
-            applyUpdate(Objects.requireNonNull(formatter.apply(initial), "formatted"), initial.doubleValue());
+            applyUpdate(Objects.requireNonNull(formatter.apply(initial), "formatted"), initial.doubleValue(), true);
             watchLayout(() -> {
                 Number next = Objects.requireNonNull(numberSupplier.get(), "number");
                 applyUpdate(Objects.requireNonNull(formatter.apply(next), "formatted"), next.doubleValue());
             });
         } else if (textSupplier != null) {
-            applyUpdate(Objects.requireNonNull(textSupplier.get(), "text"), null);
+            applyUpdate(Objects.requireNonNull(textSupplier.get(), "text"), null, true);
             watchLayout(() -> applyUpdate(Objects.requireNonNull(textSupplier.get(), "text"), null));
         }
     }

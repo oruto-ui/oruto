@@ -504,7 +504,10 @@ public final class LayoutEngine {
                 boolean inline = step.kind == IntrinsicKind.MIN_INLINE || step.kind == IntrinsicKind.MAX_INLINE;
                 float value = fixed == null ? step.node.computeIntrinsic(probeContext, step.kind, cross)
                         : inline != probeContext.writingMode().isVertical() ? fixed.width() : fixed.height();
-                if (!(value >= 0) || !Float.isFinite(value)) throw new IllegalStateException("Invalid intrinsic size");
+                if (!(value >= 0) || !Float.isFinite(value)) {
+                    throw new IllegalStateException("Invalid intrinsic size " + value
+                            + " for " + step.node.getClass().getSimpleName() + " (" + step.kind + ")");
+                }
                 e.perpendicular = Float.NaN;
                 if (step.both) {
                     if (remaining == 0) {

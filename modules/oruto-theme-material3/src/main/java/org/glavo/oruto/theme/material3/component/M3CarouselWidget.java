@@ -29,6 +29,8 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicContext;
+import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -616,6 +618,17 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             activeOrdered = List.copyOf(nextOrdered);
             children(activeOrdered.toArray(Widget[]::new));
         }
+    }
+
+    @Override
+    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        boolean horiz = orientation == M3CarouselOrientation.HORIZONTAL;
+        boolean inlineKind = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        boolean widthQuery = inlineKind != cx.writingMode().isVertical();
+        if (widthQuery) {
+            return horiz ? preferredItemExtent : viewportHeight;
+        }
+        return horiz ? viewportHeight : 400f;
     }
 
     @Override
