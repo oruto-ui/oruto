@@ -122,7 +122,7 @@ final class WebGPUProtocolEndToEndTest {
             assertNull(cap.createRemoteGPUBackend());
             var viewer = new Viewer();
             var ui = new UIRuntime();
-            try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
+            try (var session = new WindowHostSession(host, window, ui, (surface, scene, pose, damage, id) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 cap.setRemoteGPUStateListener(() -> {

@@ -154,7 +154,7 @@ class WebVideoMediaBackendTest {
             player.play();
             var surface = host.createWindow(new WindowDescriptor("Video", new Size(320, 180), true, true));
             surface.setNativeViewHost(slot);
-            try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
+            try (var session = new WindowHostSession(host, surface, new UIRuntime(), (_, _, _, _, _) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var view = VideoWidget.of(player).fit(ImageFit.COVER);
                 var root = StackWidget.create().children(view);

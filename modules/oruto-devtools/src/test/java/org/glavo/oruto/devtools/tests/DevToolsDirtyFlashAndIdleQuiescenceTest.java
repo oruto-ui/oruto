@@ -42,12 +42,10 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
     /// Supplies independently measured work to distinguish counters from geometry estimates.
     @NotNullByDefault
     private static final class Measured implements SurfacePresenter {
-        /// Legacy fallback must not be selected.
-        @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-            throw new AssertionError("Lost sparse damage");
-        }
-        /// Accepts two separate updates.
-        @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
+        /// Accepts two separate updates without collapsing sparse damage.
+        @Override public boolean present(Surface surface, Scene scene,
+                                         @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
+                                         @Nullable DamageRegion damage, long presentationId) {
             return damage != null && damage.size() == 2;
         }
         /// Includes tiles added by filter propagation and three-stage timings.
@@ -88,7 +86,7 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
     @Test void deduplicateEstimatedTiles() {
         try (var surface = new Target();
              var app = HeadlessTestPlatform.create(surface.metrics().logicalSize(), 2, Color.WHITE);
-             var tools = DevToolsSession.attach(app.runtime(), (s, scene, damage) -> true, new ContainerWidget())) {
+             var tools = DevToolsSession.attach(app.runtime(), (_, _, _, _, _) -> true, new ContainerWidget())) {
             tools.setDirtyFlashEnabled(true);
             app.mount(tools.rootWidget());
             app.commit();
@@ -107,7 +105,7 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
     @Test void flashesStop() {
         try (var surface = new Target();
              var app = HeadlessTestPlatform.create(surface.metrics().logicalSize(), 2, Color.WHITE);
-             var tools = DevToolsSession.attach(app.runtime(), (s, scene, damage) -> true, new ContainerWidget())) {
+             var tools = DevToolsSession.attach(app.runtime(), (_, _, _, _, _) -> true, new ContainerWidget())) {
             tools.setDirtyFlashEnabled(true);
             app.mount(tools.rootWidget());
             app.commit();
@@ -145,7 +143,7 @@ class DevToolsDirtyFlashAndIdleQuiescenceTest {
 
         try (var surface = new Target();
              var app = HeadlessTestPlatform.create(surface.metrics().logicalSize(), 1, Color.WHITE);
-             var tools = DevToolsSession.attach(app.runtime(), (s, scene, damage) -> true, new ContainerWidget())) {
+             var tools = DevToolsSession.attach(app.runtime(), (_, _, _, _, _) -> true, new ContainerWidget())) {
             tools.setOpen(true);
             tools.setTimeScale(0.25f);
             app.mount(tools.rootWidget());

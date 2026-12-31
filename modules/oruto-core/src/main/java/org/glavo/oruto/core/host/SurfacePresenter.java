@@ -29,44 +29,24 @@ public interface SurfacePresenter {
                                 ColorManagementPolicy policy, ToneMappingMode toneMapping) {}
 
     /// Returns true on successful presentation. Null damage requests a full redraw.
-    boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage);
-
-    /// Delivers logical regions to capable backends and a bounding rectangle to legacy presenters.
-    default boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, logicalDamage == null ? null : logicalDamage.bounds());
+    default boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
     }
 
-    /// Borrows the pose for the duration of this call.
+    /// Delivers disjoint logical damage regions, defaulting to the scene commit identity.
+    default boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
+        return present(surface, scene, null, logicalDamage, scene.commitVersion());
+    }
+
+    /// Borrows the pose for the duration of this call, defaulting to the scene commit identity.
     default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                             @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, logicalDamage);
+        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
     }
 
-    /// Identifies an individual submission independently of the logical commit.
-    default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                            @Nullable DamageRegion logicalDamage, long presentationId) {
-        return present(surface, scene, pose, logicalDamage);
-    }
-
-    /// Adapter for backends that consume sampled presentations.
-    @FunctionalInterface
-    @NotNullByDefault
-    interface Sampled extends SurfacePresenter {
-        /// Uses the commit identity for legacy calls.
-        @Override default boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-            return present(surface, scene, null, damage == null ? null : DamageRegion.of(damage));
-        }
-
-        /// Uses the commit identity when no submission ID was supplied.
-        @Override default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                          @Nullable DamageRegion damage) {
-            return present(surface, scene, pose, damage, scene.commitVersion());
-        }
-
-        /// Submits one sampled presentation.
-        @Override boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                  @Nullable DamageRegion damage, long presentationId);
-    }
+    /// Submits one presentation identified independently of the logical commit.
+    boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                    @Nullable DamageRegion logicalDamage, long presentationId);
 
     /// Whether this backend can complete presentation without the UI loop.
     default boolean supportsIndependentPresentation(Surface surface) {
@@ -76,23 +56,13 @@ public interface SurfacePresenter {
     /// Optional counters on the presenting thread.
     default @Nullable PresentationMetrics lastPresentationMetrics() { return null; }
 
-    /// Adapts a backend-neutral scene presenter without losing sparse damage or diagnostics.
+    /// Adapts a backend-neutral scene presenter preserving pose, multi-rect damage, and {@code presentationId}.
     static SurfacePresenter of(SceneSurfacePresenter presenter) {
         return new SurfacePresenter() {
-            /// Forwards legacy damage.
-            @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-                return presenter.present(surface, scene, damage);
-            }
-
-            /// Forwards all changed rectangles.
-            @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-                return presenter.present(surface, scene, damage);
-            }
-
-            /// Preserves sampled decorators.
+            /// Forwards pose, sparse damage, and submission identity without collapsing to a bounding rect.
             @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                             @Nullable DamageRegion damage) {
-                return presenter.present(surface, scene, pose, damage);
+                                             @Nullable DamageRegion damage, long presentationId) {
+                return presenter.present(surface, scene, pose, damage, presentationId);
             }
 
             /// Defers independent-presentation support to the scene presenter.

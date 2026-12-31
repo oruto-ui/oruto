@@ -696,7 +696,7 @@ final class ControlsPage {
             var oskToggle = ToggleSwitch.controlled("Show On-Screen Keyboard", showOSK, showOSK::set);
             var oskSection = Show.when(showOSK, () -> Flex.column(
                     new OSKTargetInputSpec(oskText, targetRef),
-                    new OSKKeyboardSpec(() -> targetRef[0], () -> showOSK.set(false)))
+                    OSKKeyboard.of(() -> targetRef[0]).layout(OSKLayouts.qwerty()).onDismiss(() -> showOSK.set(false)))
                     .gap(8f)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH));
 
@@ -718,18 +718,6 @@ final class ControlsPage {
             var field = TextFieldWidget.controlled(text, text::set).placeholder("Focus or tap on-screen keys");
             targetRef[0] = field.input();
             return field;
-        }
-    }
-
-    /// Leaf spec wrapping the optional pure-Java {@link OSKKeyboard}.
-    @NotNullByDefault
-    private record OSKKeyboardSpec(
-            java.util.function.Supplier<@Nullable TextInputClient> targetResolver,
-            Runnable onDismiss
-    ) implements WidgetSpec {
-        @Override
-        public Widget materialize() {
-            return new OSKKeyboard(targetResolver, OSKLayouts.qwerty()).onDismiss(onDismiss);
         }
     }
 

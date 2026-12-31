@@ -63,7 +63,10 @@ final class SystemAppearanceAndHibernateTest {
         private int trims;
 
         /// Initial and reactivated frames must both be complete.
-        @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+        @Override public boolean present(Surface surface, Scene scene,
+                                         @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
+                                         @Nullable org.glavo.oruto.base.geometry.DamageRegion damage,
+                                         long presentationId) {
             if (owner == null) owner = Thread.currentThread();
             assertSame(owner, Thread.currentThread());
             assertNull(damage);
@@ -87,7 +90,7 @@ final class SystemAppearanceAndHibernateTest {
         var other = TextInput.create();
         var observed = new AtomicReference<SystemAppearance>();
         assertNull(Environment.empty().get(Environment.FILE_DIALOG));
-        try (var session = new WindowHostSession(host, host, new UIRuntime(), (s, f, d) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.setAppearanceListener(observed::set);
             session.mount(root);
@@ -96,7 +99,7 @@ final class SystemAppearanceAndHibernateTest {
             assertTrue(root.environment().get(Environment.HIGH_CONTRAST));
             assertTrue(root.environment().get(Environment.REDUCED_MOTION));
             try (var second = new WindowHostSession(host, new WindowHostSessionTest.Host(), new UIRuntime(),
-                    (s, f, d) -> true, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                    (_, _, _, _, _) -> true, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 second.mount(other, Environment.empty().with(Environment.REDUCED_MOTION, false)
                         .with(Environment.HIGH_CONTRAST, false));
                 assertFalse(other.environment().get(Environment.REDUCED_MOTION));

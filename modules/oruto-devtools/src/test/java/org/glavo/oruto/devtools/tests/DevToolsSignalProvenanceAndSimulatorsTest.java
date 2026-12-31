@@ -24,7 +24,7 @@ class DevToolsSignalProvenanceAndSimulatorsTest {
         var opacity = Signal.of(1f, "clip.opacity");
         var app = ActionButtonWidget.of("Clip").style(style -> style.opacity(opacity::get));
         try (var test = HeadlessTestPlatform.create(new Size(900, 680), 1, Color.WHITE);
-             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, () -> app)) {
+             var session = DevToolsSession.attach(test.runtime(), (_, _, _, _, _) -> true, () -> app)) {
             test.mount(session.rootWidget());
             session.setOpen(true);
             test.commit();
@@ -56,7 +56,7 @@ class DevToolsSignalProvenanceAndSimulatorsTest {
                 .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB)
                 .with(Environment.HIGH_CONTRAST, false).with(Environment.REDUCED_MOTION, false);
         try (var test = HeadlessTestPlatform.create(new Size(900, 680), 1, Color.WHITE);
-             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, () -> app)) {
+             var session = DevToolsSession.attach(test.runtime(), (_, _, _, _, _) -> true, () -> app)) {
             test.mount(session.rootWidget(), host);
             session.setOpen(true);
             session.setTextDirectionOverride(TextDirection.RTL);

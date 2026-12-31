@@ -55,7 +55,10 @@ public final class TUISurfacePresenter implements SurfacePresenter {
     }
 
     @Override
-    public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+    public boolean present(Surface surface, Scene scene,
+                           @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
+                           @Nullable org.glavo.oruto.base.geometry.DamageRegion logicalDamage,
+                           long presentationId) {
         TerminalSize current = transport.size();
         if (!current.equals(lastSize)) {
             lastSize = current;

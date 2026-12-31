@@ -259,8 +259,11 @@ class WindowManager34CTest {
             private final SurfacePresenter delegate = cpuPresenter();
             private final AtomicInteger counter;
             TrackingPresenter(AtomicInteger counter) { this.counter = counter; }
-            @Override public boolean present(Surface target, Scene scene, @Nullable org.glavo.oruto.base.geometry.Rect logicalDamage) {
-                boolean ok = delegate.present(target, scene, logicalDamage);
+            @Override public boolean present(Surface target, Scene scene,
+                                             @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
+                                             @Nullable org.glavo.oruto.base.geometry.DamageRegion logicalDamage,
+                                             long presentationId) {
+                boolean ok = delegate.present(target, scene, pose, logicalDamage, presentationId);
                 counter.incrementAndGet();
                 return ok;
             }

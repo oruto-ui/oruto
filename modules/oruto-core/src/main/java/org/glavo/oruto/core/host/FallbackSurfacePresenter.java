@@ -66,29 +66,12 @@ public final class FallbackSurfacePresenter implements SurfacePresenter {
         }
     }
 
-    /// Forces a full redraw on handoff because the alternate target can have unrelated contents.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
-        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
-    }
-
     /// Reports the most recent work of the selected backend.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return (degraded ? fallback : primary).lastPresentationMetrics();
     }
 
-    /// Preserves disjoint damage through the presentation chain.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, null, logicalDamage);
-    }
-
-    /// Presents sampled values with the default submission identity.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                     @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
-    }
-
-    /// Preserves the submission identity across backend boundaries.
+    /// Preserves pose, disjoint damage, and submission identity across backend boundaries.
     @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                      @Nullable DamageRegion logicalDamage, long presentationId) {
         if (!degraded) {

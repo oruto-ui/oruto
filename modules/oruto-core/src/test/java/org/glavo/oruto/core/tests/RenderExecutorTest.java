@@ -41,7 +41,7 @@ final class RenderExecutorTest {
                 for (int i = 0; i < 8; i++) {
                     var busy = new AtomicBoolean();
                     var version = new AtomicLong();
-                    SurfacePresenter presenter = (surface, scene, damage) -> {
+                    SurfacePresenter presenter = (surface, scene, pose, damage, id) -> {
                         assertTrue(busy.compareAndSet(false, true));
                         try {
                             var thread = Thread.currentThread();
@@ -93,7 +93,7 @@ final class RenderExecutorTest {
             return now.get();
         }, 1); var pool = RenderExecutor.sharedPool(1)) {
             var surface = host.createWindow(WINDOW);
-            var session = new WindowHostSession(host, surface, new UIRuntime(), (target, scene, damage) -> {
+            var session = new WindowHostSession(host, surface, new UIRuntime(), (target, scene, pose, damage, id) -> {
                 presented.countDown();
                 return true;
             }, new ResourceLifecycleTracker(), pool);
@@ -139,7 +139,7 @@ final class RenderExecutorTest {
     @Test void executorOverride() {
         try (var host = new VirtualOutputHost(); var pool = RenderExecutor.sharedPool(1);
              var manager = new WindowManager(host, new ResourceLifecycleTracker(),
-                     surface -> (target, scene, damage) -> true, RenderThreadingMode.INLINE)) {
+                     surface -> (_, _, _, _, _) -> true, RenderThreadingMode.INLINE)) {
             manager.renderExecutor(pool);
             assertSame(pool, manager.open(WindowSpec.of(WINDOW, BoxWidget::create)).session().renderExecutor());
             var spec = WindowSpec.of(WINDOW, BoxWidget::create).renderThreadingMode(RenderThreadingMode.DEDICATED_RENDER_THREAD)

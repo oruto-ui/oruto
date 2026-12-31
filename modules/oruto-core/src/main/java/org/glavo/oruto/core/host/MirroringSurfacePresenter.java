@@ -63,28 +63,12 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
         mirror.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
     }
 
-    /// Returns native presentation success independently of the mirror.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        return present(surface, scene, damage == null ? null : DamageRegion.of(damage));
-    }
-
     /// Reports the most recent work of the selected backend.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return primary.lastPresentationMetrics();
     }
 
-    /// Preserves disjoint damage through the presentation chain.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-        return present(surface, scene, null, damage);
-    }
-
-    /// Presents sampled values with the default submission identity.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                     @Nullable DamageRegion damage) {
-        return present(surface, scene, pose, damage, scene.commitVersion());
-    }
-
-    /// Preserves the submission identity across backend boundaries.
+    /// Preserves pose, disjoint damage, and submission identity across backend boundaries.
     @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                      @Nullable DamageRegion damage, long presentationId) {
         boolean result = primary.present(surface, scene, pose, damage, presentationId);
@@ -109,22 +93,7 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
         if (scene == null) return;
         if (pump == null) {
             pump = new FramePump(destination, new SurfacePresenter() {
-                @Override public boolean present(Surface surface, Scene frame, @Nullable Rect damage) {
-                    return present(surface, frame, damage == null ? null : DamageRegion.of(damage));
-                }
-
-                /// Delivers sparse mirror updates independently of the primary frame.
-                @Override public boolean present(Surface surface, Scene frame, @Nullable DamageRegion damage) {
-                    return present(surface, frame, null, damage);
-                }
-
-                /// Presents sampled values with the default submission identity.
-                @Override public boolean present(Surface surface, Scene frame, @Nullable EvaluatedPose pose,
-                                                 @Nullable DamageRegion damage) {
-                    return present(surface, frame, pose, damage, frame.commitVersion());
-                }
-
-                /// Preserves the submission identity across backend boundaries.
+                /// Preserves pose, sparse damage, and submission identity across backend boundaries.
                 @Override public boolean present(Surface surface, Scene frame, @Nullable EvaluatedPose pose,
                                                  @Nullable DamageRegion damage, long presentationId) {
                     if (!viewers.getAsBoolean()) return false;

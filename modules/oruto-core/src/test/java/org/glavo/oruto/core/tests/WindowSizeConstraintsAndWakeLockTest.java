@@ -49,7 +49,7 @@ class WindowSizeConstraintsAndWakeLockTest {
     @Test void manager() {
         try (var host = new VirtualOutputHost();
              var manager = new WindowManager(host, new ResourceLifecycleTracker(),
-                     s -> (surface, scene, damage) -> true, RenderThreadingMode.INLINE)) {
+                     s -> (_, _, _, _, _) -> true, RenderThreadingMode.INLINE)) {
             var window = manager.open(WindowSpec.of(new WindowDescriptor("Test", new Size(320, 240), true, true),
                     () -> BoxWidget.create()).minSize(new Size(400, 0)).initialState(WindowState.MAXIMIZED));
             var surface = (VirtualOutputSurface) window.surface();

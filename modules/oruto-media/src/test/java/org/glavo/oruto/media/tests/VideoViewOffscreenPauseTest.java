@@ -33,7 +33,7 @@ final class VideoViewOffscreenPauseTest {
              var window = host.createWindow(new WindowDescriptor("Test", new Size(300, 200), true, true));
              var player = MediaPlayer.create(MediaPlayerConfig.builder().explicitProvider(backend).build(), null, Runnable::run);
              var ui = new UIRuntime();
-             var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, ui, (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var view = VideoWidget.of(player).pauseWhenOffscreen(true);
             var scroll = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(

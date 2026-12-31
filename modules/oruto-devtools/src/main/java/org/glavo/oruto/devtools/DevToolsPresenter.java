@@ -49,23 +49,7 @@ public final class DevToolsPresenter implements SurfacePresenter {
         delay = millis;
     }
 
-    /// Records successful presents only.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
-        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
-    }
-
-    /// Preserves individual rectangles through the instrumentation layer.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, null, logicalDamage);
-    }
-
-    /// Presents sampled values with the default submission identity.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                     @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
-    }
-
-    /// Preserves the submission identity across backend boundaries.
+    /// Preserves pose, individual damage rectangles, and submission identity through instrumentation.
     @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                      @Nullable DamageRegion logicalDamage, long presentationId) {
         if (!enabled) return delegate.present(surface, scene, pose, logicalDamage, presentationId);

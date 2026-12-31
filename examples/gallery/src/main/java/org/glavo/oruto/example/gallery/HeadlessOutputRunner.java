@@ -115,7 +115,8 @@ final class HeadlessOutputRunner {
              var renderer = new GPURenderer(device);
              var output = new Output(device, renderer);
              var sender = provider.createSender(name)) {
-            render(host, window, (surface, scene, damage) -> output.publish(sender, surface, scene, damage),
+            render(host, window, (surface, scene, pose, damage, id) ->
+                            output.publish(sender, surface, scene, damage == null ? null : damage.bounds()),
                     clock, count, transparent);
             if (count > 0 && output.frames != count) throw new IllegalStateException("Missing shared frames");
         } finally {

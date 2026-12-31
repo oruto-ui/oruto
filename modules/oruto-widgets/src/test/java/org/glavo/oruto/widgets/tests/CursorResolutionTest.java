@@ -88,7 +88,7 @@ final class CursorResolutionTest {
     @Test void liveContrast() {
         var host = new Host();
         var ui = new UIRuntime();
-        try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, ui, (surface, scene, pose, damage, id) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var button = ActionButtonWidget.of("Save");
             session.mount(button);
@@ -111,7 +111,7 @@ final class CursorResolutionTest {
     @Test void resolvesCursor() {
         var host = new Host();
         var ui = new UIRuntime();
-        try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, ui, (surface, scene, pose, damage, id) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var button = ActionButtonWidget.of("Save");
             button.style(s -> s.opacity(.9f));

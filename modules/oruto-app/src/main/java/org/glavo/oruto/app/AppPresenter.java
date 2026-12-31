@@ -187,8 +187,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             return presenter;
         });
         this.fallback = hal != null && this.remote == null
-                ? new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGPU,
-                (SurfacePresenter.Sampled) this::recover)
+                ? new FallbackSurfacePresenter(this::presentGPU, this::recover)
                 : null;
     }
 
@@ -381,8 +380,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             var resolved = resolveActiveAdapter(target, Objects.requireNonNull(gpuSession).device());
             candidates = List.of(target);
             candidateIndex = 0;
-            fallback = new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGPU,
-                    (SurfacePresenter.Sampled) this::recover);
+            fallback = new FallbackSurfacePresenter(this::presentGPU, this::recover);
             publishBackend(target.backendId(), resolved);
             return new GPUSwitchResult(true, activeId, activeLabel, activeAdapter,
                     "Switched to " + displayLabel(activeId, activeAdapter));
@@ -395,8 +393,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                     openGPU(prevFactory);
                     candidates = prevCandidates;
                     candidateIndex = prevIndex;
-                    fallback = new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGPU,
-                            (SurfacePresenter.Sampled) this::recover);
+                    fallback = new FallbackSurfacePresenter(this::presentGPU, this::recover);
                     publishBackend(prevId, prevAdapter);
                 } catch (RuntimeException recoveryFailure) {
                     closeGPU();
@@ -567,12 +564,6 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         if (reset != null) reset.resetPresentationSurface();
     }
 
-    /// Presents one frame for the primary window or an anchored popup surface.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
-        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
-    }
-
     /// Updates text subpixel and hinting policy for all active and future CPU/GPU renderers.
     @Override
     public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
@@ -619,20 +610,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         return metrics.get();
     }
 
-    /// Preserves disjoint damage through the presentation chain.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, null, logicalDamage);
-    }
-
-    /// Presents sampled values with the default submission identity.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                           @Nullable DamageRegion logicalDamage) {
-        return present(surface, scene, pose, logicalDamage, scene.commitVersion());
-    }
-
-    /// Preserves the submission identity across backend boundaries.
+    /// Preserves pose, disjoint damage, and submission identity across backend boundaries.
     @Override
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion logicalDamage, long presentationId) {

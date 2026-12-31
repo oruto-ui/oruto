@@ -62,7 +62,7 @@ final class DevToolsInspectorAndOverlayTest {
         var root = ColumnWidget.create().gap(12).children(button, editor);
         var area = new Rect(0, 0, 960, 680);
         try (var app = HeadlessTestPlatform.create(new Size(960, 680), 1, Color.WHITE);
-             var tools = DevToolsSession.attach(app.runtime(), (surface, scene, damage) -> true, root)) {
+             var tools = DevToolsSession.attach(app.runtime(), (_, _, _, _, _) -> true, root)) {
             app.mount(tools.rootWidget());
             assertFalse(tools.isOpen());
             opacity.set(.75f);

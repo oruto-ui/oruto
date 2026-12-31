@@ -67,7 +67,7 @@ class WebVideoNativeViewTest {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Video", new Size(240, 160), false, true));
              var player = MediaPlayer.create(MediaPlayerConfig.DEFAULT, host, host.eventLoop()::post);
-             var session = new WindowHostSession(host, window, new UIRuntime(), (s, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var factory = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class));
             try (var legacy = factory.createNativeViewSlot(new NativeViewSlotConfig("Document", false));

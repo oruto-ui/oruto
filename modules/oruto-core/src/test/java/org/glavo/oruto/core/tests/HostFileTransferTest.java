@@ -124,7 +124,7 @@ final class HostFileTransferTest {
                 return null;
             }
         };
-        try (var session = new WindowHostSession(nativeHost, nativeHost, new UIRuntime(), (_, _, _) -> true,
+        try (var session = new WindowHostSession(nativeHost, nativeHost, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = Button.of("Native");
             session.mount(root);
@@ -136,7 +136,7 @@ final class HostFileTransferTest {
                 return type == FileDialogCapability.class ? type.cast(dialogs) : null;
             }
         };
-        try (var session = new WindowHostSession(dialogOnlyHost, dialogOnlyHost, new UIRuntime(), (_, _, _) -> true,
+        try (var session = new WindowHostSession(dialogOnlyHost, dialogOnlyHost, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = Button.of("Adapted");
             session.mount(root);
@@ -144,7 +144,7 @@ final class HostFileTransferTest {
         }
 
         var bareHost = new WindowHostSessionTest.Host();
-        try (var session = new WindowHostSession(bareHost, bareHost, new UIRuntime(), (_, _, _) -> true,
+        try (var session = new WindowHostSession(bareHost, bareHost, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = Button.of("Bare");
             session.mount(root);

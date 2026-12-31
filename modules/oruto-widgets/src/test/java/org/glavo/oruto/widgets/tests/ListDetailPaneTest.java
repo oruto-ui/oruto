@@ -23,7 +23,7 @@ class ListDetailPaneTest {
     @Test void selection() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1000, 600), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             Signal<@Nullable String> selected = Signal.of(null);
             var list = new AtomicReference<BoxWidget>();
@@ -73,7 +73,7 @@ class ListDetailPaneTest {
     @Test void controlled() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1000, 600), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var list = BoxWidget.create();
             var visible = Signal.ofBoolean(true);

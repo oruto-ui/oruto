@@ -146,7 +146,7 @@ final class AndroidInputAndBackNavigationTest {
                 var window = host.createWindow(new WindowDescriptor("Input", new Size(360, 800), true, true));
                 windowRef.set(window);
                 try (var session = new WindowHostSession(host, window, new UIRuntime(),
-                        (s, scene, damage) -> true, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                        (_, _, _, _, _) -> true, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     sessionRef.set(session);
                     session.mount(root);
                     session.setBackHandler(() -> customBackCalls.incrementAndGet() == 1);

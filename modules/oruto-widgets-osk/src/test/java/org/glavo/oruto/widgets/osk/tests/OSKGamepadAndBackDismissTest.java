@@ -6,6 +6,7 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -13,6 +14,7 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -29,7 +31,7 @@ import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.widgets.TextFieldWidget;
-import org.glavo.oruto.widgets.osk.OSKHost;
+import org.glavo.oruto.widgets.osk.OSKHostWidget;
 import org.glavo.oruto.widgets.osk.OSKTriggerPolicy;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -49,14 +51,15 @@ final class OSKGamepadAndBackDismissTest {
         var tracker = new ResourceLifecycleTracker();
         tracker.registerBorrowed(new ResourceKey(ResourceKind.FONT, 1L), () -> {});
         var presenter = new SurfacePresenter() {
-            @Override public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+            @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                             @Nullable DamageRegion logicalDamage, long presentationId) {
                 return true;
             }
         };
 
         try (var session = new WindowHostSession(host, window, runtime, presenter, tracker, RenderThreadingMode.INLINE)) {
             var field = TextFieldWidget.of("");
-            var oskHost = OSKHost.of(field).triggerPolicy(OSKTriggerPolicy.AUTO_WHEN_NO_NATIVE_IME);
+            var oskHost = OSKHostWidget.of(field).triggerPolicy(OSKTriggerPolicy.AUTO_WHEN_NO_NATIVE_IME);
             session.mount(oskHost, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
 
             assertFalse(session.hasNativeIME());

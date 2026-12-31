@@ -72,8 +72,8 @@ class GPUDeviceLossAndHibernationTest {
             assertTrue(tracker.pendingReclamationCount() > 0);
             assertTrue(d.textures > 0);
             d.failSubmit = true;
-            var presenter = new FallbackSurfacePresenter((s, frame, damage) -> {
-                renderer.renderToTexture(frame, target, resources, damage);
+            var presenter = new FallbackSurfacePresenter((s, frame, pose, damage, id) -> {
+                renderer.renderToTexture(frame, target, resources, damage == null ? null : damage.bounds());
                 return true;
             }, new CPUSurfacePresenter()::present);
             assertTrue(presenter.present(surface, scene, new Rect(0, 0, 10, 10)));
@@ -92,7 +92,7 @@ class GPUDeviceLossAndHibernationTest {
     /// A temporarily unavailable primary also requests a full fallback repaint.
     @Test
     void unavailable() {
-        var fallback = new FallbackSurfacePresenter((s, scene, damage) -> false, (s, scene, damage) -> damage == null);
+        var fallback = new FallbackSurfacePresenter((_, _, _, _, _) -> false, (_, _, _, damage, _) -> damage == null);
         assertTrue(fallback.present(new MemorySurface(), GPUBatchingTest.complex(), Rect.EMPTY));
         assertTrue(fallback.isDegraded());
     }

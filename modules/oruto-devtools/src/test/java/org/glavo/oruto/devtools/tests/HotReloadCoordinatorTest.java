@@ -42,7 +42,7 @@ class HotReloadCoordinatorTest {
         double offset = 999_990 * 50d + 0.375;
         list.verticalScrollPosition().jumpTo(offset);
         try (var test = HeadlessTestPlatform.create(new Size(400, 240), 1, Color.WHITE);
-             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, list)) {
+             var session = DevToolsSession.attach(test.runtime(), (_, _, _, _, _) -> true, list)) {
             test.mount(session.rootWidget());
             assertEquals(offset, list.verticalScrollPosition().offset());
             assertEquals(0.375, list.scrollTranslationY());
@@ -63,7 +63,7 @@ class HotReloadCoordinatorTest {
         var data = Signal.of(IntStream.range(0, 1000).boxed().toList());
         Supplier<Widget> factory = () -> VirtualListWidget.of(data, i -> i, (value, index) -> BoxWidget.create().height(40), 40);
         try (var test = HeadlessTestPlatform.create(new Size(400, 240), 1, Color.WHITE);
-             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, factory)) {
+             var session = DevToolsSession.attach(test.runtime(), (_, _, _, _, _) -> true, factory)) {
             test.mount(session.rootWidget());
             var old = (VirtualListWidget<?>) session.appRoot();
             old.scrollTo(12000.625);
@@ -90,7 +90,7 @@ class HotReloadCoordinatorTest {
             return viewport.testTag("scroll");
         };
         try (var test = HeadlessTestPlatform.create(new Size(800, 400), 1, Color.WHITE);
-             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, factory)) {
+             var session = DevToolsSession.attach(test.runtime(), (_, _, _, _, _) -> true, factory)) {
             var root = session.rootWidget();
             test.mount(root);
             session.reload().registry().register(root.mountScope(), "caption", value::peek, value::set);
@@ -122,7 +122,7 @@ class HotReloadCoordinatorTest {
         var queue = new LinkedBlockingQueue<Runnable>();
         var count = new AtomicInteger();
         try (var test = HeadlessTestPlatform.create(new Size(720, 400), 1, Color.WHITE);
-             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, TextInput::create)) {
+             var session = DevToolsSession.attach(test.runtime(), (_, _, _, _, _) -> true, TextInput::create)) {
             test.mount(session.rootWidget(), Environment.empty().with(Environment.UI_EXECUTOR, queue::add));
             session.reload().watchAssets(directory, count::incrementAndGet);
             var file = directory.resolve("sample.txt");

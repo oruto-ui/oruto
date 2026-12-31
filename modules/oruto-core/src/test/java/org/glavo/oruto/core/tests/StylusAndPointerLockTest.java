@@ -20,7 +20,7 @@ class StylusAndPointerLockTest {
     @Test void deviceInput() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(400, 300), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var events = new ArrayList<PointerEvent>();
             session.mount(BoxWidget.create().onPointer(EventPhase.AT_TARGET, cx -> events.add(cx.event())));

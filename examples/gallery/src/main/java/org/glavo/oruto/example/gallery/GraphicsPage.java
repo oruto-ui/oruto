@@ -133,7 +133,7 @@ final class GraphicsPage {
     /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
         return build(state, session, imageStore, GraphicsPage::blockUIThread, PDFExportOptions.DEFAULT,
-                imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
+                () -> imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
     }
 
     /// Stalls only the JVM event loop during an explicit stress test.
@@ -162,12 +162,13 @@ final class GraphicsPage {
     static Widget browser(GalleryState state, WindowHostSession session, Runnable blockUiThread, DemoImageStore images,
                           ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
         return build(state, session, images, blockUiThread, new PDFExportOptions(false, true, false),
-                imageCodecCard(state, images, png, actions));
+                () -> imageCodecCard(state, images, png, actions));
     }
 
     /// Shares the four-tab Graphics & 3D workspace across desktop and browser renderers.
     private static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore,
-                                Runnable blockUiThread, PDFExportOptions pdfOptions, Widget codecCard) {
+                                Runnable blockUiThread, PDFExportOptions pdfOptions,
+                                java.util.function.Supplier<Widget> codecCard) {
         var m = state.messages();
         var tabs = TabsWidget.controlled(List.of(
                 TabItem.of(GalleryState.GRAPHICS_TAB_MOTION, m.grTabMotion(), () -> wrapTab(state,
@@ -181,7 +182,7 @@ final class GraphicsPage {
                         FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                                 .children(opticalGlassCard(state), wideGamutHDRCard(state, imageStore)))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_CODECS, m.grTabCodecs(),
-                        () -> wrapTab(state, GraphicsStudioTabs.codecsTab(state, codecCard)))),
+                        () -> wrapTab(state, GraphicsStudioTabs.codecsTab(state, codecCard.get())))),
                 state.graphicsTab, state.graphicsTab::set);
         tabs.bar().testTag("gallery.graphics.tabs");
 

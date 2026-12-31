@@ -94,6 +94,10 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     private boolean popoverPreview;
     /// Whether dragging across cells while pressed transfers active selection and repeat state.
     private boolean slideSelection = true;
+    /// Whether pointer presses request real UI focus on the pressed cell.
+    private boolean focusOnPress = true;
+    /// Optional external highlight cell ID (used by virtual cursors when focus remains elsewhere).
+    private @Nullable String highlightedId;
 
     /// Local checked set when uncontrolled.
     private final Signal<@Unmodifiable Set<String>> localChecked = Signal.of(Set.of());
@@ -245,6 +249,40 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     /// Reports whether slide-across selection is enabled.
     public boolean slideSelection() {
         return slideSelection;
+    }
+
+    /// Sets whether pointer presses move real UI focus onto the pressed cell.
+    public ButtonMatrixWidget focusOnPress(boolean enabled) {
+        checkMutation();
+        focusOnPress = enabled;
+        return this;
+    }
+
+    /// Reports whether pointer presses request UI focus on the pressed cell.
+    public boolean focusOnPress() {
+        return focusOnPress;
+    }
+
+    /// Highlights one cell with an accent outline without changing real UI focus.
+    public ButtonMatrixWidget highlightedId(@Nullable String cellId) {
+        checkMutation();
+        if (Objects.equals(highlightedId, cellId)) return this;
+        @Nullable var prev = highlightedId;
+        highlightedId = cellId;
+        if (prev != null) {
+            @Nullable var prevEntry = byId.get(prev);
+            if (prevEntry != null) invalidatePaint(prevEntry.partId());
+        }
+        if (cellId != null) {
+            @Nullable var nextEntry = byId.get(cellId);
+            if (nextEntry != null) invalidatePaint(nextEntry.partId());
+        }
+        return this;
+    }
+
+    /// Returns the externally highlighted cell ID, or {@code null} when none is highlighted.
+    public @Nullable String highlightedId() {
+        return highlightedId;
     }
 
     /// Installs the activation callback receiving the activated cell's stable ID.
@@ -734,7 +772,9 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                 }
                 if (hit == null) return;
                 c.lastFocusedId = hit.cell().id();
-                c.runtime().focusManager().requestFocus(new FocusTarget(c, hit.partId()), false);
+                if (c.focusOnPress) {
+                    c.runtime().focusManager().requestFocus(new FocusTarget(c, hit.partId()), false);
+                }
                 c.capturedPointer = e.pointerId();
                 c.pointerDown = true;
                 initialPress = hit;
@@ -926,7 +966,9 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                     if (separated) {
                         var tile = RoundedRect.of(r.x(), r.y(), r.width(), r.height(), radius);
                         target.fillRoundedRect(tile, Brush.solid(fill));
-                        target.strokeRoundedRect(tile, 1f, Brush.solid(borderColor));
+                        boolean isHighlighted = cell.id().equals(c.highlightedId);
+                        target.strokeRoundedRect(tile, isHighlighted ? 2f : 1f,
+                                Brush.solid(isHighlighted ? p.accent() : borderColor));
                     } else {
                         target.fillRect(r, Brush.solid(fill));
                         if (r.x() > box.x() + 0.5f) {
@@ -934,6 +976,9 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                         }
                         if (r.y() > box.y() + 0.5f) {
                             target.fillRect(new Rect(r.x(), r.y(), r.width(), 1f), Brush.solid(borderColor));
+                        }
+                        if (cell.id().equals(c.highlightedId)) {
+                            target.strokeRoundedRect(RoundedRect.of(r.inset(1f, 1f), CornerRadii.all(2f)), 2f, Brush.solid(p.accent()));
                         }
                     }
 

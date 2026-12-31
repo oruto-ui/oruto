@@ -27,7 +27,7 @@ class WebNativeViewTest {
         var controller = new WebViewController(WebViewConfig.builder().initialHTML("hello").build());
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(240,160),false,true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (s,scene,r) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var factory = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class));
             assertEquals(NativeViewContainerKind.WEB_DOM, factory.containerKind());

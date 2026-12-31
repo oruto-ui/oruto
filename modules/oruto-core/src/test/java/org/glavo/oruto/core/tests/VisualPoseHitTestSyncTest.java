@@ -215,7 +215,7 @@ final class VisualPoseHitTestSyncTest {
         var clock = new AtomicLong();
         var attempts = new AtomicInteger();
         var cpu = new CPUSurfacePresenter();
-        SurfacePresenter.Sampled presenter = (surface, scene, pose, damage, id) ->
+        SurfacePresenter presenter = (surface, scene, pose, damage, id) ->
                 attempts.incrementAndGet() == 1 && cpu.present(surface, scene, pose, damage);
         var clicks = new AtomicInteger();
         var button = button(clicks);

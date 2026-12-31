@@ -89,7 +89,7 @@ class WindowHostSessionUtilitiesTest {
         @Override public void cancelComposition() {}
         /// Inline presentation.
         WindowHostSession open(Host host) {
-            return new WindowHostSession(host, this, new UIRuntime(), (s, scene, damage) -> true,
+            return new WindowHostSession(host, this, new UIRuntime(), (_, _, _, _, _) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         }
     }
@@ -170,7 +170,7 @@ class WindowHostSessionUtilitiesTest {
         var host = new WindowHostSessionTest.Host();
         var runtime = new UIRuntime();
         var keys = new ArrayList<PhysicalKey>();
-        try (var session = new WindowHostSession(host, host, runtime, (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, runtime, (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(Button.of("Root"));
             runtime.inputDispatcher().setKeyFilter(key -> keys.add(key.physicalKey()));

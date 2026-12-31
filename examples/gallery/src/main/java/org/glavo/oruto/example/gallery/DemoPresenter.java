@@ -166,41 +166,13 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         return toResult(delegate.switchGPU(next, adapter));
     }
 
-    /// Submits the latest physical size or skips a minimized window.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        syncSession();
-        boolean ok = delegate.present(surface, scene, damage);
-        notifyChanges();
-        return ok;
-    }
-
     /// Reports the most recent work of the selected backend.
     @Override
     public @Nullable PresentationMetrics lastPresentationMetrics() {
         return delegate.lastPresentationMetrics();
     }
 
-    /// Preserves disjoint damage through the presentation chain.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-        syncSession();
-        boolean ok = delegate.present(surface, scene, damage);
-        notifyChanges();
-        return ok;
-    }
-
-    /// Presents sampled values with the default submission identity.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                           @Nullable DamageRegion damage) {
-        syncSession();
-        boolean ok = delegate.present(surface, scene, pose, damage);
-        notifyChanges();
-        return ok;
-    }
-
-    /// Preserves the submission identity across backend boundaries.
+    /// Preserves pose, disjoint damage, and submission identity across backend boundaries.
     @Override
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion damage, long presentationId) {

@@ -121,7 +121,7 @@ final class RedactionReasonsTest {
                 org.glavo.oruto.spi.resource.ResourceKind.FONT, 1), () -> {});
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Privacy", new Size(320, 200), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      tracker, RenderThreadingMode.INLINE)) {
             var root = TextWidget.of("Token");
             root.sensitive(true);

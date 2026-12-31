@@ -53,7 +53,7 @@ class AdaptiveScaffoldTest {
         });
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(shell);
             assertEquals(SIDEBAR, shell.activeMode().peek());
@@ -107,7 +107,7 @@ class AdaptiveScaffoldTest {
                 () -> ListDetailPaneWidget.controlled(detail, () -> detail.set(false), BoxWidget::create, BoxWidget::create));
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(shell);
             window.setFocused(true);

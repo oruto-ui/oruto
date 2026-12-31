@@ -121,7 +121,7 @@ class AdaptiveContextSwitchTest {
         });
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1920, 1080), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(query);
             assertEquals(List.of("desktop"), built);

@@ -10,7 +10,7 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.TextFieldWidget;
-import org.glavo.oruto.widgets.osk.OSKHost;
+import org.glavo.oruto.widgets.osk.OSKHostWidget;
 import org.glavo.oruto.widgets.osk.OSKInputMethodEngine;
 import org.glavo.oruto.widgets.osk.OSKInputState;
 import org.glavo.oruto.widgets.osk.OSKTriggerPolicy;
@@ -77,7 +77,7 @@ final class OSKInputMethodCandidateBarTest {
     @Test void preeditAndCandidateSelection() {
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             var field = TextFieldWidget.of("");
-            var oskHost = OSKHost.of(field)
+            var oskHost = OSKHostWidget.of(field)
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS)
                     .inputMethods(List.of(new MockPinyinEngine()));
             host.mount(oskHost, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));

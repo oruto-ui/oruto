@@ -7,6 +7,7 @@ description = "Optional theme-aware on-screen keyboard and pluggable pure-Java i
 dependencies {
     api(project(":oruto-core"))
     api(project(":oruto-theme"))
+    implementation(project(":oruto-widgets"))
     testImplementation(project(":oruto-test"))
     testImplementation(project(":oruto-widgets-editor"))
     testImplementation(project(":oruto-render-cpu"))

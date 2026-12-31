@@ -25,8 +25,8 @@ final class MirroringSurfacePresenterTest {
         var resume = new CountDownLatch(1);
         var returned = new AtomicInteger();
         tracker.registerBorrowed(ResourceKey.of(image), returned::incrementAndGet);
-        try (var mirror = new MirroringSurfacePresenter(host, (s, f, d) -> true,
-                new WindowHostSessionTest.Host(), (s, f, d) -> {
+        try (var mirror = new MirroringSurfacePresenter(host, (_, _, _, _, _) -> true,
+                new WindowHostSessionTest.Host(), (s, f, pose, d, id) -> {
                     started.countDown();
                     try { return resume.await(5, TimeUnit.SECONDS); }
                     catch (InterruptedException ex) { throw new AssertionError(ex); }
@@ -59,14 +59,14 @@ final class MirroringSurfacePresenterTest {
         var primary = new AtomicInteger();
         var ui = new UIRuntime();
         tracker.registerBorrowed(ResourceKey.of(image), () -> {});
-        SurfacePresenter slow = (surface, scene, damage) -> {
+        SurfacePresenter slow = (surface, scene, pose, damage, id) -> {
             frames.add(scene.commitVersion());
             try {
                 assertTrue(release.await(5, TimeUnit.SECONDS));
             } catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
             return true;
         };
-        try (var mirror = new MirroringSurfacePresenter(host, (surface, scene, damage) -> {
+        try (var mirror = new MirroringSurfacePresenter(host, (surface, scene, pose, damage, id) -> {
             primary.incrementAndGet();
             return true;
         }, new WindowHostSessionTest.Host(), slow, tracker, viewers::get);

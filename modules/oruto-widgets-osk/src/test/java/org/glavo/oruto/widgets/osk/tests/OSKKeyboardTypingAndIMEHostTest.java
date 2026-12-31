@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -17,11 +18,12 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.test.HeadlessTestPlatform;
+import org.glavo.oruto.widgets.ButtonMatrixWidget;
 import org.glavo.oruto.widgets.NumberFieldWidget;
 import org.glavo.oruto.widgets.PasswordFieldWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.editor.TextEditorWidget;
-import org.glavo.oruto.widgets.osk.OSKHost;
+import org.glavo.oruto.widgets.osk.OSKHostWidget;
 import org.glavo.oruto.widgets.osk.OSKInputMethodEngine;
 import org.glavo.oruto.widgets.osk.OSKInputState;
 import org.glavo.oruto.widgets.osk.OSKLayouts;
@@ -45,7 +47,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
             var field = TextFieldWidget.of("");
             var password = PasswordFieldWidget.of("");
             var editor = TextEditorWidget.of("").fonts(TestFonts.chain());
-            var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(field, password, editor))
+            var oskHost = OSKHostWidget.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(field, password, editor))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS);
             host.mount(oskHost, env());
 
@@ -131,7 +133,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             var number = NumberFieldWidget.of(0);
             var password = PasswordFieldWidget.of("");
-            var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(number, password))
+            var oskHost = OSKHostWidget.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(number, password))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS)
                     .inputMethods(List.of(spyingEngine));
             host.mount(oskHost, env());
@@ -153,6 +155,37 @@ final class OSKKeyboardTypingAndIMEHostTest {
             assertTrue(oskHost.keyboard().candidates().peek().isEmpty());
             assertTrue(oskHost.keyboard().preedit().peek().isEmpty());
             assertEquals("ab", password.text());
+        }
+    }
+
+    /// Verifies that the keyboard grid is backed by a single {@link ButtonMatrixWidget} rather than
+    /// 50+ nested keycap widgets and still avoids stealing focus on activation.
+    @Test void singleButtonMatrixBacksKeyboardGrid() {
+        try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
+            var field = TextFieldWidget.of("");
+            var oskHost = OSKHostWidget.of(field).triggerPolicy(OSKTriggerPolicy.ALWAYS);
+            host.mount(oskHost, env());
+            assertTrue(host.runtime().focusManager().requestFocus(new FocusTarget(field.input()), FocusOrigin.POINTER));
+            host.commit();
+
+            var counts = new int[2]; // [0] ButtonMatrixWidget count, [1] total descendant count
+            countSubtree(oskHost.keyboard(), counts);
+            assertEquals(1, counts[0], "Keyboard key grid must use a single ButtonMatrixWidget");
+            assertTrue(counts[1] < 16, "Expected compact widget tree without 50+ keycaps, got " + counts[1]);
+
+            host.click(host.findByRoleAndName(SemanticRole.BUTTON, "z"));
+            host.commit();
+            assertEquals("z", field.text());
+            assertEquals(field.input(), host.runtime().focusManager().currentFocus().widget());
+        }
+    }
+
+    /// Counts {@link ButtonMatrixWidget} instances and total widgets in a subtree.
+    private static void countSubtree(Widget root, int[] counts) {
+        counts[1]++;
+        if (root instanceof ButtonMatrixWidget) counts[0]++;
+        for (var child : root.children()) {
+            countSubtree(child, counts);
         }
     }
 }

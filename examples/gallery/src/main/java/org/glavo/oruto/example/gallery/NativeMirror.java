@@ -151,10 +151,13 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
         secondaryViews.values().forEach(view -> view.configureColor(space, headroom, whiteNits, policy, tone));
     }
 
-    /// Routes a native scene and its independent browser copy.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+    /// Routes a native scene, its pose, multi-rect damage, and presentation ID to its browser copy.
+    @Override public boolean present(Surface surface, Scene scene,
+                                     @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
+                                     @Nullable org.glavo.oruto.base.geometry.DamageRegion damage,
+                                     long presentationId) {
         @Nullable var stream = streams.get(surface);
-        return stream != null && stream.present(surface, scene, damage);
+        return stream != null && stream.present(surface, scene, pose, damage, presentationId);
     }
 
     /// Drains all streams while retaining their routes.

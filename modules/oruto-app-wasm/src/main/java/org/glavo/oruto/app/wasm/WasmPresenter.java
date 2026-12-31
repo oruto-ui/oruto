@@ -256,23 +256,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         session.addCloseListener(this::close);
     }
 
-    /// Forwards rectangular repaint requests.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-        return present(surface, scene, damage == null ? null : DamageRegion.of(damage));
-    }
-
-    /// Browser GPU frames are transient. The software backend retains disjoint dirty regions.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-        return present(surface, scene, null, damage);
-    }
-
-    /// Uses commit identity for direct presentations.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                                     @Nullable DamageRegion damage) {
-        return present(surface, scene, pose, damage, scene.commitVersion());
-    }
-
-    /// Delivers sampled callbacks to the active canvas backend.
+    /// Delivers sampled callbacks, disjoint damage, and submission identity to the active canvas backend.
     @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                      @Nullable DamageRegion damage, long presentationId) {
         if (!readyToPresent) return true;

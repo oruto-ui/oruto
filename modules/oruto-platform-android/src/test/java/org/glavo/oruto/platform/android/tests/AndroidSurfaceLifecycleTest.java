@@ -90,21 +90,10 @@ final class AndroidSurfaceLifecycleTest {
         var presenter = new SurfacePresenter() {
             @Override public boolean present(org.glavo.oruto.spi.surface.Surface surface,
                                              org.glavo.oruto.scene.tree.Scene scene,
-                                             @Nullable org.glavo.oruto.base.geometry.Rect damage) {
-                return delegate.present(surface, scene, damage);
-            }
-
-            @Override public boolean present(org.glavo.oruto.spi.surface.Surface surface,
-                                             org.glavo.oruto.scene.tree.Scene scene,
-                                             @Nullable org.glavo.oruto.base.geometry.DamageRegion damage) {
-                return delegate.present(surface, scene, damage);
-            }
-
-            @Override public boolean present(org.glavo.oruto.spi.surface.Surface surface,
-                                             org.glavo.oruto.scene.tree.Scene scene,
                                              @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
-                                             @Nullable org.glavo.oruto.base.geometry.DamageRegion damage) {
-                return delegate.present(surface, scene, pose, damage);
+                                             @Nullable org.glavo.oruto.base.geometry.DamageRegion damage,
+                                             long presentationId) {
+                return delegate.present(surface, scene, pose, damage, presentationId);
             }
 
             @Override public void hibernate() {

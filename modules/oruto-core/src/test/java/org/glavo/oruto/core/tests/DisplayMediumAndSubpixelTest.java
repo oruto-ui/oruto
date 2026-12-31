@@ -96,7 +96,7 @@ final class DisplayMediumAndSubpixelTest {
                 60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD));
         var frames = new AtomicInteger();
         var presenter = new SurfacePresenter() {
-            @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+            @Override public boolean present(Surface surface, Scene scene, @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose, @Nullable org.glavo.oruto.base.geometry.DamageRegion damage, long id) {
                 frames.incrementAndGet();
                 return true;
             }
@@ -150,7 +150,7 @@ final class DisplayMediumAndSubpixelTest {
             @Override public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
                 configured.add(layout);
             }
-            @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
+            @Override public boolean present(Surface surface, Scene scene, @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose, @Nullable org.glavo.oruto.base.geometry.DamageRegion damage, long id) {
                 lastScene.set(scene);
                 return true;
             }

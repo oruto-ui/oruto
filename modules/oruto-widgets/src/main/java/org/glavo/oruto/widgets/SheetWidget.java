@@ -398,6 +398,9 @@ public final class SheetWidget extends ContainerWidget {
         heightSpring.snap(currentHeight);
         updateBarrierPolicy();
         syncBackRegistration();
+        // Ensure layout runs in the same commit that activeDetent changes so activeChildren()
+        // never exposes unlaid-out scrim/panel nodes during SceneProjector traversal.
+        watchLayout(activeDetent::get);
         mountScope().effect(() -> {
             @Nullable var next = activeDetent.get();
             float target = resolveHeight(next);

@@ -52,9 +52,10 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
     /// Replace with immutable sets to programmatically open multiple levels.
     public Signal<Set<Object>> expandedKeys() { return projection.expandedKeys(); }
 
-    /// Current preorder excluding collapsed descendants.
+    /// Current preorder excluding collapsed descendants, driven by {@link TreeProjection#deltaSignal()}.
     public @Unmodifiable List<TreeRow<T>> visibleRows() {
         projection.expandedKeys().get();
+        projection.deltaSignal().get();
         return projection.snapshot();
     }
 

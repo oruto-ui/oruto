@@ -55,7 +55,7 @@ final class WebCapabilitiesAndLifecycleTest {
     /// CJK preedit, confirmation, protected input and lazy semantic subscription share one session.
     @Test void compositionAndAccessibility() {
         try (var host = new WebPlatformHost();
-             var session = new WindowHostSession(host, window(host), new UIRuntime(), (s, scene, damage) -> true,
+             var session = new WindowHostSession(host, window(host), new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var clicks = new AtomicInteger();
             var submits = new AtomicInteger();
@@ -68,7 +68,7 @@ final class WebCapabilitiesAndLifecycleTest {
             run(host, () -> {
                 try (var tab = new WebProbe(host)) {
                     long id = ((Number) message(tab, "hello").get("surfaceId")).longValue();
-                    assertTrue(call(host, () -> focus.requestFocus(new FocusTarget(field), true)).booleanValue());
+                    assertTrue((Boolean) call(host, () -> focus.requestFocus(new FocusTarget(field), true)));
                     activeMode(tab, "TEXT");
                     tab.send("""
                             {"surfaceId":%d,"type":"ime","kind":"START_COMPOSITION","text":""}
@@ -93,7 +93,7 @@ final class WebCapabilitiesAndLifecycleTest {
                             """.formatted(id));
                     until(host, () -> field.text().equals("\u4f60\u597d") && !field.hasPreedit());
                     assertEquals(0, submits.get());
-                    assertTrue(call(host, () -> focus.requestFocus(new FocusTarget(secret), true)).booleanValue());
+                    assertTrue((Boolean) call(host, () -> focus.requestFocus(new FocusTarget(secret), true)));
                     activeMode(tab, "PASSWORD");
                     assertEquals(0L, call(host, bus::projectionCount).longValue());
                     tab.send("""

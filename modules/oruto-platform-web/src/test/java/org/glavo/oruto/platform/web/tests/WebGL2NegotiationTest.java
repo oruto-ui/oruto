@@ -96,7 +96,7 @@ final class WebGL2NegotiationTest {
             var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             var viewer = new ViewerState();
             var ui = new UIRuntime();
-            try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
+            try (var session = new WindowHostSession(host, window, ui, (surface, scene, pose, damage, id) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 cap.setRemoteGPUStateListener(() -> {
@@ -169,7 +169,7 @@ final class WebGL2NegotiationTest {
             var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             var viewer = new ViewerState();
             var ui = new UIRuntime();
-            try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
+            try (var session = new WindowHostSession(host, window, ui, (surface, scene, pose, damage, id) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 cap.setRemoteGPUStateListener(() -> {

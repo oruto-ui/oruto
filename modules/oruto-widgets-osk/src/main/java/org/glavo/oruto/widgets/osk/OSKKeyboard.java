@@ -1,693 +1,88 @@
 package org.glavo.oruto.widgets.osk;
 
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
-import org.glavo.oruto.base.geometry.CornerRadii;
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.BooleanSignal;
-import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
-import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.DeadlineHandle;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.BuildContext;
-import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInputClient;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.InputModality;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.input.RoutedEventContext;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexLayoutData;
-import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.spi.host.DisplayMedium;
-import org.glavo.oruto.spi.ime.IMECompositionClause;
-import org.glavo.oruto.spi.ime.IMEEvent;
-import org.glavo.oruto.spi.ime.IMEEventKind;
-import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.ThemePalette;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Theme-aware, non-focus-stealing virtual on-screen keyboard with pluggable IME candidate bar
-/// and gamepad cursor navigation.
+/// Immutable declarative spec materializing a {@link OSKKeyboardWidget}.
 @NotNullByDefault
-public final class OSKKeyboard extends Component {
-    /// Initial delay before repeating a held repeatable key.
-    public static final Duration REPEAT_INITIAL_DELAY = Duration.ofMillis(420);
-    /// Interval between repeated activations while a repeatable key remains held.
-    public static final Duration REPEAT_INTERVAL = Duration.ofMillis(65);
-
-    /// Resolves the currently active text input client without changing focus.
-    private final Supplier<@Nullable TextInputClient> targetResolver;
-    /// Callback invoked when the user presses the dismiss key.
-    private Runnable onDismiss = () -> {};
-    /// Active keyboard layout definition.
-    private final Signal<OSKLayout> layout;
-    /// Currently selected layer identifier within {@link #layout}.
-    private final Signal<String> layerId;
-    /// Whether uppercase shift is active (one-shot or via caps lock).
-    private final BooleanSignal shifted = Signal.ofBoolean(false);
-    /// Whether uppercase is locked on until toggled off.
-    private final BooleanSignal capsLocked = Signal.ofBoolean(false);
+public final class OSKKeyboard extends AbstractWidgetSpec<OSKKeyboard> {
+    /// Resolves the active text input client without moving focus.
+    private final @Nullable Supplier<@Nullable TextInputClient> targetResolver;
+    /// Initial keyboard layout.
+    private final OSKLayout layout;
     /// Installed pure-Java input method engines.
-    private @Unmodifiable List<OSKInputMethodEngine> engines = List.of(DirectOSKInputMethod.INSTANCE);
-    /// Index of the active engine inside {@link #engines}.
-    private final Signal<Integer> engineIndex = Signal.of(0);
-    /// Current uncommitted preedit string owned by the active IME engine.
-    private final Signal<String> preedit = Signal.of("");
-    /// Current candidate list produced by the active IME engine.
-    private final Signal<@Unmodifiable List<String>> candidates = Signal.of(List.of());
-    /// Virtual cursor row for gamepad navigation.
-    private final Signal<Integer> cursorRow = Signal.of(0);
-    /// Virtual cursor column for gamepad navigation.
-    private final Signal<Integer> cursorCol = Signal.of(0);
-    /// Active one-shot deadline used for key auto-repeat while a pointer is held down.
-    private @Nullable DeadlineHandle repeatHandle;
-    /// Currently held repeatable key specification, if any.
-    private @Nullable OSKKeySpec heldKey;
-    /// True once the gamepad cursor has moved or gamepad modality is active.
-    private final BooleanSignal cursorActive = Signal.ofBoolean(false);
+    private final @Unmodifiable List<OSKInputMethodEngine> inputMethods;
+    /// Optional dismissal callback.
+    private final @Nullable Runnable onDismiss;
 
-    /// Creates a keyboard targeting the client supplied by `targetResolver` with the default QWERTY layout.
-    public OSKKeyboard(Supplier<@Nullable TextInputClient> targetResolver) {
-        this(targetResolver, OSKLayouts.qwerty());
+    /// Creates a keyboard spec with the provided fields and modifiers.
+    private OSKKeyboard(@Nullable Supplier<@Nullable TextInputClient> targetResolver,
+                        OSKLayout layout,
+                        @Unmodifiable List<OSKInputMethodEngine> inputMethods,
+                        @Nullable Runnable onDismiss,
+                        WidgetModifiers modifiers) {
+        super(modifiers);
+        this.targetResolver = targetResolver;
+        this.layout = Objects.requireNonNull(layout, "layout");
+        this.inputMethods = List.copyOf(Objects.requireNonNull(inputMethods, "inputMethods"));
+        this.onDismiss = onDismiss;
     }
 
-    /// Creates a keyboard targeting the client supplied by `targetResolver` with an initial layout.
-    public OSKKeyboard(Supplier<@Nullable TextInputClient> targetResolver, OSKLayout initialLayout) {
-        this.targetResolver = Objects.requireNonNull(targetResolver);
-        this.layout = Signal.of(Objects.requireNonNull(initialLayout));
-        this.layerId = Signal.of(initialLayout.defaultLayerId());
-        focusable(false);
-        semanticName("On-Screen Keyboard");
-        style(s -> s.set(StyleKey.PADDING_INLINE, 6f).set(StyleKey.PADDING_BLOCK, 6f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(palette().surfaceSubtle()))
-                .bind(StyleKey.BORDER_COLOR, () -> isEPaper() ? palette().borderStrong() : palette().border())
-                .borderWidth(1));
-    }
-
-    /// Exposes the keyboard container as a semantic group.
-    @Override public SemanticRole semanticRole() {
-        return SemanticRole.GROUP;
-    }
-
-    /// Creates a standalone keyboard whose target defaults to the focused widget in its owning runtime.
+    /// Creates a standalone keyboard spec targeting the currently focused widget in its runtime.
     public static OSKKeyboard create() {
-        var holder = new OSKKeyboard[1];
-        var keyboard = new OSKKeyboard(() -> {
-            var self = holder[0];
-            if (self == null || !self.isMounted()) {
-                return null;
-            }
-            var focus = self.runtime().focusManager().currentFocus();
-            return focus != null && focus.widget() instanceof TextInputClient client ? client : null;
-        });
-        holder[0] = keyboard;
-        return keyboard;
+        return new OSKKeyboard(null, OSKLayouts.qwerty(), List.of(), null, WidgetModifiers.EMPTY);
     }
 
-    /// Sets the callback invoked when the dismiss key is pressed.
+    /// Creates a keyboard spec targeting the client supplied by {@code targetResolver}.
+    public static OSKKeyboard of(Supplier<@Nullable TextInputClient> targetResolver) {
+        return new OSKKeyboard(Objects.requireNonNull(targetResolver, "targetResolver"),
+                OSKLayouts.qwerty(), List.of(), null, WidgetModifiers.EMPTY);
+    }
+
+    /// Returns a copy configured with the supplied initial layout.
+    public OSKKeyboard layout(OSKLayout value) {
+        return new OSKKeyboard(targetResolver, value, inputMethods, onDismiss, modifiers);
+    }
+
+    /// Returns a copy configured with the supplied pure-Java input method engines.
+    public OSKKeyboard inputMethods(List<OSKInputMethodEngine> engines) {
+        return new OSKKeyboard(targetResolver, layout, engines, onDismiss, modifiers);
+    }
+
+    /// Returns a copy invoking {@code callback} when the dismiss key is pressed.
     public OSKKeyboard onDismiss(Runnable callback) {
-        this.onDismiss = Objects.requireNonNull(callback);
-        return this;
+        return new OSKKeyboard(targetResolver, layout, inputMethods, Objects.requireNonNull(callback, "callback"), modifiers);
     }
 
-    /// Replaces the installed input method engines (empty list reverts to {@link DirectOSKInputMethod#INSTANCE}).
-    public OSKKeyboard inputMethods(List<OSKInputMethodEngine> nextEngines) {
-        Objects.requireNonNull(nextEngines);
-        resetComposition();
-        engines = nextEngines.isEmpty() ? List.of(DirectOSKInputMethod.INSTANCE) : List.copyOf(nextEngines);
-        engineIndex.set(0);
-        return this;
+    /// Returns a copy applying updated base widget modifiers.
+    @Override
+    protected OSKKeyboard withModifiers(WidgetModifiers next) {
+        return new OSKKeyboard(targetResolver, layout, inputMethods, onDismiss, next);
     }
 
-    /// Switches the active keyboard layout and resets layer/cursor/shift state.
-    public OSKKeyboard setLayout(OSKLayout nextLayout) {
-        Objects.requireNonNull(nextLayout);
-        if (layout.peek().equals(nextLayout)) {
-            return this;
+    /// Materializes a fresh {@link OSKKeyboardWidget}.
+    @Override
+    protected Widget createWidget() {
+        var widget = targetResolver == null
+                ? OSKKeyboardWidget.create()
+                : new OSKKeyboardWidget(targetResolver, layout);
+        if (targetResolver == null) {
+            widget.setLayout(layout);
         }
-        cancelRepeat();
-        layout.set(nextLayout);
-        layerId.set(nextLayout.defaultLayerId());
-        shifted.set(false);
-        capsLocked.set(false);
-        cursorRow.set(0);
-        cursorCol.set(0);
-        return this;
-    }
-
-    /// Currently active layout.
-    public OSKLayout layout() { return layout.peek(); }
-
-    /// Currently active layer identifier.
-    public String activeLayerId() { return layerId.peek(); }
-
-    /// Currently active input method engine.
-    public OSKInputMethodEngine activeEngine() {
-        int idx = Math.clamp(engineIndex.peek(), 0, engines.size() - 1);
-        return engines.get(idx);
-    }
-
-    /// Reactive current preedit string.
-    public ReadableSignal<String> preedit() { return preedit; }
-
-    /// Reactive candidate list emitted by the active input method engine.
-    public ReadableSignal<@Unmodifiable List<String>> candidates() { return candidates; }
-
-    /// Whether shift (one-shot or caps lock) is currently engaged.
-    public ReadableBooleanSignal isShifted() { return shifted; }
-
-    /// Whether caps lock is currently engaged.
-    public ReadableBooleanSignal isCapsLocked() { return capsLocked; }
-
-    /// Current gamepad virtual cursor row.
-    public int cursorRow() { return cursorRow.peek(); }
-
-    /// Current gamepad virtual cursor column.
-    public int cursorCol() { return cursorCol.peek(); }
-
-    /// Moves the virtual gamepad keycap cursor within the active layer without stealing real UI focus.
-    public void moveCursor(int dRow, int dCol) {
-        cursorActive.set(true);
-        var layer = currentLayer();
-        var rows = layer.rows();
-        int nextRow = Math.clamp(cursorRow.peek() + dRow, 0, rows.size() - 1);
-        int maxCol = rows.get(nextRow).keys().size() - 1;
-        int nextCol = Math.clamp(cursorCol.peek() + dCol, 0, maxCol);
-        cursorRow.set(nextRow);
-        cursorCol.set(nextCol);
-    }
-
-    /// Activates the keycap currently highlighted by the virtual gamepad cursor.
-    public void activateSelectedKey() {
-        var layer = currentLayer();
-        var rows = layer.rows();
-        int row = Math.clamp(cursorRow.peek(), 0, rows.size() - 1);
-        var keys = rows.get(row).keys();
-        int col = Math.clamp(cursorCol.peek(), 0, keys.size() - 1);
-        pressKey(keys.get(col));
-    }
-
-    /// Activates the supplied key specification immediately without changing keyboard focus.
-    public void pressKey(OSKKeySpec spec) {
-        Objects.requireNonNull(spec);
-        switch (spec.action()) {
-            case OSKKeyAction.Text text -> {
-                String emitted = spec.effectiveLabel(shifted.peek());
-                if (emitted.isEmpty()) {
-                    emitted = text.value();
-                }
-                deliverText(emitted);
-                if (shifted.peek() && !capsLocked.peek()) {
-                    shifted.set(false);
-                }
-            }
-            case OSKKeyAction.SwitchLayer layer -> {
-                if (layout.peek().layer(layer.layerId()) != null) {
-                    cancelRepeat();
-                    layerId.set(layer.layerId());
-                    cursorRow.set(0);
-                    cursorCol.set(0);
-                }
-            }
-            case OSKKeyAction.Control control -> handleControl(control);
+        if (!inputMethods.isEmpty()) {
+            widget.inputMethods(inputMethods);
         }
-    }
-
-    /// Selects and commits the candidate at `candidateIndex` from the active IME engine.
-    public void selectCandidate(int candidateIndex) {
-        @Nullable var client = editableClient();
-        if (client == null || client.isPassword()) {
-            clearCompositionState();
-            return;
+        if (onDismiss != null) {
+            widget.onDismiss(onDismiss);
         }
-        var current = preedit.peek();
-        if (current.isEmpty()) {
-            return;
-        }
-        var engine = activeEngine();
-        var next = engine.selectCandidate(current, candidateIndex);
-        applyEngineState(client, current, next);
-    }
-
-    /// Clears pending preedit/candidates and resets the active input method engine.
-    public void resetComposition() {
-        cancelRepeat();
-        @Nullable var client = editableClient();
-        boolean hadPreedit = !preedit.peek().isEmpty();
-        clearCompositionState();
-        activeEngine().reset();
-        if (hadPreedit && client != null && !client.isPassword()) {
-            client.applyIMEEvent(new IMEEvent(IMEEventKind.CANCEL, "", -1, -1, List.of(), 0, 0));
-        }
-    }
-
-    /// Cancels any active key-repeat deadline timer.
-    public void cancelRepeat() {
-        heldKey = null;
-        if (repeatHandle != null) {
-            repeatHandle.cancel();
-            repeatHandle = null;
-        }
-    }
-
-    /// Stops repeating timers when detached from the tree.
-    @Override protected void onUnmount() {
-        cancelRepeat();
-        super.onUnmount();
-    }
-
-    /// Handles non-text actions including modifier toggles, editing controls, and IME cycling.
-    private void handleControl(OSKKeyAction.Control control) {
-        switch (control) {
-            case SHIFT -> {
-                if (capsLocked.peek()) {
-                    capsLocked.set(false);
-                    shifted.set(false);
-                } else if (shifted.peek()) {
-                    capsLocked.set(true);
-                    shifted.set(true);
-                } else {
-                    shifted.set(true);
-                }
-            }
-            case CAPS_LOCK -> {
-                boolean next = !capsLocked.peek();
-                capsLocked.set(next);
-                shifted.set(next);
-            }
-            case BACKSPACE -> handleBackspace();
-            case SPACE -> {
-                @Nullable var client = editableClient();
-                if (client == null) return;
-                if (!client.isPassword() && !preedit.peek().isEmpty()) {
-                    commitPendingPreedit(client);
-                } else if (client.isPassword()) {
-                    dispatchKey(PhysicalKey.SPACE, " ", 0);
-                } else {
-                    commitIME(client, " ");
-                }
-            }
-            case ENTER -> {
-                @Nullable var client = editableClient();
-                if (client == null) return;
-                if (!client.isPassword() && !preedit.peek().isEmpty()) {
-                    commitPendingPreedit(client);
-                } else {
-                    dispatchKey(PhysicalKey.ENTER, null, 0);
-                }
-            }
-            case TAB -> dispatchKey(PhysicalKey.TAB, null, 0);
-            case MOVE_LEFT -> dispatchKey(PhysicalKey.LEFT, null, 0);
-            case MOVE_RIGHT -> dispatchKey(PhysicalKey.RIGHT, null, 0);
-            case CYCLE_INPUT_METHOD -> {
-                if (engines.size() > 1) {
-                    @Nullable var client = editableClient();
-                    if (client != null && !client.isPassword() && !preedit.peek().isEmpty()) {
-                        commitPendingPreedit(client);
-                    }
-                    activeEngine().reset();
-                    clearCompositionState();
-                    engineIndex.set((engineIndex.peek() + 1) % engines.size());
-                }
-            }
-            case DISMISS -> {
-                resetComposition();
-                onDismiss.run();
-            }
-        }
-    }
-
-    /// Delivers printable text directly for passwords/direct mode, or feeds the active IME engine.
-    private void deliverText(String value) {
-        @Nullable var client = editableClient();
-        if (client == null) {
-            return;
-        }
-        // Password privacy: never feed keystrokes to an IME engine or display candidate suggestions.
-        if (client.isPassword()) {
-            clearCompositionState();
-            dispatchKey(PhysicalKey.UNKNOWN, value, 0);
-            return;
-        }
-        var engine = activeEngine();
-        if (engine == DirectOSKInputMethod.INSTANCE) {
-            clearCompositionState();
-            commitIME(client, value);
-            return;
-        }
-        String current = preedit.peek();
-        var next = engine.onText(current, value);
-        applyEngineState(client, current, next);
-    }
-
-    /// Handles backspace against active preedit first, otherwise dispatches a physical BACKSPACE key.
-    private void handleBackspace() {
-        @Nullable var client = editableClient();
-        if (client == null) {
-            return;
-        }
-        if (!client.isPassword() && !preedit.peek().isEmpty()) {
-            String current = preedit.peek();
-            var next = activeEngine().onBackspace(current);
-            applyEngineState(client, current, next);
-            return;
-        }
-        dispatchKey(PhysicalKey.BACKSPACE, null, 0);
-    }
-
-    /// Commits any pending composition using the active engine.
-    private void commitPendingPreedit(TextInputClient client) {
-        String current = preedit.peek();
-        if (current.isEmpty()) {
-            return;
-        }
-        var next = activeEngine().commitPreedit(current);
-        applyEngineState(client, current, next);
-    }
-
-    /// Synchronizes UI candidate state and delivers IME events to the focused client.
-    private void applyEngineState(TextInputClient client, String previousPreedit, OSKInputState next) {
-        @Nullable String committed = next.committedText();
-        if (committed != null && !committed.isEmpty()) {
-            commitIME(client, committed);
-        }
-        String nextPreedit = next.preedit();
-        preedit.set(nextPreedit);
-        candidates.set(next.candidates());
-        if (!nextPreedit.isEmpty()) {
-            client.applyIMEEvent(new IMEEvent(
-                    IMEEventKind.UPDATE_PREEDIT,
-                    nextPreedit,
-                    -1,
-                    -1,
-                    List.of(new IMECompositionClause(0, nextPreedit.length(), true)),
-                    nextPreedit.length(),
-                    nextPreedit.length()
-            ));
-        } else if (!previousPreedit.isEmpty() && (committed == null || committed.isEmpty())) {
-            client.applyIMEEvent(new IMEEvent(IMEEventKind.CANCEL, "", -1, -1, List.of(), 0, 0));
-        }
-    }
-
-    /// Sends a single confirmed commit event to a non-password {@link TextInputClient}.
-    private static void commitIME(TextInputClient client, String text) {
-        client.applyIMEEvent(new IMEEvent(
-                IMEEventKind.COMMIT,
-                text,
-                -1,
-                -1,
-                List.of(),
-                text.length(),
-                text.length()
-        ));
-    }
-
-    /// Dispatches a synthetic DOWN + UP key transition through the owning runtime's dispatcher.
-    private void dispatchKey(PhysicalKey key, @Nullable String text, int modifiers) {
-        if (!isMounted()) {
-            return;
-        }
-        var rt = runtime();
-        long now = rt.deadlines().nowNanos();
-        @Nullable var logical = text != null && !text.isEmpty()
-                ? org.glavo.oruto.core.input.LogicalKey.of(text)
-                : org.glavo.oruto.core.input.LogicalKey.named(key);
-        rt.inputDispatcher().dispatchOrEnqueue(new KeyEvent(KeyAction.DOWN, key, logical, null, false, text, modifiers, now));
-        rt.inputDispatcher().dispatchOrEnqueue(new KeyEvent(KeyAction.UP, key, logical, null, false, text, modifiers, now));
-    }
-
-    /// Arms one-shot auto-repeat timers for repeatable keys using {@link org.glavo.oruto.core.DeadlineScheduler}.
-    private void startRepeat(OSKKeySpec spec) {
-        cancelRepeat();
-        if (!spec.repeatable() || !isMounted()) {
-            return;
-        }
-        heldKey = spec;
-        repeatHandle = runtime().deadlines().scheduleAfter(REPEAT_INITIAL_DELAY, this::onRepeatTick);
-    }
-
-    /// Executes one repeated activation and schedules the next one-shot interval.
-    private void onRepeatTick() {
-        repeatHandle = null;
-        @Nullable var spec = heldKey;
-        if (spec == null || !isMounted()) {
-            return;
-        }
-        pressKey(spec);
-        if (heldKey == spec && isMounted()) {
-            repeatHandle = runtime().deadlines().scheduleAfter(REPEAT_INTERVAL, this::onRepeatTick);
-        }
-    }
-
-    /// Returns the resolved target client if mounted and accepting edits.
-    private @Nullable TextInputClient editableClient() {
-        @Nullable var client = targetResolver.get();
-        return client != null && client.acceptsEdits() ? client : null;
-    }
-
-    /// Clears local reactive preedit and candidate signals.
-    private void clearCompositionState() {
-        if (!preedit.peek().isEmpty()) preedit.set("");
-        if (!candidates.peek().isEmpty()) candidates.set(List.of());
-    }
-
-    /// Resolves the currently active layer spec, falling back to the layout default.
-    private OSKLayerSpec currentLayer() {
-        @Nullable var layer = layout.peek().layer(layerId.peek());
-        return layer != null ? layer : layout.peek().defaultLayer();
-    }
-
-    /// Active theme snapshot.
-    private Theme theme() { return Theme.from(environment()); }
-
-    /// Active theme palette.
-    private ThemePalette palette() { return theme().palette(); }
-
-    /// Whether the surface targets an e-paper medium requiring crisp borders and zero shadows.
-    private boolean isEPaper() { return environment().get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER; }
-
-    /// Builds the optional candidate bar and active layer key grid.
-    @Override protected Widget build(BuildContext cx) {
-        var candidateStrip = SwitchWidget.of(
-                candidates,
-                list -> list.isEmpty() ? BoxWidget.create() : buildCandidateBar(list)
-        );
-        var grid = SwitchWidget.of(
-                Signal.computed(() -> {
-                    var active = layout.get();
-                    var id = layerId.get();
-                    @Nullable var layer = active.layer(id);
-                    return layer != null ? layer : active.defaultLayer();
-                }),
-                this::buildLayer
-        );
-        return FlexWidget.create(FlexDirection.BLOCK).gap(4).children(candidateStrip, grid);
-    }
-
-    /// Builds the clickable horizontal candidate strip shown during active IME composition.
-    private Widget buildCandidateBar(@Unmodifiable List<String> list) {
-        var items = new ArrayList<Widget>(list.size() + 1);
-        var preeditLabel = TextWidget.bind(preedit::get);
-        preeditLabel.focusable(false);
-        preeditLabel.style(s -> s.set(StyleKey.PADDING_BLOCK, 4f).set(StyleKey.PADDING_INLINE, 6f)
-                .bind(StyleKey.FONT_SIZE, () -> theme().metrics().fontSm())
-                .bind(StyleKey.FOREGROUND, () -> palette().accent()));
-        items.add(preeditLabel);
-        for (int i = 0; i < list.size(); i++) {
-            final int index = i;
-            String word = list.get(i);
-            var chip = new KeycapWidget(
-                    word,
-                    () -> false,
-                    () -> false,
-                    () -> selectCandidate(index),
-                    () -> {}
-            );
-            chip.semanticName(word);
-            items.add(chip);
-        }
-        var row = FlexWidget.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(items.toArray(Widget[]::new));
-        row.focusable(false);
-        return row;
-    }
-
-    /// Builds all rows for one keyboard layer.
-    private Widget buildLayer(OSKLayerSpec layer) {
-        var rowWidgets = new ArrayList<Widget>(layer.rows().size());
-        var rows = layer.rows();
-        for (int r = 0; r < rows.size(); r++) {
-            final int rowIndex = r;
-            var rowSpec = rows.get(r);
-            var keyWidgets = new ArrayList<Widget>(rowSpec.keys().size());
-            var keys = rowSpec.keys();
-            for (int c = 0; c < keys.size(); c++) {
-                final int colIndex = c;
-                var spec = keys.get(c);
-                var keycap = new KeycapWidget(
-                        spec,
-                        rowIndex,
-                        colIndex
-                );
-                keyWidgets.add(FlexLayoutData.grow(spec.widthWeight()).applyTo(keycap));
-            }
-            var row = FlexWidget.create(FlexDirection.INLINE).gap(4)
-                    .children(keyWidgets.toArray(Widget[]::new));
-            row.focusable(false);
-            rowWidgets.add(row);
-        }
-        var column = FlexWidget.create(FlexDirection.BLOCK).gap(4)
-                .children(rowWidgets.toArray(Widget[]::new));
-        column.focusable(false);
-        return column;
-    }
-
-    /// Non-focus-stealing keycap or candidate button widget.
-    @NotNullByDefault
-    private final class KeycapWidget extends ContainerWidget {
-        /// Key specification backing this keycap, or `null` for candidate chips.
-        private final @Nullable OSKKeySpec spec;
-        /// Static label used for candidate chips.
-        private final @Nullable String candidateLabel;
-        /// Whether pointer input is currently held down on this keycap.
-        private boolean pressed;
-
-        /// Builds a keycap backed by an {@link OSKKeySpec} at `(row, col)`.
-        KeycapWidget(OSKKeySpec spec, int row, int col) {
-            this.spec = spec;
-            this.candidateLabel = null;
-            focusable(false);
-            java.util.function.BooleanSupplier activeState = () ->
-                    (spec.action() == OSKKeyAction.SHIFT && shifted.get())
-                            || (spec.action() == OSKKeyAction.CAPS_LOCK && capsLocked.get());
-            java.util.function.BooleanSupplier highlightedState = () ->
-                    (cursorActive.get() || environment().get(Environment.INPUT_MODALITY) == InputModality.GAMEPAD)
-                            && cursorRow.get() == row && cursorCol.get() == col;
-            init(() -> spec.effectiveLabel(shifted.get()), activeState, highlightedState,
-                    () -> {
-                        pressKey(spec);
-                        startRepeat(spec);
-                    },
-                    () -> {
-                        if (heldKey == spec) {
-                            cancelRepeat();
-                        }
-                    });
-            semanticName(spec.accessibleName(shifted.peek()));
-        }
-
-        /// Builds a generic candidate chip keycap.
-        KeycapWidget(String label,
-                     java.util.function.BooleanSupplier activeState,
-                     java.util.function.BooleanSupplier highlightedState,
-                     Runnable onDown,
-                     Runnable onRelease) {
-            this.spec = null;
-            this.candidateLabel = label;
-            focusable(false);
-            init(() -> label, activeState, highlightedState, onDown, onRelease);
-            semanticName(label);
-        }
-
-        /// Returns the live shift-aware semantic name for keycaps, or the candidate word for candidate chips.
-        @Override public @Nullable String semanticName() {
-            if (spec != null) {
-                return spec.accessibleName(shifted.peek());
-            }
-            return candidateLabel;
-        }
-
-        /// Exposes keycaps and candidate chips as semantic buttons.
-        @Override public SemanticRole semanticRole() {
-            return SemanticRole.BUTTON;
-        }
-
-        /// Tracks shift updates so assistive labels stay synchronized with keycap text.
-        @Override protected void onMount() {
-            super.onMount();
-            if (spec != null && spec.shiftedLabel() != null) {
-                watchLayout(shifted::get);
-            }
-        }
-
-        /// Shared non-focus-stealing keycap styling and pointer handling.
-        private void init(java.util.function.Supplier<String> labelSupplier,
-                          java.util.function.BooleanSupplier activeState,
-                          java.util.function.BooleanSupplier highlightedState,
-                          Runnable onDown,
-                          Runnable onRelease) {
-            var label = TextWidget.bind(labelSupplier);
-            label.focusable(false);
-            label.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().metrics().fontMd())
-                    .bind(StyleKey.FOREGROUND, () -> activeState.getAsBoolean()
-                            ? palette().accent() : palette().textPrimary()));
-            children(label);
-            style(s -> s.bind(StyleKey.BORDER_WIDTH, () -> highlightedState.getAsBoolean() ? 2f : 1f)
-                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(
-                            isEPaper() ? 0f : theme().metrics().radiusSm()))
-                    .bind(StyleKey.BACKGROUND, () -> activeState.getAsBoolean()
-                            ? Brush.solid(palette().selectionFill())
-                            : Brush.solid(palette().surface()))
-                    .bind(StyleKey.BORDER_COLOR, () -> highlightedState.getAsBoolean()
-                            ? palette().accent()
-                            : isEPaper() ? palette().borderStrong() : palette().border()));
-            onPointer(EventPhase.AT_TARGET, (RoutedEventContext<PointerEvent> cx) -> {
-                var action = cx.event().action();
-                if (action == PointerAction.DOWN) {
-                    pressed = true;
-                    onDown.run();
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                } else if (action == PointerAction.UP || action == PointerAction.CANCEL || action == PointerAction.LEAVE) {
-                    if (pressed) {
-                        pressed = false;
-                        onRelease.run();
-                    }
-                }
-            });
-        }
-
-        /// Lays out the keycap label centered inside a comfortable touch target height.
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            boolean boundedWidth = Float.isFinite(limits.maxWidth());
-            float targetHeight = Math.max(36f, limits.minHeight());
-            float height = Math.clamp(targetHeight, limits.minHeight(), limits.maxHeight());
-            float width = boundedWidth
-                    ? limits.maxWidth()
-                    : Math.max(40f, limits.minWidth());
-            var child = children().getFirst();
-            var childMetrics = cx.layout(child, BoxConstraints.loose(new Size(
-                    Math.max(0f, width - 8f), Math.max(0f, height - 4f))));
-            if (!boundedWidth) {
-                width = Math.max(40f, childMetrics.width() + 16f);
-            }
-            cx.place(child, Math.max(0f, (width - childMetrics.width()) * 0.5f),
-                    Math.max(0f, (height - childMetrics.height()) * 0.5f));
-            return LayoutMetrics.of(width, height);
-        }
+        return widget;
     }
 }

@@ -50,7 +50,7 @@ final class DisplayColorEnvironmentTest {
         var host = new ColorTestHost(sdr);
         var ui = new UIRuntime();
         var root = BoxWidget.create().width(100f).height(100f);
-        SurfacePresenter presenter = (Surface _, Scene _, @Nullable Rect _) -> true;
+        SurfacePresenter presenter = (_, _, _, _, _) -> true;
 
         try (var session = new WindowHostSession(host, host, ui, presenter,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {

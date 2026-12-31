@@ -40,7 +40,7 @@ class InspectorPaneTest {
                 () -> inspector.updateAndGet(_ -> BoxWidget.create())).inspectorRatio(.25f);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1200, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(pane);
             window.setFocused(true);
@@ -150,7 +150,7 @@ class InspectorPaneTest {
         pane.open();
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1200, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(pane);
             window.setFocused(true);
@@ -170,7 +170,7 @@ class InspectorPaneTest {
                             () -> InspectorPaneWidget.controlled(open, open::set, BoxWidget::create, BoxWidget::create)));
             try (var host = new VirtualOutputHost();
                  var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
-                 var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+                 var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                          new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 session.mount(shell);
                 window.setFocused(true);
@@ -199,7 +199,7 @@ class InspectorPaneTest {
         pane.open();
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(600, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, pose, damage, id) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(pane);
             window.setFocused(true);

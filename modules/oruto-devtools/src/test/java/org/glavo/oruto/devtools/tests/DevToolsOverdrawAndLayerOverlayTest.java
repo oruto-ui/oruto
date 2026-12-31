@@ -53,7 +53,7 @@ final class DevToolsOverdrawAndLayerOverlayTest {
     /// Verifies DevToolsSession exposes overdraw/layerBounds toggles that default to false and clear on close.
     @Test void sessionTogglesDefaultOffAndResetOnClose() {
         try (var app = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE)) {
-            try (var session = DevToolsSession.attach(app.runtime(), (surface, scene, damage) -> true, BoxWidget::create)) {
+            try (var session = DevToolsSession.attach(app.runtime(), (_, _, _, _, _) -> true, BoxWidget::create)) {
                 app.mount(session.rootWidget());
                 app.commit();
                 assertFalse(session.isOverdrawEnabled());

@@ -94,7 +94,7 @@ final class WindowHostSessionTest {
     @Test void overlayBack() {
         var host = new MobileHost();
         var ui = new UIRuntime();
-        try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, ui, (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var overlay = new Overlay();
             overlay.children(Button.of("Dismiss"));
@@ -109,7 +109,7 @@ final class WindowHostSessionTest {
     @Test void mobileSession() {
         var host = new MobileHost();
         var root = BoxWidget.create();
-        try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(root);
             assertEquals(host.metrics().safeInsets(), root.environment().get(Environment.SAFE_INSETS));
@@ -142,7 +142,7 @@ final class WindowHostSessionTest {
     @Test void scrollMetadata() {
         var host = new Host();
         var received = new ArrayList<PointerEvent>();
-        try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(BoxWidget.create().onPointer(EventPhase.AT_TARGET, cx -> received.add(cx.event())));
             host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
@@ -187,7 +187,7 @@ final class WindowHostSessionTest {
         var ui = new UIRuntime();
         var clicks = new AtomicInteger();
         var frames = new ArrayList<Long>();
-        try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> {
+        try (var session = new WindowHostSession(host, host, ui, (surface, scene, pose, damage, id) -> {
             assertTrue(host.isPlatformThread());
             frames.add(scene.commitVersion());
             return true;
@@ -241,7 +241,7 @@ final class WindowHostSessionTest {
             frees.incrementAndGet();
         });
         tracker.registerBorrowed(ResourceKey.of(borrowed), returns::incrementAndGet);
-        var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> {
+        var session = new WindowHostSession(host, host, ui, (surface, scene, pose, damage, id) -> {
             assertFalse(host.isPlatformThread());
             assertFalse(host.closed);
             assertEquals(2, scene.imageDependencies().size());
@@ -288,7 +288,7 @@ final class WindowHostSessionTest {
         var image = new ImageResourceId(42);
         var releases = new AtomicInteger();
         tracker.registerOwned(ResourceKey.of(image), releases::incrementAndGet);
-        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> {
+        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, pose, damage, id) -> {
             throw new IllegalStateException("Presentation failed");
         }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD);
         session.mount(ImageWidget.of(image, new Size(10, 10)));
@@ -305,7 +305,7 @@ final class WindowHostSessionTest {
         var host = new Host();
         var anchor = new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE);
         var size = new Size(20, 20);
-        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> {
+        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, pose, damage, id) -> {
             if (surface instanceof PopupSurface) throw new IllegalStateException("Popup failed");
             return true;
         }, new ResourceLifecycleTracker(), RenderThreadingMode.DEDICATED_RENDER_THREAD);
@@ -327,7 +327,7 @@ final class WindowHostSessionTest {
             @Override public void post(Runnable task) { posted.addLast(task); }
         };
         var anchor = new PopupAnchor(new Rect(0, 0, 10, 10), Point.ZERO, PopupFlipRule.NONE);
-        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
+        var session = new WindowHostSession(host, host, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         session.mount(Button.of("Root"));
         var button = Button.of("PopupBtn");
@@ -367,7 +367,7 @@ final class WindowHostSessionTest {
         var ownerField = TextInput.create();
         var popupField = TextInput.create();
         var anchor = new PopupAnchor(new Rect(0, 0, 10, 10), Point.ZERO, PopupFlipRule.NONE);
-        try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(ownerField);
             session.runtime().runEventBatch(() ->

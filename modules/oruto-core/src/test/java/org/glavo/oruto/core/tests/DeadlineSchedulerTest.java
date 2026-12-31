@@ -149,7 +149,7 @@ final class DeadlineSchedulerTest {
         var host = new Host();
         var ui = new UIRuntime();
         var calls = new AtomicInteger();
-        try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, ui, (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(BoxWidget.create());
             var queue = ui.deadlines();

@@ -20,7 +20,7 @@ class Viewport3DPointerLockTest {
     @Test void orbit() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(400, 300), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var camera = new OrbitCameraController();
             session.mount(Viewport3DWidget.orbit(camera, cam ->

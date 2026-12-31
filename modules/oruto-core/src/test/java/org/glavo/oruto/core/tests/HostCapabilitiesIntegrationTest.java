@@ -86,7 +86,7 @@ final class HostCapabilitiesIntegrationTest {
         WindowHostSession open() {
             var tracker = new ResourceLifecycleTracker();
             tracker.registerBorrowed(ResourceKey.of(new FontResourceId(1)), () -> {});
-            return new WindowHostSession(this, this, new UIRuntime(), (s, scene, damage) -> true,
+            return new WindowHostSession(this, this, new UIRuntime(), (_, _, _, _, _) -> true,
                     tracker, RenderThreadingMode.INLINE);
         }
 

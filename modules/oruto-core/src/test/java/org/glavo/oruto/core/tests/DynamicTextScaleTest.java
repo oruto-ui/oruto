@@ -89,7 +89,7 @@ final class DynamicTextScaleTest {
         tracker.registerBorrowed(new ResourceKey(ResourceKind.FONT, 1), () -> {});
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Scale", new Size(320, 200), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      tracker, RenderThreadingMode.INLINE)) {
             var root = TextWidget.of("Sample");
             session.mount(root, Environment.empty()

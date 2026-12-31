@@ -38,6 +38,12 @@ public interface SceneSurfacePresenter {
     boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                     @Nullable DamageRegion logicalDamage);
 
+    /// Renders and submits a frame with an explicit submission identity, defaulting to ignoring {@code presentationId}.
+    default boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                            @Nullable DamageRegion logicalDamage, long presentationId) {
+        return present(surface, scene, pose, logicalDamage);
+    }
+
     /// Counters from the last completed presentation.
     default RenderStats lastRenderStats() {
         return RenderStats.EMPTY;

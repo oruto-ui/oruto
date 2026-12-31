@@ -44,20 +44,16 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
         return delegate.isUsingGPU();
     }
 
-    /// Renders one frame for either the primary window or an anchored popup.
-    @Override
-    public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
-        return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
-    }
-
     /// Reports the most recent work of the selected backend.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return delegate.lastPresentationMetrics();
     }
 
-    /// Preserves disjoint damage through the presentation chain.
-    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
-        return delegate.present(surface, scene, logicalDamage);
+    /// Preserves pose, disjoint damage, and submission identity through the presentation chain.
+    @Override public boolean present(Surface surface, Scene scene,
+                                     @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose,
+                                     @Nullable DamageRegion logicalDamage, long presentationId) {
+        return delegate.present(surface, scene, pose, logicalDamage, presentationId);
     }
 
     /// Trims GPU resources and CPU scratch buffers on window hibernation.

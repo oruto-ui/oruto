@@ -30,6 +30,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.OverlayBars;
 import org.glavo.oruto.core.widgets.ScrollBarPolicy;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -75,7 +76,7 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
     /// Inline cell editor lifecycle, order lock ownership, and keyboard navigation.
     private final TableInlineEditor<T> inlineEditor;
     /// Dual-axis overlay scrollbar state and drag interaction.
-    private final TableScrollBars scrollBars = new TableScrollBars();
+    private final OverlayBars scrollBars;
     /// Shared motion for the center columns and data rows.
     private final ScrollDriver driver;
 
@@ -161,6 +162,8 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
         fixedRowHeight = rowHeight;
         rowExtents = null;
         columnLayout = new TableColumnLayout<>(columns);
+        scrollBars = new OverlayBars(this, this::runtime,
+                () -> new OverlayBars.Insets(height, columnLayout.leftWidth, columnLayout.rightWidth));
         rowModel = new TableSelectionModel<>(items, deltaSource, key, selection);
         headerSection = new TableHeaderSection<>(this, columnLayout);
         inlineEditor = new TableInlineEditor<>(this, columnLayout);
@@ -275,13 +278,13 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
     /// Configures vertical overlay scrollbar visibility.
     public VirtualTableWidget<T> verticalScrollBarPolicy(ScrollBarPolicy policy) {
         checkMutation();
-        scrollBars.verticalPolicy(policy, () -> scrollBars.cancelDrag(this::repaintInteraction), () -> markDirty(DirtyDomain.PAINT));
+        scrollBars.verticalPolicy(policy);
         return this;
     }
     /// Configures horizontal overlay scrollbar visibility.
     public VirtualTableWidget<T> horizontalScrollBarPolicy(ScrollBarPolicy policy) {
         checkMutation();
-        scrollBars.horizontalPolicy(policy, () -> scrollBars.cancelDrag(this::repaintInteraction), () -> markDirty(DirtyDomain.PAINT));
+        scrollBars.horizontalPolicy(policy);
         return this;
     }
     /// Configures both vertical and horizontal overlay scrollbar policies.
@@ -571,7 +574,7 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
         rowModel.onUnmount();
         headerSection.resetOnUnmount();
         inlineEditor.onUnmount();
-        scrollBars.resetOnUnmount();
+        scrollBars.reset();
         horizontalPosition.unmount();
         verticalPosition.unmount();
         rows.clear();
@@ -951,8 +954,7 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
                 canvas.strokeRoundedRect(RoundedRect.of(gr.inset(0.5f, 0.5f), CornerRadii.ZERO), 1f, border);
             }
         }
-        scrollBars.paint(canvas, bounds, height, body, columnLayout.leftWidth,
-                centerViewportWidth, columnLayout.centerWidth, bodyContentHeight(), x, y, maxX, palette);
+        scrollBars.paint(canvas, bounds);
         if (!bounds.isEmpty()) {
             canvas.strokeRoundedRect(RoundedRect.of(bounds.inset(0.5f, 0.5f), CornerRadii.ZERO),
                     1, Brush.solid(palette.borderSubtle()));
@@ -983,7 +985,7 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
 
     /// Direct manipulation of chrome or an editor takes precedence over body scrolling.
     private boolean isScrollDragSuppressed(int id) {
-        return scrollBars.isDraggingPointer(id) || headerSection.isDraggingPointer(id)
+        return scrollBars.isDragging(id) || headerSection.isDraggingPointer(id)
                 || inlineEditor.isEditorPointer(id);
     }
 
@@ -1004,7 +1006,10 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
         inlineEditor.releaseEditorPressIfMatching(id, e.action());
         if (e.action() == PointerAction.CANCEL) {
             rowModel.releaseBody(id, this);
-            if (scrollBars.isDraggingPointer(id)) scrollBars.cancelDrag(this::repaintInteraction);
+            if (scrollBars.isDragging(id)) {
+                scrollBars.reset();
+                repaintInteraction();
+            }
             headerSection.cancelIfPointer(id, this::repaintInteraction);
             return;
         }
@@ -1026,11 +1031,7 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
         var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
         var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
         float logicalX = cx.logicalX(), vx = logicalX - bounds.x(), vy = cx.logicalY() - bounds.y();
-        if (scrollBars.handlePointer(this, e, vx, vy, height, body, viewportWidth, columnLayout.leftWidth,
-                centerViewportWidth, columnLayout.centerWidth, bodyContentHeight(), x, y, maxScrollX(),
-                this::scrollTo, this::repaintInteraction)) {
-            cx.preventDefault();
-            cx.stopPropagation();
+        if (scrollBars.tryHandlePointer(cx)) {
             return;
         }
         headerSection.updateHoverCursor(e, vx, vy, height, viewportWidth, x);

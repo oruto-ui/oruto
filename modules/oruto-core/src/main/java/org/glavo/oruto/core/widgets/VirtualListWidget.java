@@ -26,6 +26,8 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.time.Duration;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
 import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
@@ -77,6 +79,10 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
 
     /// Document source.
     private final ReadableSignal<List<T>> items;
+    /// Optional incremental delta source enabling O(k log N) tail appends and targeted row updates.
+    private final @Nullable ListDeltaSource<T> deltaSource;
+    /// Revision last applied from {@link #deltaSource}, or -1 before the first sync.
+    private long lastAppliedRevision = -1L;
     /// Keys must be unique in a document.
     private final Function<? super T, ?> key;
     /// Invoked once for each new visible slot.
@@ -117,19 +123,20 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         return new VirtualListWidget<>(items, keyExtractor, builder, estimatedItemExtent);
     }
 
-    /// Creates a list backed by a {@link ListDeltaSource}.
+    /// Creates a list backed by an incremental {@link ListDeltaSource}.
     public static <T> VirtualListWidget<T> of(ListDeltaSource<T> source, Function<? super T, ?> keyExtractor,
                                          BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder,
                                          float estimatedItemExtent) {
-        return new VirtualListWidget<>(Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
-                keyExtractor, builder, estimatedItemExtent);
+        Objects.requireNonNull(source, "source");
+        return new VirtualListWidget<>(source.itemsSignal(), source, keyExtractor, builder,
+                estimatedItemExtent, estimatedItemExtent, 32, AnchorGravity.START);
     }
 
     /// Creates a start-anchored list with one estimated row of overscan and a budget of 32.
     public VirtualListWidget(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
                        BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
                        float estimatedItemExtent) {
-        this(items, keyExtractor, itemBuilder, estimatedItemExtent, estimatedItemExtent, 32, AnchorGravity.START);
+        this(items, null, keyExtractor, itemBuilder, estimatedItemExtent, estimatedItemExtent, 32, AnchorGravity.START);
     }
 
     /// Creates a list with a fixed realization budget and a logical overscan distance.
@@ -137,6 +144,16 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
                        BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
                        float estimatedItemExtent, float overscanExtent, int maxRealizationsPerCommit,
                        AnchorGravity anchorGravity) {
+        this(items, null, keyExtractor, itemBuilder, estimatedItemExtent, overscanExtent,
+                maxRealizationsPerCommit, anchorGravity);
+    }
+
+    /// Full constructor supporting an optional incremental {@link ListDeltaSource}.
+    private VirtualListWidget(ReadableSignal<List<T>> items, @Nullable ListDeltaSource<T> deltaSource,
+                              Function<? super T, ?> keyExtractor,
+                              BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
+                              float estimatedItemExtent, float overscanExtent, int maxRealizationsPerCommit,
+                              AnchorGravity anchorGravity) {
         if (!Float.isFinite(estimatedItemExtent) || estimatedItemExtent <= 0
                 || !Float.isFinite(overscanExtent) || overscanExtent < 0 || maxRealizationsPerCommit <= 0) {
             throw new IllegalArgumentException("Invalid virtual list extent or budget");
@@ -144,6 +161,7 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         focusable(true);
         this.items = Objects.requireNonNull(items);
+        this.deltaSource = deltaSource;
         key = Objects.requireNonNull(keyExtractor);
         builder = Objects.requireNonNull(itemBuilder);
         estimate = estimatedItemExtent;
@@ -428,14 +446,107 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
     protected void onMount() {
         verticalPosition.mount(runtime(), this::setOffset);
         for (var sub : geometrySubscriptions) sub.run();
-        watchLayout(items::get);
+        if (deltaSource != null) {
+            var src = deltaSource;
+            watchLayout(() -> src.deltaSignal().get());
+        } else {
+            watchLayout(items::get);
+        }
     }
 
     /// Applies retained row updates in phase three before measuring any slot.
     @Override
     protected void onReconcile() {
+        if (deltaSource != null) {
+            var delta = deltaSource.deltaSignal().peek();
+            if (delta.toRevision() == lastAppliedRevision && indexed != null) {
+                return;
+            }
+            if (lastAppliedRevision >= 0 && delta.fromRevision() == lastAppliedRevision && !delta.isReset()
+                    && tryApplyIncrementalDelta(delta)) {
+                lastAppliedRevision = delta.toRevision();
+                return;
+            }
+            lastAppliedRevision = delta.toRevision();
+            applyFullSnapshot(delta.snapshot(), delta.snapshot());
+            return;
+        }
         var source = items.peek();
-        var next = List.copyOf(source);
+        applyFullSnapshot(source, List.copyOf(source));
+    }
+
+    /// Applies contiguous tail appends or in-place updates without rebuilding {@link #extents} or touching unrelated slots.
+    private boolean tryApplyIncrementalDelta(ListDelta<T> delta) {
+        var nextValues = delta.snapshot();
+        boolean tailOnly = true;
+        boolean updatesOnly = true;
+        int simSize = extents.size();
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    updatesOnly = false;
+                    if (ins.index() != simSize) tailOnly = false;
+                    simSize += ins.items().size();
+                }
+                case ListChange.Replaced<T> rep -> {
+                    tailOnly = false;
+                    if (rep.index() + rep.items().size() > values.size()) return false;
+                }
+                case ListChange.Updated<T> upd -> {
+                    tailOnly = false;
+                    if (upd.index() + upd.count() > values.size()) return false;
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+        if (updatesOnly) {
+            values = nextValues;
+            indexed = nextValues;
+            Signal.batch(() -> {
+                for (var change : delta.changes()) {
+                    if (change instanceof ListChange.Replaced<T> rep) {
+                        for (int i = 0; i < rep.items().size(); i++) {
+                            int idx = rep.index() + i;
+                            Object k = key.apply(values.get(idx));
+                            @Nullable Row<T> row = active.get(k);
+                            if (row != null) updateRow(row.binding(), values.get(idx), idx);
+                        }
+                    } else if (change instanceof ListChange.Updated<T> upd) {
+                        for (int i = 0; i < upd.count(); i++) {
+                            int idx = upd.index() + i;
+                            Object k = key.apply(values.get(idx));
+                            @Nullable Row<T> row = active.get(k);
+                            if (row != null) updateRow(row.binding(), values.get(idx), idx);
+                        }
+                    }
+                }
+            });
+            return true;
+        }
+        if (tailOnly) {
+            int oldSize = extents.size();
+            VariableExtentIndex updated = extents;
+            for (var change : delta.changes()) {
+                if (change instanceof ListChange.Inserted<T> ins) {
+                    for (T item : ins.items()) {
+                        updated = updated.append(key.apply(item), estimate);
+                    }
+                }
+            }
+            extents = updated;
+            values = nextValues;
+            indexed = nextValues;
+            // Existing active rows [0, oldSize) keep their exact bindings, widgets, and measured heights.
+            if (oldSize == 0 && pinned) clamp();
+            return true;
+        }
+        return false;
+    }
+
+    /// Rebuilds the extent index carrying measured heights by business key and syncs active bindings.
+    private void applyFullSnapshot(List<T> source, @Unmodifiable List<T> next) {
         @Nullable ScrollAnchor lock = requested || pinned ? null : anchor();
         extents = VariableExtentIndex.rebuild(next, key, estimate, extents);
         indexed = source;

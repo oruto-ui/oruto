@@ -249,7 +249,7 @@ public class BackendSelectionTest {
     /// Creates an isolated window on the same virtual controller stream.
     private static WindowHostSession session(VirtualOutputHost host, ControllerSelectionPolicy policy) {
         var window = host.createWindow(new WindowDescriptor("Test", SIZE, true, true));
-        return new WindowHostSession(host, window, new UIRuntime(), (s, scene, damage) -> true,
+        return new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE, policy);
     }
 

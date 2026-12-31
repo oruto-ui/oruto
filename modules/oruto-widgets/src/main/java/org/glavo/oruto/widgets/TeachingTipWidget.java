@@ -58,8 +58,8 @@ public final class TeachingTipWidget extends ContainerWidget {
     private @Nullable String closeLabel;
     /// Built card widget containing hero, title, subtitle, and ordered action buttons.
     private @Nullable BoxWidget card;
-    /// Ordered action buttons from the latest build for inspection/tests.
-    private @Unmodifiable List<ActionButtonWidget> orderedButtons = List.of();
+    /// Optional platform-ordered button bar backing primary/cancel actions.
+    private @Nullable ButtonBarWidget buttonBar;
 
     /// Creates a closed teaching tip.
     public TeachingTipWidget() {
@@ -134,9 +134,9 @@ public final class TeachingTipWidget extends ContainerWidget {
         return this;
     }
 
-    /// Returns the ordered action buttons generated using {@link PlatformEtiquette}.
+    /// Returns the ordered action buttons generated using {@link ButtonBarWidget} and {@link PlatformEtiquette}.
     public @Unmodifiable List<ActionButtonWidget> orderedButtons() {
-        return orderedButtons;
+        return buttonBar == null ? List.of() : buttonBar.orderedButtons();
     }
 
     /// Displays the tip.
@@ -193,20 +193,18 @@ public final class TeachingTipWidget extends ContainerWidget {
         if (!subtitle.isEmpty()) {
             rows.add(TextWidget.of(subtitle));
         }
-        var rawButtons = new ArrayList<ActionButtonWidget>(2);
+        var barItems = new ArrayList<ButtonBarItem>(2);
         if (actionLabel != null && actionCallback != null) {
-            rawButtons.add(ActionButtonWidget.of(actionLabel, actionCallback).role(ActionRole.PRIMARY));
+            barItems.add(ButtonBarItem.primary(actionLabel, actionCallback));
         }
         if (closeLabel != null) {
-            rawButtons.add(ActionButtonWidget.of(closeLabel, this::close)
-                    .controlStyle(ControlStyle.OUTLINE)
-                    .role(ActionRole.CANCEL));
+            barItems.add(ButtonBarItem.cancel(closeLabel, this::close));
         }
-        var etiquette = environment().get(PlatformEtiquette.KEY);
-        orderedButtons = etiquette.orderActions(rawButtons, ActionButtonWidget::role);
-        if (!orderedButtons.isEmpty()) {
-            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8)
-                    .children(orderedButtons.toArray(Widget[]::new)));
+        if (!barItems.isEmpty()) {
+            buttonBar = ButtonBarWidget.of(barItems);
+            rows.add(buttonBar);
+        } else {
+            buttonBar = null;
         }
         var content = FlexWidget.create(FlexDirection.BLOCK).gap(8)
                 .children(rows.toArray(Widget[]::new));
@@ -238,54 +236,10 @@ public final class TeachingTipWidget extends ContainerWidget {
             return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
         }
         Rect a = anchorHit.worldBounds();
-        PopoverPlacement placement = preferredPlacement;
-        if (isBottom(placement) && a.maxY() + gap + m.height() > vh && a.y() - gap - m.height() >= 0f) {
-            placement = flipVertical(placement);
-        } else if (isTop(placement) && a.y() - gap - m.height() < 0f && a.maxY() + gap + m.height() <= vh) {
-            placement = flipVertical(placement);
-        } else if (placement == PopoverPlacement.END && a.maxX() + gap + m.width() > vw && a.x() - gap - m.width() >= 0f) {
-            placement = PopoverPlacement.START;
-        } else if (placement == PopoverPlacement.START && a.x() - gap - m.width() < 0f && a.maxX() + gap + m.width() <= vw) {
-            placement = PopoverPlacement.END;
-        }
-        resolvedPlacement = placement;
-        float x = switch (placement) {
-            case START -> a.x() - gap - m.width();
-            case END -> a.maxX() + gap;
-            case TOP, BOTTOM -> a.centerX() - m.width() * 0.5f;
-            case TOP_END, BOTTOM_END -> a.maxX() - m.width();
-            case TOP_START, BOTTOM_START -> a.x();
-        };
-        float y = switch (placement) {
-            case TOP, TOP_START, TOP_END -> a.y() - gap - m.height();
-            case BOTTOM, BOTTOM_START, BOTTOM_END -> a.maxY() + gap;
-            case START, END -> a.centerY() - m.height() * 0.5f;
-        };
-        cx.place(card, Math.clamp(x, 0f, Math.max(0f, vw - m.width())),
-                Math.clamp(y, 0f, Math.max(0f, vh - m.height())));
+        var pos = AnchoredOverlayLayout.placeAbsolute(
+                a, new Size(vw, vh), m.width(), m.height(), preferredPlacement, gap);
+        resolvedPlacement = pos.resolvedPlacement();
+        cx.place(card, pos.x(), pos.y());
         return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
-    }
-
-    /// Reports whether placement sits below the anchor.
-    private static boolean isBottom(PopoverPlacement p) {
-        return p == PopoverPlacement.BOTTOM || p == PopoverPlacement.BOTTOM_START || p == PopoverPlacement.BOTTOM_END;
-    }
-
-    /// Reports whether placement sits above the anchor.
-    private static boolean isTop(PopoverPlacement p) {
-        return p == PopoverPlacement.TOP || p == PopoverPlacement.TOP_START || p == PopoverPlacement.TOP_END;
-    }
-
-    /// Flips a vertical placement to the opposite side of the anchor.
-    private static PopoverPlacement flipVertical(PopoverPlacement p) {
-        return switch (p) {
-            case BOTTOM -> PopoverPlacement.TOP;
-            case BOTTOM_START -> PopoverPlacement.TOP_START;
-            case BOTTOM_END -> PopoverPlacement.TOP_END;
-            case TOP -> PopoverPlacement.BOTTOM;
-            case TOP_START -> PopoverPlacement.BOTTOM_START;
-            case TOP_END -> PopoverPlacement.BOTTOM_END;
-            default -> p;
-        };
     }
 }

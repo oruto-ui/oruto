@@ -419,14 +419,14 @@ public final class FocusManager {
         }
     }
 
-    /// Collects live, unblocked focusable candidates belonging strictly to {@code group}.
-    private List<FocusTarget> groupCandidates(HitTestSnapshot snapshot, NavigationGroupId group, boolean sequential) {
+    /// Returns all live, unblocked candidates inside the active trap, optionally restricted to {@code group}.
+    private List<FocusTarget> candidates(HitTestSnapshot snapshot, @Nullable NavigationGroupId group, boolean sequential) {
         @Nullable Widget scope = trap(snapshot);
         var result = new ArrayList<FocusTarget>();
         var pose = runtime.visualPose();
         for (var e : snapshot.documentEntries()) {
             Widget w = e.widget();
-            if (!group.equals(navigationGroupOf(w))) continue;
+            if (group != null && !group.equals(navigationGroupOf(w))) continue;
             if (scope != null && !within(w, scope)) continue;
             if (sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
             if (e.worldBounds().isEmpty() || !enabled(snapshot, w, e.partId())
@@ -439,6 +439,67 @@ public final class FocusManager {
             }
         }
         return result;
+    }
+
+    /// Chooses the best directional candidate (neighbor link, {@link VirtualFocusHost}, or geometric scoring).
+    private @Nullable FocusTarget findDirectionalTarget(
+            HitTestSnapshot snapshot, FocusTarget originTarget, @Nullable Widget scope,
+            @Nullable NavigationGroupId group, boolean wrap, FocusDirection direction, FocusOrigin cause) {
+        var widget = originTarget.widget();
+        var links = widget.focusNeighbors();
+        if (links != null) {
+            var link = switch (direction) {
+                case UP -> links.up();
+                case DOWN -> links.down();
+                case LEFT -> links.left();
+                case RIGHT -> links.right();
+            };
+            var neighbor = link == null ? null : link.owner();
+            if (neighbor != null && (scope == null || within(neighbor, scope))
+                    && (group == null || group.equals(navigationGroupOf(neighbor)))) {
+                return new FocusTarget(neighbor);
+            }
+        }
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            if (w instanceof VirtualFocusHost host && host.moveVirtualFocus(direction, cause)) return originTarget;
+            if (w == scope) break;
+        }
+        var pose = runtime.visualPose();
+        var originBounds = Objects.requireNonNull(snapshot.visualBounds(widget, originTarget.partId(), pose));
+        double edge = Double.POSITIVE_INFINITY;
+        @Nullable FocusTarget wrapped = null;
+        double best = Double.POSITIVE_INFINITY;
+        @Nullable FocusTarget chosen = null;
+        for (var candidate : candidates(snapshot, group, false)) {
+            if (candidate.equals(originTarget)
+                    || (scope != null && !within(candidate.widget(), scope))
+                    || candidate.widget() instanceof VirtualFocusHost) {
+                continue;
+            }
+            var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
+            double dx = r.centerX() - originBounds.centerX();
+            double dy = r.centerY() - originBounds.centerY();
+            double forward = switch (direction) {
+                case LEFT -> -dx;
+                case RIGHT -> dx;
+                case UP -> -dy;
+                case DOWN -> dy;
+            };
+            if (forward <= 0) {
+                if (wrap && forward < edge) {
+                    edge = forward;
+                    wrapped = candidate;
+                }
+                continue;
+            }
+            double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
+            double score = forward * forward + 4 * side * side;
+            if (score < best) {
+                best = score;
+                chosen = candidate;
+            }
+        }
+        return chosen != null ? chosen : wrapped;
     }
 
     /// Resolves the boundary policy of {@code group}'s root or active target.
@@ -469,7 +530,7 @@ public final class FocusManager {
         runtime.checkThread();
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null) return false;
-        var targets = groupCandidates(snapshot, group, true);
+        var targets = candidates(snapshot, group, true);
         if (targets.isEmpty()) return false;
         targets.sort(Comparator.comparingLong(FocusManager::rank));
         @Nullable FocusTarget current = groupTarget(group);
@@ -495,40 +556,11 @@ public final class FocusManager {
                 || snapshot.isBlocked(current.widget(), current.partId(), runtime.visualPose())) {
             return moveGroupFocusNext(group, cause);
         }
-        var pose = runtime.visualPose();
-        var originBounds = Objects.requireNonNull(snapshot.visualBounds(current.widget(), current.partId(), pose));
         boolean wrap = groupBoundaryPolicy(group, current) == FocusBoundaryPolicy.WRAP;
-        double edge = Double.POSITIVE_INFINITY;
-        @Nullable FocusTarget wrapped = null;
-        double best = Double.POSITIVE_INFINITY;
-        @Nullable FocusTarget chosen = null;
-        for (var candidate : groupCandidates(snapshot, group, false)) {
-            if (candidate.equals(current) || candidate.widget() instanceof VirtualListWidget<?>) continue;
-            var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
-            double dx = r.centerX() - originBounds.centerX();
-            double dy = r.centerY() - originBounds.centerY();
-            double forward = switch (direction) {
-                case LEFT -> -dx;
-                case RIGHT -> dx;
-                case UP -> -dy;
-                case DOWN -> dy;
-            };
-            if (forward <= 0) {
-                if (wrap && forward < edge) {
-                    edge = forward;
-                    wrapped = candidate;
-                }
-                continue;
-            }
-            double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
-            double score = forward * forward + 4 * side * side;
-            if (score < best) {
-                best = score;
-                chosen = candidate;
-            }
-        }
-        if (chosen == null) chosen = wrapped;
-        if (chosen == null || !requestGroupFocus(group, chosen, cause)) return false;
+        @Nullable FocusTarget chosen = findDirectionalTarget(snapshot, current, null, group, wrap, direction, cause);
+        if (chosen == null) return false;
+        if (chosen == current) return true; // Handled by VirtualFocusHost.
+        if (!requestGroupFocus(group, chosen, cause)) return false;
         reveal(snapshot, chosen);
         return true;
     }
@@ -874,7 +906,7 @@ public final class FocusManager {
     private boolean move(int delta, FocusOrigin cause) {
         var snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null) return false;
-        var targets = candidates(snapshot, true);
+        var targets = candidates(snapshot, null, true);
         var scope = boundary();
         if (scope != null) targets.removeIf(t -> !within(t.widget(), scope));
         if (targets.isEmpty()) return false;
@@ -899,55 +931,12 @@ public final class FocusManager {
         var current = snapshot.entry(widget, focused.partId());
         if (current == null || snapshot.isBlocked(widget, focused.partId(), runtime.visualPose())) return moveFocusNext(cause);
         var scope = boundary();
-        var links = widget.focusNeighbors();
-        if (links != null) {
-            var link = switch (direction) {
-                case UP -> links.up();
-                case DOWN -> links.down();
-                case LEFT -> links.left();
-                case RIGHT -> links.right();
-            };
-            var neighbor = link == null ? null : link.owner();
-            if (neighbor != null && (scope == null || within(neighbor, scope))
-                    && moveTo(snapshot, new FocusTarget(neighbor), cause)) return true;
-        }
-        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
-            if (w instanceof VirtualFocusHost host && host.moveVirtualFocus(direction, cause)) return true;
-            if (w == scope) break;
-        }
-        var pose = runtime.visualPose();
-        var origin = Objects.requireNonNull(snapshot.visualBounds(widget, focused.partId(), pose));
-        double edge = Double.POSITIVE_INFINITY;
-        @Nullable FocusTarget wrapped = null;
-        double best = Double.POSITIVE_INFINITY;
-        @Nullable FocusTarget chosen = null;
-        for (var candidate : candidates(snapshot, false)) {
-            if (candidate.equals(focused) || scope != null && !within(candidate.widget(), scope)
-                    || candidate.widget() instanceof VirtualListWidget<?>) continue;
-            var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
-            double dx = r.centerX() - origin.centerX(), dy = r.centerY() - origin.centerY();
-            double forward = switch (direction) {
-                case LEFT -> -dx;
-                case RIGHT -> dx;
-                case UP -> -dy;
-                case DOWN -> dy;
-            };
-            if (forward <= 0) {
-                if (scope != null && scope.focusScope().boundaryPolicy() == FocusBoundaryPolicy.WRAP && forward < edge) {
-                    edge = forward;
-                    wrapped = candidate;
-                }
-                continue;
-            }
-            double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
-            double score = forward * forward + 4 * side * side;
-            if (score < best) {
-                best = score;
-                chosen = candidate;
-            }
-        }
-        if (chosen == null) chosen = wrapped;
-        return chosen != null && moveTo(snapshot, chosen, cause);
+        boolean wrap = scope != null && scope.focusScope().boundaryPolicy() == FocusBoundaryPolicy.WRAP;
+        var origin = focused;
+        @Nullable FocusTarget chosen = findDirectionalTarget(snapshot, origin, scope, null, wrap, direction, cause);
+        if (chosen == null) return false;
+        if (chosen == origin) return true; // Handled by VirtualFocusHost.
+        return moveTo(snapshot, chosen, cause);
     }
 
     /// Only traversal scrolls. Programmatic restoration preserves explicit offsets.

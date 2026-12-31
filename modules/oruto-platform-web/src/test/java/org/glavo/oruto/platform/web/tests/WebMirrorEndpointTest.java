@@ -196,7 +196,7 @@ final class WebMirrorEndpointTest {
                      "GPU", new SurfaceEventListener() {})) {
             var cap = Objects.requireNonNull(endpoint.mirrorSurface().queryCapability(RemoteGPUCapability.class));
             var primary = new AtomicInteger();
-            SurfacePresenter gpu = (surface, scene, damage) -> {
+            SurfacePresenter gpu = (surface, scene, pose, damage, id) -> {
                 if (!cap.isRemoteGPUReady()) return false;
                 try (var device = Objects.requireNonNull(cap.createRemoteGPUBackend()).createDevice();
                      var renderer = new GPURenderer(device);
@@ -204,7 +204,7 @@ final class WebMirrorEndpointTest {
                     return renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null) != null;
                 }
             };
-            try (var presenter = new MirroringSurfacePresenter(window, (s, frame, d) -> primary.incrementAndGet() > 0,
+            try (var presenter = new MirroringSurfacePresenter(window, (_, _, _, _, _) -> primary.incrementAndGet() > 0,
                     endpoint.mirrorSurface(), gpu, tracker, endpoint::hasViewers);
                  var session = new WindowHostSession(host, window, new org.glavo.oruto.core.UIRuntime(),
                          presenter, tracker, RenderThreadingMode.INLINE)) {

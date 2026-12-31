@@ -112,7 +112,7 @@ final class FocusOverlayAndPopupThemeTest {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Owner", new Size(400, 300), true, true));
              var ui = new UIRuntime();
-             var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, ui, (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var anchor = BoxWidget.create().fixedSize(40f, 20f);
             var root = new EnvironmentProvider(
@@ -139,7 +139,7 @@ final class FocusOverlayAndPopupThemeTest {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("PiP", new Size(800, 600), true, true));
              var ui = new UIRuntime();
-             var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, ui, (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             assertEquals(WindowPresentationMode.OVERLAPPED, session.presentationMode());
             session.setPresentationMode(WindowPresentationMode.COMPACT_OVERLAY);

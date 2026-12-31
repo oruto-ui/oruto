@@ -181,7 +181,7 @@ class AdaptiveLayoutPrimitivesTest {
     @Test void firstFrame() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var built = new ArrayList<WindowSizeClass>();
             var root = BreakpointSwitchWidget.ofSizeClass(key -> { built.add(key); return BoxWidget.create(); });

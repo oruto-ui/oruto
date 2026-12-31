@@ -135,7 +135,7 @@ class WebView2LiveTest {
         var failure = new AtomicReference<Throwable>();
         try (var window = host.createWindow(new WindowDescriptor("Browser", new Size(320, 200), true, true));
              var controller = new WebViewController(config);
-             var session = new WindowHostSession(host, window, new UIRuntime(), (s,scene,r) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             controller.onMessage("ready", ready::set);
             controller.onMessage("reply", reply::set);
@@ -354,7 +354,7 @@ class WebView2LiveTest {
             var failure = new AtomicReference<Throwable>();
             try (var window = host.createWindow(new WindowDescriptor("BrowserZOrder", new Size(360, 240), true, true));
                  var controller = new WebViewController(config);
-                 var session = new WindowHostSession(host, window, new UIRuntime(), (s, scene, r) -> true,
+                 var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                          new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var reset = Objects.requireNonNull(window.queryCapability(PresentationSurfaceResetCapability.class));
                 assertTrue(reset.resetPresentationSurface());

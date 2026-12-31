@@ -208,7 +208,7 @@ final class IndependentCompositionTest {
             var surface = host.createWindow(WINDOW);
             var ui = new UIRuntime();
             var cpu = new CPUSurfacePresenter();
-            SurfacePresenter.Sampled flaky = (target, scene, pose, damage, id) -> {
+            SurfacePresenter flaky = (target, scene, pose, damage, id) -> {
                 if (id == 2) {
                     assertNotNull(damage);
                     return false;

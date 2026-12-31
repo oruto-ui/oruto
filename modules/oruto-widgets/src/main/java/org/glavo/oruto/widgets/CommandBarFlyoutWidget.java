@@ -138,17 +138,10 @@ public final class CommandBarFlyoutWidget extends ContainerWidget {
         float vw = Float.isFinite(constraints.maxWidth()) ? constraints.maxWidth() : 800f;
         float vh = Float.isFinite(constraints.maxHeight()) ? constraints.maxHeight() : 600f;
         var m = cx.layout(surface, BoxConstraints.loose(new Size(vw, vh)), false);
-        float gap = 6f;
-        float belowY = anchorRect.maxY() + gap;
-        float aboveY = anchorRect.y() - m.height() - gap;
-        if (belowY + m.height() > vh && aboveY >= 0f) {
-            placedAbove = true;
-            cx.place(surface, Math.clamp(anchorRect.x(), 0f, Math.max(0f, vw - m.width())), aboveY);
-        } else {
-            placedAbove = false;
-            cx.place(surface, Math.clamp(anchorRect.x(), 0f, Math.max(0f, vw - m.width())),
-                    Math.clamp(belowY, 0f, Math.max(0f, vh - m.height())));
-        }
+        var pos = AnchoredOverlayLayout.placeAbsolute(
+                anchorRect, new Size(vw, vh), m.width(), m.height(), PopoverPlacement.BOTTOM_START, 6f);
+        placedAbove = pos.flippedAbove();
+        cx.place(surface, pos.x(), pos.y());
         return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
     }
 }

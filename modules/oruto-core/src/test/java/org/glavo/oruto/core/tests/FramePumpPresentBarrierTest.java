@@ -20,7 +20,7 @@ class FramePumpPresentBarrierTest {
             var owner = new AtomicReference<Thread>();
             var count = new AtomicInteger();
             var busy = new AtomicBoolean();
-            SurfacePresenter presenter = (surface, scene, damage) -> {
+            SurfacePresenter presenter = (surface, scene, pose, damage, id) -> {
                 assertFalse(busy.getAndSet(true));
                 owner.compareAndSet(null, Thread.currentThread());
                 assertSame(owner.get(), Thread.currentThread());

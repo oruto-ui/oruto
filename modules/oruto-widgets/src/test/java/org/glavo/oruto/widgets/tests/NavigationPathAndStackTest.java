@@ -171,7 +171,7 @@ final class NavigationPathAndStackTest {
 
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Nav", new Size(320, 240), true, true));
-             var session = new WindowHostSession(host, window, new UIRuntime(), (s, sc, d) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (_, _, _, _, _) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             window.setFocused(true);
             session.mount(stack, env);

@@ -61,6 +61,20 @@ final class ModuleShrinkabilityGuardrailsTest {
         }
     }
 
+    /// Reads a single compiled module descriptor by JPMS module name.
+    private static @org.jetbrains.annotations.Nullable ModuleDescriptor descriptorOf(String moduleName) throws IOException {
+        for (String property : new String[]{"oruto.classes", "oruto.desktopBridges", "oruto.backends", "oruto.abi"}) {
+            for (String entry : System.getProperty(property).split(File.pathSeparator)) {
+                var root = Path.of(entry);
+                try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                    var descriptor = ModuleDescriptor.read(input);
+                    if (descriptor.name().equals(moduleName)) return descriptor;
+                }
+            }
+        }
+        return null;
+    }
+
     /// Verifies deployment-profile shrinkability invariants across core, theme, widget, extension, and TUI modules.
     @Test
     void enforcesDeploymentProfileClosures() throws IOException {
@@ -86,10 +100,17 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.canvas", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
-        assertExcludes(closures, "org.glavo.oruto.widgets.osk",
-                "org.glavo.oruto.widgets");
         assertExcludes(closures, "org.glavo.oruto.canvas",
                 "org.glavo.oruto.widgets", "org.glavo.oruto.svg", "org.glavo.oruto.scene3d");
+        // Slice 122D: oruto-widgets-osk reuses ButtonMatrixWidget via plain non-transitive requires.
+        var oskDesc = descriptorOf("org.glavo.oruto.widgets.osk");
+        assertNotNull(oskDesc, "Missing module descriptor for org.glavo.oruto.widgets.osk");
+        var widgetsReq = oskDesc.requires().stream()
+                .filter(r -> r.name().equals("org.glavo.oruto.widgets"))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(widgetsReq.modifiers().contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE),
+                "org.glavo.oruto.widgets.osk must NOT transitively re-export org.glavo.oruto.widgets");
         assertExcludes(closures, "org.glavo.oruto.charts",
                 "org.glavo.oruto.scene3d", "org.glavo.oruto.widgets", "org.glavo.oruto.svg");
         assertExcludes(closures, "org.glavo.oruto.tui",

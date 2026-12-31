@@ -2,11 +2,26 @@ package org.glavo.oruto.widgets.collection.tests;
 
 import java.util.Comparator;
 import java.util.List;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDataModel;
+import org.glavo.oruto.core.focus.FocusDirection;
+import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexDirection;
+import org.glavo.oruto.core.widgets.FlexWidget;
+import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.collection.GroupedListProxy;
 import org.glavo.oruto.widgets.collection.SelectionMode;
 import org.glavo.oruto.widgets.collection.SelectionModel;
 import org.glavo.oruto.widgets.collection.SortFilterProxy;
+import org.glavo.oruto.widgets.collection.TableColumn;
+import org.glavo.oruto.widgets.collection.TreeDataSource;
+import org.glavo.oruto.widgets.collection.VirtualGridWidget;
+import org.glavo.oruto.widgets.collection.VirtualTableWidget;
+import org.glavo.oruto.widgets.collection.VirtualTreeWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -68,5 +83,76 @@ final class ReactiveDataProxyTest {
 
         grouped.expandAll();
         assertEquals(5, grouped.items().size());
+    }
+
+    /// GroupedListProxy.of(ListDeltaSource) emits targeted non-reset deltas on single-group collapse toggles.
+    @Test void groupedListDeltaSourceEmitsTargetedCollapseDeltas() {
+        var model = new ListDataModel<>(List.of(
+                new Row("1", "UI", "Button", 1, true),
+                new Row("2", "Core", "Signal", 2, true),
+                new Row("3", "UI", "Menu", 3, true)), Row::id);
+        var grouped = GroupedListProxy.of(model, Row::group, Comparator.naturalOrder());
+        assertEquals(5, grouped.snapshot().size());
+        long rev0 = grouped.revision();
+
+        grouped.toggleGroup("UI");
+        var collapsed = grouped.deltaSignal().peek();
+        assertTrue(collapsed.toRevision() > rev0);
+        assertFalse(collapsed.isReset(), "Single-group collapse must emit targeted delta, not Reset");
+        assertTrue(collapsed.changes().stream().anyMatch(c -> c instanceof ListChange.Removed<?>));
+        assertEquals(3, collapsed.snapshot().size());
+
+        grouped.toggleGroup("UI");
+        var expanded = grouped.deltaSignal().peek();
+        assertFalse(expanded.isReset(), "Single-group expand must emit targeted delta, not Reset");
+        assertTrue(expanded.changes().stream().anyMatch(c -> c instanceof ListChange.Inserted<?>));
+        assertEquals(5, expanded.snapshot().size());
+    }
+
+    /// VirtualTreeWidget expands and collapses cleanly while reacting to TreeProjection delta updates.
+    @Test void virtualTreeExpandCollapseDeltaUpdatesRows() {
+        TreeDataSource<String> model = new TreeDataSource<>() {
+            @Override public List<String> roots() { return List.of("root"); }
+            @Override public Object keyOf(String node) { return node; }
+            @Override public boolean hasChildren(String node) { return "root".equals(node); }
+            @Override public List<String> childrenOf(String node) {
+                return "root".equals(node) ? List.of("child-1", "child-2") : List.of();
+            }
+        };
+        try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1f, Color.WHITE)) {
+            var tree = new VirtualTreeWidget<>(model);
+            host.mount(tree);
+            assertEquals(1, tree.visibleRows().size());
+
+            tree.setExpanded("root", true);
+            host.commit();
+            assertEquals(3, tree.visibleRows().size());
+
+            tree.setExpanded("root", false);
+            host.commit();
+            assertEquals(1, tree.visibleRows().size());
+        }
+    }
+
+    /// VirtualTableWidget and VirtualGridWidget (VirtualFocusHost) are skipped during 2D geometric
+    /// traversal just like VirtualListWidget so focus jumps cleanly to sibling focusable controls.
+    @Test void focusManagerSkipsVirtualFocusHostsInGeometricTraversal() {
+        var rows = Signal.of(List.of(new Row("1", "A", "One", 1, true)));
+        var table = new VirtualTableWidget<>(rows, Row::id,
+                List.of(new TableColumn<>("name", "Name", 100f, 60f, 200f, true, null,
+                        (r, _) -> BoxWidget.create().width(100f).height(24f)))).fixedSize(160f, 120f);
+        var grid = new VirtualGridWidget<>(rows, Row::id, (r, _) -> BoxWidget.create().width(40f).height(40f),
+                40f, 40f, 4f, 4f, 0, 32f, 32, new SelectionModel<>(SelectionMode.SINGLE))
+                .fixedSize(160f, 120f);
+        var before = org.glavo.oruto.core.control.Button.of("Before").fixedSize(60f, 32f);
+        var after = org.glavo.oruto.core.control.Button.of("After").fixedSize(60f, 32f);
+        var root = FlexWidget.create(FlexDirection.INLINE).gap(8f).children(before, table, grid, after);
+        try (var host = HeadlessTestPlatform.create(new Size(500, 160), 1f, Color.WHITE)) {
+            host.mount(root);
+            var fm = host.runtime().focusManager();
+            assertTrue(fm.requestFocus(new FocusTarget(before), true));
+            assertTrue(fm.moveFocusDirection(FocusDirection.RIGHT));
+            assertSame(after, fm.currentFocus().widget());
+        }
     }
 }
