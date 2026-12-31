@@ -18,8 +18,12 @@ import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
+import org.glavo.oruto.devtools.HardwareSimulationPreset;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.spi.controller.UINavigationAction;
+import org.glavo.oruto.spi.host.DisplayMedium;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
@@ -141,6 +145,13 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         return ActionButtonWidget.of(label, action).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
     }
 
+    /// Compact non-focusable button used by virtual input injectors so clicks never steal app focus.
+    private static ActionButtonWidget nonFocusableButton(String label, Runnable action) {
+        var btn = ActionButtonWidget.of(label, action).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
+        btn.focusable(false);
+        return btn;
+    }
+
     /// Distinguishes the active page from navigation commands.
     private ActionButtonWidget tab(int index, String label) {
         var button = button(label, () -> {
@@ -166,6 +177,51 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
     /// Scrollable commands for small windows.
     private Widget simulators() {
         var list = ColumnWidget.create().gap(8).children(
+                row(simButton("Native", session::clearHardwareSimulation,
+                                () -> session.activePreset() == null && session.effectiveSimulatedViewport() == null),
+                        simButton(HardwareSimulationPreset.EMBEDDED_320X240_ROTARY.label(),
+                                () -> session.applyHardwarePreset(HardwareSimulationPreset.EMBEDDED_320X240_ROTARY),
+                                () -> session.activePreset() == HardwareSimulationPreset.EMBEDDED_320X240_ROTARY),
+                        simButton(HardwareSimulationPreset.E_PAPER_400X300.label(),
+                                () -> session.applyHardwarePreset(HardwareSimulationPreset.E_PAPER_400X300),
+                                () -> session.activePreset() == HardwareSimulationPreset.E_PAPER_400X300)),
+                row(simButton(HardwareSimulationPreset.HANDHELD_720P_GAMEPAD.label(),
+                                () -> session.applyHardwarePreset(HardwareSimulationPreset.HANDHELD_720P_GAMEPAD),
+                                () -> session.activePreset() == HardwareSimulationPreset.HANDHELD_720P_GAMEPAD),
+                        simButton(HardwareSimulationPreset.PORTRAIT_90_TOUCH.label(),
+                                () -> session.applyHardwarePreset(HardwareSimulationPreset.PORTRAIT_90_TOUCH),
+                                () -> session.activePreset() == HardwareSimulationPreset.PORTRAIT_90_TOUCH),
+                        simButton(HardwareSimulationPreset.TV_REMOTE_OVERSCAN.label(),
+                                () -> session.applyHardwarePreset(HardwareSimulationPreset.TV_REMOTE_OVERSCAN),
+                                () -> session.activePreset() == HardwareSimulationPreset.TV_REMOTE_OVERSCAN)),
+                row(simButton("STD", () -> session.setDisplayMediumOverride(DisplayMedium.STANDARD),
+                                () -> session.displayMediumOverride() == DisplayMedium.STANDARD),
+                        simButton("OLED", () -> session.setDisplayMediumOverride(DisplayMedium.OLED),
+                                () -> session.displayMediumOverride() == DisplayMedium.OLED),
+                        simButton("E-Ink", () -> session.setDisplayMediumOverride(DisplayMedium.E_PAPER),
+                                () -> session.displayMediumOverride() == DisplayMedium.E_PAPER)),
+                row(simButton("0°", () -> session.setRotationOverride(SurfaceRotation.DEGREES_0),
+                                () -> session.rotationOverride() == SurfaceRotation.DEGREES_0),
+                        simButton("90°", () -> session.setRotationOverride(SurfaceRotation.DEGREES_90),
+                                () -> session.rotationOverride() == SurfaceRotation.DEGREES_90),
+                        simButton("180°", () -> session.setRotationOverride(SurfaceRotation.DEGREES_180),
+                                () -> session.rotationOverride() == SurfaceRotation.DEGREES_180),
+                        simButton("270°", () -> session.setRotationOverride(SurfaceRotation.DEGREES_270),
+                                () -> session.rotationOverride() == SurfaceRotation.DEGREES_270)),
+                row(simButton("Key/Mouse", () -> session.setInputModalityOverride(InputModality.MOUSE_KEYBOARD),
+                                () -> session.inputModalityOverride() == InputModality.MOUSE_KEYBOARD),
+                        simButton("Touch", () -> session.setInputModalityOverride(InputModality.TOUCH),
+                                () -> session.inputModalityOverride() == InputModality.TOUCH),
+                        simButton("Gamepad", () -> session.setInputModalityOverride(InputModality.GAMEPAD),
+                                () -> session.inputModalityOverride() == InputModality.GAMEPAD)),
+                row(nonFocusableButton("↺ -1", () -> session.injectRotaryStep(-1)),
+                        nonFocusableButton("↻ +1", () -> session.injectRotaryStep(1)),
+                        nonFocusableButton("Confirm", session::injectRotaryConfirm),
+                        nonFocusableButton("Cancel", session::injectRotaryCancel)),
+                row(nonFocusableButton("←", () -> session.injectNavigation(UINavigationAction.LEFT, session.activeControllerKind())),
+                        nonFocusableButton("↑", () -> session.injectNavigation(UINavigationAction.UP, session.activeControllerKind())),
+                        nonFocusableButton("↓", () -> session.injectNavigation(UINavigationAction.DOWN, session.activeControllerKind())),
+                        nonFocusableButton("→", () -> session.injectNavigation(UINavigationAction.RIGHT, session.activeControllerKind()))),
                 row(simButton("LTR", () -> axes(TextDirection.LTR, WritingMode.HORIZONTAL_TB),
                                 () -> session.appRoot().environment().get(Environment.TEXT_DIRECTION) == TextDirection.LTR
                                         && session.appRoot().environment().get(Environment.WRITING_MODE) == WritingMode.HORIZONTAL_TB),
@@ -191,12 +247,10 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
                         button("50 ms", () -> session.setSimulatedDelayMillis(50)),
                         button("150 ms", () -> session.setSimulatedDelayMillis(150))),
                 row(button("Restore defaults", () -> {
+                    session.clearHardwareSimulation();
                     session.setTextDirectionOverride(null);
                     session.setWritingModeOverride(null);
-                    session.setReducedMotionOverride(null);
-                    session.setHighContrastOverride(null);
                     session.setTimeScale(1);
-                    session.setSimulatedDelayMillis(0);
                     syncSimulators();
                 })),
                 row(button("Hibernate / Resume", session::hibernateAndResume),

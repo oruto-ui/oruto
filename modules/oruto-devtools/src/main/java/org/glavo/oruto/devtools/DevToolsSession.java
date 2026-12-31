@@ -1,18 +1,30 @@
 package org.glavo.oruto.devtools;
 
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReactiveContext;
 import org.glavo.oruto.core.*;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.WindowHeightSizeClass;
+import org.glavo.oruto.core.environment.WindowSizeClass;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.input.InputModality;
+import org.glavo.oruto.core.input.NavigationActionPhase;
+import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.devtools.reload.HotReloadCoordinator;
 import org.glavo.oruto.devtools.ui.*;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.tree.SceneNode;
+import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
+import org.glavo.oruto.spi.controller.ControllerKind;
+import org.glavo.oruto.spi.controller.UINavigationAction;
+import org.glavo.oruto.spi.host.DisplayMedium;
+import org.glavo.oruto.spi.surface.SoftwarePixelLayout;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import org.glavo.oruto.text.*;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -49,8 +61,32 @@ public final class DevToolsSession implements AutoCloseable {
     private @Nullable TextDirection direction;
     /// Simulator block axis.
     private @Nullable WritingMode writing;
+    /// Synthetic controller identifier used by virtual DevTools navigation injection.
+    private static final long VIRTUAL_CONTROLLER_ID = -1001L;
     /// Optional accessibility overrides.
     private @Nullable Boolean contrast, reduced;
+    /// Active hardware simulation preset, if any.
+    private @Nullable HardwareSimulationPreset preset;
+    /// Optional unrotated logical viewport override.
+    private @Nullable Size viewportOverride;
+    /// Active simulated clockwise rotation.
+    private SurfaceRotation rotationOverride = SurfaceRotation.DEGREES_0;
+    /// Optional safe-area insets override.
+    private @Nullable Rect safeInsetsOverride;
+    /// Optional render scale override.
+    private @Nullable Float renderScaleOverride;
+    /// Optional physical display medium override.
+    private @Nullable DisplayMedium displayMediumOverride;
+    /// Optional input modality override.
+    private @Nullable InputModality inputModalityOverride;
+    /// Optional controller glyph family override.
+    private @Nullable ControllerGlyphStyle glyphStyleOverride;
+    /// Default device kind attached to virtual D-pad navigation events.
+    private ControllerKind virtualControllerKind = ControllerKind.ROTARY;
+    /// Last laid-out simulated viewport rectangle inside the DevTools stage.
+    private @Nullable Rect simulatedViewportRect;
+    /// Whether {@link #simulatedViewportRect} was clamped below the requested target dimensions.
+    private boolean simulatedViewportClipped;
 
     /// Installs shortcuts without subscribing to publications.
     private DevToolsSession(UIRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
@@ -128,19 +164,17 @@ public final class DevToolsSession implements AutoCloseable {
             observer = ReactiveContext.installObserver(telemetry::publish);
             root.drawer = new DevToolsDrawerWidget(this);
             root.slot.repaintBoundary(true);
-            root.children(root.slot, root.overlay, root.drawer);
+            root.children(root.stage, root.overlay, root.drawer);
         } else {
             detach();
-            root.children(root.slot);
+            root.children(root.stage);
             root.drawer = null;
             root.slot.repaintBoundary(false);
             direction = null;
             writing = null;
-            contrast = reduced = null;
-            apply();
+            clearHardwareSimulation();
             clock.reset();
             runtime().setFrameClock(null);
-            setSimulatedDelayMillis(0);
             state.picker.set(false);
             state.hud.set(false);
             state.overdraw.set(false);
@@ -292,6 +326,202 @@ public final class DevToolsSession implements AutoCloseable {
     /// Overrides animation preference.
     public void setReducedMotionOverride(@Nullable Boolean value) { reduced = value; apply(); }
 
+    /// Applies a hardware and display-medium simulation preset, or clears overrides when {@code null}.
+    public void applyHardwarePreset(@Nullable HardwareSimulationPreset nextPreset) {
+        if (nextPreset == null) {
+            clearHardwareSimulation();
+            return;
+        }
+        setOpen(true);
+        preset = nextPreset;
+        viewportOverride = nextPreset.viewportSize();
+        rotationOverride = nextPreset.rotation();
+        safeInsetsOverride = nextPreset.safeInsets();
+        renderScaleOverride = nextPreset.renderScale();
+        displayMediumOverride = nextPreset.displayMedium();
+        inputModalityOverride = nextPreset.inputModality();
+        glyphStyleOverride = nextPreset.glyphStyle();
+        virtualControllerKind = nextPreset.controllerKind() != null
+                ? nextPreset.controllerKind()
+                : ControllerKind.ROTARY;
+        reduced = nextPreset.reducedMotion();
+        contrast = nextPreset.highContrast();
+        setSimulatedDelayMillis(nextPreset.simulatedDelayMillis());
+        syncHardwareState();
+        apply();
+        markDockDirty();
+    }
+
+    /// Clears all hardware simulation overrides and restores unconstrained full-stage layout.
+    public void clearHardwareSimulation() {
+        preset = null;
+        viewportOverride = null;
+        rotationOverride = SurfaceRotation.DEGREES_0;
+        safeInsetsOverride = null;
+        renderScaleOverride = null;
+        displayMediumOverride = null;
+        inputModalityOverride = null;
+        glyphStyleOverride = null;
+        virtualControllerKind = ControllerKind.ROTARY;
+        reduced = null;
+        contrast = null;
+        simulatedViewportRect = null;
+        simulatedViewportClipped = false;
+        setSimulatedDelayMillis(0);
+        syncHardwareState();
+        apply();
+        markDockDirty();
+    }
+
+    /// Overrides the simulated physical display medium without discarding other active overrides.
+    public void setDisplayMediumOverride(@Nullable DisplayMedium medium) {
+        displayMediumOverride = medium;
+        syncHardwareState();
+        apply();
+        markDockDirty();
+    }
+
+    /// Overrides the simulated input modality without discarding other active overrides.
+    public void setInputModalityOverride(@Nullable InputModality modality) {
+        inputModalityOverride = modality;
+        syncHardwareState();
+        apply();
+        markDockDirty();
+    }
+
+    /// Overrides the simulated controller glyph family without discarding other active overrides.
+    public void setControllerGlyphStyleOverride(@Nullable ControllerGlyphStyle style) {
+        glyphStyleOverride = style;
+        apply();
+    }
+
+    /// Overrides the unrotated simulated logical viewport size, or {@code null} for unconstrained layout.
+    public void setViewportOverride(@Nullable Size size) {
+        if (size != null && (!(size.width() > 0f) || !(size.height() > 0f)
+                || !Float.isFinite(size.width()) || !Float.isFinite(size.height()))) {
+            throw new IllegalArgumentException("viewportSize must be positive and finite, got " + size);
+        }
+        viewportOverride = size;
+        apply();
+        markDockDirty();
+    }
+
+    /// Overrides the simulated surface rotation, swapping viewport dimensions for 90° and 270°.
+    public void setRotationOverride(SurfaceRotation rotation) {
+        rotationOverride = Objects.requireNonNull(rotation, "rotation");
+        syncHardwareState();
+        apply();
+        markDockDirty();
+    }
+
+    /// Overrides simulated safe-area insets.
+    public void setSafeInsetsOverride(@Nullable Rect insets) {
+        safeInsetsOverride = insets;
+        apply();
+    }
+
+    /// Overrides simulated render scale.
+    public void setRenderScaleOverride(@Nullable Float scale) {
+        if (scale != null && (!(scale > 0f) || !Float.isFinite(scale))) {
+            throw new IllegalArgumentException("renderScale must be positive and finite, got " + scale);
+        }
+        renderScaleOverride = scale;
+        apply();
+    }
+
+    /// Returns the rotated logical viewport size currently simulated, or {@code null} when unconstrained.
+    public @Nullable Size effectiveSimulatedViewport() {
+        if (viewportOverride == null) return null;
+        return rotationOverride.swapsAxes()
+                ? new Size(viewportOverride.height(), viewportOverride.width())
+                : viewportOverride;
+    }
+
+    /// Returns the active simulated viewport rectangle inside the DevTools stage, or {@code null}.
+    public @Nullable Rect simulatedViewportRect() {
+        return simulatedViewportRect;
+    }
+
+    /// Reports whether the active simulated viewport was clamped to fit a smaller host window.
+    public boolean isSimulatedViewportClipped() {
+        return simulatedViewportClipped;
+    }
+
+    /// Returns the active hardware simulation preset, if any.
+    public @Nullable HardwareSimulationPreset activePreset() {
+        return preset;
+    }
+
+    /// Returns the active simulated surface rotation.
+    public SurfaceRotation rotationOverride() {
+        return rotationOverride;
+    }
+
+    /// Returns the active display medium override, or {@code null}.
+    public @Nullable DisplayMedium displayMediumOverride() {
+        return displayMediumOverride;
+    }
+
+    /// Returns the active input modality override, or {@code null}.
+    public @Nullable InputModality inputModalityOverride() {
+        return inputModalityOverride;
+    }
+
+    /// Returns the active software pixel layout metadata hint, if provided by the current preset.
+    public @Nullable SoftwarePixelLayout pixelLayoutHint() {
+        return preset == null ? null : preset.pixelLayoutHint();
+    }
+
+    /// Returns the controller kind used by virtual D-pad navigation injection.
+    public ControllerKind activeControllerKind() {
+        return virtualControllerKind;
+    }
+
+    /// Dispatches a synthetic navigation event with the specified originating controller kind.
+    public boolean injectNavigation(UINavigationAction action, ControllerKind sourceKind) {
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(sourceKind, "sourceKind");
+        return runtime().inputDispatcher().dispatchOrEnqueue(new UINavigationEvent(
+                action, false, VIRTUAL_CONTROLLER_ID, nowNanos(), 1, 0f, null,
+                NavigationActionPhase.PRESSED, sourceKind));
+    }
+
+    /// Dispatches a synthetic rotary encoder step ({@code > 0} clockwise, {@code < 0} counter-clockwise).
+    public boolean injectRotaryStep(int delta) {
+        if (delta == 0) return false;
+        UINavigationAction action = delta > 0 ? UINavigationAction.STEP_NEXT : UINavigationAction.STEP_PREV;
+        return runtime().inputDispatcher().dispatchOrEnqueue(new UINavigationEvent(
+                action, false, VIRTUAL_CONTROLLER_ID, nowNanos(), Math.abs(delta), (float) delta, null,
+                NavigationActionPhase.PRESSED, ControllerKind.ROTARY));
+    }
+
+    /// Dispatches a synthetic rotary encoder confirm press.
+    public boolean injectRotaryConfirm() {
+        return injectNavigation(UINavigationAction.CONFIRM, ControllerKind.ROTARY);
+    }
+
+    /// Dispatches a synthetic rotary encoder cancel press.
+    public boolean injectRotaryCancel() {
+        return injectNavigation(UINavigationAction.CANCEL, ControllerKind.ROTARY);
+    }
+
+    /// Mirrors hardware override fields into reactive {@link DevToolsState} signals.
+    private void syncHardwareState() {
+        state.preset.set(preset);
+        state.rotation.set(rotationOverride);
+        state.displayMedium.set(displayMediumOverride);
+        state.inputModality.set(inputModalityOverride);
+    }
+
+    /// Marks the dock and overlay dirty after simulation geometry or metadata changes.
+    private void markDockDirty() {
+        if (dock != null && dock.isMounted()) {
+            dock.markDirty(DirtyDomain.LAYOUT);
+            dock.markDirty(DirtyDomain.PAINT);
+            dock.overlay.markDirty(DirtyDomain.PAINT);
+        }
+    }
+
     /// Rebuilds a sparse environment layer without remounting.
     private void apply() {
         var env = Environment.empty();
@@ -299,6 +529,16 @@ public final class DevToolsSession implements AutoCloseable {
         if (writing != null) env = env.with(Environment.WRITING_MODE, writing);
         if (contrast != null) env = env.with(Environment.HIGH_CONTRAST, contrast);
         if (reduced != null) env = env.with(Environment.REDUCED_MOTION, reduced);
+        if (displayMediumOverride != null) env = env.with(Environment.DISPLAY_MEDIUM, displayMediumOverride);
+        if (inputModalityOverride != null) env = env.with(Environment.INPUT_MODALITY, inputModalityOverride);
+        if (glyphStyleOverride != null) env = env.with(Environment.CONTROLLER_GLYPH_STYLE, glyphStyleOverride);
+        if (safeInsetsOverride != null) env = env.with(Environment.SAFE_INSETS, safeInsetsOverride);
+        if (renderScaleOverride != null) env = env.with(Environment.RENDER_SCALE, renderScaleOverride);
+        @Nullable Size eff = effectiveSimulatedViewport();
+        if (eff != null) {
+            env = env.with(Environment.WINDOW_SIZE_CLASS, WindowSizeClass.forWidth(eff.width()));
+            env = env.with(Environment.WINDOW_HEIGHT_SIZE_CLASS, WindowHeightSizeClass.forHeight(eff.height()));
+        }
         host().slot.setOverrides(env);
     }
 
@@ -320,11 +560,35 @@ public final class DevToolsSession implements AutoCloseable {
         ui = null;
     }
 
+    /// Clipping boundary wrapping {@link Dock#slot} only when viewport simulation is active.
+    @NotNullByDefault
+    private static final class StageFrame extends ContainerWidget {
+        /// Whether this stage frame establishes a viewport clip boundary.
+        private boolean clipping;
+
+        /// Wraps the application environment slot.
+        StageFrame(Widget child) {
+            children(child);
+        }
+
+        /// Toggles viewport clipping for simulated device bezels.
+        void setClipping(boolean enabled) {
+            clipping = enabled;
+        }
+
+        @Override
+        public boolean isViewportClipBoundary() {
+            return clipping;
+        }
+    }
+
     /// Applies tight application constraints and reserves a physical right drawer.
     @NotNullByDefault
     private final class Dock extends ContainerWidget {
         /// Stable environment and remount slot.
         private final EnvironmentProvider slot;
+        /// Optional clipping frame centered inside the stage during viewport simulation.
+        private final StageFrame stage;
         /// Unmounted when hidden.
         private final Layer overlay = new Layer();
         /// Replacement coordinator.
@@ -335,21 +599,45 @@ public final class DevToolsSession implements AutoCloseable {
         /// Creates an isolated application subtree.
         Dock(Supplier<Widget> source) {
             slot = new EnvironmentProvider(Environment.empty(), source.get());
+            stage = new StageFrame(slot);
             reload = new HotReloadCoordinator(DevToolsSession.this.runtime(), slot, source);
-            children(slot);
+            children(stage);
         }
 
         /// Captures the UI dispatch service.
         @Override protected void onMount() { reload.bindExecutor(environment().get(Environment.UI_EXECUTOR)); }
 
-        /// The app and its non-interactive overlay share the same viewport.
+        /// The app and its non-interactive overlay share the stage, letterboxing simulated viewports.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
             float width = constraints.maxWidth(), height = constraints.maxHeight();
             float right = children().size() == 1 ? 0 : Math.min(config.drawerWidth(), width * .8f);
-            for (var child : children()) {
-                boolean panel = child instanceof DevToolsDrawerWidget;
-                cx.layout(child, BoxConstraints.tightFor(panel ? right : width - right, height), false);
-                cx.place(child, panel ? width - right : 0, 0);
+            float stageW = Math.max(0f, width - right);
+            float stageH = height;
+            @Nullable Size target = effectiveSimulatedViewport();
+            if (target != null) {
+                float slotW = Math.min(target.width(), stageW);
+                float slotH = Math.min(target.height(), stageH);
+                float ox = (float) Math.floor(Math.max(0f, (stageW - slotW) * 0.5f));
+                float oy = (float) Math.floor(Math.max(0f, (stageH - slotH) * 0.5f));
+                simulatedViewportRect = new Rect(ox, oy, slotW, slotH);
+                simulatedViewportClipped = slotW < target.width() || slotH < target.height();
+                stage.setClipping(true);
+                cx.layout(stage, BoxConstraints.tightFor(slotW, slotH), false);
+                cx.place(stage, ox, oy);
+            } else {
+                simulatedViewportRect = null;
+                simulatedViewportClipped = false;
+                stage.setClipping(false);
+                cx.layout(stage, BoxConstraints.tightFor(stageW, stageH), false);
+                cx.place(stage, 0f, 0f);
+            }
+            if (drawer != null) {
+                cx.layout(drawer, BoxConstraints.tightFor(right, height), false);
+                cx.place(drawer, width - right, 0f);
+            }
+            if (children().contains(overlay)) {
+                cx.layout(overlay, BoxConstraints.tightFor(stageW, stageH), false);
+                cx.place(overlay, 0f, 0f);
             }
             return LayoutMetrics.of(width, height);
         }

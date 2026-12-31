@@ -144,6 +144,14 @@ public final class InputDispatcher {
         return true;
     }
 
+    /// Routes a semantic intent immediately when idle, or appends it to drain synchronously after the active event.
+    public boolean dispatchOrEnqueue(UINavigationEvent event) {
+        runtime.checkThread();
+        if (pending == null) return dispatch(event);
+        deferred.addLast(Objects.requireNonNull(event));
+        return true;
+    }
+
     /// Routes a semantic intent within the current focus scope or bound navigation group.
     public boolean dispatch(UINavigationEvent event) {
         return dispatch(event, true);

@@ -34,6 +34,10 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
     /// Paints only inside the caller-supplied application area.
     @Override public void paintOverlay(Canvas canvas, Rect area) {
         if (area.isEmpty()) return;
+        @Nullable Rect simulated = session.simulatedViewportRect();
+        if (simulated != null && !simulated.isEmpty()) {
+            paintSimulatedBezel(canvas, area, simulated);
+        }
         if (session.isDirtyFlashEnabled()) {
             long now = session.nowNanos();
             for (var flash : session.telemetry().flashes()) {
@@ -76,6 +80,46 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
                 pill(canvas, area, 10, area.maxY() - 34, label);
             }
         }
+    }
+
+    /// Draws the letterbox matte, crisp bezel border, and metadata caption around a simulated viewport.
+    private void paintSimulatedBezel(Canvas canvas, Rect area, Rect frame) {
+        var matte = Brush.solid(Color.srgb8(16, 18, 22, 165));
+        float topH = Math.max(0f, frame.y() - area.y());
+        if (topH > 0f) canvas.fillRect(new Rect(area.x(), area.y(), area.width(), topH), matte);
+        float bottomY = frame.maxY();
+        float bottomH = Math.max(0f, area.maxY() - bottomY);
+        if (bottomH > 0f) canvas.fillRect(new Rect(area.x(), bottomY, area.width(), bottomH), matte);
+        float leftW = Math.max(0f, frame.x() - area.x());
+        if (leftW > 0f && frame.height() > 0f) canvas.fillRect(new Rect(area.x(), frame.y(), leftW, frame.height()), matte);
+        float rightX = frame.maxX();
+        float rightW = Math.max(0f, area.maxX() - rightX);
+        if (rightW > 0f && frame.height() > 0f) canvas.fillRect(new Rect(rightX, frame.y(), rightW, frame.height()), matte);
+        canvas.strokeRoundedRect(
+                RoundedRect.of(frame.x(), frame.y(), frame.width(), frame.height(), 0f),
+                1f, Brush.solid(Color.srgb8(148, 163, 184, 210)));
+
+        var target = session.effectiveSimulatedViewport();
+        var sb = new StringBuilder();
+        if (target != null) {
+            sb.append(Math.round(target.width())).append('×').append(Math.round(target.height()));
+        } else {
+            sb.append(Math.round(frame.width())).append('×').append(Math.round(frame.height()));
+        }
+        sb.append(" · ").append(session.rotationOverride().degrees()).append('°');
+        var medium = session.displayMediumOverride();
+        if (medium != null) sb.append(" · ").append(medium);
+        var layoutHint = session.pixelLayoutHint();
+        if (layoutHint != null) sb.append(" · ").append(layoutHint);
+        var preset = session.activePreset();
+        if (preset != null && preset.controllerKind() != null) {
+            sb.append(" · ").append(preset.controllerKind());
+        }
+        if (session.isSimulatedViewportClipped()) {
+            sb.append(" (fit ").append(Math.round(frame.width())).append('×').append(Math.round(frame.height())).append(')');
+        }
+        float pillY = frame.y() >= 28f ? frame.y() - 28f : frame.y() + 4f;
+        pill(canvas, area, frame.x(), pillY, sb.toString());
     }
 
     /// Renders coarse false-color overdraw cells (`2x` blue, `3x` green, `4x` amber, `5x+` red).
