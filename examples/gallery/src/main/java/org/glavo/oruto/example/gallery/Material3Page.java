@@ -41,17 +41,18 @@ import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
-import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffold;
-import org.glavo.oruto.theme.material3.component.M3BottomSheet;
-import org.glavo.oruto.theme.material3.component.M3Card;
-import org.glavo.oruto.theme.material3.component.M3Dialog;
-import org.glavo.oruto.theme.material3.component.M3ExtendedFab;
-import org.glavo.oruto.theme.material3.component.M3Fab;
-import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffoldWidget;
+import org.glavo.oruto.theme.material3.component.M3BottomSheetWidget;
+import org.glavo.oruto.theme.material3.component.M3CardWidget;
+import org.glavo.oruto.theme.material3.component.M3DialogWidget;
+import org.glavo.oruto.theme.material3.component.M3ExtendedFabWidget;
+import org.glavo.oruto.theme.material3.component.M3FabWidget;
+import org.glavo.oruto.theme.material3.component.M3ListItemWidget;
 import org.glavo.oruto.theme.material3.component.M3NavigationItem;
-import org.glavo.oruto.theme.material3.component.M3Snackbar;
-import org.glavo.oruto.theme.material3.component.M3TextField;
-import org.glavo.oruto.theme.material3.component.M3TopAppBar;
+import org.glavo.oruto.theme.material3.component.M3SnackbarWidget;
+import org.glavo.oruto.theme.material3.component.M3TextFieldWidget;
+import org.glavo.oruto.theme.material3.component.M3TopAppBarWidget;
+import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.BadgeWidget;
@@ -285,10 +286,10 @@ final class Material3Page {
                         IconButtonWidget.of(StandardIcon.INFO, "Info", () -> notice.set("Three new updates"))
                                 .controlStyle(ControlStyle.OUTLINE).badgeCount(Signal.ofInt(3), Tone.NEGATIVE)))).gap(10f).uniformRowHeight(false);
         var fields = AdaptivePairWidget.of(560f,
-                M3TextField.of(M3TextField.Variant.OUTLINED, "Collection name")
+                M3TextFieldWidget.of(M3TextFieldWidget.Variant.OUTLINED, "Collection name")
                         .leadingIcon(StandardIcon.SEARCH).clearable().supportingText("Shown to collaborators")
                         .errorText(Signal.computed(() -> invalid.get() ? "Choose a unique name" : null)).maxLength(32),
-                M3TextField.of(M3TextField.Variant.FILLED, "Description")
+                M3TextFieldWidget.of(M3TextFieldWidget.Variant.FILLED, "Description")
                         .trailingIcon(StandardIcon.INFO).supportingText("A short summary")
                         .errorText(Signal.computed(() -> invalid.get() ? "Enter a description" : null)).maxLength(80)).gap(16f);
         var filter = Signal.of(true);
@@ -318,36 +319,36 @@ final class Material3Page {
     }
 
     /// A media card with a persistent action.
-    private static Widget note(GalleryState state, M3Card.Variant variant, String title, String summary, int rgb) {
+    private static Widget note(GalleryState state, M3CardWidget.Variant variant, String title, String summary, int rgb) {
         var content = column().children(artwork(Color.argb8(0xff000000 | rgb), state.m3Seed.peek()),
                 title(title, Material3TypeScale::titleMedium), GalleryComponents.text(summary, 14f, 400, true),
                 ActionButtonWidget.of("Save", () -> state.m3SnackbarMessage.set(title + " saved")).controlStyle(ControlStyle.QUIET));
-        return new M3Card(variant, content).cornerRadius(16f);
+        return new M3CardWidget(variant, content).cornerRadius(16f);
     }
 
     /// Composes cards, settings and window overlay triggers.
     private static Widget signatureComponentsCard(GalleryState state) {
-        var expanded = Signal.of(true);
+        var expanded = Signal.ofBoolean(true);
         var cards = ResponsiveGridWidget.of(212f, List.of(
-                note(state, M3Card.Variant.ELEVATED, "Coastal paths", "Six walks along the Pacific shore.", 0x008899),
-                note(state, M3Card.Variant.FILLED, "After sunset", "A field guide to blue hour photography.", 0xe58152),
-                note(state, M3Card.Variant.OUTLINED, "Quiet mornings", "Notes from a week in the mountains.", 0x648e58))).gap(16f).uniformRowHeight(false);
+                note(state, M3CardWidget.Variant.ELEVATED, "Coastal paths", "Six walks along the Pacific shore.", 0x008899),
+                note(state, M3CardWidget.Variant.FILLED, "After sunset", "A field guide to blue hour photography.", 0xe58152),
+                note(state, M3CardWidget.Variant.OUTLINED, "Quiet mornings", "Notes from a week in the mountains.", 0x648e58))).gap(16f).uniformRowHeight(false);
         var sync = Signal.ofBoolean(true);
         var list = column().gap(0f).children(
-                M3ListItem.of("Offline access").supporting("Keep saved guides on this device")
+                M3ListItemWidget.of("Offline access").supporting("Keep saved guides on this device")
                         .leading(IconWidget.of(StandardIcon.CHECK)).trailing(ToggleSwitchWidget.controlled("", sync, sync::set))
                         .onClick(() -> sync.set(!sync.peek())),
-                M3ListItem.of("Shared collections").overline("LIBRARY").trailing(BadgeWidget.of("3", Tone.NEGATIVE))
-                        .onClick(() -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
-                M3ListItem.of("Manage storage").trailing(IconWidget.of(StandardIcon.CHEVRON_RIGHT))
+                M3ListItemWidget.of("Shared collections").overline("LIBRARY").trailing(BadgeWidget.of("3", Tone.NEGATIVE))
+                        .onClick(() -> state.m3SheetDetent.set(PresentationDetent.MEDIUM)),
+                M3ListItemWidget.of("Manage storage").trailing(IconWidget.of(StandardIcon.CHEVRON_RIGHT))
                         .onClick(() -> state.m3DialogOpen.set(true)));
         var actions = AdaptivePairWidget.of(650f,
-                row().children(M3Fab.of(IconWidget.of(StandardIcon.PLUS), "Toggle label", () -> expanded.set(!expanded.peek())),
-                        new M3ExtendedFab(IconWidget.of(StandardIcon.CHECK), "Compose", expanded,
+                row().children(M3FabWidget.of(IconWidget.of(StandardIcon.PLUS), "Toggle label", () -> expanded.set(!expanded.peek())),
+                        new M3ExtendedFabWidget(IconWidget.of(StandardIcon.CHECK), "Compose", expanded,
                                 () -> expanded.set(!expanded.peek()))),
                 ResponsiveGridWidget.of(116f, List.of(
                         ActionButtonWidget.of("Dialog", () -> state.m3DialogOpen.set(true)),
-                        ActionButtonWidget.of("Sheet", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
+                        ActionButtonWidget.of("Sheet", () -> state.m3SheetDetent.set(PresentationDetent.MEDIUM)),
                         ActionButtonWidget.of("Snackbar", () -> state.m3SnackbarMessage.set("Guide added to your library")))).gap(8f).uniformRowHeight(false)).gap(16f).weights(1f, 1.6f);
         return GalleryComponents.surfaceCard(column().children(
                 title("Library", Material3TypeScale::titleLarge), cards, list, actions));
@@ -355,7 +356,7 @@ final class Material3Page {
 
     /// Confirmation mounted at the window root.
     static Widget dialog(GalleryState state) {
-        return M3Dialog.controlled("Clear offline guides?",
+        return M3DialogWidget.controlled("Clear offline guides?",
                 TextWidget.of("Saved guides stay in your library. Download them again to read offline."),
                 state.m3DialogOpen, () -> state.m3DialogOpen.set(false))
                 .actions("Clear", "Cancel").onConfirm(() -> state.m3SnackbarMessage.set("Offline copies cleared"));
@@ -363,12 +364,12 @@ final class Material3Page {
 
     /// Modal sheet shared by all catalog triggers.
     static Widget sheet(GalleryState state) {
-        return M3BottomSheet.modal(column().children(GalleryComponents.text("Shared collections", 24f, 400, false),
+        return M3BottomSheetWidget.modal(column().children(GalleryComponents.text("Shared collections", 24f, 400, false),
                 GalleryComponents.text("Choose a collection to add to your library.", 14f, 400, true),
                 ActionButtonWidget.of("Add coastal paths", () -> {
-                    state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN);
+                    state.m3SheetDetent.set(null);
                     state.m3SnackbarMessage.set("Coastal paths added");
-                }), ActionButtonWidget.of("Close", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN))
+                }), ActionButtonWidget.of("Close", () -> state.m3SheetDetent.set(null))
                         .controlStyle(ControlStyle.QUIET)), state.m3SheetDetent, state.m3SheetDetent::set);
     }
 
@@ -376,7 +377,7 @@ final class Material3Page {
     static Widget snackbar(GalleryState state) {
         return SwitchWidget.of(state.m3SnackbarMessage, message -> {
             if (message.isEmpty()) return BoxWidget.create();
-            var snack = M3Snackbar.of(message).dismissible(true).duration(Duration.ofSeconds(4))
+            var snack = M3SnackbarWidget.of(message).dismissible(true).duration(Duration.ofSeconds(4))
                     .onDismiss(() -> state.m3SnackbarMessage.set(""));
             return new SnackbarHost(snack);
         });
@@ -413,7 +414,7 @@ final class Material3Page {
                 previewWidth, previewWidth::set).size(ControlSize.S);
 
         var frame = SwitchWidget.of(previewWidth, w -> {
-            var scaffold = new M3AdaptiveNavigationScaffold(
+            var scaffold = new M3AdaptiveNavigationScaffoldWidget(
                     () -> List.of(
                             new M3NavigationItem("home", "Home", IconWidget.of(StandardIcon.INFO).size(22f),
                                     IconWidget.of(StandardIcon.CHECK).size(22f), null),
@@ -422,7 +423,7 @@ final class Material3Page {
                     selectedDest, selectedDest::set,
                     () -> BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(16f))
                             .child(GalleryComponents.boundText(() -> "Route: " + selectedDest.get(), 14f, 600, false)))
-                    .topBar(() -> M3TopAppBar.of("Adaptive Preview"));
+                    .topBar(() -> M3TopAppBarWidget.of("Adaptive Preview"));
             var preview = BoxWidget.create().size(w, 280f).child(scaffold);
             return BoxWidget.create().size(w, 280f).clipContent(true).style(s -> s.rounded(12f))
                     .child(ScrollViewWidget.of(preview));

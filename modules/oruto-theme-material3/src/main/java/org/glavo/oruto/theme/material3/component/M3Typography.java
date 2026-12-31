@@ -40,10 +40,7 @@ final class M3Typography {
 
     /// Returns whether `widget` or any ancestor widget is disabled.
     static boolean isEffectivelyDisabled(Widget widget) {
-        for (@Nullable Widget node = widget; node != null; node = node.parent()) {
-            if (node.isDisabled()) return true;
-        }
-        return false;
+        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(widget);
     }
 
     /// Draws a `3dp` MD3 outer focus indicator ring with `2dp` offset on `FOCUS_VISIBLE` when enabled.
@@ -53,45 +50,15 @@ final class M3Typography {
 
     /// Draws a `3dp` MD3 outer focus indicator ring preserving per-corner radii and sharp `0f` corners.
     static void outerFocusRing(Widget owner, Canvas canvas, Rect clip, Rect box, CornerRadii radii) {
-        if (isEffectivelyDisabled(owner) || (owner.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) == 0) {
-            return;
-        }
-        float room = Math.min(Math.min(box.x() - clip.x(), clip.maxX() - box.maxX()),
-                Math.min(box.y() - clip.y(), clip.maxY() - box.maxY()));
-        float expansion = Math.clamp(room, 0f, FOCUS_RING_WIDTH + FOCUS_RING_OFFSET);
-        var outer = box.outset(expansion, expansion).intersect(clip);
-        if (outer.isEmpty()) return;
-        float maxR = Math.min(outer.width(), outer.height()) / 2f;
-        var outerRadii = new CornerRadii(
-                radii.topLeft() > 0f ? Math.min(maxR, radii.topLeft() + expansion) : 0f,
-                radii.topRight() > 0f ? Math.min(maxR, radii.topRight() + expansion) : 0f,
-                radii.bottomRight() > 0f ? Math.min(maxR, radii.bottomRight() + expansion) : 0f,
-                radii.bottomLeft() > 0f ? Math.min(maxR, radii.bottomLeft() + expansion) : 0f);
-        strokeInside(canvas, outer, outerRadii, FOCUS_RING_WIDTH,
+        org.glavo.oruto.widgets.SkinDrawing.outerFocusRing(owner, canvas, clip, box, radii, null,
+                FOCUS_RING_WIDTH, FOCUS_RING_OFFSET,
                 Material3Tokens.from(owner.environment()).colors().secondary());
     }
 
     /// Draws a `3dp` MD3 inner focus indicator ring inside `box` on `FOCUS_VISIBLE` when enabled.
     static void innerFocusRing(Widget owner, Canvas canvas, Rect box, CornerRadii radii) {
-        if (isEffectivelyDisabled(owner) || (owner.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) == 0) {
-            return;
-        }
-        strokeInside(canvas, box, radii, FOCUS_RING_WIDTH,
+        org.glavo.oruto.widgets.SkinDrawing.innerFocusRing(owner, canvas, box, radii, null,
+                FOCUS_RING_WIDTH,
                 Material3Tokens.from(owner.environment()).colors().secondary());
-    }
-
-    /// Strokes strictly inside `bounds` while keeping sharp `0f` corners unrounded.
-    private static void strokeInside(Canvas canvas, Rect bounds, CornerRadii radii,
-                                     float width, org.glavo.oruto.base.color.Color color) {
-        float half = width / 2f;
-        var inset = bounds.inset(half, half);
-        if (inset.isEmpty()) return;
-        float maxR = Math.min(inset.width(), inset.height()) / 2f;
-        var inner = new CornerRadii(
-                Math.min(maxR, Math.max(0f, radii.topLeft() - half)),
-                Math.min(maxR, Math.max(0f, radii.topRight() - half)),
-                Math.min(maxR, Math.max(0f, radii.bottomRight() - half)),
-                Math.min(maxR, Math.max(0f, radii.bottomLeft() - half)));
-        canvas.strokeRoundedRect(RoundedRect.of(inset, inner), width, Brush.solid(color));
     }
 }

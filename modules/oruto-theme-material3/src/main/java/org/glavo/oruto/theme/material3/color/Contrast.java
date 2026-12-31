@@ -20,9 +20,7 @@ public final class Contrast {
 
     /// Computes the WCAG contrast ratio (`1..21`) between two relative luminance values in `0..100`.
     public static double ratioOfYs(double y1, double y2) {
-        double lighter = Math.max(y1, y2);
-        double darker = lighter == y2 ? y1 : y2;
-        return (lighter + 5.0) / (darker + 5.0);
+        return org.glavo.oruto.theme.ThemeContrast.ratioOfYs(y1, y2);
     }
 
     /// Computes the WCAG contrast ratio (`1..21`) between two CIE L* tones clamped to `0..100`.

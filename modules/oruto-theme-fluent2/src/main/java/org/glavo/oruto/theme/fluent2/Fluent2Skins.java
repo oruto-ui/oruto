@@ -33,7 +33,7 @@ final class Fluent2Skins {
             .with(IconButtonWidget.class, Fluent2IconButtonSkin::new)
             .with(Button.class, Fluent2CoreButtonSkin::new)
             .with(CheckboxWidget.class, Fluent2CheckboxSkin::new)
-            .with(Fluent2Skins.<RadioGroupWidget<Object>>typed(RadioGroupWidget.class), Fluent2RadioGroupSkin::new)
+            .withRaw(RadioGroupWidget.class, Fluent2RadioGroupSkin::new)
             .with(ToggleSwitchWidget.class, Fluent2ToggleSwitchSkin::new)
             .with(SliderWidget.class, Fluent2SliderSkin::new)
             .with(RangeSlider.class, Fluent2RangeSliderSkin::new)
@@ -41,21 +41,15 @@ final class Fluent2Skins {
             .with(SpinnerWidget.class, Fluent2SpinnerSkin::new)
             .with(TextInput.class, Fluent2TextInputSkin::new)
             .withBase(MultilineEditorControl.class, Fluent2TextEditorSkin::new)
-            .with(Fluent2Skins.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), Fluent2TabsBarSkin::new)
-            .with(Fluent2Skins.<SegmentedControlWidget<Object>>typed(SegmentedControlWidget.class), Fluent2SegmentedControlSkin::new)
+            .withRaw(TabsWidget.Bar.class, Fluent2TabsBarSkin::new)
+            .withRaw(SegmentedControlWidget.class, Fluent2SegmentedControlSkin::new)
             .with(BadgeWidget.class, Fluent2BadgeSkin::new)
             .with(TagWidget.class, Fluent2TagSkin::new)
-            .with(Fluent2Skins.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), Fluent2PopupChoiceSkin::new)
+            .withRaw(ComboBoxWidget.class, Fluent2PopupChoiceSkin::new)
             .with(MenuWidget.class, Fluent2PopupChoiceSkin<MenuWidget>::new)
             .with(ScrollBarWidget.class, Fluent2ScrollBarSkin::new)
             .with(ButtonMatrixWidget.class, Fluent2ButtonMatrixSkin::new);
 
     /// Static registry holder only.
     private Fluent2Skins() {}
-
-    /// Restores erased generic type arguments for value-type-agnostic control skins.
-    @SuppressWarnings("unchecked")
-    private static <C extends Control<?, ?>> Class<C> typed(Class<? super C> type) {
-        return (Class<C>) type;
-    }
 }

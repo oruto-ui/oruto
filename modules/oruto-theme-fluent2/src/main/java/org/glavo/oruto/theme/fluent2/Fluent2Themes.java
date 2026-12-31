@@ -42,14 +42,30 @@ public final class Fluent2Themes {
         return LIGHT;
     }
 
+    /// Returns a Fluent 2 light theme adapted to {@code accent}.
+    public static Theme light(Color accent) {
+        return fromAccent(accent, false);
+    }
+
     /// Returns the Fluent 2 dark theme preset.
     public static Theme dark() {
         return DARK;
     }
 
+    /// Returns a Fluent 2 dark theme adapted to {@code accent}.
+    public static Theme dark(Color accent) {
+        return fromAccent(accent, true);
+    }
+
     /// Returns the Fluent 2 high-contrast theme preset.
     public static Theme highContrast() {
         return HIGH_CONTRAST;
+    }
+
+    /// Resolves the best Fluent 2 theme from {@code env}'s active system appearance.
+    public static Theme systemDynamic(org.glavo.oruto.core.environment.Environment env) {
+        Objects.requireNonNull(env, "env");
+        return resolve(env.get(org.glavo.oruto.core.environment.Environment.SYSTEM_APPEARANCE));
     }
 
     /// Returns a Fluent 2 theme adapted to {@code accent} with guaranteed accessible button contrast.

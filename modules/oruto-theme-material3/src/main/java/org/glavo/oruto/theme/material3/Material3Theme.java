@@ -57,33 +57,28 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 18 Material Design 3 control skins.
+    /// Shared control skin registry containing all 20 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
             .with(IconButtonWidget.class, M3IconButtonSkin::new)
             .with(Button.class, M3CoreButtonSkin::new)
             .with(CheckboxWidget.class, M3CheckboxSkin::new)
-            .with(Material3Theme.<RadioGroupWidget<Object>>typed(RadioGroupWidget.class), M3RadioGroupSkin::new)
+            .withRaw(RadioGroupWidget.class, M3RadioGroupSkin::new)
             .with(ToggleSwitchWidget.class, M3ToggleSwitchSkin::new)
-            .with(Material3Theme.<SegmentedControlWidget<Object>>typed(SegmentedControlWidget.class), M3SegmentedButtonSkin::new)
+            .withRaw(SegmentedControlWidget.class, M3SegmentedButtonSkin::new)
             .with(SliderWidget.class, M3SliderSkin::new)
             .with(RangeSlider.class, M3RangeSliderSkin::new)
             .with(ProgressBarWidget.class, M3ProgressBarSkin::new)
             .with(SpinnerWidget.class, M3SpinnerSkin::new)
             .with(TextInput.class, M3TextFieldSkin::new)
             .withBase(MultilineEditorControl.class, M3TextEditorSkin::new)
-            .with(Material3Theme.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), M3TabsBarSkin::new)
+            .withRaw(TabsWidget.Bar.class, M3TabsBarSkin::new)
             .with(BadgeWidget.class, M3BadgeSkin::new)
             .with(TagWidget.class, M3ChipSkin::new)
-            .with(Material3Theme.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), M3PopupChoiceSkin::new)
+            .withRaw(ComboBoxWidget.class, M3PopupChoiceSkin::new)
             .with(MenuWidget.class, M3PopupChoiceSkin<MenuWidget>::new)
-            .with(ScrollBarWidget.class, M3ScrollBarSkin::new);
-
-    /// Restores erased type arguments for generic controls whose skins are value-type agnostic.
-    @SuppressWarnings("unchecked")
-    private static <C extends Control<?, ?>> Class<C> typed(Class<? super C> type) {
-        return (Class<C>) type;
-    }
+            .with(ScrollBarWidget.class, M3ScrollBarSkin::new)
+            .with(org.glavo.oruto.widgets.ButtonMatrixWidget.class, M3ButtonMatrixSkin::new);
 
     /// Factories only.
     private Material3Theme() {}
@@ -153,6 +148,15 @@ public final class Material3Theme {
                                   Material3MotionScheme motion, Density density) {
         List<Color> seeds = ImageSeedExtractor.extractSeeds(image, 1, DEFAULT_SEED);
         return of(appearance, seeds.getFirst(), variant, contrastLevel, motion, density);
+    }
+
+    /// Resolves the best Material 3 theme for {@code appearance}, honoring high-contrast, dark mode, and accent seed.
+    public static Theme resolve(org.glavo.oruto.spi.host.SystemAppearance appearance) {
+        Objects.requireNonNull(appearance, "appearance");
+        boolean isDark = appearance.colorScheme() == org.glavo.oruto.spi.host.ColorScheme.DARK;
+        if (appearance.highContrast()) return highContrast(isDark);
+        Color accent = appearance.accentColor();
+        return accent != null ? (isDark ? dark(accent) : light(accent)) : (isDark ? dark() : light());
     }
 
     /// Generates a Material 3 theme from the host environment's dynamic accent color when available.

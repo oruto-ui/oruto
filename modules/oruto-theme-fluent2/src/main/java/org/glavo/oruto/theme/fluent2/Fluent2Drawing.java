@@ -31,84 +31,58 @@ final class Fluent2Drawing {
 
     /// Constrains preferred inline/block dimensions in the control's active writing mode.
     static LayoutMetrics measureBox(ThemedControl<?> c, BoxConstraints limits, float inline, float block) {
-        var size = limits.constrain(c.isVerticalWriting() ? new Size(block, inline) : new Size(inline, block));
-        return LayoutMetrics.of(size.width(), size.height());
+        return org.glavo.oruto.widgets.SkinDrawing.measureBox(c, limits, inline, block);
     }
 
     /// Inline extent of a physical rectangle.
     static float length(ThemedControl<?> c, Rect b) {
-        return c.isVerticalWriting() ? b.height() : b.width();
+        return org.glavo.oruto.widgets.SkinDrawing.length(c, b);
     }
 
     /// Block extent of a physical rectangle.
     static float thickness(ThemedControl<?> c, Rect b) {
-        return c.isVerticalWriting() ? b.width() : b.height();
+        return org.glavo.oruto.widgets.SkinDrawing.thickness(c, b);
     }
 
     /// Positions a block-centered slot at the requested inline offset, mirroring RTL horizontally.
     static Rect slot(ThemedControl<?> c, Rect b, float start, float span, float block) {
-        if (c.isVerticalWriting()) {
-            return new Rect(b.centerX() - block * 0.5f, b.y() + start, block, span);
-        }
-        return new Rect(c.isRtlHorizontal() ? b.maxX() - start - span : b.x() + start,
-                b.centerY() - block * 0.5f, span, block);
+        return org.glavo.oruto.widgets.SkinDrawing.slot(c, b, start, span, block);
     }
 
     /// Returns a color with the same space and RGB channels and the supplied straight alpha.
     static Color withAlpha(Color color, float alpha) {
-        return Color.of(color.space(), color.c0(), color.c1(), color.c2(), Math.clamp(alpha, 0f, 1f));
+        return org.glavo.oruto.theme.ThemeContrast.withAlpha(color, alpha);
     }
 
     /// Shapes a single line at the control's density font size and requested font weight.
     static @Nullable TextLayoutResult label(ThemedControl<?> c, String text, ControlSize size, int weight) {
-        return text.isEmpty() ? null : c.shapeText(text, weight, c.environment().get(Environment.WRITING_MODE),
-                c.theme().fontSize(size));
+        return org.glavo.oruto.widgets.SkinDrawing.label(c, text, size, weight);
     }
 
     /// Inline advance of a shaped label, falling back to a fontless estimate.
     static float advance(ThemedControl<?> c, @Nullable TextLayoutResult text, String fallback) {
-        if (text == null) return 7f * fallback.length();
-        return c.isVerticalWriting() ? text.extent().height() : text.extent().width();
+        return org.glavo.oruto.widgets.SkinDrawing.advance(c, text, fallback);
     }
 
     /// Draws a shaped label centered on both axes.
     static void centered(Canvas canvas, Rect b, @Nullable TextLayoutResult text, Color ink) {
-        if (text != null) {
-            canvas.drawGlyphRuns(text.glyphRuns(),
-                    b.centerX() - text.extent().width() * 0.5f,
-                    b.centerY() - text.extent().height() * 0.5f,
-                    Brush.solid(ink));
-        }
+        org.glavo.oruto.widgets.SkinDrawing.centered(canvas, b, text, ink);
     }
 
     /// Draws a shaped label starting at the requested inline offset.
     static void text(ThemedControl<?> c, Canvas canvas, Rect b, float start, @Nullable TextLayoutResult text, Color ink) {
-        if (text != null) {
-            centered(canvas, slot(c, b, start, advance(c, text, ""), thickness(c, b)), text, ink);
-        }
+        org.glavo.oruto.widgets.SkinDrawing.text(c, canvas, b, start, text, ink);
     }
 
     /// Combined inline span of a label and optional icons separated by 6dp gaps.
     static float span(float labelAdvance, @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge) {
-        int icons = (leading == null ? 0 : 1) + (trailing == null ? 0 : 1);
-        return labelAdvance + icons * edge + 6f * Math.max(0, icons - (labelAdvance == 0f ? 1 : 0));
+        return org.glavo.oruto.widgets.SkinDrawing.span(labelAdvance, leading, trailing, edge, 6f);
     }
 
     /// Paints a centered command label with RTL-aware leading and trailing vector icons.
     static void content(ThemedControl<?> c, Canvas canvas, Rect box, @Nullable TextLayoutResult label,
                         @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge, Color ink) {
-        if (box.isEmpty()) return;
-        float total = span(advance(c, label, ""), leading, trailing, edge);
-        float start = (length(c, box) - total) * 0.5f;
-        canvas.withClip(box, clip -> {
-            if (leading != null) {
-                paintIcon(clip, leading, slot(c, box, start, edge, edge), ink);
-            }
-            text(c, clip, box, start + (leading == null ? 0f : edge + 6f), label, ink);
-            if (trailing != null) {
-                paintIcon(clip, trailing, slot(c, box, start + total - edge, edge, edge), ink);
-            }
-        });
+        org.glavo.oruto.widgets.SkinDrawing.content(c, canvas, box, label, leading, trailing, edge, 6f, 1.5f, ink);
     }
 
     /// Paints a standard vector icon with Fluent 2 crisp 1.5dp stroke weight.
@@ -118,17 +92,12 @@ final class Fluent2Drawing {
 
     /// Returns a rounded rectangle whose corner radius is clamped to half the shorter edge.
     static RoundedRect rounded(Rect b, float radius) {
-        return RoundedRect.of(b, CornerRadii.all(Math.min(radius, Math.min(b.width(), b.height()) * 0.5f)));
+        return org.glavo.oruto.widgets.SkinDrawing.rounded(b, radius);
     }
 
     /// Strokes entirely inside {@code b}.
     static void border(Canvas canvas, Rect b, float radius, float width, Color color) {
-        if (width <= 0f) return;
-        var inset = b.inset(width * 0.5f, width * 0.5f);
-        if (!inset.isEmpty()) {
-            canvas.strokeRoundedRect(rounded(inset, Math.max(0f, radius - width * 0.5f)),
-                    width, Brush.solid(color));
-        }
+        org.glavo.oruto.widgets.SkinDrawing.border(canvas, b, radius, width, color);
     }
 
     /// Paints Fluent 2's 1px top-light gradient elevation border or high-contrast crisp outline.
@@ -173,19 +142,12 @@ final class Fluent2Drawing {
 
     /// Maps semantic tones to Fluent 2 palette colors.
     static Color tone(Tone tone, ThemePalette p) {
-        return switch (tone) {
-            case NEUTRAL -> p.textSecondary();
-            case ACCENT -> p.accent();
-            case INFORMATIVE -> p.informative();
-            case POSITIVE -> p.positive();
-            case WARNING -> p.notice();
-            case NEGATIVE -> p.negative();
-        };
+        return org.glavo.oruto.widgets.SkinDrawing.tone(tone, p);
     }
 
     /// Picks a high-contrast foreground color for solid tinted fills.
     static Color onSolid(Color fill) {
-        return Fluent2Tokens.pickOnColor(fill);
+        return org.glavo.oruto.theme.ThemeContrast.pickOnColor(fill);
     }
 
     /// Draws the Fluent 2 focus outline for the whole control or a specific sub-part.

@@ -128,26 +128,17 @@ public final class Fluent2Tokens {
 
     /// Computes WCAG 2.1 relative luminance for {@code color}.
     public static float relativeLuminance(Color color) {
-        var linear = color.toLinearSRGB();
-        float r = Math.max(0f, linear.c0());
-        float g = Math.max(0f, linear.c1());
-        float b = Math.max(0f, linear.c2());
-        return 0.2126f * r + 0.7152f * g + 0.0722f * b;
+        return org.glavo.oruto.theme.ThemeContrast.relativeLuminance(color);
     }
 
     /// Computes WCAG 2.1 contrast ratio between two opaque colors (`[1, 21]`).
     public static float contrastRatio(Color a, Color b) {
-        float l1 = relativeLuminance(a);
-        float l2 = relativeLuminance(b);
-        float hi = Math.max(l1, l2);
-        float lo = Math.min(l1, l2);
-        return (hi + 0.05f) / (lo + 0.05f);
+        return org.glavo.oruto.theme.ThemeContrast.contrastRatio(a, b);
     }
 
     /// Selects pure white or pure black foreground maximizing WCAG contrast on {@code background}.
     static Color pickOnColor(Color background) {
-        return contrastRatio(background, Color.WHITE) >= contrastRatio(background, Color.BLACK)
-                ? Color.WHITE : Color.BLACK;
+        return org.glavo.oruto.theme.ThemeContrast.pickOnColor(background);
     }
 
     /// Adjusts an arbitrary OS accent slightly when needed so button text always achieves >= 4.5:1 contrast.

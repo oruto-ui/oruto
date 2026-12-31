@@ -49,27 +49,22 @@ final class M3Drawing {
 
     /// Constrains logical inline and block dimensions in the control's active writing mode.
     static LayoutMetrics measureBox(ThemedControl<?> c, BoxConstraints limits, float inline, float block) {
-        var size = limits.constrain(c.isVerticalWriting() ? new Size(block, inline) : new Size(inline, block));
-        return LayoutMetrics.of(size.width(), size.height());
+        return org.glavo.oruto.widgets.SkinDrawing.measureBox(c, limits, inline, block);
     }
 
     /// Inline length of a physical box.
     static float length(ThemedControl<?> c, Rect b) {
-        return c.isVerticalWriting() ? b.height() : b.width();
+        return org.glavo.oruto.widgets.SkinDrawing.length(c, b);
     }
 
     /// Block thickness of a physical box.
     static float thickness(ThemedControl<?> c, Rect b) {
-        return c.isVerticalWriting() ? b.width() : b.height();
+        return org.glavo.oruto.widgets.SkinDrawing.thickness(c, b);
     }
 
     /// Centers a slot on the block axis at the requested logical inline offset.
     static Rect slot(ThemedControl<?> c, Rect b, float start, float span, float block) {
-        if (c.isVerticalWriting()) {
-            return new Rect(b.centerX() - block / 2f, b.y() + start, block, span);
-        }
-        return new Rect(c.isRtlHorizontal() ? b.maxX() - start - span : b.x() + start,
-                b.centerY() - block / 2f, span, block);
+        return org.glavo.oruto.widgets.SkinDrawing.slot(c, b, start, span, block);
     }
 
     /// Shapes a single line label using an MD3 typography role including line-height multiplier and letter spacing.
@@ -82,92 +77,54 @@ final class M3Drawing {
 
     /// Shapes a single line label matching control density and weight.
     static @Nullable TextLayoutResult label(ThemedControl<?> c, String text, ControlSize size, int weight) {
-        return text.isEmpty() ? null
-                : c.shapeText(text, weight, c.environment().get(Environment.WRITING_MODE), c.theme().fontSize(size));
+        return org.glavo.oruto.widgets.SkinDrawing.label(c, text, size, weight);
     }
 
     /// Reserves approximate inline advance when no font chain is installed.
     static float advance(ThemedControl<?> c, @Nullable TextLayoutResult text, String fallback) {
-        if (text == null) return 7f * fallback.length();
-        return c.isVerticalWriting() ? text.extent().height() : text.extent().width();
+        return org.glavo.oruto.widgets.SkinDrawing.advance(c, text, fallback);
     }
 
     /// Paints a shaped label centered on both axes.
     static void centered(Canvas canvas, Rect b, @Nullable TextLayoutResult text, Color ink) {
-        if (text != null) {
-            canvas.drawGlyphRuns(text.glyphRuns(), b.centerX() - text.extent().width() / 2f,
-                    b.centerY() - text.extent().height() / 2f, Brush.solid(ink));
-        }
+        org.glavo.oruto.widgets.SkinDrawing.centered(canvas, b, text, ink);
     }
 
     /// Paints a shaped label starting at its logical inline start.
     static void text(ThemedControl<?> c, Canvas canvas, Rect b, float start,
                      @Nullable TextLayoutResult text, Color ink) {
-        if (text != null) {
-            centered(canvas, slot(c, b, start, advance(c, text, ""), thickness(c, b)), text, ink);
-        }
+        org.glavo.oruto.widgets.SkinDrawing.text(c, canvas, b, start, text, ink);
     }
 
     /// Combined inline span for a label plus optional leading/trailing icons separated by 8dp gaps.
     static float span(float label, @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge) {
-        int icons = (leading == null ? 0 : 1) + (trailing == null ? 0 : 1);
-        return label + icons * edge + 8f * Math.max(0, icons - (label == 0f ? 1 : 0));
+        return org.glavo.oruto.widgets.SkinDrawing.span(label, leading, trailing, edge, 8f);
     }
 
     /// Centers and clips a command label alongside optional logical leading and trailing icons.
     static void content(ThemedControl<?> c, Canvas canvas, Rect box, @Nullable TextLayoutResult label,
                         @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge, Color ink) {
-        if (box.isEmpty()) return;
-        float width = span(advance(c, label, ""), leading, trailing, edge);
-        float start = (length(c, box) - width) / 2f;
-        canvas.withClip(box, clip -> {
-            if (leading != null) {
-                VectorIcons.paint(clip, leading, slot(c, box, start, edge, edge), ink, 1.8f);
-            }
-            text(c, clip, box, start + (leading == null ? 0f : edge + 8f), label, ink);
-            if (trailing != null) {
-                VectorIcons.paint(clip, trailing, slot(c, box, start + width - edge, edge, edge), ink, 1.8f);
-            }
-        });
+        org.glavo.oruto.widgets.SkinDrawing.content(c, canvas, box, label, leading, trailing, edge, 8f, 1.8f, ink);
     }
 
     /// Caps a uniform corner radius to half the shorter rectangle side.
     static RoundedRect rounded(Rect b, float radius) {
-        return RoundedRect.of(b, CornerRadii.all(Math.max(0f, Math.min(radius, Math.min(b.width(), b.height()) / 2f))));
+        return org.glavo.oruto.widgets.SkinDrawing.rounded(b, radius);
     }
 
     /// Strokes entirely inside the silhouette bounds with uniform corner radius.
     static void border(Canvas canvas, Rect b, float radius, float width, Color color) {
-        border(canvas, b, CornerRadii.all(radius), width, color);
+        org.glavo.oruto.widgets.SkinDrawing.border(canvas, b, radius, width, color);
     }
 
     /// Strokes entirely inside the silhouette bounds while preserving per-corner radii.
     static void border(Canvas canvas, Rect b, CornerRadii radii, float width, Color color) {
-        if (width <= 0f) return;
-        var inset = b.inset(width / 2f, width / 2f);
-        if (!inset.isEmpty()) {
-            float half = width / 2f;
-            float maxR = Math.min(inset.width(), inset.height()) / 2f;
-            var inner = new CornerRadii(
-                    Math.min(maxR, Math.max(0f, radii.topLeft() - half)),
-                    Math.min(maxR, Math.max(0f, radii.topRight() - half)),
-                    Math.min(maxR, Math.max(0f, radii.bottomRight() - half)),
-                    Math.min(maxR, Math.max(0f, radii.bottomLeft() - half)));
-            canvas.strokeRoundedRect(RoundedRect.of(inset, inner), width, Brush.solid(color));
-        }
+        org.glavo.oruto.widgets.SkinDrawing.border(canvas, b, radii, width, color);
     }
 
     /// Returns a copy of `color` with replaced alpha.
     static Color withAlpha(Color color, float alpha) {
-        return M3StateLayer.overlayColor(color, alpha);
-    }
-
-    /// Checks whether `c` or any ancestor widget is disabled.
-    private static boolean isEffectivelyDisabled(Control<?, ?> c) {
-        for (@Nullable Widget node = c; node != null; node = node.parent()) {
-            if (node.isDisabled()) return true;
-        }
-        return false;
+        return org.glavo.oruto.theme.ThemeContrast.withAlpha(color, alpha);
     }
 
     /// Paints a 3dp MD3 outer focus indicator ring on `FOCUS_VISIBLE`, constrained inside `clip`.
@@ -185,23 +142,8 @@ final class M3Drawing {
     /// Paints a 3dp MD3 outer focus indicator ring preserving sharp `0f` corners and per-corner radii.
     static void outerFocusRing(Control<?, ?> c, Canvas canvas, Rect clip, Rect box, CornerRadii radii,
                                @Nullable PartId part, Material3Tokens tokens) {
-        if (isEffectivelyDisabled(c) || (part != null && c.isPartDisabled(part))) return;
-        int mask = part == null ? c.pseudoStateMask() : c.partPseudoStateMask(part);
-        if ((mask & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
-        float ringWidth = 3f;
-        float gap = 2f;
-        float room = Math.min(Math.min(box.x() - clip.x(), clip.maxX() - box.maxX()),
-                Math.min(box.y() - clip.y(), clip.maxY() - box.maxY()));
-        float expansion = Math.clamp(room, 0f, ringWidth + gap);
-        var outer = box.outset(expansion, expansion).intersect(clip);
-        if (outer.isEmpty()) return;
-        float maxR = Math.min(outer.width(), outer.height()) / 2f;
-        var outerRadii = new CornerRadii(
-                radii.topLeft() > 0f ? Math.min(maxR, radii.topLeft() + expansion) : 0f,
-                radii.topRight() > 0f ? Math.min(maxR, radii.topRight() + expansion) : 0f,
-                radii.bottomRight() > 0f ? Math.min(maxR, radii.bottomRight() + expansion) : 0f,
-                radii.bottomLeft() > 0f ? Math.min(maxR, radii.bottomLeft() + expansion) : 0f);
-        border(canvas, outer, outerRadii, ringWidth, tokens.colors().secondary());
+        org.glavo.oruto.widgets.SkinDrawing.outerFocusRing(c, canvas, clip, box, radii, part,
+                3f, 2f, tokens.colors().secondary());
     }
 
     /// Paints a 3dp MD3 inner focus indicator ring inside `box` on `FOCUS_VISIBLE` when enabled.
@@ -213,10 +155,8 @@ final class M3Drawing {
     /// Paints a 3dp MD3 inner focus indicator ring preserving per-corner radii inside `box`.
     static void innerFocusRing(Control<?, ?> c, Canvas canvas, Rect box, CornerRadii radii,
                                @Nullable PartId part, Material3Tokens tokens) {
-        if (isEffectivelyDisabled(c) || (part != null && c.isPartDisabled(part))) return;
-        int mask = part == null ? c.pseudoStateMask() : c.partPseudoStateMask(part);
-        if ((mask & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
-        border(canvas, box, radii, 3f, tokens.colors().secondary());
+        org.glavo.oruto.widgets.SkinDrawing.innerFocusRing(c, canvas, box, radii, part,
+                3f, tokens.colors().secondary());
     }
 
     /// Maps semantic widget tone onto MD3 palette colors.
@@ -304,8 +244,6 @@ final class M3Drawing {
 
     /// Chooses readable foreground ink on top of an opaque solid badge fill.
     static Color onSolid(Color fill) {
-        var linear = fill.toLinearSRGB();
-        return 0.2126 * linear.c0() + 0.7152 * linear.c1() + 0.0722 * linear.c2() > 0.179
-                ? Color.BLACK : Color.WHITE;
+        return org.glavo.oruto.theme.ThemeContrast.pickOnColor(fill);
     }
 }

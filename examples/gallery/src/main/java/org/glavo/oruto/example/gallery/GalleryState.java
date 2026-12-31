@@ -1,6 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.theme.material3.component.M3BottomSheet;
+import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
 import org.glavo.oruto.base.color.Color;
@@ -292,8 +292,8 @@ final class GalleryState {
     final Signal<Spectrum2Accent> s2Accent = Signal.of(Spectrum2Accent.BLUE);
     /// Window-modal catalog confirmation.
     final BooleanSignal m3DialogOpen = Signal.ofBoolean(false);
-    /// Requested position of the catalog's modal sheet.
-    final Signal<M3BottomSheet.Detent> m3SheetDetent = Signal.of(M3BottomSheet.Detent.HIDDEN);
+    /// Requested position of the catalog's modal sheet (`null` while hidden).
+    final Signal<@Nullable PresentationDetent> m3SheetDetent = Signal.of(null);
     /// Current floating notification, empty while hidden.
     final Signal<String> m3SnackbarMessage = Signal.of("");
 

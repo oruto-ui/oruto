@@ -378,6 +378,8 @@ public final class SheetWidget extends ContainerWidget {
             return;
         }
         heightSpring.snap(currentHeight);
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
         heightSpring.animateTo(this, clamped, springSpec);
     }
 

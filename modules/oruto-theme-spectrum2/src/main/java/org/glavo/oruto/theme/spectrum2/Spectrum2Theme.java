@@ -18,32 +18,31 @@ public final class Spectrum2Theme {
             Shadow.outer(0, 4, 10, Color.argb8(0x33000000)),
             Shadow.outer(0, 8, 24, Color.argb8(0x47000000)), 12, 14, 16, 18);
 
-    /// Exact-type registrations shared across all appearance and accent changes.
+    /// Exact-type registrations shared across all 20 control types and appearance presets.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, S2ActionButtonSkin::new)
             .with(IconButtonWidget.class, S2IconButtonSkin::new)
+            .with(org.glavo.oruto.core.control.Button.class, S2CoreButtonSkin::new)
             .with(CheckboxWidget.class, S2CheckboxSkin::new)
-            .with(Spectrum2Theme.<RadioGroupWidget<Object>>typed(RadioGroupWidget.class), S2RadioGroupSkin::new)
+            .withRaw(RadioGroupWidget.class, S2RadioGroupSkin::new)
             .with(ToggleSwitchWidget.class, S2ToggleSwitchSkin::new)
             .with(SliderWidget.class, S2SliderSkin::new)
+            .with(org.glavo.oruto.core.control.RangeSlider.class, S2RangeSliderSkin::new)
             .with(ProgressBarWidget.class, S2ProgressBarSkin::new)
             .with(SpinnerWidget.class, S2SpinnerSkin::new)
-            .with(Spectrum2Theme.<SegmentedControlWidget<Object>>typed(SegmentedControlWidget.class), S2SegmentedControlSkin::new)
-            .with(Spectrum2Theme.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), S2TabsBarSkin::new)
+            .with(org.glavo.oruto.core.control.TextInput.class, S2TextInputSkin::new)
+            .withBase(MultilineEditorControl.class, S2TextEditorSkin::new)
+            .withRaw(SegmentedControlWidget.class, S2SegmentedControlSkin::new)
+            .withRaw(TabsWidget.Bar.class, S2TabsBarSkin::new)
             .with(BadgeWidget.class, S2BadgeSkin::new)
             .with(TagWidget.class, S2TagSkin::new)
-            .with(Spectrum2Theme.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), S2PopupChoiceSkin::new)
+            .withRaw(ComboBoxWidget.class, S2PopupChoiceSkin::new)
             .with(MenuWidget.class, S2PopupChoiceSkin<MenuWidget>::new)
-            .with(ScrollBarWidget.class, S2ScrollBarSkin::new);
+            .with(ScrollBarWidget.class, S2ScrollBarSkin::new)
+            .with(ButtonMatrixWidget.class, S2ButtonMatrixSkin::new);
 
     /// Factories only.
     private Spectrum2Theme() {}
-
-    /// Restores the erased type argument for skins that never depend on the model's value type.
-    @SuppressWarnings("unchecked")
-    private static <C extends ThemedControl<?>> Class<C> typed(Class<? super C> type) {
-        return (Class<C>) type;
-    }
 
     /// The shared control skin factories.
     public static SkinRegistry skins() { return SKINS; }
@@ -78,6 +77,19 @@ public final class Spectrum2Theme {
     /// Forced colors with a yellow focus indicator.
     public static Theme highContrast() {
         return of(Spectrum2Appearance.HIGH_CONTRAST, Spectrum2Accent.BLUE, Density.COMFORTABLE);
+    }
+
+    /// Resolves the best Spectrum 2 theme for {@code appearance}, honoring high-contrast and dark mode.
+    public static Theme resolve(org.glavo.oruto.spi.host.SystemAppearance appearance) {
+        Objects.requireNonNull(appearance, "appearance");
+        if (appearance.highContrast()) return highContrast();
+        return appearance.colorScheme() == org.glavo.oruto.spi.host.ColorScheme.DARK ? dark() : light();
+    }
+
+    /// Resolves the best Spectrum 2 theme from {@code env}'s active system appearance.
+    public static Theme systemDynamic(org.glavo.oruto.core.environment.Environment env) {
+        Objects.requireNonNull(env, "env");
+        return resolve(env.get(org.glavo.oruto.core.environment.Environment.SYSTEM_APPEARANCE));
     }
 
     /// Creates a theme retaining its accent across host appearance changes. Darkest presets

@@ -31,6 +31,13 @@ public final class SkinRegistry implements ControlSkinProvider {
         return new SkinRegistry(copy);
     }
 
+    /// Installs a presentation factory for a raw generic control class without requiring unchecked cast helpers.
+    public SkinRegistry withRaw(Class<?> type, Supplier<? extends ControlSkin<?>> factory) {
+        var copy = new HashMap<>(factories);
+        copy.put(Objects.requireNonNull(type, "type"), Objects.requireNonNull(factory, "factory"));
+        return new SkinRegistry(copy);
+    }
+
     /// Installs a shared fallback skin factory keyed by a base class or behavioral contract interface
     /// returned from {@link Control#skinRegistrationType()}.
     public SkinRegistry withBase(Class<?> type, Supplier<? extends ControlSkin<Control<?, ?>>> factory) {

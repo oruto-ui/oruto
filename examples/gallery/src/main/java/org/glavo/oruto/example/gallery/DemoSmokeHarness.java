@@ -1,6 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.theme.material3.component.M3BottomSheet;
+import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
@@ -291,12 +291,12 @@ final class DemoSmokeHarness {
         session.commit();
         ui.runEventBatch(() -> {
             state.m3DialogOpen.set(false);
-            state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL);
+            state.m3SheetDetent.set(PresentationDetent.MEDIUM);
         });
         session.commit();
         session.commit();
         ui.runEventBatch(() -> {
-            state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN);
+            state.m3SheetDetent.set(null);
             state.m3SnackbarMessage.set("Saved");
         });
         session.commit();

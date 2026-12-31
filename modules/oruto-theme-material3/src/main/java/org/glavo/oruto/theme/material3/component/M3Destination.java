@@ -51,7 +51,7 @@ final class M3Destination extends Component implements HoverBoundary {
     /// Rail destinations use a narrower pill and vertical traversal.
     private final boolean rail;
     /// Label policy.
-    private final M3NavigationRail.LabelBehavior behavior;
+    private final M3NavigationRailWidget.LabelBehavior behavior;
     /// Fixed, independently centered icon and badge stack.
     private final PillHost pill = new PillHost();
     /// Destination metadata.
@@ -70,7 +70,7 @@ final class M3Destination extends Component implements HoverBoundary {
     private final BooleanSignal pressed = Signal.ofBoolean(false);
 
     /// Constructs one bottom navigation tab.
-    M3Destination(M3NavigationItem item, boolean rail, M3NavigationRail.LabelBehavior behavior, ReadableSignal<Boolean> selected,
+    M3Destination(M3NavigationItem item, boolean rail, M3NavigationRailWidget.LabelBehavior behavior, ReadableSignal<Boolean> selected,
            Runnable activate, Consumer<Integer> moveFocus) {
         this.item = item;
         this.rail = rail;
@@ -197,14 +197,14 @@ final class M3Destination extends Component implements HoverBoundary {
 
         var col = ColumnWidget.create().gap(4f).mainAxisAlignment(MainAxisAlignment.CENTER)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
-        if (behavior != M3NavigationRail.LabelBehavior.NONE) {
+        if (behavior != M3NavigationRailWidget.LabelBehavior.NONE) {
             var label = TextWidget.of(item.label()).maxLines(1);
             var weight = Material3MotionScheme.springDriver();
             M3Typography.apply(label, Material3TypeScale::labelMedium);
             label.style(s -> s
                     .bind(StyleKey.FONT_WEIGHT, () -> 500f + 200f * weight.bind(this, selected.get() ? 1f : 0f,
                             Material3Tokens.from(environment()).motion().fastEffects()))
-                    .bind(StyleKey.OPACITY, () -> behavior == M3NavigationRail.LabelBehavior.ALL || selected.get() ? 1f : 0f)
+                    .bind(StyleKey.OPACITY, () -> behavior == M3NavigationRailWidget.LabelBehavior.ALL || selected.get() ? 1f : 0f)
                     .bind(StyleKey.FOREGROUND, () -> {
                         var tokens = Material3Tokens.from(environment());
                         var colors = tokens.colors();
@@ -271,7 +271,7 @@ final class M3Destination extends Component implements HoverBoundary {
         /// Centers the icon first, then offsets the badge from the same center (RTL mirrored).
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             boolean expressive = Material3Tokens.from(environment()).motion().expressive();
-            boolean circularRail = rail && behavior == M3NavigationRail.LabelBehavior.NONE;
+            boolean circularRail = rail && behavior == M3NavigationRailWidget.LabelBehavior.NONE;
             float pillW = circularRail ? 56f : rail ? 56f : (expressive ? 56f : 64f);
             float pillH = circularRail ? 56f : 32f;
             var size = limits.constrain(new Size(pillW, pillH));
@@ -307,7 +307,7 @@ final class M3Destination extends Component implements HoverBoundary {
             int mask = M3Destination.this.pseudoStateMask();
             boolean focused = (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             var ink = tokens.motion().expressive() ? colors.onSecondaryContainer() : colors.onSurface();
-            M3Fab.paintStateAndRipple(this, canvas, bounds, shape, ink,
+            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, ink,
                     hovered.peek(), focused, pressed.peek(), layer, ripple, tokens);
             M3Typography.innerFocusRing(M3Destination.this, canvas, bounds, CornerRadii.all(r));
         }

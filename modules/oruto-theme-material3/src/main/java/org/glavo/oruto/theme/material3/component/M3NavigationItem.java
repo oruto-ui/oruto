@@ -5,7 +5,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable destination descriptor shared by `M3NavigationBar`, `M3NavigationRail`, and `M3NavigationDrawer`.
+/// Immutable destination descriptor shared by `M3NavigationBarWidget`, `M3NavigationRailWidget`, and `M3NavigationDrawerWidget`.
 @NotNullByDefault
 public record M3NavigationItem(
         String id,

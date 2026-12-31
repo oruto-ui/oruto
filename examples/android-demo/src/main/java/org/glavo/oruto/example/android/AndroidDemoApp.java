@@ -40,13 +40,14 @@ import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
-import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffold;
-import org.glavo.oruto.theme.material3.component.M3BottomSheet;
-import org.glavo.oruto.theme.material3.component.M3Card;
-import org.glavo.oruto.theme.material3.component.M3Fab;
-import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffoldWidget;
+import org.glavo.oruto.theme.material3.component.M3BottomSheetWidget;
+import org.glavo.oruto.theme.material3.component.M3CardWidget;
+import org.glavo.oruto.theme.material3.component.M3FabWidget;
+import org.glavo.oruto.theme.material3.component.M3ListItemWidget;
 import org.glavo.oruto.theme.material3.component.M3NavigationItem;
-import org.glavo.oruto.theme.material3.component.M3TopAppBar;
+import org.glavo.oruto.theme.material3.component.M3TopAppBarWidget;
+import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.Tone;
@@ -134,7 +135,7 @@ public final class AndroidDemoApp {
     private record DemoShellView(AppContext app, Signal<DemoTab> activeTab) implements View {
         @Override
         public WidgetSource build(BuildContext cx) {
-            var sheetDetent = Signal.of(M3BottomSheet.Detent.HIDDEN);
+            var sheetDetent = Signal.<@Nullable PresentationDetent>of(null);
             var pinchScale = Signal.ofFloat(1f);
             var pinchAngleDeg = Signal.ofFloat(0f);
             var springExpanded = Signal.ofBoolean(false);
@@ -143,7 +144,7 @@ public final class AndroidDemoApp {
             var cards = Signal.of(FEED_CARDS);
 
             // Track the active M3 bottom sheet so system Back dismisses it before switching tabs.
-            var sheetRef = new @Nullable M3BottomSheet[1];
+            var sheetRef = new @Nullable M3BottomSheetWidget[1];
             app.setBackHandler(() -> {
                 var sheet = sheetRef[0];
                 if (sheet != null && sheet.handleBack()) {
@@ -192,7 +193,7 @@ public final class AndroidDemoApp {
                         case TEXT -> new TextTabView(singleLineText);
                         case DIAGNOSTICS -> new DiagnosticsTabView(app);
                     }),
-                    () -> sheetDetent.set(M3BottomSheet.Detent.PARTIAL));
+                    () -> sheetDetent.set(PresentationDetent.MEDIUM));
             var sheetSpec = new SheetOverlaySpec(quickSheetContent, sheetDetent, sheetRef);
 
             return Stack.of(scaffoldSpec, sheetSpec);
@@ -201,7 +202,7 @@ public final class AndroidDemoApp {
 
     /// Modal bottom sheet content for quick theme toggles and active HCT seed inspection.
     @NotNullByDefault
-    private record QuickSheetView(AppContext app, Signal<M3BottomSheet.Detent> sheetDetent) implements View {
+    private record QuickSheetView(AppContext app, Signal<@Nullable PresentationDetent> sheetDetent) implements View {
         @Override
         public WidgetSource build(BuildContext cx) {
             var env = cx.environment();
@@ -213,7 +214,7 @@ public final class AndroidDemoApp {
                         : ThemeAppearance.DARK;
                 app.theme().set(current.withAppearance(next));
             });
-            var closeBtn = ActionButton.of("Close", () -> sheetDetent.set(M3BottomSheet.Detent.HIDDEN));
+            var closeBtn = ActionButton.of("Close", () -> sheetDetent.set(null));
             return Flex.column(
                     Text.of("Material You Quick Actions")
                             .fontSize(18f)
@@ -349,15 +350,15 @@ public final class AndroidDemoApp {
     ) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            return new M3AdaptiveNavigationScaffold(
+            return new M3AdaptiveNavigationScaffoldWidget(
                     AndroidDemoApp::buildNavItems,
                     selectedId,
                     onSelect,
                     () -> bodyFactory.get().materialize())
-                    .topBar(() -> M3TopAppBar.of("Oruto Material 3"))
+                    .topBar(() -> M3TopAppBarWidget.of("Oruto Material 3"))
                     .fab(() -> {
                         var plus = TextWidgetWithTheme();
-                        return M3Fab.of(plus, "Quick actions", onFabClick);
+                        return M3FabWidget.of(plus, "Quick actions", onFabClick);
                     });
         }
 
@@ -374,12 +375,12 @@ public final class AndroidDemoApp {
     @NotNullByDefault
     private record SheetOverlaySpec(
             WidgetSpec content,
-            Signal<M3BottomSheet.Detent> detent,
-            @Nullable M3BottomSheet[] sheetRef
+            Signal<@Nullable PresentationDetent> detent,
+            @Nullable M3BottomSheetWidget[] sheetRef
     ) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            var sheet = M3BottomSheet.modal(content.materialize(), detent, detent::set);
+            var sheet = M3BottomSheetWidget.modal(content.materialize(), detent, detent::set);
             sheetRef[0] = sheet;
             return sheet;
         }
@@ -419,56 +420,56 @@ public final class AndroidDemoApp {
     private record M3ElevatedCardSpec(WidgetSpec child) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            return M3Card.elevated(child.materialize());
+            return M3CardWidget.elevated(child.materialize());
         }
     }
 
-    /// Leaf spec for an outlined `M3Card`.
+    /// Leaf spec for an outlined `M3CardWidget`.
     @NotNullByDefault
     private record M3OutlinedCardSpec(WidgetSpec child) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            return M3Card.outlined(child.materialize());
+            return M3CardWidget.outlined(child.materialize());
         }
     }
 
-    /// Leaf spec for a filled `M3Card` with an attached multi-touch scale gesture recognizer.
+    /// Leaf spec for a filled `M3CardWidget` with an attached multi-touch scale gesture recognizer.
     @NotNullByDefault
     private record GestureCardSpec(WidgetSpec child, ScaleGestureRecognizer recognizer) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            var card = M3Card.filled(child.materialize());
+            var card = M3CardWidget.filled(child.materialize());
             card.addGestureRecognizer(recognizer);
             return card;
         }
     }
 
-    /// Leaf spec wrapping `M3ListItem` for a feed card row.
+    /// Leaf spec wrapping `M3ListItemWidget` for a feed card row.
     @NotNullByDefault
     private record M3FeedCardItem(String title, String detail) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            return M3ListItem.of(title).supporting(detail);
+            return M3ListItemWidget.of(title).supporting(detail);
         }
     }
 
-    /// Leaf spec wrapping `M3ListItem` for the quick-actions active seed readout.
+    /// Leaf spec wrapping `M3ListItemWidget` for the quick-actions active seed readout.
     @NotNullByDefault
     private record M3SeedListItem(ReadableSignal<String> seedHex) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            return M3ListItem.of("Active Seed Color")
+            return M3ListItemWidget.of("Active Seed Color")
                     .supporting("Updates automatically from Android wallpaper or OS accent.")
                     .trailing(Text.of(seedHex).materialize());
         }
     }
 
-    /// Leaf spec wrapping a diagnostic `M3ListItem` with a trailing declarative widget.
+    /// Leaf spec wrapping a diagnostic `M3ListItemWidget` with a trailing declarative widget.
     @NotNullByDefault
     private record M3DiagRowSpec(String label, WidgetSpec trailing) implements WidgetSpec {
         @Override
         public Widget materialize() {
-            return M3ListItem.of(label).trailing(trailing.materialize()).divider(true);
+            return M3ListItemWidget.of(label).trailing(trailing.materialize()).divider(true);
         }
     }
 
