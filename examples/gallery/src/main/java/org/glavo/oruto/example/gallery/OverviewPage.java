@@ -339,7 +339,6 @@ final class OverviewPage {
             super.onMount();
             runtime().addTicker(mountScope(), this);
             watchPaint(() -> {
-                state.heroPhase.get();
                 reducedMotion = environment().get(Environment.REDUCED_MOTION);
                 if (!state.heroAnimating.get() || reducedMotion) {
                     lastNanos = 0L;
