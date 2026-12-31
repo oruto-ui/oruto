@@ -2,6 +2,7 @@ package org.glavo.oruto.core.widgets;
 
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
@@ -159,7 +160,15 @@ public final class BoxWidget extends ContainerWidget {
         @Nullable CornerRadii next = computeInnerCornerRadii();
         if (!Objects.equals(lastPropagatedRadii, next)) {
             lastPropagatedRadii = next;
-            refreshChildEnvironment();
+            if (runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION) {
+                // Defer environment revision bump past reactive propagation to avoid phase violations.
+                var guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive()) refreshChildEnvironment();
+                });
+            } else {
+                refreshChildEnvironment();
+            }
         }
     }
 

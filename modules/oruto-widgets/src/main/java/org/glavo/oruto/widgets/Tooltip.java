@@ -20,35 +20,45 @@ public final class Tooltip extends AbstractWidgetSpec<Tooltip> {
     private final @Nullable ReadableSignal<String> textSignal;
     /// Optional flag to show keyboard accelerator hint.
     private final @Nullable Boolean showAccelerator;
+    /// Optional preferred tooltip placement.
+    private final @Nullable TooltipPlacement placement;
 
     /// Full immutable constructor.
     private Tooltip(WidgetModifiers modifiers, WidgetSpec target, String text,
-                        @Nullable ReadableSignal<String> textSignal, @Nullable Boolean showAccelerator) {
+                        @Nullable ReadableSignal<String> textSignal, @Nullable Boolean showAccelerator,
+                        @Nullable TooltipPlacement placement) {
         super(modifiers);
         this.target = Objects.requireNonNull(target, "target");
         this.text = text;
         this.textSignal = textSignal;
         this.showAccelerator = showAccelerator;
+        this.placement = placement;
     }
 
     /// Creates a tooltip spec with static text.
     public static Tooltip of(WidgetSpec target, String text) {
-        return new Tooltip(WidgetModifiers.EMPTY, target, Objects.requireNonNull(text, "text"), null, null);
+        return new Tooltip(WidgetModifiers.EMPTY, target, Objects.requireNonNull(text, "text"), null, null, null);
     }
 
     /// Creates a tooltip spec with reactive text.
     public static Tooltip of(WidgetSpec target, ReadableSignal<String> text) {
-        return new Tooltip(WidgetModifiers.EMPTY, target, "", Objects.requireNonNull(text, "text"), null);
+        return new Tooltip(WidgetModifiers.EMPTY, target, "", Objects.requireNonNull(text, "text"), null, null);
     }
 
     @Override
     protected Tooltip withModifiers(WidgetModifiers next) {
-        return new Tooltip(next, target, text, textSignal, showAccelerator);
+        return new Tooltip(next, target, text, textSignal, showAccelerator, placement);
     }
 
     /// Returns a copy toggling accelerator hint display.
     public Tooltip showAccelerator(boolean enabled) {
-        return new Tooltip(modifiers, target, text, textSignal, enabled);
+        return new Tooltip(modifiers, target, text, textSignal, enabled, placement);
+    }
+
+    /// Returns a copy setting the preferred tooltip {@code placement}.
+    public Tooltip placement(TooltipPlacement placement) {
+        return new Tooltip(modifiers, target, text, textSignal, showAccelerator,
+                Objects.requireNonNull(placement, "placement"));
     }
 
     @Override
@@ -57,6 +67,7 @@ public final class Tooltip extends AbstractWidgetSpec<Tooltip> {
                 ? TooltipWidget.of(target.materialize(), textSignal::get)
                 : TooltipWidget.of(target.materialize(), text);
         if (showAccelerator != null) tooltip.showAccelerator(showAccelerator);
+        if (placement != null) tooltip.placement(placement);
         return tooltip;
     }
 }

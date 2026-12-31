@@ -4,6 +4,8 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
@@ -13,6 +15,14 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class StyleSheet {
     /// No local overrides.
     public static final StyleSheet EMPTY = new StyleSheet(List.of(), Map.of(), Map.of());
+
+    /// Builds an immutable stylesheet from the declarations applied by {@code configurer}.
+    public static StyleSheet of(Consumer<StyleBuilder> configurer) {
+        Objects.requireNonNull(configurer, "configurer");
+        var builder = new StyleBuilder();
+        configurer.accept(builder);
+        return builder.build();
+    }
     /// Defaults used when there is no inherited or local value.
     public static final EnvironmentKey<StyleSheet> THEME = EnvironmentKey.of(() -> EMPTY);
     /// Highest-priority overrides when high contrast is enabled.

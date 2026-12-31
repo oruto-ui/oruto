@@ -42,6 +42,14 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> builder;
     /// Estimated item extent along the vertical axis.
     private final float estimatedItemExtent;
+    /// Minimum item extent for variable-height rows.
+    private final float minItemExtent;
+    /// Maximum item extent for variable-height rows.
+    private final float maxItemExtent;
+    /// Overscan pixel buffer beyond viewport bounds.
+    private final int overscan;
+    /// Anchor gravity controlling whether content pins to start or end.
+    private final AnchorGravity anchorGravity;
     /// Optional vertical scroll controller.
     private final @Nullable ScrollController controller;
     /// Registered geometry observers.
@@ -54,6 +62,10 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
             Function<? super T, ?> keyOf,
             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> builder,
             float estimatedItemExtent,
+            float minItemExtent,
+            float maxItemExtent,
+            int overscan,
+            AnchorGravity anchorGravity,
             @Nullable ScrollController controller,
             @Unmodifiable List<GeometryObserver<?>> geometryObservers
     ) {
@@ -62,6 +74,10 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
         this.keyOf = Objects.requireNonNull(keyOf, "keyOf");
         this.builder = Objects.requireNonNull(builder, "builder");
         this.estimatedItemExtent = estimatedItemExtent;
+        this.minItemExtent = minItemExtent;
+        this.maxItemExtent = maxItemExtent;
+        this.overscan = overscan;
+        this.anchorGravity = Objects.requireNonNull(anchorGravity, "anchorGravity");
         this.controller = controller;
         this.geometryObservers = geometryObservers;
     }
@@ -72,7 +88,8 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
                                             Function<? super T, ? extends WidgetSpec> itemBuilder) {
         Objects.requireNonNull(itemBuilder, "itemBuilder");
         return new VirtualList<>(WidgetModifiers.EMPTY, items, keyOf,
-                (sig, _) -> itemBuilder.apply(sig.peek()), DEFAULT_ITEM_EXTENT, null, List.of());
+                (sig, _) -> itemBuilder.apply(sig.peek()), DEFAULT_ITEM_EXTENT,
+                DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, 0, AnchorGravity.START, null, List.of());
     }
 
     /// Creates a virtual list spec receiving live item and index signals per row slot.
@@ -80,7 +97,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
                                             Function<? super T, ?> keyOf,
                                             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
         return new VirtualList<>(WidgetModifiers.EMPTY, items, keyOf, itemBuilder,
-                DEFAULT_ITEM_EXTENT, null, List.of());
+                DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, 0, AnchorGravity.START, null, List.of());
     }
 
     /// Creates a virtual list spec backed by a {@link ListDeltaSource}.
@@ -89,22 +106,44 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
                                             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
         return new VirtualList<>(WidgetModifiers.EMPTY,
                 Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
-                keyOf, itemBuilder, DEFAULT_ITEM_EXTENT, null, List.of());
+                keyOf, itemBuilder, DEFAULT_ITEM_EXTENT,
+                DEFAULT_ITEM_EXTENT, DEFAULT_ITEM_EXTENT, 0, AnchorGravity.START, null, List.of());
     }
 
     @Override
     protected VirtualList<T> withModifiers(WidgetModifiers next) {
-        return new VirtualList<>(next, items, keyOf, builder, estimatedItemExtent, controller, geometryObservers);
+        return new VirtualList<>(next, items, keyOf, builder, estimatedItemExtent,
+                minItemExtent, maxItemExtent, overscan, anchorGravity, controller, geometryObservers);
     }
 
     /// Returns a copy with updated estimated row height.
     public VirtualList<T> estimatedItemExtent(float extent) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, extent, controller, geometryObservers);
+        return new VirtualList<>(modifiers, items, keyOf, builder, extent,
+                extent, extent, overscan, anchorGravity, controller, geometryObservers);
+    }
+
+    /// Returns a copy configuring variable row extent bounds and overscan buffer.
+    public VirtualList<T> extentRange(float minExtent, float maxExtent) {
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+                minExtent, maxExtent, overscan, anchorGravity, controller, geometryObservers);
+    }
+
+    /// Returns a copy setting the overscan buffer in logical units.
+    public VirtualList<T> overscan(int overscan) {
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+                minItemExtent, maxItemExtent, overscan, anchorGravity, controller, geometryObservers);
+    }
+
+    /// Returns a copy setting the scroll anchor gravity.
+    public VirtualList<T> anchorGravity(AnchorGravity gravity) {
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+                minItemExtent, maxItemExtent, overscan, gravity, controller, geometryObservers);
     }
 
     /// Returns a copy binding a vertical {@link ScrollController}.
     public VirtualList<T> controller(@Nullable ScrollController controller) {
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent, controller, geometryObservers);
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+                minItemExtent, maxItemExtent, overscan, anchorGravity, controller, geometryObservers);
     }
 
     /// Returns a copy registering a deduplicated scroll-geometry observer.
@@ -112,13 +151,18 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
                                                          BiConsumer<U, U> onChange) {
         var next = new ArrayList<GeometryObserver<?>>(geometryObservers);
         next.add(new GeometryObserver<>(Objects.requireNonNull(transform), Objects.requireNonNull(onChange)));
-        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent, controller, List.copyOf(next));
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent,
+                minItemExtent, maxItemExtent, overscan, anchorGravity, controller, List.copyOf(next));
     }
 
     @Override
     protected Widget createWidget() {
-        var list = VirtualListWidget.of(items, keyOf,
-                (sig, idx) -> builder.apply(sig, idx).materialize(), estimatedItemExtent);
+        var list = (minItemExtent != maxItemExtent || overscan != 0 || anchorGravity != AnchorGravity.START)
+                ? new VirtualListWidget<>(items, keyOf,
+                        (sig, idx) -> builder.apply(sig, idx).materialize(),
+                        minItemExtent, maxItemExtent, overscan, anchorGravity)
+                : VirtualListWidget.of(items, keyOf,
+                        (sig, idx) -> builder.apply(sig, idx).materialize(), estimatedItemExtent);
         if (controller != null) list.controller(controller);
         for (var observer : geometryObservers) observer.attach(list);
         return list;
