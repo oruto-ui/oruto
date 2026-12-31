@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public sealed interface Trace permits LineTrace, AreaTrace, ScatterTrace, BarTrace,
         CandlestickTrace, HeatmapTrace, HistogramTrace, BoxPlotTrace,
-        WaterfallTrace, ContourTrace {
+        WaterfallTrace, ContourTrace, SweepTrace {
     /// Stable identifier used for legend toggling, isolation, and state preservation.
     String id();
 

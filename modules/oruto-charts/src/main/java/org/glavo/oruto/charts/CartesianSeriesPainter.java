@@ -23,6 +23,7 @@ import org.glavo.oruto.charts.trace.LineInterpolation;
 import org.glavo.oruto.charts.trace.LineTrace;
 import org.glavo.oruto.charts.trace.MarkerShape;
 import org.glavo.oruto.charts.trace.ScatterTrace;
+import org.glavo.oruto.charts.trace.SweepTrace;
 import org.glavo.oruto.charts.trace.WaterfallTrace;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -62,6 +63,11 @@ final class CartesianSeriesPainter {
 
     /// Draws visible series in back-to-front order and records their vertex counts.
     static void paintSeries(Canvas plot, ChartLayout layout, ChartRenderer.PlotKey key) {
+        paintSeries(plot, layout, key, false);
+    }
+
+    /// Draws visible series, optionally omitting {@link SweepTrace} entries handled by bucketed caches.
+    static void paintSeries(Canvas plot, ChartLayout layout, ChartRenderer.PlotKey key, boolean skipSweep) {
         var model = key.model();
         var viewState = key.view();
         var palette = key.theme().palette();
@@ -116,6 +122,8 @@ final class CartesianSeriesPainter {
             if (viewState.hiddenTraceIds().contains(trace.id())) continue;
             if (trace instanceof HistogramTrace histTrace) {
                 renderedVertices += StatisticalSeriesPainter.paintHistogram(plot, layout, histTrace, model.colorOf(i), palette);
+            } else if (!skipSweep && trace instanceof SweepTrace sweepTrace) {
+                SweepTraceBucketCache.renderDirect(plot, sweepTrace, layout, model.colorOf(i));
             }
         }
 

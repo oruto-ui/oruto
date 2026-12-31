@@ -12,6 +12,7 @@ import org.glavo.oruto.charts.trace.BarTrace;
 import org.glavo.oruto.charts.trace.CandlestickTrace;
 import org.glavo.oruto.charts.trace.LineTrace;
 import org.glavo.oruto.charts.trace.ScatterTrace;
+import org.glavo.oruto.charts.trace.SweepTrace;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
@@ -37,6 +38,8 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.spi.surface.SoftwareRefreshHint;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.theme.Theme;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -118,6 +121,8 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
     private @Nullable ChartRenderer.Plot cachedPlot;
     /// Last reported stats signature to avoid spamming listeners with identical counts.
     private @Nullable ChartRenderStats lastReportedStats;
+    /// Refresh hint recommended for the most recent overlay paint on e-paper media.
+    private SoftwareRefreshHint lastRefreshHint = SoftwareRefreshHint.AUTO;
 
     /// Constructs a chart bound to a reactive plot model.
     private CartesianChartWidget(ReadableSignal<CartesianPlotModel> modelSource) {
@@ -303,12 +308,17 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
                 env.get(TextWidget.FONTS), env.get(Environment.LOCALE), view);
     }
 
-    /// Subscribes paint invalidation to model, theme, zoom, hover, and legend signals while mounted.
+    /// Subscribes paint invalidation to model, sweep series, theme, zoom, hover, and legend signals while mounted.
     @Override
     protected void onMount() {
         super.onMount();
         watchPaint(() -> {
-            modelSource.get();
+            var model = modelSource.get();
+            for (var trace : model.traces()) {
+                if (trace instanceof SweepTrace sweep) {
+                    sweep.series().revision().get();
+                }
+            }
             Theme.from(environment());
             xRangeSignal.get();
             yRangeSignal.get();
@@ -352,6 +362,16 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
         return cachedPlot == null ? null : cachedPlot.background();
     }
 
+    /// Returns the currently cached foreground axes DisplayList (for reuse verification).
+    public org.glavo.oruto.scene.@Nullable DisplayList cachedAxesList() {
+        return cachedPlot == null ? null : cachedPlot.axes();
+    }
+
+    /// Returns the software refresh hint suggested by the latest render pass (e.g. {@code FAST_PARTIAL} on e-paper sweep).
+    public SoftwareRefreshHint lastRefreshHint() {
+        return lastRefreshHint;
+    }
+
     /// Delegates vector rendering to {@link ChartRenderer} and caches the frame's {@link ChartLayout}.
     @Override
     public void paintOverlay(Canvas canvas, Rect area) {
@@ -381,6 +401,10 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
             cachedPlot = new ChartRenderer.Plot(key, cachedAutoRanges);
         }
         var layout = cachedPlot.draw(canvas, view, toolSignal.peek(), hoveredModeBarIndex, pointerInside);
+        lastRefreshHint = env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER
+                && cachedPlot.lastIncrementalSweepOnly()
+                ? SoftwareRefreshHint.FAST_PARTIAL
+                : SoftwareRefreshHint.AUTO;
         lastLayout = layout;
         if (naturalMarginsListener != null
                 && (Math.abs(layout.naturalLeftMargin - lastNaturalLeft) > 0.5f

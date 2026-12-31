@@ -10,6 +10,7 @@ import org.glavo.oruto.charts.scale.AxisSpec;
 import org.glavo.oruto.charts.scale.AxisTick;
 import org.glavo.oruto.charts.trace.ContourTrace;
 import org.glavo.oruto.charts.trace.HeatmapTrace;
+import org.glavo.oruto.charts.trace.SweepTrace;
 import org.glavo.oruto.charts.trace.Trace;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -66,7 +67,7 @@ public final class ChartRenderer {
                                   boolean pointerInsideChart) {
         var key = new PlotKey(model, area, theme, fonts, locale, viewState, showExportPDF);
         var interaction = new Interaction(viewState, activeTool, hoveredModeBarIndex, pointerInsideChart);
-        return paintPlot(canvas, canvas, key, null, interaction);
+        return paintPlot(canvas, canvas, key, null, interaction, false);
     }
 
     /// Pointer feedback and toolbar state drawn independently of the static viewport.
@@ -89,31 +90,67 @@ public final class ChartRenderer {
     static final class Plot {
         /// Layout and rendering inputs excluding pointer state.
         final PlotKey key;
-        /// Card, legend, clipped grid and traces.
+        /// Card, legend, clipped grid and static traces (excluding cached sweep traces).
         private final DisplayList background;
         /// Axis spines, labels and color bars above the crosshair.
         private DisplayList axes = DisplayList.EMPTY;
+        /// Per-trace bucketed DisplayList caches for visible {@link SweepTrace} instances.
+        private final List<SweepCacheEntry> sweepCaches;
         /// Geometry populated while recording the two layers.
         private @Nullable ChartLayout layout;
+        /// True when the latest draw only updated sweep buckets incrementally.
+        private boolean lastIncrementalSweepOnly;
+
+        /// Pairs a sweep bucket cache with its resolved trace color.
+        @NotNullByDefault
+        private record SweepCacheEntry(SweepTraceBucketCache cache, Color color) {}
 
         /// Records the static paths and glyphs once per viewport.
         Plot(PlotKey key, @Nullable CartesianPlotModel.AutoRanges auto) {
             this.key = key;
+            var caches = new ArrayList<SweepCacheEntry>();
+            var model = key.model();
+            for (int i = 0; i < model.traces().size(); i++) {
+                var trace = model.traces().get(i);
+                if (key.view().hiddenTraceIds().contains(trace.id())) continue;
+                if (trace instanceof SweepTrace sweep) {
+                    caches.add(new SweepCacheEntry(new SweepTraceBucketCache(sweep), model.colorOf(i)));
+                }
+            }
+            this.sweepCaches = List.copyOf(caches);
             background = DisplayList.record(back -> axes = DisplayList.record(front ->
-                    layout = paintPlot(back, front, key, auto, null)));
+                    layout = paintPlot(back, front, key, auto, null, !sweepCaches.isEmpty())));
         }
 
-        /// Returns the immutable cached background (card, legend, grid, traces) display list.
+        /// Returns the immutable cached background (card, legend, grid, static traces) display list.
         DisplayList background() {
             return background;
         }
 
-        /// Emits the cached layers with fresh pointer feedback, crosshair strips, and tool state as
+        /// Returns the immutable cached foreground axes display list.
+        DisplayList axes() {
+            return axes;
+        }
+
+        /// Reports whether the most recent {@link #draw} only refreshed sweep buckets incrementally.
+        boolean lastIncrementalSweepOnly() {
+            return lastIncrementalSweepOnly;
+        }
+
+        /// Emits the cached layers, bucketed sweep traces, fresh pointer feedback, and axes as
         /// separate child display lists so {@code DisplayList.diffDamage} skips unchanged regions in O(1).
         ChartLayout draw(Canvas canvas, ChartViewState view, ChartTool tool, int hoveredButton, boolean inside) {
             var geometry = Objects.requireNonNull(layout);
             if (geometry.plotRect.isEmpty()) return geometry;
             canvas.drawDisplayList(background);
+            boolean incremental = !sweepCaches.isEmpty();
+            if (!sweepCaches.isEmpty()) {
+                for (int i = 0; i < sweepCaches.size(); i++) {
+                    var entry = sweepCaches.get(i);
+                    incremental &= entry.cache().syncAndDraw(canvas, geometry, entry.color());
+                }
+            }
+            lastIncrementalSweepOnly = incremental;
             var interaction = new Interaction(view, tool, hoveredButton, inside);
             var matchesBox = new ArrayList<HoverMatch>();
             var feedbackList = DisplayList.record(fb -> matchesBox.addAll(paintFeedback(fb, key, geometry, interaction)));
@@ -128,7 +165,8 @@ public final class ChartRenderer {
     /// Draws plot content and foreground axes into separate streams or a single export canvas.
     private static ChartLayout paintPlot(Canvas canvas, Canvas axes, PlotKey key,
                                          @Nullable CartesianPlotModel.AutoRanges precomputedAuto,
-                                         @Nullable Interaction interaction) {
+                                         @Nullable Interaction interaction,
+                                         boolean skipSweepTraces) {
         var area = key.area();
         var model = key.model();
         var theme = key.theme();
@@ -337,7 +375,7 @@ public final class ChartRenderer {
 
         canvas.withClip(plotRect, plot -> {
             paintGrid(plot, layout, key, xTicks, yTicks);
-            CartesianSeriesPainter.paintSeries(plot, layout, key);
+            CartesianSeriesPainter.paintSeries(plot, layout, key, skipSweepTraces);
             // Reference threshold lines on top of traces.
             for (var ann : model.annotations()) {
                 paintLineAnnotation(plot, layout, ann, engine, fonts, palette);

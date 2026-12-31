@@ -21,6 +21,7 @@ import org.glavo.oruto.charts.trace.HistogramTrace;
 import org.glavo.oruto.charts.trace.LineTrace;
 import org.glavo.oruto.charts.trace.ReferenceAnnotation;
 import org.glavo.oruto.charts.trace.ScatterTrace;
+import org.glavo.oruto.charts.trace.SweepTrace;
 import org.glavo.oruto.charts.trace.Trace;
 import org.glavo.oruto.charts.trace.WaterfallTrace;
 import org.glavo.oruto.scene.Brush;
@@ -493,6 +494,33 @@ final class ChartChromePainter {
                             float py = (float) layout.yToScreen(hoverY, ct.yAxis());
                             String text = StatisticalSeriesPainter.formatContourTooltip(ct, hoverX, hoverY, val, locale);
                             matches.add(new HoverMatch(ct.name(), c, hoverX, val, ct.yAxis(), px, py, null, text));
+                        }
+                    }
+                }
+                case SweepTrace st -> {
+                    var s = st.series();
+                    int cap = s.capacity();
+                    int best = -1;
+                    double bestDist = Double.POSITIVE_INFINITY;
+                    for (int slotIdx = 0; slotIdx < cap; slotIdx++) {
+                        if (!s.isSlotVisible(slotIdx)) continue;
+                        double xv = s.xAtSlot(slotIdx);
+                        double yv = s.yAtSlot(slotIdx);
+                        if (!Double.isFinite(xv) || !Double.isFinite(yv)) continue;
+                        double d = Math.abs(xv - hoverX);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = slotIdx;
+                        }
+                    }
+                    if (best >= 0) {
+                        double xv = s.xAtSlot(best);
+                        double yv = s.yAtSlot(best);
+                        float px = (float) layout.xToScreen(xv);
+                        float py = (float) layout.yToScreen(yv, st.yAxis());
+                        if (Float.isFinite(px) && Float.isFinite(py)
+                                && px >= layout.plotRect.x() - 2f && px <= layout.plotRect.maxX() + 2f) {
+                            matches.add(new HoverMatch(st.name(), color, xv, yv, st.yAxis(), px, py, null, null));
                         }
                     }
                 }

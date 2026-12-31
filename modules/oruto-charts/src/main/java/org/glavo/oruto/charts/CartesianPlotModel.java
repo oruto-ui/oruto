@@ -19,6 +19,7 @@ import org.glavo.oruto.charts.trace.HistogramTrace;
 import org.glavo.oruto.charts.trace.LineTrace;
 import org.glavo.oruto.charts.trace.ReferenceAnnotation;
 import org.glavo.oruto.charts.trace.ScatterTrace;
+import org.glavo.oruto.charts.trace.SweepTrace;
 import org.glavo.oruto.charts.trace.Trace;
 import org.glavo.oruto.charts.trace.WaterfallTrace;
 import java.util.ArrayList;
@@ -400,6 +401,37 @@ public final class CartesianPlotModel {
                         } else {
                             if (lo < yMin) yMin = lo;
                             if (hi > yMax) yMax = hi;
+                        }
+                    }
+                }
+                case SweepTrace st -> {
+                    var s = st.series();
+                    double loX = s.fixedXMin();
+                    double hiX = s.fixedXMax();
+                    if (validCoord(loX, xLog) && loX < xMin) xMin = loX;
+                    if (validCoord(hiX, xLog) && hiX > xMax) xMax = hiX;
+                    @Nullable var hint = st.yRangeHint();
+                    if (hint != null) {
+                        if (secondary) {
+                            if (hint.min() < y2Min) y2Min = hint.min();
+                            if (hint.max() > y2Max) y2Max = hint.max();
+                        } else {
+                            if (hint.min() < yMin) yMin = hint.min();
+                            if (hint.max() > yMax) yMax = hint.max();
+                        }
+                    } else {
+                        for (int i = 0; i < s.capacity(); i++) {
+                            if (!s.isSlotVisible(i)) continue;
+                            double yv = s.yAtSlot(i);
+                            if (validCoord(yv, targetLog)) {
+                                if (secondary) {
+                                    if (yv < y2Min) y2Min = yv;
+                                    if (yv > y2Max) y2Max = yv;
+                                } else {
+                                    if (yv < yMin) yMin = yv;
+                                    if (yv > yMax) yMax = yv;
+                                }
+                            }
                         }
                     }
                 }
