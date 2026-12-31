@@ -281,7 +281,7 @@ final class ControlsPage {
                     .gap(10f)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER);
         });
-        var row = AdaptivePair.of(700f, packs, presets).gap(12f).weights(1f, 1.4f);
+        var row = AdaptivePair.of(760f, packs, presets).gap(12f).weights(1.15f, 1.25f);
         return GalleryComponents.surfaceCard(Box.of(row).paddingBlock(0f));
     }
 

@@ -14,6 +14,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutResult;
+import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -114,6 +115,21 @@ public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<
                                                       float lineHeightMultiplier, float letterSpacing) {
         return shape(text, 0, mode, ScaledMetric.scale(environment(), fontSize),
                 Float.POSITIVE_INFINITY, weight, lineHeightMultiplier, letterSpacing);
+    }
+
+    /// Shapes a single-line label truncated with an ellipsis when exceeding {@code maxInlineExtent}.
+    public final @Nullable TextLayoutResult shapeEllipsizedText(String text, int weight, WritingMode mode,
+                                                                float fontSize, float maxInlineExtent) {
+        return shapeSingleLine(text, 0, mode, ScaledMetric.scale(environment(), fontSize),
+                maxInlineExtent, weight, 1.2f, 0f, TextOverflow.ELLIPSIS);
+    }
+
+    /// Shapes a single-line label with explicit line-height and letter-spacing, ellipsized at {@code maxInlineExtent}.
+    public final @Nullable TextLayoutResult shapeEllipsizedText(String text, int weight, WritingMode mode,
+                                                                float fontSize, float maxInlineExtent,
+                                                                float lineHeightMultiplier, float letterSpacing) {
+        return shapeSingleLine(text, 0, mode, ScaledMetric.scale(environment(), fontSize),
+                maxInlineExtent, weight, lineHeightMultiplier, letterSpacing, TextOverflow.ELLIPSIS);
     }
 
     /// Draws the default keyboard focus indicator for a part or, with a null part, the entire control.

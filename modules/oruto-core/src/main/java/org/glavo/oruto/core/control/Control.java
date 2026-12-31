@@ -31,6 +31,7 @@ import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextAlign;
 import org.glavo.oruto.text.TextLayoutConstraints;
 import org.glavo.oruto.text.TextLayoutResult;
+import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
@@ -252,6 +253,28 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize,
                                                       float inlineExtent, float weight,
                                                       float lineHeightMultiplier, float letterSpacing) {
+        return shapeWithLimits(text, mode, fontSize, weight, lineHeightMultiplier, letterSpacing,
+                new TextLayoutConstraints(inlineExtent, mode,
+                        environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64));
+    }
+
+    /// Shapes a single line constrained to {@code maxInlineExtent} using the requested {@link TextOverflow} policy.
+    protected final @Nullable TextLayoutResult shapeSingleLine(String text, long revision, WritingMode mode,
+                                                                float fontSize, float maxInlineExtent,
+                                                                float weight, float lineHeightMultiplier,
+                                                                float letterSpacing, TextOverflow overflow) {
+        Objects.requireNonNull(overflow, "overflow");
+        var limits = new TextLayoutConstraints(Math.max(0f, maxInlineExtent), mode,
+                environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64)
+                .withMaxLines(1)
+                .withOverflow(overflow);
+        return shapeWithLimits(text, mode, fontSize, weight, lineHeightMultiplier, letterSpacing, limits);
+    }
+
+    /// Shared text shaping implementation resolving local or inherited font chains and style attributes.
+    private @Nullable TextLayoutResult shapeWithLimits(String text, WritingMode mode, float fontSize, float weight,
+                                                       float lineHeightMultiplier, float letterSpacing,
+                                                       TextLayoutConstraints limits) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
@@ -265,8 +288,6 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
                 .textOrientation(presented(StyleKey.TEXT_ORIENTATION))
                 .combineDigits(this instanceof TextInputClient ? 0 : presented(StyleKey.COMBINE_DIGITS)).build();
         if (weight != 400f || chain.entries().getFirst().face().isVariable()) style = style.withWeight(weight);
-        var limits = new TextLayoutConstraints(inlineExtent, mode,
-                environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
         return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
     }
 

@@ -13,8 +13,10 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.FitAxes;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.ViewThatFits;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.Theme;
@@ -22,6 +24,7 @@ import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
+import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.Popover;
 import org.glavo.oruto.widgets.PopoverPlacement;
@@ -61,12 +64,16 @@ final class AppearanceStudio {
     /// Constructs the popover controls lazily when opened.
     private static WidgetSpec content(GalleryState state, Runnable followSystem, GalleryShell.FontActions picker) {
         var m = state.messages();
-        var packs = SegmentedControl.controlled(List.of(
+        var packsSegmented = SegmentedControl.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
                         SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
-                state.themePack, state.themePack::set).size(ControlSize.S).fullWidth(true);
+                state.themePack, state.themePack::set).size(ControlSize.S).fullWidth(true)
+                .semanticName(m.menuTheme());
+        var packsCombo = ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
+                state.themePack, state.themePack::set).semanticName(m.menuTheme());
+        var packs = ViewThatFits.of(FitAxes.INLINE, packsSegmented, packsCombo);
 
         var appearances = SegmentedControl.controlled(List.of(
                         SegmentOption.of(Spectrum2Appearance.LIGHT, m.light()),

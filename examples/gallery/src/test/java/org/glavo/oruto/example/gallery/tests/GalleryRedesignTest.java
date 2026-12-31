@@ -251,6 +251,64 @@ final class GalleryRedesignTest {
         }
     }
 
+    /// Verifies OverviewPage, AppearanceStudio, and ControlsPage render theme selectors cleanly across all 4 packs.
+    @Test void themeSelectorsFitAcrossAllFourThemePacksAndStudioPopover() throws IOException {
+        var previous = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale.setDefault(Locale.Category.DISPLAY, Locale.SIMPLIFIED_CHINESE);
+        try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    runtime.configureViewport(new Size(1240f, 820f), 1.5f, Color.WHITE);
+                    platform.commit();
+                    host.drainPending();
+                    platform.commit();
+
+                    for (int packIndex = 0; packIndex < 4; packIndex++) {
+                        var group = platform.requireByTestTag("gallery.overview.themePack");
+                        var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
+                                && n.widgetNodeId() == group.widgetNodeId());
+                        assertEquals(4, options.size(), "Expected 4 segments for pack " + packIndex);
+                        for (int i = 1; i < options.size(); i++) {
+                            assertTrue(options.get(i).bounds().x() >= options.get(i - 1).bounds().maxX() - 0.5f,
+                                    "Overlapping segment bounds for pack " + packIndex);
+                        }
+                        assertTrue(options.get(1).bounds().width() >= options.get(3).bounds().width(),
+                                "Adobe Spectrum 2 must not be narrower than Fluent 2 for pack " + packIndex);
+                        platform.click(options.get(packIndex));
+                        for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure());
+                    }
+
+                    // AppearanceStudio (330dp popover) collapses theme-pack selector to ComboBox via ViewThatFits.
+                    platform.click(platform.requireByTestTag("gallery.appearanceStudio"));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+                    platform.click(platform.requireByTestTag("gallery.appearanceStudio"));
+                    host.drainPending();
+                    platform.commit();
+
+                    // ControlsPage keeps gallery.themePack as a 4-option non-overlapping segmented bar.
+                    platform.click(platform.requireByTestTag("gallery.page.1"));
+                    host.drainPending();
+                    platform.commit();
+                    var controlsBar = platform.requireByTestTag("gallery.themePack");
+                    var controlsOptions = platform.findAll(n -> n.role() == SemanticRole.RADIO
+                            && n.widgetNodeId() == controlsBar.widgetNodeId());
+                    assertEquals(4, controlsOptions.size());
+                    for (int i = 1; i < controlsOptions.size(); i++) {
+                        assertTrue(controlsOptions.get(i).bounds().x() >= controlsOptions.get(i - 1).bounds().maxX() - 0.5f);
+                    }
+                    assertTrue(controlsOptions.get(1).bounds().width() >= controlsOptions.get(3).bounds().width());
+                }
+            });
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+
     /// Keeps wide-rail navigation active on 1240x820 desktop windows under Traditional Mongolian (VERTICAL_LR).
     @Test void verticalMongolianStaysWideRail() throws IOException {
         var previous = Locale.getDefault(Locale.Category.DISPLAY);

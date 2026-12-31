@@ -30,12 +30,13 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.AdaptivePair;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.BreakpointSwitch;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.FitAxes;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.ResponsiveGrid;
 import org.glavo.oruto.core.widgets.Text;
+import org.glavo.oruto.core.widgets.ViewThatFits;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
@@ -138,23 +139,20 @@ final class OverviewPage {
                 .semanticName(m.menuLanguage())
                 .testTag("gallery.overview.language");
 
-        var packs = BreakpointSwitch.ofCompact(464f, compact -> {
-            WidgetSpec selector = compact
-                    ? ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
-                            state.themePack, state.themePack::set)
-                            .semanticName(m.menuTheme())
-                            .testTag("gallery.overview.themePack")
-                    : SegmentedControl.controlled(List.of(
-                            SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
-                            SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
-                            SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
-                            SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
-                            state.themePack, state.themePack::set)
-                            .size(ControlSize.M).fullWidth(true)
-                            .semanticName(m.menuTheme())
-                            .testTag("gallery.overview.themePack");
-            return selector;
-        });
+        var segmented = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
+                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
+                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
+                        SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
+                state.themePack, state.themePack::set)
+                .size(ControlSize.M).fullWidth(true)
+                .semanticName(m.menuTheme())
+                .testTag("gallery.overview.themePack");
+        var combo = ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
+                state.themePack, state.themePack::set)
+                .semanticName(m.menuTheme())
+                .testTag("gallery.overview.themePack");
+        var packs = ViewThatFits.of(FitAxes.INLINE, segmented, combo);
 
         WidgetSpec fontPicker = () -> FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker)
@@ -164,7 +162,7 @@ final class OverviewPage {
                 GalleryComponents.studioField(state.theme, m.menuLanguage(), languages),
                 GalleryComponents.studioField(state.theme, m.tyUiFont(), fontPicker)).gap(12f);
         var bar = AdaptivePair.of(880f,
-                GalleryComponents.studioField(state.theme, m.menuTheme(), packs), preferences).gap(16f).weights(1.2f, 1f);
+                GalleryComponents.studioField(state.theme, m.menuTheme(), packs), preferences).gap(16f).weights(1.25f, 1f);
         return GalleryComponents.surfaceCard(bar);
     }
 
