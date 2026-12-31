@@ -2,6 +2,9 @@ package org.glavo.oruto.core.control;
 
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.undo.UndoCommand;
+import org.glavo.oruto.core.undo.UndoGroup;
+import org.glavo.oruto.core.undo.UndoStack;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.glavo.oruto.core.style.StyleSheet;
@@ -339,6 +342,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Preserves cursor feedback when the application customizes other properties.
     @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
 
+    /// Default bounded undo history size for single-line fields.
+    private static final int DEFAULT_UNDO_LIMIT = 256;
+    /// Active undo stack published on {@link UndoGroup#FOCUSED_STACK} outside password mode.
+    private UndoStack undoStack;
+    /// Guards against pushing history entries while replaying undo or redo.
+    private boolean replayingUndo;
     /// Authoritative text supplied by a host or a local signal.
     private final ReadableSignal<String> source;
     /// Owned source in uncontrolled mode.
@@ -396,6 +405,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         local = external == null ? Signal.of(initial) : null;
         source = external == null ? Objects.requireNonNull(local) : external;
         change = Objects.requireNonNull(listener);
+        undoStack = new UndoStack();
+        undoStack.setUndoLimit(DEFAULT_UNDO_LIMIT);
+        focusedValue(UndoGroup.FOCUSED_STACK, undoStack);
         onFocus(event -> {
             if (selectOnEntry && (event.origin() == FocusOrigin.KEYBOARD || event.origin() == FocusOrigin.GAMEPAD))
                 select(0, document.length());
@@ -415,6 +427,31 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Only the supplied source decides whether to accept or normalize each requested edit.
     public static TextInput controlled(ReadableSignal<String> source, Consumer<String> listener) {
         return new TextInput(source.peek(), source, listener);
+    }
+
+    /// Returns the active {@link UndoStack} published on {@link UndoGroup#FOCUSED_STACK} outside password mode.
+    public UndoStack undoStack() {
+        return undoStack;
+    }
+
+    /// Replaces the {@link UndoStack} used by this field and updates {@link UndoGroup#FOCUSED_STACK}.
+    public TextInput undoStack(UndoStack stack) {
+        checkMutation();
+        undoStack = Objects.requireNonNull(stack, "stack");
+        focusedValue(UndoGroup.FOCUSED_STACK, password ? null : undoStack);
+        return this;
+    }
+
+    /// Undoes the most recent committed edit when editable and not in password mode.
+    public boolean undo() {
+        checkMutation();
+        return editable() && !password && undoStack.undo();
+    }
+
+    /// Redoes the most recently undone edit when editable and not in password mode.
+    public boolean redo() {
+        checkMutation();
+        return editable() && !password && undoStack.redo();
     }
 
     /// Installs a listener for user and semantic edits.
@@ -445,9 +482,15 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         boolean enabled = mode == IMEInputMode.PASSWORD;
         if (password != enabled) {
             password = enabled;
-            if (enabled && hasPreedit()) {
-                preedit = "";
-                revision++;
+            if (enabled) {
+                if (hasPreedit()) {
+                    preedit = "";
+                    revision++;
+                }
+                undoStack.clear();
+                focusedValue(UndoGroup.FOCUSED_STACK, null);
+            } else {
+                focusedValue(UndoGroup.FOCUSED_STACK, undoStack);
             }
             layout = null;
             markDirty(DirtyDomain.LAYOUT);
@@ -874,6 +917,88 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         commit(value, selStart, selEnd, first + committed.length(), overlay);
     }
 
+    /// Coalescing undo command capturing one minimal committed replacement and both selections.
+    @NotNullByDefault
+    private final class TextEditCommand implements UndoCommand {
+        /// Merge category (`1` = contiguous typing, `2` = contiguous backspace, `-1` = atomic).
+        private final int mergeId;
+        /// UTF-16 offset where the replacement starts.
+        private int offset;
+        /// Text removed from the prior committed document.
+        private String removed;
+        /// Text inserted into the next committed document.
+        private String inserted;
+        /// Selection prior to the edit.
+        private final int prevStart, prevEnd;
+        /// Selection after the edit (updated on coalesce).
+        private int nextStart, nextEnd;
+
+        TextEditCommand(int mergeId, int offset, String removed, String inserted,
+                        int prevStart, int prevEnd, int nextStart, int nextEnd) {
+            this.mergeId = mergeId;
+            this.offset = offset;
+            this.removed = removed;
+            this.inserted = inserted;
+            this.prevStart = prevStart;
+            this.prevEnd = prevEnd;
+            this.nextStart = nextStart;
+            this.nextEnd = nextEnd;
+        }
+
+        @Override public String label() { return mergeId == 2 ? "Delete" : "Typing"; }
+        @Override public int mergeId() { return mergeId; }
+
+        @Override public void undo() {
+            if (password) return;
+            if (offset < 0 || offset + inserted.length() > document.length()
+                    || !document.startsWith(inserted, offset)) {
+                return;
+            }
+            String target = document.substring(0, offset) + removed + document.substring(offset + inserted.length());
+            applyUndoState(target, prevStart, prevEnd);
+        }
+
+        @Override public void redo() {
+            if (password) return;
+            if (offset < 0 || offset + removed.length() > document.length()
+                    || !document.startsWith(removed, offset)) {
+                return;
+            }
+            String target = document.substring(0, offset) + inserted + document.substring(offset + removed.length());
+            applyUndoState(target, nextStart, nextEnd);
+        }
+
+        @Override public boolean mergeWith(UndoCommand next) {
+            if (!(next instanceof TextEditCommand other) || mergeId < 0 || mergeId != other.mergeId) {
+                return false;
+            }
+            if (mergeId == 1 && other.offset == offset + inserted.length()) {
+                inserted += other.inserted;
+                nextStart = other.nextStart;
+                nextEnd = other.nextEnd;
+                return true;
+            }
+            if (mergeId == 2 && other.offset + other.removed.length() == offset) {
+                removed = other.removed + removed;
+                offset = other.offset;
+                nextStart = other.nextStart;
+                nextEnd = other.nextEnd;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /// Applies an undo or redo target snapshot without recording a new history entry.
+    private void applyUndoState(String target, int selStart, int selEnd) {
+        replayingUndo = true;
+        try {
+            commit(target, selStart, selEnd, selEnd, "");
+        } finally {
+            replayingUndo = false;
+        }
+    }
+
     /// Publishes one coherent value, committed selection and preedit.
     private void commit(String requested, int first, int last, int insertion, String overlay) {
         boolean changed = !document.equals(requested);
@@ -882,7 +1007,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         int nextLast = last;
         int nextInsertion = insertion;
         if (validator != null && changed && overlay.isEmpty()) {
-            if (validator instanceof InputMask mask && nextText.length() > document.length()) {
+            if (!replayingUndo && validator instanceof InputMask mask && nextText.length() > document.length()) {
                 String formatted = mask.format(nextText);
                 int delta = formatted.length() - nextText.length();
                 nextText = formatted;
@@ -891,13 +1016,14 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 nextInsertion = Math.min(nextText.length(), Math.max(0, nextInsertion + delta));
             }
             var state = validator.validate(nextText);
-            if (state == ValidationState.INVALID) {
+            if (!replayingUndo && state == ValidationState.INVALID) {
                 // Reject invalid committed edit while preserving prior text and caret.
                 return;
             }
             validationState.set(state);
         }
         String previous = document;
+        int prevStart = start, prevEnd = end;
         if (changed && local == null) change.accept(nextText);
         document = local == null ? source.peek() : nextText;
         boolean rejected = changed && local == null && document.equals(previous);
@@ -915,6 +1041,28 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
         selectionAnchor = start;
         revision++;
+        if (changed && !rejected && overlay.isEmpty() && !password && !replayingUndo) {
+            int prefix = 0;
+            int minLen = Math.min(previous.length(), document.length());
+            while (prefix < minLen && previous.charAt(prefix) == document.charAt(prefix)) prefix++;
+            int prevTail = previous.length(), nextTail = document.length();
+            while (prevTail > prefix && nextTail > prefix
+                    && previous.charAt(prevTail - 1) == document.charAt(nextTail - 1)) {
+                prevTail--;
+                nextTail--;
+            }
+            String removed = previous.substring(prefix, prevTail);
+            String inserted = document.substring(prefix, nextTail);
+            int mergeId = -1;
+            if (removed.isEmpty() && inserted.length() == 1 && !Character.isISOControl(inserted.charAt(0))) {
+                mergeId = 1;
+            } else if (inserted.isEmpty() && !removed.isEmpty() && removed.length() <= 2
+                    && start == prefix && end == prefix) {
+                mergeId = 2;
+            }
+            undoStack.pushApplied(new TextEditCommand(mergeId, prefix, removed, inserted,
+                    prevStart, prevEnd, start, end));
+        }
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.SEMANTICS);
         if (changed && local != null) {

@@ -21,6 +21,7 @@ import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.InputMap;
 import org.glavo.oruto.core.control.PartDisplayListCache;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
@@ -29,6 +30,8 @@ import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyPattern;
+import org.glavo.oruto.core.input.ModifierSpec;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerCaptureMode;
@@ -128,6 +131,36 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     private boolean cachedRtl;
     /// Most recent laid-out widget size captured during skin sub-part projection or painting.
     private Size lastLayoutSize = Size.ZERO;
+
+    /// Shared immutable default keybinding table for {@link ButtonMatrixWidget}.
+    public static final InputMap<ButtonMatrixWidget> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+
+    /// Builds default cell activation and roving 2D navigation bindings.
+    private static InputMap<ButtonMatrixWidget> buildDefaultInputMap() {
+        var b = InputMap.<ButtonMatrixWidget>builder();
+        for (var key : new PhysicalKey[]{PhysicalKey.SPACE, PhysicalKey.ENTER}) {
+            b.bind(KeyPattern.down(key, ModifierSpec.NONE), (c, cx) -> {
+                if (cx.targetPartId() != null) {
+                    @Nullable var entry = c.byPart.get(cx.targetPartId());
+                    if (entry != null) {
+                        c.lastFocusedId = entry.cell().id();
+                        c.activateEntry(entry);
+                    }
+                }
+                cx.preventDefault();
+            });
+            b.bind(new KeyPattern(key, KeyAction.REPEAT, ModifierSpec.NONE), (c, cx) -> cx.preventDefault());
+        }
+        for (var key : new PhysicalKey[]{PhysicalKey.LEFT, PhysicalKey.RIGHT, PhysicalKey.UP, PhysicalKey.DOWN,
+                PhysicalKey.HOME, PhysicalKey.END}) {
+            for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
+                b.bind(new KeyPattern(key, action, ModifierSpec.NONE), (c, cx) -> {
+                    if (c.navigate(key, cx.targetPartId())) cx.preventDefault();
+                });
+            }
+        }
+        return b.build();
+    }
 
     /// Creates a button matrix validating globally unique cell IDs across all rows.
     public ButtonMatrixWidget(List<ButtonMatrixRow> rows) {
@@ -802,6 +835,11 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                     c.activateEntry(releaseTarget);
                 }
             }
+        }
+
+        @Override
+        public InputMap<ButtonMatrixWidget> defaultInputMap() {
+            return DEFAULT_INPUT_MAP;
         }
 
         @Override

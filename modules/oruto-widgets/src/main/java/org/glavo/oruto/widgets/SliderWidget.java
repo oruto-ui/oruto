@@ -24,6 +24,26 @@ import java.util.function.*;
 /// Single-value slider. A zero step enables continuous motion.
 @NotNullByDefault
 public final class SliderWidget extends ThemedControl<SliderWidget> implements FocusEditable {
+    /// Shared immutable default keybinding table for {@link SliderWidget}.
+    public static final InputMap<SliderWidget> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+
+    /// Constructs the immutable default key bindings honoring reading direction.
+    private static InputMap<SliderWidget> buildDefaultInputMap() {
+        var mod = ModifierSpec.NONE.withShift(ModifierMatch.ANY);
+        var b = InputMap.<SliderWidget>builder();
+        for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
+            b.bind(new KeyPattern(PhysicalKey.HOME, action, mod), c -> c.update(c.min));
+            b.bind(new KeyPattern(PhysicalKey.END, action, mod), c -> c.update(c.max));
+            b.bind(new KeyPattern(PhysicalKey.PAGE_UP, action, mod), c -> c.move(10));
+            b.bind(new KeyPattern(PhysicalKey.PAGE_DOWN, action, mod), c -> c.move(-10));
+            b.bind(new KeyPattern(PhysicalKey.UP, action, mod), c -> c.move(1));
+            b.bind(new KeyPattern(PhysicalKey.DOWN, action, mod), c -> c.move(-1));
+            b.bind(new KeyPattern(PhysicalKey.RIGHT, action, mod), c -> c.move(c.rtl() ? -1 : 1));
+            b.bind(new KeyPattern(PhysicalKey.LEFT, action, mod), c -> c.move(c.rtl() ? 1 : -1));
+        }
+        return b.build();
+    }
+
     /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
     public static final PartId TRACK = PartId.of("Track");
     /// Indicator supports BACKGROUND and CORNER_RADII.
@@ -200,6 +220,10 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
             } else return;
             cx.preventDefault();
             cx.stopPropagation();
+        }
+
+        @Override public InputMap<SliderWidget> defaultInputMap() {
+            return DEFAULT_INPUT_MAP;
         }
 
         @Override public void key(SliderWidget c, RoutedEventContext<KeyEvent> cx) {

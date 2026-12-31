@@ -5,6 +5,8 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.InputMap;
+import org.glavo.oruto.core.control.KeymapPreset;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
@@ -49,6 +51,10 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
     private final @Nullable Runnable onSubmit;
     /// Optional capturing key interceptor.
     private final @Nullable Consumer<RoutedEventContext<KeyEvent>> onKeyCapturing;
+    /// Optional keymap preset override.
+    private final @Nullable KeymapPreset keymapPreset;
+    /// Optional highest-priority per-control input map override.
+    private final @Nullable InputMap<TextEditorWidget> inputMapOverride;
 
     /// Full immutable constructor.
     private TextEditor(
@@ -68,7 +74,9 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
             @Nullable FontFallbackChain monospace,
             @Nullable Boolean submitOnEnter,
             @Nullable Runnable onSubmit,
-            @Nullable Consumer<RoutedEventContext<KeyEvent>> onKeyCapturing
+            @Nullable Consumer<RoutedEventContext<KeyEvent>> onKeyCapturing,
+            @Nullable KeymapPreset keymapPreset,
+            @Nullable InputMap<TextEditorWidget> inputMapOverride
     ) {
         super(modifiers);
         this.initialText = Objects.requireNonNull(initialText, "initialText");
@@ -87,6 +95,8 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
         this.submitOnEnter = submitOnEnter;
         this.onSubmit = onSubmit;
         this.onKeyCapturing = onKeyCapturing;
+        this.keymapPreset = keymapPreset;
+        this.inputMapOverride = inputMapOverride;
     }
 
     /// Creates an empty declarative text editor.
@@ -97,62 +107,62 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
     /// Creates a declarative text editor seeded with {@code initialText}.
     public static TextEditor of(String initialText) {
         return new TextEditor(WidgetModifiers.EMPTY, initialText, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a declarative text editor backed by {@code document}.
     public static TextEditor of(PieceTableDocument document) {
         return new TextEditor(WidgetModifiers.EMPTY, "", Objects.requireNonNull(document, "document"),
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled declarative text editor synchronized with {@code source}.
     public static TextEditor controlled(ReadableSignal<String> source, Consumer<String> onChange) {
         return new TextEditor(WidgetModifiers.EMPTY, "", null, null,
                 Objects.requireNonNull(source, "source"), Objects.requireNonNull(onChange, "onChange"),
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected TextEditor withModifiers(WidgetModifiers next) {
         return new TextEditor(next, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy attaching a formal {@link TextEditorController}.
     public TextEditor controller(@Nullable TextEditorController controller) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy toggling read-only editing.
     public TextEditor readOnly(boolean enabled) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, enabled,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy toggling line numbers.
     public TextEditor showLineNumbers(boolean enabled) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 enabled, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy toggling chromeless embedded presentation.
     public TextEditor chromeless(boolean enabled) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, enabled, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting the maximum UTF-16 character length.
     public TextEditor maxLength(int limit) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, limit, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy configuring a synchronous syntax {@link LineHighlighter}.
@@ -164,42 +174,56 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
     public TextEditor highlighter(@Nullable LineHighlighter highlighter, @Nullable Executor executor) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, executor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy configuring placeholder text.
     public TextEditor placeholder(@Nullable String placeholder) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, onKeyCapturing);
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting a dedicated monospace font fallback chain.
     public TextEditor monospace(FontFallbackChain chain) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                Objects.requireNonNull(chain, "chain"), submitOnEnter, onSubmit, onKeyCapturing);
+                Objects.requireNonNull(chain, "chain"), submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy reserving unmodified Enter for submission.
     public TextEditor submitOnEnter(boolean enabled) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, enabled, onSubmit, onKeyCapturing);
+                monospace, enabled, onSubmit, onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy registering the submission callback.
     public TextEditor onSubmit(Runnable action) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, Objects.requireNonNull(action, "action"), onKeyCapturing);
+                monospace, submitOnEnter, Objects.requireNonNull(action, "action"), onKeyCapturing, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy registering a capturing key event listener on the editor.
     public TextEditor onKeyCapturing(@Nullable Consumer<RoutedEventContext<KeyEvent>> listener) {
         return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
                 showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
-                monospace, submitOnEnter, onSubmit, listener);
+                monospace, submitOnEnter, onSubmit, listener, keymapPreset, inputMapOverride);
+    }
+
+    /// Returns a copy overriding the active {@link KeymapPreset}.
+    public TextEditor keymapPreset(@Nullable KeymapPreset preset) {
+        return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
+                showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, preset, inputMapOverride);
+    }
+
+    /// Returns a copy installing a highest-priority {@link InputMap} override.
+    public TextEditor inputMapOverride(@Nullable InputMap<TextEditorWidget> override) {
+        return new TextEditor(modifiers, initialText, document, controller, source, onChange, readOnly,
+                showLineNumbers, chromeless, maxLength, highlighter, highlighterExecutor, placeholder,
+                monospace, submitOnEnter, onSubmit, onKeyCapturing, keymapPreset, override);
     }
 
     @Override
@@ -251,6 +275,8 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
         if (submitOnEnter != null) editor.submitOnEnter(submitOnEnter);
         if (onSubmit != null) editor.onSubmit(onSubmit);
         if (onKeyCapturing != null) editor.onKey(EventPhase.CAPTURING, onKeyCapturing);
+        if (keymapPreset != null) editor.keymapPreset(keymapPreset);
+        if (inputMapOverride != null) editor.inputMapOverride(inputMapOverride);
         return editor;
     }
 }

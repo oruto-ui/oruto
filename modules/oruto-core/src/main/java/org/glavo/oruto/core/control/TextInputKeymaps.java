@@ -35,6 +35,9 @@ final class TextInputKeymaps {
             c.runSubmit();
         });
         b.bind(KeyPattern.primary(PhysicalKey.A), c -> c.select(0, c.documentLength()));
+        b.bind(KeyPattern.primary(PhysicalKey.Z), TextInput::undo);
+        b.bind(KeyPattern.primaryShift(PhysicalKey.Z), TextInput::redo);
+        b.bind(KeyPattern.primary(PhysicalKey.Y), TextInput::redo);
         bindPressOrRepeat(b, PhysicalKey.HOME, primary, c -> c.selectDirectional(0, 0));
         bindPressOrRepeat(b, PhysicalKey.HOME, primaryShift, c -> c.selectDirectional(c.selectionAnchor(), 0));
         bindPressOrRepeat(b, PhysicalKey.END, primary, c -> c.selectDirectional(c.documentLength(), c.documentLength()));
@@ -79,6 +82,8 @@ final class TextInputKeymaps {
         bindPressOrRepeat(b, PhysicalKey.RIGHT, meta, c -> c.select(c.documentLength(), c.documentLength()));
         bindPressOrRepeat(b, PhysicalKey.RIGHT, metaShift, c -> c.selectDirectional(c.selectionAnchor(), c.documentLength()));
         b.bind(KeyPattern.down(PhysicalKey.A, meta), c -> c.select(0, c.documentLength()));
+        b.bind(KeyPattern.down(PhysicalKey.Z, meta), TextInput::undo);
+        b.bind(KeyPattern.down(PhysicalKey.Z, metaShift), TextInput::redo);
         bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
         bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.documentLength(), c.documentLength()));
         bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);

@@ -112,6 +112,29 @@ abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
     /// Captures a single press and activates only on release over the same live part.
     @NotNullByDefault
     private static final class Press<C extends FormControl<C>> implements ControlBehavior<C> {
+        /// Shared immutable default Space/Enter activation table for form controls.
+        private static final InputMap<FormControl<?>> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+
+        /// Builds the shared activation bindings.
+        private static InputMap<FormControl<?>> buildDefaultInputMap() {
+            var b = InputMap.<FormControl<?>>builder();
+            for (var key : new PhysicalKey[]{PhysicalKey.SPACE, PhysicalKey.ENTER}) {
+                b.bind(KeyPattern.down(key, ModifierSpec.NONE), (c, cx) -> {
+                    c.activate(cx.targetPartId());
+                    cx.preventDefault();
+                });
+                b.bind(new KeyPattern(key, KeyAction.REPEAT, ModifierSpec.NONE), (c, cx) -> cx.preventDefault());
+            }
+            return b.build();
+        }
+
+        /// Exposes the shared Space/Enter activation bindings so callers can remap them via {@link InputMap}.
+        @Override
+        @SuppressWarnings("unchecked")
+        public InputMap<C> defaultInputMap() {
+            return (InputMap<C>) (InputMap<?>) DEFAULT_INPUT_MAP;
+        }
+
         /// A press is in progress.
         private boolean armed;
         /// Captured pointer.

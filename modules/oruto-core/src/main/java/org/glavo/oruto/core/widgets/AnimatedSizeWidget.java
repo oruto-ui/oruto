@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
 /// A content change discovers the destination using one natural measurement. Each subsequent
 /// frame measures the child once at the interpolated size, subject to the parent's constraints.
 @NotNullByDefault
-public final class AnimatedSizeBox extends ContainerWidget implements FrameTicker {
+public final class AnimatedSizeWidget extends ContainerWidget implements FrameTicker {
     /// Width and height share the transition clock but preserve independent spring velocities.
     @NotNullByDefault
     private static final class Axis {
@@ -82,39 +82,39 @@ public final class AnimatedSizeBox extends ContainerWidget implements FrameTicke
     private long clipSlot;
 
     /// Creates a content-sized box with a smooth spring.
-    public AnimatedSizeBox() {
+    public AnimatedSizeWidget() {
         spring(SpringSpec.SMOOTH);
     }
 
     /// Creates an empty size animator.
-    public static AnimatedSizeBox create() {
-        return new AnimatedSizeBox();
+    public static AnimatedSizeWidget create() {
+        return new AnimatedSizeWidget();
     }
 
     /// Wraps one child with the default spring.
-    public static AnimatedSizeBox of(Widget child) {
+    public static AnimatedSizeWidget of(Widget child) {
         return create().child(child);
     }
 
     /// Replaces the sole child.
-    public AnimatedSizeBox child(WidgetSource child) {
+    public AnimatedSizeWidget child(WidgetSource child) {
         return children(child);
     }
 
     /// Accepts at most one child.
-    @Override public AnimatedSizeBox children(WidgetSource... sources) {
-        if (sources.length > 1) throw new IllegalArgumentException("AnimatedSizeBox accepts only one child");
+    @Override public AnimatedSizeWidget children(WidgetSource... sources) {
+        if (sources.length > 1) throw new IllegalArgumentException("AnimatedSizeWidget accepts only one child");
         super.children(sources);
         return this;
     }
 
     /// Configures the local size spring used outside animation transactions.
-    public AnimatedSizeBox spring(SpringSpec spring) {
+    public AnimatedSizeWidget spring(SpringSpec spring) {
         return transition(new SpringTransition(spring));
     }
 
     /// Configures the local size transition used outside animation transactions.
-    public AnimatedSizeBox transition(TransitionSpec transition) {
+    public AnimatedSizeWidget transition(TransitionSpec transition) {
         animateLayout(new LayoutAnimationSpec(Objects.requireNonNull(transition), LayoutAnimationMode.RELAYOUT, false));
         return this;
     }

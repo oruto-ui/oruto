@@ -11,7 +11,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.SliverBox;
-import org.glavo.oruto.core.widgets.SliverViewport;
+import org.glavo.oruto.core.widgets.SliverViewportWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
@@ -68,14 +68,14 @@ final class Slice124AWidgetsRegressionTest {
         }
     }
 
-    /// Anchored overlays inside SliverViewport apply scroll translation when flipping near edges.
+    /// Anchored overlays inside SliverViewportWidget apply scroll translation when flipping near edges.
     @Test
-    void popoverInsideSliverViewportAccountsForScrollOffset() {
+    void popoverInsideSliverViewportWidgetAccountsForScrollOffset() {
         var open = Signal.ofBoolean(true);
         var anchor = BoxWidget.create().size(60f, 30f);
         var popover = PopoverWidget.controlled(anchor, open, open::set, () -> BoxWidget.create().size(80f, 80f))
                 .placement(PopoverPlacement.BOTTOM);
-        var sliver = SliverViewport.vertical().slivers(
+        var sliver = SliverViewportWidget.vertical().slivers(
                 SliverBox.of(BoxWidget.create().size(200f, 180f)),
                 SliverBox.of(popover),
                 SliverBox.of(BoxWidget.create().size(200f, 300f)));

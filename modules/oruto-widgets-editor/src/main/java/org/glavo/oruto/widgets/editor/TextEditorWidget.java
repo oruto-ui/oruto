@@ -18,12 +18,16 @@ import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.ControlSkinProvider;
 import org.glavo.oruto.core.control.EditApplyResult;
+import org.glavo.oruto.core.control.InputMap;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.TextEditTransaction;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.control.TextInputSession;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.undo.UndoCommand;
+import org.glavo.oruto.core.undo.UndoGroup;
+import org.glavo.oruto.core.undo.UndoStack;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -69,6 +73,16 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class TextEditorWidget extends Control<TextEditorWidget, ControlBehavior<TextEditorWidget>> implements TextInputClient, MultilineEditorControl {
     /// Shares design-system skins registered against {@link MultilineEditorControl}.
     @Override public Class<?> skinRegistrationType() { return MultilineEditorControl.class; }
+    /// Shared immutable standard CUA keybinding table for {@link TextEditorWidget}.
+    public static final InputMap<TextEditorWidget> DEFAULT_INPUT_MAP = TextEditorKeymaps.buildDefault();
+    /// Shared immutable macOS keybinding preset for {@link TextEditorWidget}.
+    public static final InputMap<TextEditorWidget> MACOS_INPUT_MAP = TextEditorKeymaps.buildMacOS();
+    /// Shared immutable Emacs-style keybinding preset for {@link TextEditorWidget}.
+    public static final InputMap<TextEditorWidget> EMACS_INPUT_MAP = TextEditorKeymaps.buildEmacs();
+    /// Default bounded history size matching {@link PieceTableDocument}.
+    private static final int DEFAULT_UNDO_LIMIT = 1024;
+    /// Active undo stack published on {@link UndoGroup#FOCUSED_STACK}.
+    private UndoStack undoStack;
     /// Multiline keyboard configuration.
     private static final IMEInputOptions OPTIONS = IMEInputOptions.of(IMEInputMode.TEXT).withMultiline(true);
 
@@ -185,6 +199,28 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         super(new TextEditorBehavior(), new TextEditorSkin());
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.document = Objects.requireNonNull(document);
+        this.undoStack = new UndoStack();
+        this.undoStack.setUndoLimit(DEFAULT_UNDO_LIMIT);
+        focusedValue(UndoGroup.FOCUSED_STACK, this.undoStack);
+    }
+
+    /// Returns the active {@link UndoStack} published on {@link UndoGroup#FOCUSED_STACK}.
+    public UndoStack undoStack() {
+        return undoStack;
+    }
+
+    /// Replaces the {@link UndoStack} published on {@link UndoGroup#FOCUSED_STACK}.
+    public TextEditorWidget undoStack(UndoStack stack) {
+        checkMutation();
+        this.undoStack = Objects.requireNonNull(stack, "stack");
+        focusedValue(UndoGroup.FOCUSED_STACK, this.undoStack);
+        return this;
+    }
+
+    /// Bypasses layered input-map dispatch during active IME preedit or vertical writing mode.
+    @Override
+    protected boolean shouldConsultInputMap(KeyEvent event) {
+        return !hasPreedit() && !environment().get(Environment.WRITING_MODE).isVertical();
     }
 
     /// Creates an editor over initial text.
@@ -312,6 +348,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
             }
             lastTheme = current;
         });
+        mountScope().onDispose(document.onReset(() -> undoStack.clear()));
         mountScope().onDispose(document.onChange(() -> {
             if (!document.hasPreedit()) ownsPreedit = false;
             invalidateColors();
@@ -566,10 +603,80 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         }
     }
 
-    /// Records one replacement and both selections.
+    /// Coalescing undo command backed by persistent {@link Piece} snapshots.
+    @NotNullByDefault
+    private final class EditorEditCommand implements UndoCommand {
+        /// Merge category (`1` = typing, `2` = backspace, `-1` = atomic).
+        private final int mergeId;
+        /// Snapshot prior to the edit.
+        private final Piece before;
+        /// Snapshot after the edit (updated on coalesce).
+        private Piece after;
+        /// Selection prior to the edit.
+        private final int prevAnchor, prevCaret;
+        /// Selection after the edit (updated on coalesce).
+        private int nextAnchor, nextCaret;
+        /// Replacement range bounds used to test adjacency when coalescing.
+        private int first, endAfter;
+
+        EditorEditCommand(int mergeId, PieceTableDocument.Edit edit, int first, int endAfter) {
+            this.mergeId = mergeId;
+            this.before = edit.before();
+            this.after = edit.after();
+            this.prevAnchor = edit.anchor();
+            this.prevCaret = edit.caret();
+            this.nextAnchor = edit.nextAnchor();
+            this.nextCaret = edit.nextCaret();
+            this.first = first;
+            this.endAfter = endAfter;
+        }
+
+        @Override public String label() { return mergeId == 2 ? "Delete" : "Typing"; }
+        @Override public int mergeId() { return mergeId; }
+
+        @Override public void undo() {
+            document.restoreSnapshot(before);
+            select(boundary(prevAnchor), boundary(prevCaret));
+        }
+
+        @Override public void redo() {
+            document.restoreSnapshot(after);
+            select(boundary(nextAnchor), boundary(nextCaret));
+        }
+
+        @Override public boolean mergeWith(UndoCommand next) {
+            if (!(next instanceof EditorEditCommand other) || mergeId < 0 || mergeId != other.mergeId) {
+                return false;
+            }
+            if (mergeId == 1 && other.first == endAfter) {
+                after = other.after;
+                endAfter = other.endAfter;
+                nextAnchor = other.nextAnchor;
+                nextCaret = other.nextCaret;
+                return true;
+            }
+            if (mergeId == 2 && other.endAfter == first) {
+                after = other.after;
+                first = other.first;
+                nextAnchor = other.nextAnchor;
+                nextCaret = other.nextCaret;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /// Records one replacement and both selections, pushing a coalescable command onto {@link #undoStack}.
     private void replace(int start, int end, String value, int nextStart, int nextEnd) {
         if (readOnly || exceedsLimit(start, end, value)) return;
-        document.applyCommittedEdit(start, end, value, anchor, caret, nextStart, nextEnd);
+        var edit = document.applyCommittedEditRecorded(start, end, value, anchor, caret, nextStart, nextEnd);
+        int mergeId = -1;
+        if (start == end && value.length() == 1 && value.charAt(0) != '\n' && !Character.isISOControl(value.charAt(0))) {
+            mergeId = 1;
+        } else if (value.isEmpty() && end > start && end - start <= 2 && nextStart == start && nextEnd == start) {
+            mergeId = 2;
+        }
+        undoStack.pushApplied(new EditorEditCommand(mergeId, edit, start, start + value.length()));
         select(boundary(nextStart), boundary(nextEnd));
     }
 
@@ -579,11 +686,82 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         replace(start, end, value, next, next);
     }
 
-    /// Replays history while preserving the recorded selection.
+    /// Replays history via {@link #undoStack} while respecting read-only state.
     private void history(boolean redo) {
         if (readOnly || effectivelyDisabled()) return;
-        @Nullable EditResult result = redo ? document.redo() : document.undo();
-        if (result != null) select(boundary(result.selectionStartUTF16()), boundary(result.selectionEndUTF16()));
+        if (redo) undoStack.redo();
+        else undoStack.undo();
+    }
+
+    /// Moves or extends by one grapheme cluster.
+    void moveChar(boolean right, boolean extend) {
+        var s = document.snapshot();
+        int a = selectionStartUTF16(), b = selectionEndUTF16();
+        int target = right ? (!extend && a != b ? b : s.nextGraphemeOffset(caret))
+                : (!extend && a != b ? a : s.previousGraphemeOffset(caret));
+        select(extend ? anchor : target, target);
+    }
+
+    /// Moves or extends by one word boundary.
+    void moveWord(boolean right, boolean extend) {
+        var s = document.snapshot();
+        int target = right ? TextEditorBehavior.wordRight(s, caret) : TextEditorBehavior.wordLeft(s, caret);
+        select(extend ? anchor : target, target);
+    }
+
+    /// Moves or extends to the current line edge.
+    void moveLineEdge(boolean end, boolean extend) {
+        var s = document.snapshot();
+        int line = position().line();
+        int target = end ? s.lineEndOffset(line) : s.lineStartOffset(line);
+        select(extend ? anchor : target, target);
+    }
+
+    /// Moves or extends to the start or end of the document.
+    void moveDocumentEdge(boolean end, boolean extend) {
+        int target = end ? document.snapshot().length() : 0;
+        select(extend ? anchor : target, target);
+    }
+
+    /// Moves or extends vertically by one viewport page.
+    void movePage(int direction, boolean extend) {
+        int page = Math.max(1, (int) (viewportHeight() / lineHeight()));
+        moveVertical(direction * page, extend);
+    }
+
+    /// Deletes the selection or one adjacent grapheme cluster.
+    void deleteChar(boolean right) {
+        var s = document.snapshot();
+        int a = selectionStartUTF16(), b = selectionEndUTF16();
+        if (a == b) {
+            if (right) b = s.nextGraphemeOffset(b);
+            else a = s.previousGraphemeOffset(a);
+        }
+        if (a != b) replaceRange(a, b, "");
+    }
+
+    /// Deletes the selection or one adjacent word.
+    void deleteWord(boolean right) {
+        var s = document.snapshot();
+        int a = selectionStartUTF16(), b = selectionEndUTF16();
+        if (a == b) {
+            if (right) b = TextEditorBehavior.wordRight(s, b);
+            else a = TextEditorBehavior.wordLeft(s, a);
+        }
+        if (a != b) replaceRange(a, b, "");
+    }
+
+    /// Deletes the selection or from the caret to the current line edge.
+    void killToLineEdge(boolean toEnd) {
+        var s = document.snapshot();
+        int a = selectionStartUTF16(), b = selectionEndUTF16();
+        if (toEnd) {
+            int end = a == b ? s.lineEndOffset(position().line()) : b;
+            if (a != end) replaceRange(a, end, "");
+        } else {
+            int start = a == b ? s.lineStartOffset(position().line()) : a;
+            if (start != b) replaceRange(start, b, "");
+        }
     }
 
     /// Undoes the most recent committed edit if history is available and editable.

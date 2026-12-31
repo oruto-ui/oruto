@@ -11,6 +11,6 @@ public enum LayoutAnimationMode {
     BOUNDS_SCALE,
     /// Moves while revealing the contents through an animated aperture.
     BOUNDS_CLIP,
-    /// Reflows the child of an [org.glavo.oruto.core.widgets.AnimatedSizeBox] on UI frames.
+    /// Reflows the child of an [org.glavo.oruto.core.widgets.AnimatedSizeWidget] on UI frames.
     RELAYOUT
 }

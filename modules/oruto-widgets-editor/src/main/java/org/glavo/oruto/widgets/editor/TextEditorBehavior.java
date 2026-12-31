@@ -2,6 +2,8 @@ package org.glavo.oruto.widgets.editor;
 
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.ControlBehavior;
+import org.glavo.oruto.core.control.InputMap;
+import org.glavo.oruto.core.control.KeymapPreset;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -20,6 +22,22 @@ import org.jetbrains.annotations.Nullable;
 /// Stateless pointer, keyboard, and semantic interaction behavior for {@link TextEditorWidget}.
 @NotNullByDefault
 final class TextEditorBehavior implements ControlBehavior<TextEditorWidget> {
+    /// Exposes the shared immutable standard CUA bindings for {@link TextEditorWidget}.
+    @Override
+    public InputMap<TextEditorWidget> defaultInputMap() {
+        return TextEditorWidget.DEFAULT_INPUT_MAP;
+    }
+
+    /// Exposes platform or editor presets for {@link TextEditorWidget}.
+    @Override
+    public @Nullable InputMap<TextEditorWidget> presetInputMap(KeymapPreset preset) {
+        return switch (preset) {
+            case STANDARD -> null;
+            case MACOS -> TextEditorWidget.MACOS_INPUT_MAP;
+            case EMACS_TEXT -> TextEditorWidget.EMACS_INPUT_MAP;
+        };
+    }
+
     /// Consumes handled keys, including IME-owned transitions.
     @Override
     public void key(TextEditorWidget c, RoutedEventContext<KeyEvent> cx) {

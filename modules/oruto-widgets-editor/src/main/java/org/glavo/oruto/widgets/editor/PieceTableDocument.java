@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 public final class PieceTableDocument {
     /// Committed text and selection on either side of one atomic change.
     @NotNullByDefault
-    private record Edit(Piece before, Piece after, int anchor, int caret, int nextAnchor, int nextCaret) {}
+    record Edit(Piece before, Piece after, int anchor, int caret, int nextAnchor, int nextCaret) {}
 
     /// Maximum number of retained undo entries to bound memory usage.
     private static final int MAX_UNDO_ENTRIES = 1024;
@@ -24,6 +24,8 @@ public final class PieceTableDocument {
     private final ArrayDeque<Edit> redo = new ArrayDeque<>();
     /// Live view invalidations.
     private final List<Runnable> listeners = new ArrayList<>();
+    /// Listeners notified when {@link #resetContent(String)} invalidates edit history.
+    private final List<Runnable> resetListeners = new ArrayList<>();
     /// Uncommitted text excluded from snapshots and history.
     private String composition = "";
     /// Half-open replacement range in committed text.
@@ -61,25 +63,46 @@ public final class PieceTableDocument {
         return applyCommittedEdit(first, last, text, first, last, next, next);
     }
 
-    /// Commits a single edit with directional selections. Invalid edits leave history unchanged.
-    public DocumentSnapshot applyCommittedEdit(int first, int last, String text, int prevSelStart, int prevSelEnd,
-                                                int nextSelStart, int nextSelEnd) {
+    /// Registers a callback fired when {@link #resetContent(String)} invalidates edit history.
+    Runnable onReset(Runnable listener) {
+        resetListeners.add(Objects.requireNonNull(listener));
+        return () -> resetListeners.remove(listener);
+    }
+
+    /// Commits a single edit and returns the recorded snapshot pair for external {@code UndoStack} bridging.
+    Edit applyCommittedEditRecorded(int first, int last, String text, int prevSelStart, int prevSelEnd,
+                                    int nextSelStart, int nextSelEnd) {
         int length = current.length();
         Objects.checkFromToIndex(first, last, length);
         checkSelection(prevSelStart, prevSelEnd, length);
         checkSelection(nextSelStart, nextSelEnd, Math.addExact(length - (last - first), text.length()));
         var old = current.root;
         var root = Piece.join(Piece.join(old.slice(0, first), Piece.of(text)), old.slice(last, length));
-        undo.push(new Edit(old, root, prevSelStart, prevSelEnd, nextSelStart, nextSelEnd));
+        var edit = new Edit(old, root, prevSelStart, prevSelEnd, nextSelStart, nextSelEnd);
+        undo.push(edit);
         if (undo.size() > MAX_UNDO_ENTRIES) undo.removeLast();
         redo.clear();
-        return publish(root);
+        publish(root);
+        return edit;
+    }
+
+    /// Restores a previously recorded persistent snapshot without mutating the document's internal stacks.
+    DocumentSnapshot restoreSnapshot(Piece root) {
+        return publish(Objects.requireNonNull(root));
+    }
+
+    /// Commits a single edit with directional selections. Invalid edits leave history unchanged.
+    public DocumentSnapshot applyCommittedEdit(int first, int last, String text, int prevSelStart, int prevSelEnd,
+                                                int nextSelStart, int nextSelEnd) {
+        applyCommittedEditRecorded(first, last, text, prevSelStart, prevSelEnd, nextSelStart, nextSelEnd);
+        return current;
     }
 
     /// Replaces the entire content outside undo history, resetting redo and incrementing the revision.
     public DocumentSnapshot resetContent(String text) {
         undo.clear();
         redo.clear();
+        for (var listener : List.copyOf(resetListeners)) listener.run();
         return publish(Piece.of(Objects.requireNonNull(text)));
     }
 

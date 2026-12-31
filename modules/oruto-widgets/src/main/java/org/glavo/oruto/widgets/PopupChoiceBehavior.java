@@ -1,10 +1,13 @@
 package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.core.control.ControlBehavior;
+import org.glavo.oruto.core.control.InputMap;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyPattern;
+import org.glavo.oruto.core.input.ModifierSpec;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -17,6 +20,45 @@ import org.jetbrains.annotations.Nullable;
 /// Stateless pointer, keyboard, and semantic interaction policy for {@link PopupChoice}.
 @NotNullByDefault
 final class PopupChoiceBehavior<C extends PopupChoice<C>> implements ControlBehavior<C> {
+    /// Shared immutable default navigation and activation bindings for popup choices.
+    private static final InputMap<PopupChoice<?>> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+
+    /// Builds default popup navigation bindings while leaving Tab/Escape/typeahead to fallback handling.
+    private static InputMap<PopupChoice<?>> buildDefaultInputMap() {
+        var b = InputMap.<PopupChoice<?>>builder();
+        for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
+            b.bind(new KeyPattern(PhysicalKey.DOWN, action, ModifierSpec.NONE), c -> {
+                if (!c.isExpanded()) c.open(false, true, null);
+                else c.highlight(c.next(c.highlightedIndex(), 1));
+            });
+            b.bind(new KeyPattern(PhysicalKey.UP, action, ModifierSpec.NONE), c -> {
+                if (!c.isExpanded()) c.open(true, true, null);
+                else c.highlight(c.next(c.highlightedIndex(), -1));
+            });
+            b.bind(new KeyPattern(PhysicalKey.HOME, action, ModifierSpec.NONE), c -> {
+                if (!c.isExpanded()) c.open(false, true, null);
+                c.highlight(c.next(-1, 1));
+            });
+            b.bind(new KeyPattern(PhysicalKey.END, action, ModifierSpec.NONE), c -> {
+                if (!c.isExpanded()) c.open(true, true, null);
+                c.highlight(c.next(0, -1));
+            });
+        }
+        for (var key : new PhysicalKey[]{PhysicalKey.ENTER, PhysicalKey.SPACE}) {
+            b.bind(KeyPattern.down(key, ModifierSpec.NONE), c -> {
+                if (c.isExpanded()) c.accept(c.highlightedIndex());
+                else c.open();
+            });
+        }
+        return b.build();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public InputMap<C> defaultInputMap() {
+        return (InputMap<C>) (InputMap<?>) DEFAULT_INPUT_MAP;
+    }
+
     /// Presses are resolved by stable part identity; hover never recenters the scroll window.
     @Override
     public void pointer(C c, RoutedEventContext<PointerEvent> cx) {

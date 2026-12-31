@@ -50,7 +50,7 @@ final class DeclarativePruningGuardrailsTest {
 
     /// Low-level retained wrapper primitives without declarative counterparts.
     private static final Set<String> RETAINED_EXCEPTIONS = Set.of(
-            "EnvironmentProvider", "AnimatedSizeBox", "SliverViewport"
+            "EnvironmentProvider"
     );
 
     /// Maps compiled internal class names (e.g. {@code org/glavo/oruto/core/widgets/Text}) to class file paths.

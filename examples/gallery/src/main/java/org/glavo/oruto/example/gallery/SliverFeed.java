@@ -5,8 +5,8 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scroll.ScrollController;
@@ -16,11 +16,12 @@ import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// A single scrolling catalog with a floating toolbar and two sticky groups.
 @NotNullByDefault
@@ -32,9 +33,7 @@ final class SliverFeed {
     /// Logical document travel for the live readout and return animation.
     private final ScrollController controller = new ScrollController();
     /// All interaction controls target the same viewport.
-    private final SliverViewport view = SliverViewport.vertical().controller(controller);
-    /// Persistent controls remain visible at the minimum extent.
-    private final SliverHeader toolbar = SliverHeader.create().minExtent(48).maxExtent(104).floating(true).snap(true);
+    private @Nullable SliverViewportWidget view;
     /// The announcement can also be resized while outside the viewport.
     private final BoxWidget banner = BoxWidget.create().height(72);
     /// Whether the announcement shows the longer explanation.
@@ -57,128 +56,139 @@ final class SliverFeed {
     /// Builds the persistent sections and defers cards and tiles until visible.
     private Widget document() {
         var catalog = state.allEntries();
-        var feed = SliverList.of(Signal.of(catalog.subList(0, 500)), GalleryState.CatalogEntry::id,
-                (entry, index) -> card(entry.peek()), 78).key("cards");
-        var media = SliverGrid.extent(Signal.of(catalog.subList(500, 740)), GalleryState.CatalogEntry::id,
+        var toolbar = SliverSpec.header("toolbar", 48, 104, true, true, true, this::controls);
+        var feed = SliverSpec.list("cards", Signal.of(catalog.subList(0, 500)), GalleryState.CatalogEntry::id,
+                (entry, index) -> card(entry.peek()), 78);
+        var media = SliverSpec.gridExtent(Signal.of(catalog.subList(500, 740)), GalleryState.CatalogEntry::id,
                 (entry, index) -> tile(entry.peek()), 180, 126).key("tiles");
-        toolbar.child(controls());
         banner.child(announcement());
         banner.testTag("sliver-banner");
-        view.testTag("sliver-view");
-        return view.slivers(toolbar, SliverBox.of("banner", banner),
-                SliverSection.of("feed", label(messages.coSliverFeed(), 500), feed),
-                SliverSection.of("media", label(messages.coSliverMedia(), 240), media),
-                Sliver.of(footer()));
+        var spec = SliverViewport.vertical(
+                toolbar,
+                () -> SliverBox.of("banner", banner),
+                SliverSpec.section("feed", label(messages.coSliverFeed(), 500), feed),
+                SliverSpec.section("media", label(messages.coSliverMedia(), 240), media),
+                SliverSpec.box(footer()))
+                .controller(controller)
+                .testTag("sliver-view");
+        var realized = (SliverViewportWidget) spec.materialize();
+        view = realized;
+        return realized;
     }
 
     /// Keeps the control row at full height while the subtitle fades and clips away.
-    private Widget controls() {
-        var physics = ActionButtonWidget.of(messages.coSliverClamp(), () -> {
-            bouncing.set(!bouncing.peek());
-            view.physics(bouncing.peek() ? ScrollPhysics.bouncing() : ScrollPhysics.clamping());
-        }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)
-                .bindLabel(() -> bouncing.get() ? messages.coSliverBounce() : messages.coSliverClamp());
-        physics.testTag("sliver-physics");
-        var progress = toolbar.shrinkProgressSignal();
+    private WidgetSpec controls(org.glavo.oruto.base.reactive.ReadableFloatSignal progress) {
+        var physics = ActionButton.of(
+                Signal.computed(() -> bouncing.get() ? messages.coSliverBounce() : messages.coSliverClamp()),
+                () -> {
+                    bouncing.set(!bouncing.peek());
+                    requireView().physics(bouncing.peek() ? ScrollPhysics.bouncing() : ScrollPhysics.clamping());
+                }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)
+                .testTag("sliver-physics");
         var metrics = controller.metricsSignal();
         var readout = GalleryComponents.boundText(state.theme, () -> messages.coSliverStats(
-                Math.round(metrics.get().offset()), Math.round(progress.get() * 100)), 12, 600, true).maxLines(1).materialize();
-        var row = RowWidget.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER).children(physics,
+                Math.round(metrics.get().offset()), Math.round(progress.get() * 100)), 12, 600, true).maxLines(1);
+        var row = Flex.row(physics,
                 jump("banner", messages.coSliverBanner()), jump("feed", messages.coSliverFeed()),
                 jump("media", messages.coSliverMedia()), resize("sliver-resize"),
-                FlexLayoutData.grow(1).applyTo(BoxWidget.create()), readout);
+                Flex.grow(1, Box.create()), readout).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER);
         var subtitle = GalleryComponents.text(state.theme, messages.coSliverHint(), 14, 500, true).maxLines(2).materialize();
         var detail = BoxWidget.create().clipContent(true).child(subtitle);
         detail.style(s -> s.paddingBlock(6).bind(StyleKey.OPACITY, () -> 1f - progress.get()));
-        var background = BoxWidget.create().clipContent(true).child(column(0).children(
-                BoxWidget.create().height(48).child(row), FlexLayoutData.grow(1).applyTo(detail)));
+        var background = BoxWidget.create().clipContent(true).child(FlexWidget.create(FlexDirection.BLOCK).gap(0)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        BoxWidget.create().height(48).child(row.materialize()), FlexLayoutData.grow(1).applyTo(detail)));
         background.style(s -> s.paddingInline(14).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(background.environment()).palette().surfaceElevated())));
-        return background;
+        return WidgetSpec.fromFactory(() -> background);
+    }
+
+    /// Returns the realized viewport once mounted.
+    private SliverViewportWidget requireView() {
+        return java.util.Objects.requireNonNull(view, "Sliver viewport not initialized");
     }
 
     /// Leaves the collapsed toolbar visible above a section jump.
-    private Widget jump(String key, String label) {
-        return ActionButtonWidget.of(label, () -> view.scrollToSection(key, view.pinnedHeaderExtent()))
+    private WidgetSpec jump(String key, String label) {
+        return ActionButton.of(label, () -> requireView().scrollToSection(key, requireView().pinnedHeaderExtent()))
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET).testTag("sliver-jump-" + key);
     }
 
     /// Changes the same banner from either the toolbar or its own card.
-    private Widget resize(String tag) {
-        return ActionButtonWidget.of(messages.coSliverExpand(), () -> {
-            expanded.set(!expanded.peek());
-            banner.height(expanded.peek() ? 180 : 72);
-        }).bindLabel(() -> expanded.get() ? messages.coSliverCollapse() : messages.coSliverExpand())
-                .controlStyle(ControlStyle.OUTLINE).size(ControlSize.S).testTag(tag);
+    private WidgetSpec resize(String tag) {
+        return ActionButton.of(
+                Signal.computed(() -> expanded.get() ? messages.coSliverCollapse() : messages.coSliverExpand()),
+                () -> {
+                    expanded.set(!expanded.peek());
+                    banner.height(expanded.peek() ? 180 : 72);
+                }).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S).testTag(tag);
     }
 
     /// Demonstrates how changing an earlier section preserves the current reading position.
     private Widget announcement() {
-        var title = GalleryComponents.text(state.theme, messages.coSliverAnnouncement(), 16, 650, false).maxLines(1).materialize();
-        var heading = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).gap(8).children(
-                FlexLayoutData.grow(1).applyTo(title), resize("sliver-card-resize"));
-        var body = SwitchWidget.of(Signal.computed(expanded::get), open -> open
-                ? GalleryComponents.text(state.theme, messages.coSliverExplanation(), 14, 400, true).maxLines(4).materialize() : BoxWidget.create());
-        var card = BoxWidget.create().child(column(10).children(heading, body));
+        var title = GalleryComponents.text(state.theme, messages.coSliverAnnouncement(), 16, 650, false).maxLines(1);
+        var heading = Flex.row(Flex.grow(1, title), resize("sliver-card-resize"))
+                .crossAxisAlignment(CrossAxisAlignment.CENTER).gap(8);
+        var body = Switch.of(Signal.computed(expanded::get), open -> open
+                ? GalleryComponents.text(state.theme, messages.coSliverExplanation(), 14, 400, true).maxLines(4)
+                : Box.create());
+        var card = BoxWidget.create().child(Flex.column(heading, body).gap(10)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).materialize());
         card.style(s -> s.paddingInline(16).paddingBlock(14).rounded(10).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(card.environment()).palette().selectionFill())));
         return BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(5)).child(card);
     }
 
     /// Opaque section labels slide out underneath the main toolbar.
-    private SliverHeader label(String name, int count) {
-        var bar = BoxWidget.create().child(RowWidget.create().gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryComponents.text(state.theme, name, 14, 650, false).materialize(),
-                GalleryComponents.staticBadge(Integer.toString(count), GalleryComponents.Tone.INFORMATIVE).materialize()));
+    private SliverSpec label(String name, int count) {
+        var bar = BoxWidget.create().child(Flex.row(
+                GalleryComponents.text(state.theme, name, 14, 650, false),
+                GalleryComponents.staticBadge(Integer.toString(count), GalleryComponents.Tone.INFORMATIVE))
+                .gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER).materialize());
         bar.style(s -> s.paddingInline(16).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(bar.environment()).palette().surfaceSubtle())));
-        return SliverHeader.pinned(bar, 36);
+        return SliverSpec.pinnedHeader(WidgetSpec.fromFactory(() -> bar), 36);
     }
 
     /// Alternates concise and detailed records while retaining favorites by catalog identity.
-    private Widget card(GalleryState.CatalogEntry entry) {
-        var title = GalleryComponents.text(state.theme, entry.name(), 14, 600, false).maxLines(1).materialize();
-        var module = GalleryComponents.text(state.theme, entry.module(), 12, 400, true).maxLines(1).materialize();
-        var copy = column(4);
-        if (entry.id() % 3 == 1) {
-            copy.children(title, module, GalleryComponents.text(state.theme, entry.folder(), 12, 400, true).maxLines(1).materialize());
-        } else {
-            copy.children(title, module);
-        }
-        var star = ActionButtonWidget.of(messages.coStar(), () -> state.toggleStar(entry.id()))
-                .bindLabel(() -> state.starredIds.get().contains(entry.id()) ? messages.coStarred() : messages.coStar())
-                .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
-        star.testTag("sliver-star-" + entry.id());
-        var row = RowWidget.create().gap(14).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexLayoutData.grow(1).applyTo(copy), GalleryComponents.staticBadge(entry.category(),
-                        GalleryComponents.Tone.INFORMATIVE).materialize(), star);
-        var box = BoxWidget.create().child(row);
+    private WidgetSpec card(GalleryState.CatalogEntry entry) {
+        var title = GalleryComponents.text(state.theme, entry.name(), 14, 600, false).maxLines(1);
+        var module = GalleryComponents.text(state.theme, entry.module(), 12, 400, true).maxLines(1);
+        var copy = entry.id() % 3 == 1
+                ? Flex.column(title, module, GalleryComponents.text(state.theme, entry.folder(), 12, 400, true).maxLines(1))
+                : Flex.column(title, module);
+        var star = ActionButton.of(
+                Signal.computed(() -> state.starredIds.get().contains(entry.id()) ? messages.coStarred() : messages.coStar()),
+                () -> state.toggleStar(entry.id()))
+                .size(ControlSize.S).controlStyle(ControlStyle.QUIET)
+                .testTag("sliver-star-" + entry.id());
+        var row = Flex.row(Flex.grow(1, copy.gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH)),
+                GalleryComponents.staticBadge(entry.category(), GalleryComponents.Tone.INFORMATIVE), star)
+                .gap(14).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var box = BoxWidget.create().child(row.materialize());
         box.style(s -> s.paddingInline(16).paddingBlock(12).rounded(10).borderWidth(1)
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().borderSubtle()));
-        return BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(4)).child(box);
+        return WidgetSpec.fromFactory(() -> BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(4)).child(box));
     }
 
     /// A scalable illustration and its catalog caption share each adaptive tile.
-    private Widget tile(GalleryState.CatalogEntry entry) {
-        var art = BoxWidget.create().style(s -> s.rounded(10)).clipContent(true).child(new Artwork(entry.id()));
-        var caption = GalleryComponents.text(state.theme, entry.name(), 12, 550, false).maxLines(1).materialize();
-        return BoxWidget.create().style(s -> s.paddingInline(6).paddingBlock(6))
-                .child(column(6).children(FlexLayoutData.grow(1).applyTo(art), caption));
+    private WidgetSpec tile(GalleryState.CatalogEntry entry) {
+        var art = Flex.grow(1, Box.of(WidgetSpec.fromFactory(() -> new Artwork(entry.id())))
+                .clipContent(true).cornerRadii(org.glavo.oruto.base.geometry.CornerRadii.all(10)));
+        var caption = GalleryComponents.text(state.theme, entry.name(), 12, 550, false).maxLines(1);
+        return Box.of(Flex.column(art, caption).gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                .paddingInline(6).paddingBlock(6);
     }
 
     /// Returns through both groups using the normal animation clock.
-    private Widget footer() {
-        var back = ActionButtonWidget.of(messages.coSliverTop(),
-                () -> controller.animateTo(0, java.time.Duration.ofMillis(300))).size(ControlSize.S);
-        back.testTag("sliver-top");
-        return BoxWidget.create().height(72).style(s -> s.paddingInline(16)).child(
-                RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexLayoutData.grow(1).applyTo(GalleryComponents.fieldLabel(state.theme, messages.coSliverSummary()).materialize()), back));
-    }
-
-    /// Stretches children across the available inline extent.
-    private static FlexWidget column(float gap) {
-        return FlexWidget.create(FlexDirection.BLOCK).gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+    private WidgetSpec footer() {
+        var back = ActionButton.of(messages.coSliverTop(),
+                () -> controller.animateTo(0, java.time.Duration.ofMillis(300)))
+                .size(ControlSize.S).testTag("sliver-top");
+        return Box.of(Flex.row(
+                Flex.grow(1, GalleryComponents.fieldLabel(state.theme, messages.coSliverSummary())), back)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER))
+                .height(72).paddingInline(16);
     }
 
     /// Deterministic geometric studies keep media tiles independent of network assets.

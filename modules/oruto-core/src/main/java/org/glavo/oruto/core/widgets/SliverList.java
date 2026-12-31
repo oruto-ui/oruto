@@ -3,6 +3,9 @@ package org.glavo.oruto.core.widgets;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.scroll.*;
@@ -10,6 +13,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -21,6 +26,10 @@ import java.util.function.Function;
 public final class SliverList<T> extends Sliver {
     /// Source of immutable documents.
     private final ReadableSignal<List<T>> items;
+    /// Optional incremental delta source enabling O(k log N) tail appends and targeted updates.
+    private final @Nullable ListDeltaSource<T> deltaSource;
+    /// Revision last applied from {@link #deltaSource}, or -1 before the first sync.
+    private long lastAppliedRevision = -1L;
     /// Stable business identity within this section.
     private final Function<? super T, ?> keyExtractor;
     /// Keyed row lifetimes.
@@ -40,14 +49,26 @@ public final class SliverList<T> extends Sliver {
     public static <T> SliverList<T> of(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
                                        BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
                                        float estimatedItemExtent) {
-        return new SliverList<>(items, keyExtractor, itemBuilder, estimatedItemExtent);
+        return new SliverList<>(items, null, keyExtractor, itemBuilder, estimatedItemExtent);
+    }
+
+    /// Creates a keyed list backed by an incremental {@link ListDeltaSource}.
+    public static <T> SliverList<T> of(ListDeltaSource<T> source, Function<? super T, ?> keyExtractor,
+                                       BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
+                                       float estimatedItemExtent) {
+        Objects.requireNonNull(source, "source");
+        @SuppressWarnings("unchecked")
+        var listSignal = (ReadableSignal<List<T>>) (ReadableSignal<?>) source.itemsSignal();
+        return new SliverList<>(listSignal, source, keyExtractor, itemBuilder, estimatedItemExtent);
     }
 
     /// Binds source and builder independently of a viewport lifetime.
-    private SliverList(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
+    private SliverList(ReadableSignal<List<T>> items, @Nullable ListDeltaSource<T> deltaSource,
+                       Function<? super T, ?> keyExtractor,
                        BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder, float estimate) {
         if (!Float.isFinite(estimate) || estimate <= 0) throw new IllegalArgumentException("Invalid estimated extent");
         this.items = Objects.requireNonNull(items);
+        this.deltaSource = deltaSource;
         this.keyExtractor = Objects.requireNonNull(keyExtractor);
         slots = new SliverSlots<>(builder);
         this.estimate = estimate;
@@ -79,11 +100,34 @@ public final class SliverList<T> extends Sliver {
         return slots.widget(extents.keyAt(index));
     }
 
-    /// Subscribes the viewport to source replacement.
-    @Override protected void watchSources() { items.get(); }
+    /// Subscribes the viewport to source replacement or incremental deltas.
+    @Override protected void watchSources() {
+        if (deltaSource != null) {
+            deltaSource.deltaSignal().get();
+        } else {
+            items.get();
+        }
+    }
 
     /// Preserves measured lengths by key and updates both retained inputs atomically.
     @Override protected void reconcile(SliverHost host) {
+        if (deltaSource != null) {
+            ListDelta<T> delta = deltaSource.deltaSignal().peek();
+            if (delta.toRevision() == lastAppliedRevision && indexed != null) return;
+            @Unmodifiable List<T> next = delta.snapshot();
+            if (lastAppliedRevision >= 0 && delta.fromRevision() == lastAppliedRevision && !delta.isReset()
+                    && tryApplyDelta(host, delta, next)) {
+                lastAppliedRevision = delta.toRevision();
+                return;
+            }
+            @Unmodifiable List<T> copied = List.copyOf(next);
+            extents = VariableExtentIndex.rebuild(copied, keyExtractor, estimate, extents);
+            indexed = copied;
+            values = copied;
+            lastAppliedRevision = delta.toRevision();
+            slots.refresh(host, values, extents::indexOf);
+            return;
+        }
         @Unmodifiable List<T> source = items.peek();
         if (source == indexed) return;
         @Unmodifiable List<T> next = List.copyOf(source);
@@ -93,11 +137,133 @@ public final class SliverList<T> extends Sliver {
         slots.refresh(host, values, extents::indexOf);
     }
 
+    /// Applies an incremental {@link ListDelta} in place when keys stay valid and unique.
+    private boolean tryApplyDelta(SliverHost host, ListDelta<T> delta, @Unmodifiable List<T> nextValues) {
+        if (delta.changes().isEmpty()) return false;
+        int simSize = extents.size();
+        boolean updatesOnly = true;
+        boolean tailOnly = true;
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    updatesOnly = false;
+                    if (ins.index() != simSize) tailOnly = false;
+                    if (ins.index() > simSize) return false;
+                    simSize += ins.items().size();
+                }
+                case ListChange.Removed<T> rem -> {
+                    updatesOnly = false;
+                    tailOnly = false;
+                    if (rem.index() + rem.count() > simSize) return false;
+                    simSize -= rem.count();
+                }
+                case ListChange.Moved<T> mov -> {
+                    updatesOnly = false;
+                    tailOnly = false;
+                    if (mov.fromIndex() + mov.count() > simSize || mov.toIndex() + mov.count() > simSize) return false;
+                }
+                case ListChange.Replaced<T> rep -> {
+                    tailOnly = false;
+                    if (rep.index() + rep.items().size() > simSize) return false;
+                }
+                case ListChange.Updated<T> upd -> {
+                    tailOnly = false;
+                    if (upd.index() + upd.count() > simSize) return false;
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+        if (simSize != nextValues.size()) return false;
+        if (updatesOnly) {
+            values = nextValues;
+            indexed = nextValues;
+            org.glavo.oruto.base.reactive.Signal.batch(() -> {
+                for (var change : delta.changes()) {
+                    if (change instanceof ListChange.Replaced<T> rep) {
+                        for (int i = 0; i < rep.items().size(); i++) {
+                            int idx = rep.index() + i;
+                            Object k = keyExtractor.apply(values.get(idx));
+                            @Nullable var row = slots.active.get(k);
+                            if (row != null) host.updateRow(row.binding(), values.get(idx), idx);
+                        }
+                    } else if (change instanceof ListChange.Updated<T> upd) {
+                        for (int i = 0; i < upd.count(); i++) {
+                            int idx = upd.index() + i;
+                            Object k = keyExtractor.apply(values.get(idx));
+                            @Nullable var row = slots.active.get(k);
+                            if (row != null) host.updateRow(row.binding(), values.get(idx), idx);
+                        }
+                    }
+                }
+            });
+            return true;
+        }
+        if (tailOnly) {
+            VariableExtentIndex updated = extents;
+            for (var change : delta.changes()) {
+                if (change instanceof ListChange.Inserted<T> ins) {
+                    for (T item : ins.items()) {
+                        Object id = Objects.requireNonNull(keyExtractor.apply(item));
+                        if (updated.indexOf(id) != null) return false;
+                    }
+                }
+            }
+            for (var change : delta.changes()) {
+                if (change instanceof ListChange.Inserted<T> ins) {
+                    for (T item : ins.items()) {
+                        updated = updated.append(Objects.requireNonNull(keyExtractor.apply(item)), estimate);
+                    }
+                }
+            }
+            extents = updated;
+            values = nextValues;
+            indexed = nextValues;
+            return true;
+        }
+        var seen = new HashMap<Object, Boolean>();
+        for (var change : delta.changes()) {
+            if (change instanceof ListChange.Replaced<T>) return false;
+            if (change instanceof ListChange.Inserted<T> ins) {
+                for (T item : ins.items()) {
+                    Object id = Objects.requireNonNull(keyExtractor.apply(item));
+                    if (extents.indexOf(id) != null || seen.put(id, Boolean.TRUE) != null) return false;
+                }
+            }
+        }
+        VariableExtentIndex updated = extents;
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    int n = ins.items().size();
+                    var newKeys = new ArrayList<Object>(n);
+                    var newExtents = new float[n];
+                    for (int i = 0; i < n; i++) {
+                        newKeys.add(Objects.requireNonNull(keyExtractor.apply(ins.items().get(i))));
+                        newExtents[i] = estimate;
+                    }
+                    updated = updated.insertAt(ins.index(), newKeys, newExtents);
+                }
+                case ListChange.Removed<T> rem -> updated = updated.removeRange(rem.index(), rem.count());
+                case ListChange.Moved<T> mov -> updated = updated.moveRange(mov.fromIndex(), mov.toIndex(), mov.count());
+                case ListChange.Updated<T> ignored -> {}
+                default -> { return false; }
+            }
+        }
+        extents = updated;
+        values = nextValues;
+        indexed = nextValues;
+        slots.refresh(host, values, extents::indexOf);
+        return true;
+    }
+
     /// Row bindings and axis-specific measurements belong to one mount.
     @Override protected void onUnmount() {
         slots.active.clear();
         values = List.of();
         indexed = null;
+        lastAppliedRevision = -1L;
         extents = VariableExtentIndex.EMPTY;
     }
 

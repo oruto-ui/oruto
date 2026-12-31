@@ -27,8 +27,7 @@ import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
-import org.glavo.oruto.core.widgets.SliverHeader;
-import org.glavo.oruto.core.widgets.SliverList;
+import org.glavo.oruto.core.widgets.SliverSpec;
 import org.glavo.oruto.core.widgets.SliverViewport;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.Switch;
@@ -361,18 +360,17 @@ public final class AndroidDemoApp {
             var title = header.children().getFirst();
             title.style(s -> s.bind(StyleKey.FOREGROUND,
                     () -> Material3Tokens.from(title.environment()).colors().onPrimaryContainer()));
-            return SliverViewport.vertical()
-                    .physics(BouncingScrollPhysics.INSTANCE)
-                    .slivers(
-                            SliverHeader.floating(header, 52f, 108f, true, true),
-                            SliverList.of(cards, FeedCard::id, (item, _) -> Box.of(
+            return SliverViewport.vertical(
+                            SliverSpec.floatingHeader(WidgetSpec.fromFactory(() -> header), 52f, 108f, true, true),
+                            SliverSpec.list(cards, FeedCard::id, (item, _) -> Box.of(
                                     M3Card.elevated(
                                             M3ListItem.of(item.peek().title())
                                                     .supporting(item.peek().detail())))
                                     .paddingInline(12f)
-                                    .paddingBlock(4f)
-                                    .materialize(),
-                                    96f));
+                                    .paddingBlock(4f),
+                                    96f))
+                    .physics(BouncingScrollPhysics.INSTANCE)
+                    .materialize();
         }
     }
 

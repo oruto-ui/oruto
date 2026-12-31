@@ -1,6 +1,7 @@
 package org.glavo.oruto.widgets;
 
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.BooleanSignal;
@@ -8,10 +9,13 @@ import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.core.focus.FocusedValueKey;
 import org.glavo.oruto.core.focus.FocusedValues;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.semantics.CommandId;
+import org.glavo.oruto.core.semantics.CommandRegistry;
 import org.glavo.oruto.spi.host.AppMenuItem;
 import org.glavo.oruto.spi.host.AppMenuRole;
 import org.glavo.oruto.theme.ActionRole;
@@ -273,6 +277,35 @@ public final class UIAction {
         }
         handler.run();
         return true;
+    }
+
+    /// Reactively registers this action in {@code registry} for the lifetime of {@code scope},
+    /// keeping label, tooltip description, and enabled state synchronized with semantic command callers.
+    public Subscription bindToCommandRegistry(CommandRegistry registry, EffectScope scope) {
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(scope, "scope");
+        var commandId = new CommandId(id);
+        var active = new AtomicBoolean(true);
+        Subscription subscription = () -> {
+            if (active.compareAndSet(true, false)) {
+                registry.unregister(commandId);
+            }
+        };
+        scope.effect(() -> {
+            String currentLabel = label.get();
+            @Nullable String tip = tooltip.get();
+            enabled.get();
+            if (!active.get()) return;
+            registry.register(
+                    commandId,
+                    currentLabel,
+                    tip == null ? "" : tip,
+                    "",
+                    enabled::peek,
+                    ignored -> trigger());
+        });
+        scope.onDispose(subscription::unsubscribe);
+        return subscription;
     }
 
     /// Creates a point-in-time immutable {@link MenuItem} snapshot of this command.

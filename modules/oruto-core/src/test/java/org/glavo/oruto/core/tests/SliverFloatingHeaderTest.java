@@ -30,8 +30,8 @@ final class SliverFloatingHeaderTest {
     }
 
     /// Uniform document for input tests away from either edge.
-    private static SliverViewport document(SliverHeader header) {
-        return SliverViewport.vertical().add(header).add(BoxWidget.create().height(3000)).scrollTo(500);
+    private static SliverViewportWidget document(SliverHeader header) {
+        return SliverViewportWidget.vertical().add(header).add(BoxWidget.create().height(3000)).scrollTo(500);
     }
 
     /// Published logical screen coordinate.
@@ -80,7 +80,7 @@ final class SliverFloatingHeaderTest {
         var header = SliverHeader.floating(bar, 80, 80, false, false);
         var rows = SliverList.of(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i,
                 (value, index) -> BoxWidget.create().height(100).child(Button.of("Row", clicks::incrementAndGet)), 100);
-        var view = SliverViewport.create().slivers(header, rows);
+        var view = SliverViewportWidget.create().slivers(header, rows);
         try (var host = host()) {
             host.mount(view);
             assertEquals(80, header.revealedExtent());
@@ -298,7 +298,7 @@ final class SliverFloatingHeaderTest {
         var rows = SliverList.of(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i,
                 (item, index) -> BoxWidget.create().height(40), 40).key("rows");
         var second = SliverSection.of("b", SliverHeader.pinned(label, 36), rows);
-        var view = SliverViewport.create().slivers(bar, first, second);
+        var view = SliverViewportWidget.create().slivers(bar, first, second);
         try (var host = host()) {
             host.mount(view);
             view.scrollToSection("b", view.pinnedHeaderExtent());

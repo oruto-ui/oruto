@@ -6,6 +6,8 @@ import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.InputMap;
+import org.glavo.oruto.core.control.KeymapPreset;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.theme.ControlSize;
@@ -41,6 +43,10 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
     private final @Nullable Boolean submitOnEnter;
     /// Optional submit callback.
     private final @Nullable Runnable onSubmit;
+    /// Optional keymap preset override.
+    private final @Nullable KeymapPreset keymapPreset;
+    /// Optional highest-priority per-control input map override.
+    private final @Nullable InputMap<TextEditorWidget> inputMapOverride;
 
     /// Full immutable constructor.
     private TextArea(
@@ -57,7 +63,9 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
             @Nullable ReadableBooleanSignal invalid,
             @Nullable ControlSize size,
             @Nullable Boolean submitOnEnter,
-            @Nullable Runnable onSubmit
+            @Nullable Runnable onSubmit,
+            @Nullable KeymapPreset keymapPreset,
+            @Nullable InputMap<TextEditorWidget> inputMapOverride
     ) {
         super(modifiers);
         this.initialText = Objects.requireNonNull(initialText, "initialText");
@@ -73,6 +81,8 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
         this.size = size;
         this.submitOnEnter = submitOnEnter;
         this.onSubmit = onSubmit;
+        this.keymapPreset = keymapPreset;
+        this.inputMapOverride = inputMapOverride;
     }
 
     /// Creates an empty uncontrolled declarative text area.
@@ -83,7 +93,7 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
     /// Creates an uncontrolled declarative text area seeded with {@code initialText}.
     public static TextArea of(String initialText) {
         return new TextArea(WidgetModifiers.EMPTY, initialText, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled declarative text area synchronized with {@code source}.
@@ -91,25 +101,28 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(onChange, "onChange");
         return new TextArea(WidgetModifiers.EMPTY, "", source, onChange, null, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected TextArea withModifiers(WidgetModifiers next) {
         return new TextArea(next, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting placeholder text.
     public TextArea placeholder(@Nullable String placeholder) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy toggling read-only editing.
     public TextArea readOnly(boolean enabled) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, enabled,
-                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting a fixed visible row count.
@@ -120,19 +133,22 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
     /// Returns a copy configuring automatic row resizing bounds.
     public TextArea autoResize(int minRows, int maxRows) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy toggling the character counter footer.
     public TextArea showCharacterCount(boolean enabled) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, enabled, maxLength, invalid, size, submitOnEnter, onSubmit);
+                minRows, maxRows, enabled, maxLength, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting the maximum UTF-16 character length.
     public TextArea maxLength(int limit) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount, limit, invalid, size, submitOnEnter, onSubmit);
+                minRows, maxRows, showCharacterCount, limit, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting static invalid validation state.
@@ -144,34 +160,49 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
     public TextArea invalid(ReadableBooleanSignal signal) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
                 minRows, maxRows, showCharacterCount, maxLength, Objects.requireNonNull(signal, "signal"),
-                size, submitOnEnter, onSubmit);
+                size, submitOnEnter, onSubmit, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy setting control density size.
     public TextArea size(ControlSize size) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
                 minRows, maxRows, showCharacterCount, maxLength, invalid,
-                Objects.requireNonNull(size, "size"), submitOnEnter, onSubmit);
+                Objects.requireNonNull(size, "size"), submitOnEnter, onSubmit, keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy controlling whether unmodified Enter submits the field.
     public TextArea submitOnEnter(boolean enabled) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
-                minRows, maxRows, showCharacterCount, maxLength, invalid, size, enabled, onSubmit);
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, enabled, onSubmit,
+                keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy registering the submit action.
     public TextArea onSubmit(Runnable action) {
         return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
                 minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter,
-                Objects.requireNonNull(action, "action"));
+                Objects.requireNonNull(action, "action"), keymapPreset, inputMapOverride);
     }
 
     /// Returns a copy registering a committed edit listener.
     public TextArea onChange(Consumer<String> listener) {
         return new TextArea(modifiers, initialText, source, Objects.requireNonNull(listener, "listener"),
                 placeholder, readOnly, minRows, maxRows, showCharacterCount, maxLength, invalid,
-                size, submitOnEnter, onSubmit);
+                size, submitOnEnter, onSubmit, keymapPreset, inputMapOverride);
+    }
+
+    /// Returns a copy overriding the active {@link KeymapPreset} on the inner editor.
+    public TextArea keymapPreset(@Nullable KeymapPreset preset) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit,
+                preset, inputMapOverride);
+    }
+
+    /// Returns a copy installing a highest-priority {@link InputMap} override on the inner editor.
+    public TextArea inputMapOverride(@Nullable InputMap<TextEditorWidget> override) {
+        return new TextArea(modifiers, initialText, source, onChange, placeholder, readOnly,
+                minRows, maxRows, showCharacterCount, maxLength, invalid, size, submitOnEnter, onSubmit,
+                keymapPreset, override);
     }
 
     @Override
@@ -192,6 +223,8 @@ public final class TextArea extends AbstractWidgetSpec<TextArea> {
         if (size != null) area.size(size);
         if (submitOnEnter != null) area.submitOnEnter(submitOnEnter);
         if (onSubmit != null) area.onSubmit(onSubmit);
+        if (keymapPreset != null) area.editor().keymapPreset(keymapPreset);
+        if (inputMapOverride != null) area.editor().inputMapOverride(inputMapOverride);
         return area;
     }
 }

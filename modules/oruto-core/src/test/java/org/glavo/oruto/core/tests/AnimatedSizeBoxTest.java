@@ -7,7 +7,7 @@ import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.AnimatedSizeBox;
+import org.glavo.oruto.core.widgets.AnimatedSizeWidget;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
 import java.time.Duration;
@@ -19,9 +19,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Live reflow is local to the animated container and its single child.
 @NotNullByDefault
-final class AnimatedSizeBoxTest {
+final class AnimatedSizeWidgetTest {
     /// A loose child has room to change size in both dimensions.
-    private static void mount(UIRuntime ui, AnimatedSizeBox box) {
+    private static void mount(UIRuntime ui, AnimatedSizeWidget box) {
         ui.configureViewport(new Size(400, 240), 1, Color.WHITE);
         ui.mount(StackWidget.create().children(box));
         ui.commitFrame(0);
@@ -32,7 +32,7 @@ final class AnimatedSizeBoxTest {
     @Test void springReflow() {
         try (var ui = new UIRuntime()) {
             var child = BoxWidget.create().size(100, 40);
-            var box = AnimatedSizeBox.of(child).spring(SpringSpec.SNAPPY);
+            var box = AnimatedSizeWidget.of(child).spring(SpringSpec.SNAPPY);
             mount(ui, box);
             child.size(300, 120);
             ui.commitFrame(1);
@@ -58,7 +58,7 @@ final class AnimatedSizeBoxTest {
     @Test void tweenAndSuppression() {
         try (var ui = new UIRuntime()) {
             var child = BoxWidget.create().size(100, 40);
-            var box = AnimatedSizeBox.of(child);
+            var box = AnimatedSizeWidget.of(child);
             mount(ui, box);
             ui.withAnimation(AnimationTransaction.tween(Duration.ofMillis(200), Easing.LINEAR),
                     () -> child.size(300, 120));
@@ -77,7 +77,7 @@ final class AnimatedSizeBoxTest {
     @Test void suppressWhileTicking() {
         try (var ui = new UIRuntime()) {
             var child = BoxWidget.create().size(100, 40);
-            var box = AnimatedSizeBox.of(child);
+            var box = AnimatedSizeWidget.of(child);
             mount(ui, box);
             child.width(200);
             ui.commitFrame(1);
@@ -93,7 +93,7 @@ final class AnimatedSizeBoxTest {
     @Test void reducedMotionAndUnmount() {
         try (var ui = new UIRuntime()) {
             var child = BoxWidget.create().size(100, 40);
-            var box = AnimatedSizeBox.of(child);
+            var box = AnimatedSizeWidget.of(child);
             mount(ui, box);
             child.width(200);
             ui.commitFrame(1);

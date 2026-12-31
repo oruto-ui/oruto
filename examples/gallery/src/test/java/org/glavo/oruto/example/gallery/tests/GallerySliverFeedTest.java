@@ -4,7 +4,7 @@ import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.scroll.ScrollPhysics;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.SliverViewport;
+import org.glavo.oruto.core.widgets.SliverViewportWidget;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class GallerySliverFeedTest {
     /// Opens the second tab (Slivers) through its visible semantic target in any display language.
-    static SliverViewport open(HeadlessTestPlatform platform) {
+    static SliverViewportWidget open(HeadlessTestPlatform platform) {
         platform.commit();
         var bar = platform.requireByTestTag("collection-tabs");
         var tabs = platform.findAll(node -> node.role() == SemanticRole.TAB && node.widgetNodeId() == bar.widgetNodeId());
@@ -30,8 +30,8 @@ final class GallerySliverFeedTest {
         platform.advanceTime(Duration.ofMillis(250));
         var snapshot = Objects.requireNonNull(platform.runtime().lastHitTestSnapshot());
         return snapshot.entries().stream().map(entry -> entry.widget())
-                .filter(widget -> widget instanceof SliverViewport && "sliver-view".equals(widget.testTag()))
-                .map(widget -> (SliverViewport) widget).findFirst().orElseThrow();
+                .filter(widget -> widget instanceof SliverViewportWidget && "sliver-view".equals(widget.testTag()))
+                .map(widget -> (SliverViewportWidget) widget).findFirst().orElseThrow();
     }
 
     /// Exercises real hit routing, animation, anchor restoration and raster projection.

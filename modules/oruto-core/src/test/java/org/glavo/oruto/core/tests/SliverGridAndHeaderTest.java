@@ -72,7 +72,7 @@ final class SliverGridAndHeaderTest {
     }
 
     /// Commits a logical offset and any newly exposed slots.
-    private static void seek(UIRuntime ui, SliverViewport view, double offset) {
+    private static void seek(UIRuntime ui, SliverViewportWidget view, double offset) {
         view.scrollTo(offset);
         settle(ui);
     }
@@ -120,7 +120,7 @@ final class SliverGridAndHeaderTest {
         var source = Signal.of(keys(10_000));
         var list = SliverGrid.of(source, i -> i, (item, index) -> BoxWidget.create(),
                 FixedGridLayout.fixedCount(4, 30, 5, 4));
-        var view = SliverViewport.create().overscanExtent(0).maxRealizationsPerCommit(5).add(list);
+        var view = SliverViewportWidget.create().overscanExtent(0).maxRealizationsPerCommit(5).add(list);
         try (var ui = mount(view, 212, 100)) {
             assertEquals(5, view.children().size());
             settle(ui);
@@ -147,7 +147,7 @@ final class SliverGridAndHeaderTest {
     /// Reflow captures a key in the old grid before computing the new column count.
     @Test void adaptiveColumns() {
         var list = SliverGrid.extent(Signal.of(keys(100)), i -> i, (item, index) -> BoxWidget.create(), 60, 30).key("grid");
-        var view = SliverViewport.create().add(list).overscanExtent(0).scrollToKey("grid", 24, 7);
+        var view = SliverViewportWidget.create().add(list).overscanExtent(0).scrollToKey("grid", 24, 7);
         try (var ui = mount(view, 240, 90)) {
             assertEquals(4, list.columnCount());
             assertEquals(750, view.contentExtent());
@@ -167,7 +167,7 @@ final class SliverGridAndHeaderTest {
     /// A grid shares its parent document and absolute stop coordinates with ordinary sections.
     @Test void mixedDocument() {
         var grid = grid(400, 4, 40).key("photos").snapAlign(ScrollSnapAlign.START);
-        var view = SliverViewport.create().add(BoxWidget.create().height(30)).add(rows(4, 20))
+        var view = SliverViewportWidget.create().add(BoxWidget.create().height(30)).add(rows(4, 20))
                 .add(BoxWidget.create().height(50)).add(grid).add(BoxWidget.create().height(20)).overscanExtent(0);
         try (var ui = mount(view, 200, 100)) {
             settle(ui);
@@ -187,7 +187,7 @@ final class SliverGridAndHeaderTest {
     /// Fractional viewport projection survives coordinates beyond exact float precision.
     @Test void millionCells() {
         var grid = grid(1_000_000, 2, 80);
-        var view = SliverViewport.vertical().add(grid).overscanExtent(0);
+        var view = SliverViewportWidget.vertical().add(grid).overscanExtent(0);
         try (var ui = mount(view, 160, 100)) {
             seek(ui, view, 39_999_870.25);
             assertEquals(40_000_000, view.contentExtent());
@@ -201,7 +201,7 @@ final class SliverGridAndHeaderTest {
     @Test void horizontal() {
         var bar = BoxWidget.create();
         var grid = grid(20, 2, 50);
-        var view = SliverViewport.horizontal().add(SliverHeader.pinned(bar, 25)).add(grid).overscanExtent(0);
+        var view = SliverViewportWidget.horizontal().add(SliverHeader.pinned(bar, 25)).add(grid).overscanExtent(0);
         try (var ui = mount(view, 140, 80)) {
             seek(ui, view, 60);
             assertEquals(525, view.contentExtent());
@@ -242,7 +242,7 @@ final class SliverGridAndHeaderTest {
         var bar = BoxWidget.create();
         var header = SliverHeader.pinned(bar, 48);
         var probe = new Probe();
-        var view = SliverViewport.create().slivers(header, probe, rows(500, 20));
+        var view = SliverViewportWidget.create().slivers(header, probe, rows(500, 20));
         try (var ui = mount(view, 200, 150)) {
             for (double offset : new double[]{0, 100, 500, 5000, 5000.25}) {
                 seek(ui, view, offset);
@@ -261,7 +261,7 @@ final class SliverGridAndHeaderTest {
         var bar = BoxWidget.create();
         var header = SliverHeader.create().child(bar).minExtent(48).maxExtent(160);
         var progress = header.shrinkProgressSignal();
-        var view = SliverViewport.vertical().add(header).add(rows(100, 30));
+        var view = SliverViewportWidget.vertical().add(header).add(rows(100, 30));
         try (var ui = mount(view, 240, 200)) {
             for (int offset : new int[]{0, 50, 112, 300}) {
                 seek(ui, view, offset);
@@ -285,7 +285,7 @@ final class SliverGridAndHeaderTest {
     @Test void correctedHeader() {
         var bar = BoxWidget.create();
         var header = SliverHeader.create().child(bar).minExtent(20).maxExtent(100);
-        var view = SliverViewport.create().add(BoxWidget.create().height(50)).add(header).add(rows(30, 30)).scrollTo(80);
+        var view = SliverViewportWidget.create().add(BoxWidget.create().height(50)).add(header).add(rows(30, 30)).scrollTo(80);
         try (var ui = mount(view, 200, 120)) {
             assertEquals(20, bounds(ui, bar).height());
             settle(ui);
@@ -298,7 +298,7 @@ final class SliverGridAndHeaderTest {
     @Test void stackedCollapse() {
         var bar = BoxWidget.create();
         var second = SliverHeader.create().child(bar).minExtent(40).maxExtent(100);
-        var view = SliverViewport.create().slivers(SliverHeader.pinned(BoxWidget.create(), 48), second, rows(100, 30))
+        var view = SliverViewportWidget.create().slivers(SliverHeader.pinned(BoxWidget.create(), 48), second, rows(100, 30))
                 .overscanExtent(0).scrollTo(35);
         try (var ui = mount(view, 200, 180)) {
             assertEquals(new Rect(0, 48, 200, 65), bounds(ui, bar));
@@ -314,7 +314,7 @@ final class SliverGridAndHeaderTest {
         var first = BoxWidget.create();
         var second = BoxWidget.create();
         var probe = new Probe();
-        var view = SliverViewport.create().slivers(SliverHeader.pinned(first, 48),
+        var view = SliverViewportWidget.create().slivers(SliverHeader.pinned(first, 48),
                 SliverHeader.pinned(second, 40), probe, rows(200, 20));
         try (var ui = mount(view, 180, 150)) {
             for (int offset : new int[]{25, 48, 200}) {
@@ -341,7 +341,7 @@ final class SliverGridAndHeaderTest {
         var rows = SliverList.of(Signal.of(keys(20)), i -> i,
                 (item, index) -> BoxWidget.create().height(60).child(index.peek() == 0 ? hidden : BoxWidget.create()), 60);
         var header = SliverHeader.pinned(BoxWidget.create(), 60);
-        var view = SliverViewport.vertical().slivers(header, rows).scrollBarPolicy(ScrollBarPolicy.NEVER);
+        var view = SliverViewportWidget.vertical().slivers(header, rows).scrollBarPolicy(ScrollBarPolicy.NEVER);
         try (var ui = mount(view, 180, 140)) {
             seek(ui, view, 60);
             assertEquals(0, bounds(ui, hidden).y());
@@ -366,7 +366,7 @@ final class SliverGridAndHeaderTest {
         var second = Button.of("Second");
         var list = SliverList.of(Signal.of(List.of(first, second)), button -> button,
                 (item, index) -> BoxWidget.create().height(60).child(item.peek()), 60);
-        var view = SliverViewport.create().slivers(SliverHeader.pinned(header, 60), list);
+        var view = SliverViewportWidget.create().slivers(SliverHeader.pinned(header, 60), list);
         try (var ui = mount(view, 180, 140)) {
             var bus = ui.semanticsBus();
             bus.subscribe(patch -> {});
@@ -398,7 +398,7 @@ final class SliverGridAndHeaderTest {
     @Test void overlayPrecedence() {
         var clicks = new AtomicInteger();
         var popup = new Popup().children(Button.of("Popup", clicks::incrementAndGet)).fixedSize(180, 60);
-        var view = SliverViewport.create().scrollBarPolicy(ScrollBarPolicy.NEVER)
+        var view = SliverViewportWidget.create().scrollBarPolicy(ScrollBarPolicy.NEVER)
                 .add(SliverHeader.pinned(Button.of("Header", () -> fail("Unexpected header hit")), 60))
                 .add(popup).add(rows(20, 30));
         try (var ui = mount(view, 180, 140)) {
@@ -418,7 +418,7 @@ final class SliverGridAndHeaderTest {
             var b = BoxWidget.create();
             var sectionA = SliverSection.of("a", SliverHeader.pinned(a, 40), rows(10, 20));
             var sectionB = SliverSection.of("b", SliverHeader.pinned(b, 40), grid(40, 4, 40).key("photos"));
-            var view = SliverViewport.create();
+            var view = SliverViewportWidget.create();
             if (global > 0) view.add(SliverHeader.pinned(bar, global));
             view.add(sectionA).add(sectionB);
             try (var ui = mount(view, 200, 160)) {
@@ -453,7 +453,7 @@ final class SliverGridAndHeaderTest {
         var grid = SliverGrid.count(source, i -> i, (item, index) -> BoxWidget.create(), 2, 30)
                 .key("cells").snapAlign(ScrollSnapAlign.START);
         var header = SliverHeader.pinned(BoxWidget.create(), 40);
-        var view = SliverViewport.create().add(SliverSection.of("first", header, rows(2, 20), grid))
+        var view = SliverViewportWidget.create().add(SliverSection.of("first", header, rows(2, 20), grid))
                 .scrollToKey("cells", 20, 4);
         try (var ui = mount(view, 160, 120)) {
             settle(ui);
