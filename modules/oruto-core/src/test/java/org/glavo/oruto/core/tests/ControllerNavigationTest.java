@@ -36,7 +36,7 @@ class ControllerNavigationTest {
                 var third = Button.of("Third");
                 var scroll = ScrollViewWidget.of(ColumnWidget.create().gap(8).children(first, second, third, Button.of("Fourth")));
                 session.mount(scroll);
-                pad.connect(new ControllerInfo(1, "PS5", 0, 0, "", ControllerGlyphStyle.PLAYSTATION,
+                pad.connect(new ControllerInfo(1, "PS5", 0, 0, "", ControllerKind.GAMEPAD, ControllerGlyphStyle.PLAYSTATION,
                         true, false, false, -1, false, "test"));
                 pad.pressButton(1, GamepadButton.DPAD_DOWN);
                 assertSame(first, ui.focusManager().currentFocus().widget());
@@ -105,7 +105,7 @@ class ControllerNavigationTest {
                     root.onNavigation(cx -> { route.add(cx.phase()); cx.preventDefault(); });
                     b.mount(root);
                     assertTrue(b.runtime().focusManager().moveFocusNext());
-                    pads.connect(new ControllerInfo(2, "Pad", 0, 0, "", ControllerGlyphStyle.XBOX,
+                    pads.connect(new ControllerInfo(2, "Pad", 0, 0, "", ControllerKind.GAMEPAD, ControllerGlyphStyle.XBOX,
                             true, false, false, -1, false, "virtual"));
                     pads.emitNavigationAction(2, UINavigationAction.CONFIRM);
                     assertEquals(java.util.List.of(EventPhase.CAPTURING, EventPhase.AT_TARGET, EventPhase.BUBBLING), route);

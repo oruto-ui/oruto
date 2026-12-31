@@ -31,7 +31,9 @@ import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.FontFeature;
+import org.glavo.oruto.text.ParagraphFormat;
 import org.glavo.oruto.text.TextAlign;
+import org.glavo.oruto.text.TextBaseline;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutConstraints;
 import org.glavo.oruto.text.TextLayoutResult;
@@ -485,7 +487,8 @@ public final class NumericTextWidget extends ContainerWidget implements OverlayP
                 .build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                 TextDirection.LTR, TextAlign.START, 1L, 4, 1, TextOverflow.CLIP,
-                org.glavo.oruto.text.Hyphens.NONE, null, env.get(Environment.LOCALE));
+                org.glavo.oruto.text.Hyphens.NONE, null, env.get(Environment.LOCALE),
+                TextBaseline.AUTO, ParagraphFormat.DEFAULT);
         return runtime().textLayoutEngine().layout(TextParagraph.of(String.valueOf(ch), style), limits);
     }
 

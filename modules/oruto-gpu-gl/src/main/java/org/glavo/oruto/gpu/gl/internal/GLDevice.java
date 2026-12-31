@@ -42,33 +42,6 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     private final GPUCapabilities capabilities;
     /// Optional driver program binary cache.
     private final ProgramBinaryCache binaryCache;
-    /// Fullscreen triangle vertex shader flipping top-left FBO rows for GLES 3.0 present.
-    private static final String GLES_BLIT_VS = """
-            #version 300 es
-            out vec2 v_uv;
-            void main() {
-                vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-                v_uv = vec2(p.x, 1.0 - p.y);
-                gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-            }
-            """;
-    /// Linear-to-sRGB fragment shader for presenting `SRGB8_ALPHA8` FBOs into linear GLES 3.0 default FBO 0.
-    private static final String GLES_BLIT_FS = """
-            #version 300 es
-            precision highp float;
-            uniform sampler2D srcTex;
-            in vec2 v_uv;
-            out vec4 fragColor;
-            vec3 linearToSrgb(vec3 c) {
-                vec3 lo = c * 12.92;
-                vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
-                return mix(lo, hi, step(vec3(0.0031308), c));
-            }
-            void main() {
-                vec4 c = texture(srcTex, v_uv);
-                fragColor = vec4(linearToSrgb(c.rgb), c.a);
-            }
-            """;
     /// Compiled shader program handles indexed by `GPUPipelineKind.ordinal()`.
     private final int[] programs = new int[GPUPipelineKind.values().length];
     /// Lazily compiled 3D mesh shader program handles indexed by `GPU3DPipelineKind.ordinal()`.
@@ -548,11 +521,13 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     int glesBlitProgram() {
         if (glesBlitProgram != 0) return glesBlitProgram;
         glesBlitVao = genVertexArray();
-        int vs = compileShader(GL_VERTEX_SHADER, "gles_blit.vert", GLES_BLIT_VS);
+        int vs = compileShader(GL_VERTEX_SHADER, "gles_blit.vert",
+                org.glavo.oruto.shader.ui.OrutoBlitShaders.essl300BlitVertex());
         int fs = 0;
         int program = gl.createProgram();
         try {
-            fs = compileShader(GL_FRAGMENT_SHADER, "gles_blit.frag", GLES_BLIT_FS);
+            fs = compileShader(GL_FRAGMENT_SHADER, "gles_blit.frag",
+                    org.glavo.oruto.shader.ui.OrutoBlitShaders.essl300BlitFragment());
             gl.attachShader(program, vs);
             gl.attachShader(program, fs);
             gl.linkProgram(program);

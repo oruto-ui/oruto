@@ -179,6 +179,7 @@ final class Win32RawInputHID {
             transitions = new ControllerTransitions(id);
             info = new ControllerInfo(id, mapping.name(), device.vendor(), device.product(),
                     GameControllerDb.sdlGuid(3, device.vendor(), device.product(), device.version()),
+                    ControllerKind.GAMEPAD,
                     ControllerGlyphStyle.infer(device.vendor(), device.product(), mapping.name(), false),
                     false, false, false, -1, false, "rawinput-hid");
             usages = arena.allocate(512, 2);

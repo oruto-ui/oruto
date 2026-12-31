@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.GPUInstanceLayout;
+
 import org.glavo.oruto.scene.strips.StripRasterizer;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;

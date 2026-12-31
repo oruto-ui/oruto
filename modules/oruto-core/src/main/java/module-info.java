@@ -5,7 +5,7 @@ module org.glavo.oruto.core {
     requires transitive org.glavo.oruto.base;
     requires transitive org.glavo.oruto.font;
     requires transitive org.glavo.oruto.text;
-    requires transitive org.glavo.oruto.image;
+    requires org.glavo.oruto.image;
     requires transitive org.glavo.oruto.scene;
 
     uses org.glavo.oruto.spi.controller.ControllerProvider;

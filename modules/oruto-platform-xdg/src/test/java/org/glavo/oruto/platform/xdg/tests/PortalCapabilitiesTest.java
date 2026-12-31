@@ -133,7 +133,7 @@ final class PortalCapabilitiesTest {
             }
             drain(tasks, 5);
             var expectedAccent = org.glavo.oruto.base.color.Color.srgb(0.25f, 0.5f, 0.75f);
-            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, expectedAccent, 1.25f),
+            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, expectedAccent, 1.25f, true, false),
                     appearance.currentAppearance());
             assertEquals(5, changes.size());
             changes.clear();
@@ -142,7 +142,7 @@ final class PortalCapabilitiesTest {
                         s("org.freedesktop.appearance"), s("color-scheme"), v(u(scheme)));
             }
             drain(tasks, 2);
-            assertEquals(List.of(new SystemAppearance(ColorScheme.LIGHT, true, true, expectedAccent, 1.25f)),
+            assertEquals(List.of(new SystemAppearance(ColorScheme.LIGHT, true, true, expectedAccent, 1.25f, true, false)),
                     List.copyOf(changes));
         }
     }

@@ -18,8 +18,8 @@ final class TextInputKeymaps {
     /// Helper binding both {@link KeyAction#DOWN} and {@link KeyAction#REPEAT}.
     private static void bindPressOrRepeat(InputMap.Builder<TextInput> b, PhysicalKey key, ModifierSpec mods,
                                           Consumer<TextInput> action) {
-        b.bind(new KeyPattern(key, KeyAction.DOWN, mods), action);
-        b.bind(new KeyPattern(key, KeyAction.REPEAT, mods), action);
+        b.bind(KeyPattern.of(key, KeyAction.DOWN, mods), action);
+        b.bind(KeyPattern.of(key, KeyAction.REPEAT, mods), action);
     }
 
     /// Builds the standard CUA keybinding table.

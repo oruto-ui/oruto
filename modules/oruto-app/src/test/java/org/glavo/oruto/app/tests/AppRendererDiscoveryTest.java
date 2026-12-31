@@ -31,6 +31,7 @@ import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
 import org.glavo.oruto.spi.gpu.GPUSwapchain;
 import org.glavo.oruto.spi.gpu.GPUTexture;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
@@ -149,7 +150,8 @@ public final class AppRendererDiscoveryTest {
     private static GPUSceneRendererProvider stubGPU(AtomicInteger frames, boolean throwLost) {
         return (window, factory, atlasBudgetBytes, subpixel, hinting) -> {
             var transport = new StubTransport(window);
-            var device = new WebGPUDevice(transport, 1024, GPUTextureFormat.BGRA8_UNORM, 0);
+            var device = new WebGPUDevice(transport, 1024, GPUTextureFormat.BGRA8_UNORM, 0,
+                    GPUBackendKind.WEBGPU, "Browser WebGPU");
             var swapchain = new StubSwapchain();
             var closed = new AtomicBoolean();
             return new GPUSceneSession() {

@@ -1,4 +1,4 @@
-package org.glavo.oruto.render.gpu;
+package org.glavo.oruto.render.gpu.internal;
 
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
@@ -18,12 +18,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 public record GPUImageData(MemorySegment pixels, int width, int height, int strideBytes,
                            GPUTextureFormat format, boolean premultiplied, ColorSpace colorSpace) {
-    /// Creates sRGB-tagged image data for backward compatibility.
-    public GPUImageData(MemorySegment pixels, int width, int height, int strideBytes,
-                        GPUTextureFormat format, boolean premultiplied) {
-        this(pixels, width, height, strideBytes, format, premultiplied, ColorSpace.SRGB);
-    }
-
     /// Validates all rows and retains a read-only view.
     public GPUImageData {
         Objects.requireNonNull(colorSpace, "colorSpace");

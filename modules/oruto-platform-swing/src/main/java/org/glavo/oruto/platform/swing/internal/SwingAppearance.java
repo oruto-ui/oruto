@@ -35,7 +35,7 @@ public final class SwingAppearance implements SystemAppearanceCapability, AutoCl
     private static SystemAppearance detect() {
         @Nullable var color = UIManager.getColor("Panel.background");
         boolean dark = color != null && .2126 * color.getRed() + .7152 * color.getGreen() + .0722 * color.getBlue() < 127.5;
-        return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, false, false);
+        return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, false, false, null, 1.0f, true, false);
     }
 
     /// Applies an explicit host snapshot.

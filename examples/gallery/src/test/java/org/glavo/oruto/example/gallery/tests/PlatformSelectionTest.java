@@ -137,7 +137,7 @@ final class PlatformSelectionTest {
 
     /// Remote WebGL2 device activates `webgl2` ID and label and toggles cleanly with `raster`.
     @Test void presenterTracksRemoteWebGL2BackendIdAndLabel() {
-        var caps = new GPUCapabilities(GPUBackendKind.GLES3, 4096, false, true, "Browser WebGL2");
+        var caps = new GPUCapabilities(GPUBackendKind.GLES3, 4096, false, true, "Browser WebGL2", false);
         var queue = new QueueKey(1L, 0);
         var swapchain = new GPUSwapchain() {
             @Override public int width() { return 64; }

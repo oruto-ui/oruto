@@ -24,13 +24,7 @@ public record UINavigationEvent(
         if (stepCount < 1) throw new IllegalArgumentException("stepCount must be >= 1");
     }
 
-    /// Backward-compatible constructor defaulting {@code targetGroup = null}.
-    public UINavigationEvent(UINavigationAction action, boolean repeat, long controllerId,
-                             long timestampNanos, int stepCount, float rawDelta) {
-        this(action, repeat, controllerId, timestampNanos, stepCount, rawDelta, null);
-    }
-
-    /// Backward-compatible constructor defaulting {@code stepCount = 1}, {@code rawDelta = 0f}, and {@code targetGroup = null}.
+    /// Creates an event defaulting {@code stepCount = 1}, {@code rawDelta = 0f}, and {@code targetGroup = null}.
     public UINavigationEvent(UINavigationAction action, boolean repeat, long controllerId, long timestampNanos) {
         this(action, repeat, controllerId, timestampNanos, 1, 0f, null);
     }

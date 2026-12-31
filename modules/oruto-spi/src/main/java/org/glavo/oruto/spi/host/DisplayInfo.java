@@ -17,13 +17,6 @@ public record DisplayInfo(long displayId, String name, boolean primary, Rect log
             throw new IllegalArgumentException("Invalid display geometry");
     }
 
-    /// Backward-compatible constructor defaulting to [DisplayCapabilities#DEFAULT].
-    public DisplayInfo(long displayId, String name, boolean primary, Rect logicalBounds, Rect logicalWorkArea,
-                       IntRect physicalBounds, float scaleFactor) {
-        this(displayId, name, primary, logicalBounds, logicalWorkArea, physicalBounds, scaleFactor,
-                DisplayCapabilities.DEFAULT);
-    }
-
     /// Converts logical edges relative to this monitor's origin.
     public IntRect physical(Rect area) {
         int x = Math.round((area.x()-logicalBounds.x())*scaleFactor);

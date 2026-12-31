@@ -123,7 +123,7 @@ abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
                     c.activate(cx.targetPartId());
                     cx.preventDefault();
                 });
-                b.bind(new KeyPattern(key, KeyAction.REPEAT, ModifierSpec.NONE), (c, cx) -> cx.preventDefault());
+                b.bind(KeyPattern.of(key, KeyAction.REPEAT, ModifierSpec.NONE), (c, cx) -> cx.preventDefault());
             }
             return b.build();
         }

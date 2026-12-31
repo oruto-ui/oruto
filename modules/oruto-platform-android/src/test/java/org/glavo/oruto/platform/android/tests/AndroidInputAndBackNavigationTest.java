@@ -275,7 +275,7 @@ final class AndroidInputAndBackNavigationTest {
             assertEquals(List.of(URI.create("https://example.com")), bridge.openedUris);
 
             var appearance = Objects.requireNonNull(host.queryCapability(SystemAppearanceCapability.class));
-            var dark = new SystemAppearance(ColorScheme.DARK, true, true);
+            var dark = new SystemAppearance(ColorScheme.DARK, true, true, null, 1.0f, true, false);
             host.onAppearanceChanged(dark);
             awaitCondition(() -> appearance.currentAppearance().equals(dark), 2_000L);
 

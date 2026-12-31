@@ -53,26 +53,18 @@ final class SwingPopupSurface extends SwingSurface implements PopupSurface {
         resize();
     }
 
-    /// Flips when requested and clips placement to the owner's monitor.
+    /// Flips when requested and clips placement to the owner's monitor via {@link PopupPositioner}.
     private void place() {
         if (shell == null || !owner.panel().isShowing()) return;
         var screen = owner.panel().getGraphicsConfiguration().getBounds();
         var origin = owner.panel().getLocationOnScreen();
-        var rect = anchor.anchorRectLogical();
-        var offset = anchor.offsetLogical();
-        int w = Math.min(panel().getWidth(), screen.width);
-        int h = Math.min(panel().getHeight(), screen.height);
-        int x = origin.x + Math.round(rect.x() + offset.x());
-        int y = origin.y + Math.round(rect.maxY() + offset.y());
-        var flip = anchor.flipRule();
-        if (x + w > screen.x + screen.width && (flip == PopupFlipRule.FLIP_HORIZONTAL || flip == PopupFlipRule.FLIP_BOTH)) {
-            x = origin.x + Math.round(rect.maxX() - offset.x()) - w;
-        }
-        if (y + h > screen.y + screen.height && (flip == PopupFlipRule.FLIP_VERTICAL || flip == PopupFlipRule.FLIP_BOTH)) {
-            y = origin.y + Math.round(rect.y() - offset.y()) - h;
-        }
-        shell.setBounds(Math.clamp(x, screen.x, screen.x + screen.width - w),
-                Math.clamp(y, screen.y, screen.y + screen.height - h), w, h);
+        var bounds = PopupPositioner.position(
+                anchor,
+                new Size(panel().getWidth(), panel().getHeight()),
+                1f,
+                new org.glavo.oruto.base.geometry.IntPoint(origin.x, origin.y),
+                new org.glavo.oruto.base.geometry.IntRect(screen.x, screen.y, screen.width, screen.height));
+        shell.setBounds(bounds.x(), bounds.y(), bounds.width(), bounds.height());
     }
 
     /// Releases the native shell and its owner listener.

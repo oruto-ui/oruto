@@ -19,14 +19,6 @@ public record ControllerInfo(long id, String name, int vendorId, int productId, 
         if (batteryPercent < -1 || batteryPercent > 100) throw new IllegalArgumentException("Invalid battery level");
     }
 
-    /// Backward-compatible constructor defaulting {@link #kind()} to {@link ControllerKind#GAMEPAD}.
-    public ControllerInfo(long id, String name, int vendorId, int productId, String guid,
-                          ControllerGlyphStyle glyphStyle, boolean hasRumble, boolean hasTriggerRumble,
-                          boolean hasGyro, int batteryPercent, boolean charging, String backendId) {
-        this(id, name, vendorId, productId, guid, ControllerKind.GAMEPAD, glyphStyle, hasRumble,
-                hasTriggerRumble, hasGyro, batteryPercent, charging, backendId);
-    }
-
     /// Updates only the battery snapshot while preserving all other fields.
     public ControllerInfo withBattery(int percent, boolean charging) {
         return new ControllerInfo(id, name, vendorId, productId, guid, kind, glyphStyle, hasRumble,

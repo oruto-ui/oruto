@@ -3,7 +3,7 @@ module org.glavo.oruto.android.entry {
     requires static org.jetbrains.annotations;
     requires static org.graalvm.nativeimage;
     requires static org.graalvm.word;
-    requires transitive org.glavo.oruto.platform.android;
+    requires org.glavo.oruto.platform.android;
 
     exports org.glavo.oruto.android.entry;
 }

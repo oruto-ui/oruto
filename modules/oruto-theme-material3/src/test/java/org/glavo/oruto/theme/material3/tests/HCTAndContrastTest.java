@@ -130,8 +130,6 @@ final class HCTAndContrastTest {
                 Color.argb8(0xFF6750A4), Material3SchemeVariant.MONOCHROME, false, 0.0);
         assertTrue(HCT.fromColor(monoLight.error()).chroma() > 20.0);
         assertEquals(0.0, HCT.fromColor(monoLight.primary()).chroma(), 0.5);
-        assertEquals(monoLight.surface(), monoLight.background());
-        assertEquals(monoLight.onSurface(), monoLight.onBackground());
 
         Material3ColorScheme vibrant = DynamicSchemeResolver.resolve(
                 Color.argb8(0xFFCC4400), Material3SchemeVariant.VIBRANT, false, 0.0);

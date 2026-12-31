@@ -358,7 +358,8 @@ class PDFExportTest {
         for (int i = 0; i < gids.length; i++) xs[i] = i * 10f;
         var run = GlyphRun.of(fontId, 16f, GlyphOrientation.HORIZONTAL_0, gids, xs, ys, new Rect(0, -16, 60, 20));
 
-        var resources = new PDFResources(id -> id.equals(fontId) ? face : null, PDFImageResolver.EMPTY);
+        var resources = new PDFResources(id -> id.equals(fontId) ? face : null, PDFImageResolver.EMPTY,
+                PDFExternalSurfaceResolver.EMPTY);
         var doc = PDFDocument.create().addPage(PageSize.A4, Color.WHITE,
                 canvas -> canvas.drawGlyphRun(run, 40f, 80f, Brush.solid(Color.BLACK)));
 
@@ -412,7 +413,7 @@ class PDFExportTest {
         var opaqueData = new PDFImageData(MemorySegment.ofArray(opaqueBytes), 2, 2, 8, PDFPixelFormat.RGBA8_UNORM, false);
         var alphaData = new PDFImageData(MemorySegment.ofArray(alphaBytes), 1, 1, 4, PDFPixelFormat.RGBA8_UNORM, true);
         var resources = new PDFResources(PDFFontResolver.EMPTY, id -> id.equals(opaqueId) ? opaqueData
-                : id.equals(alphaId) ? alphaData : null);
+                : id.equals(alphaId) ? alphaData : null, PDFExternalSurfaceResolver.EMPTY);
 
         byte[] pdf = PDFDocument.create().addPage(PageSize.A4, Color.WHITE, canvas -> {
             canvas.drawImage(opaqueId, new Rect(10, 10, 40, 40));
@@ -475,7 +476,8 @@ class PDFExportTest {
         var normalRun = GlyphRun.of(fontId, 14f, GlyphOrientation.HORIZONTAL_0, gids, xs, ys, new Rect(0, -14, 20, 16));
         var boldRun = GlyphRun.of(fontId, 14f, GlyphOrientation.HORIZONTAL_0, gids, xs, ys,
                 new Rect(0, -14, 20, 16), VariationCoordinates.DEFAULT, true, 0f);
-        var resources = new PDFResources(id -> id.equals(fontId) ? face : null, PDFImageResolver.EMPTY);
+        var resources = new PDFResources(id -> id.equals(fontId) ? face : null, PDFImageResolver.EMPTY,
+                PDFExternalSurfaceResolver.EMPTY);
 
         var dl = DisplayList.record(c -> {
             c.drawShadow(RoundedRect.of(10, 10, 100, 50, 6f),
@@ -528,7 +530,8 @@ class PDFExportTest {
         var p3ImageId = new ImageResourceId(42);
         var p3Data = new PDFImageData(MemorySegment.ofArray(new byte[]{(byte) 255, 0, 0, (byte) 255}),
                 1, 1, 4, PDFPixelFormat.RGBA8_UNORM, false, org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3);
-        var resources = new PDFResources(PDFFontResolver.EMPTY, id -> id.equals(p3ImageId) ? p3Data : null);
+        var resources = new PDFResources(PDFFontResolver.EMPTY, id -> id.equals(p3ImageId) ? p3Data : null,
+                PDFExternalSurfaceResolver.EMPTY);
         byte[] p3Pdf = PDFDocument.create().addPage(PageSize.A4, Color.WHITE, canvas -> {
             canvas.fillRect(new Rect(10, 10, 50, 50),
                     Brush.solid(Color.of(org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f)));

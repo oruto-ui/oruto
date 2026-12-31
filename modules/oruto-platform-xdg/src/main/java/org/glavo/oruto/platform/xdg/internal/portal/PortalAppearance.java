@@ -109,7 +109,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
             } else if (GNOME.equals(group) && "text-scaling-factor".equals(key) && value.signature().equals("d")) {
                 textScale = SystemAppearance.clampTextScale((float) value.number().doubleValue());
             } else return;
-            var next = new SystemAppearance(scheme, contrast, reduced, accent, textScale);
+            var next = new SystemAppearance(scheme, contrast, reduced, accent, textScale, true, false);
             if (next.equals(current)) return;
             current = next;
             if (listener != null) listener.accept(next);

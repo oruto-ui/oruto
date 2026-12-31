@@ -34,9 +34,9 @@ final class DisplayCapabilitiesTest {
         assertThrows(IllegalArgumentException.class, () -> capabilities(Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> capabilities(Float.POSITIVE_INFINITY));
         assertThrows(IllegalArgumentException.class, () -> new DisplayCapabilities(
-                60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 0.99f, DisplayMedium.STANDARD));
+                60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 0.99f, DisplayMedium.STANDARD, 203f));
         assertThrows(IllegalArgumentException.class, () -> new DisplayCapabilities(
-                60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, Float.NaN, DisplayMedium.STANDARD));
+                60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, Float.NaN, DisplayMedium.STANDARD, 203f));
 
         var oled = DisplayCapabilities.DEFAULT.withMedium(DisplayMedium.OLED);
         assertEquals(DisplayMedium.OLED, oled.medium());
@@ -55,11 +55,12 @@ final class DisplayCapabilitiesTest {
                 () -> hdr.withColorCapabilities(DisplayColorSpace.SRGB, 1f, 0f));
     }
 
-    /// Ensures the 7-argument [DisplayInfo] constructor defaults to [DisplayCapabilities#DEFAULT].
+    /// Ensures [DisplayInfo] retains the supplied [DisplayCapabilities#DEFAULT].
     @Test
-    void backwardCompatibleDisplayInfoConstructor() {
+    void displayInfoRetainsDefaultCapabilities() {
         var bounds = new Rect(0, 0, 1920, 1080);
-        var info = new DisplayInfo(7L, "Primary", true, bounds, bounds, new IntRect(0, 0, 1920, 1080), 1f);
+        var info = new DisplayInfo(7L, "Primary", true, bounds, bounds, new IntRect(0, 0, 1920, 1080), 1f,
+                DisplayCapabilities.DEFAULT);
         assertEquals(DisplayCapabilities.DEFAULT, info.capabilities());
         assertEquals(60f, info.capabilities().refreshRateHz());
         assertEquals(DisplaySubpixelOrder.UNKNOWN, info.capabilities().subpixelOrder());
@@ -71,6 +72,6 @@ final class DisplayCapabilitiesTest {
     /// Builds standard SDR capabilities for the requested refresh rate.
     private static DisplayCapabilities capabilities(float hz) {
         return new DisplayCapabilities(hz, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 1f,
-                DisplayMedium.STANDARD);
+                DisplayMedium.STANDARD, 203f);
     }
 }

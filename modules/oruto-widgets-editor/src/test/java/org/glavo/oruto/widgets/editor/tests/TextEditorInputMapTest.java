@@ -74,7 +74,7 @@ final class TextEditorInputMapTest {
     void declarativeOverrideAndPreeditBypass() {
         var hits = new AtomicInteger();
         var override = InputMap.<TextEditorWidget>builder()
-                .bind(new KeyPattern(PhysicalKey.F2, KeyAction.DOWN, ModifierSpec.NONE), c -> hits.incrementAndGet())
+                .bind(KeyPattern.of(PhysicalKey.F2, KeyAction.DOWN, ModifierSpec.NONE), c -> hits.incrementAndGet())
                 .build();
         var spec = TextEditor.of("abc").keymapPreset(KeymapPreset.EMACS_TEXT).inputMapOverride(override);
         try (var h = host()) {

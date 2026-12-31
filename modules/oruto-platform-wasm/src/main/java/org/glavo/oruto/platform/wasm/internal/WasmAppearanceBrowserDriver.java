@@ -31,7 +31,8 @@ final class WasmAppearanceBrowserDriver implements WasmAppearanceBinding.Driver 
         boolean reducedMotion = Boolean.TRUE.equals(snapshot.get("reducedMotion", Boolean.class));
         Double rawScale = snapshot.get("textScale", Double.class);
         float textScale = rawScale == null ? 1.0f : SystemAppearance.clampTextScale(rawScale.floatValue());
-        return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, highContrast, reducedMotion, null, textScale);
+        return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, highContrast, reducedMotion,
+                null, textScale, true, false);
     }
 
     /// Samples current color-scheme, contrast, forced-colors, reduced-motion, and root font-size scale.

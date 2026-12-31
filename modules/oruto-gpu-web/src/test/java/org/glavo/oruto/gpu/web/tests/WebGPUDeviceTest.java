@@ -78,7 +78,8 @@ final class WebGPUDeviceTest {
     /// The browser receives exactly one ordered batch, including the final presentation dimensions.
     @Test void presentsInstancedGlyphs() {
         var canvas = new Canvas();
-        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 40);
+        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 40,
+                GPUBackendKind.WEBGPU, "Browser WebGPU");
              var chain = device.createSwapchain(canvas, 20, 10, FramePacingConfig.DEFAULT);
              var instances = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "UI"));
              var glyphs = device.createTexture(new GPUTextureDescriptor(2, 2, GPUTextureFormat.R8_UNORM,
@@ -126,7 +127,8 @@ final class WebGPUDeviceTest {
     @Test void sendsCompleteUploadsWhenIncrementalUploadsAreDisabled() {
         var canvas = new Canvas();
         canvas.incremental = false;
-        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
+        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0,
+                GPUBackendKind.WEBGPU, "Browser WebGPU");
              var instances = device.createBuffer(new GPUBufferDescriptor(256, GPUBufferUsage.INSTANCE.mask(), true, "UI"));
              var coverage = device.createTexture(new GPUTextureDescriptor(2, 3, GPUTextureFormat.R8_UNORM,
                      GPUTextureUsage.SAMPLED.mask(), "Coverage"))) {
@@ -156,7 +158,8 @@ final class WebGPUDeviceTest {
     /// Offscreen work flushes at submit and only sent fences can advance the watermark.
     @Test void acknowledgesOnlyLiveSubmissions() {
         var canvas = new Canvas();
-        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.RGBA8_UNORM, 8)) {
+        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.RGBA8_UNORM, 8,
+                GPUBackendKind.WEBGPU, "Browser WebGPU")) {
             for (long fence = 9; fence <= 11; fence++) {
                 try (var encoder = device.beginFrame()) {
                     assertEquals(fence, device.submit(encoder));
@@ -178,7 +181,8 @@ final class WebGPUDeviceTest {
     /// An unsupported texture invalidates the generation before it can send a partial stream.
     @Test void rejectsOversizedTexture() {
         var canvas = new Canvas();
-        try (var device = new WebGPUDevice(canvas, 2048, GPUTextureFormat.BGRA8_UNORM, 0)) {
+        try (var device = new WebGPUDevice(canvas, 2048, GPUTextureFormat.BGRA8_UNORM, 0,
+                GPUBackendKind.WEBGPU, "Browser WebGPU")) {
             assertThrows(GPUDeviceLostException.class, () -> device.createTexture(new GPUTextureDescriptor(
                     2049, 1, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.SAMPLED.mask(), "Oversized")));
             assertTrue(canvas.unsupported);
@@ -191,7 +195,8 @@ final class WebGPUDeviceTest {
     /// Cancelling an unfinished encoder retires its handles exactly once.
     @Test void discardsAbandonedPass() {
         var canvas = new Canvas();
-        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
+        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0,
+                GPUBackendKind.WEBGPU, "Browser WebGPU");
              var chain = device.createSwapchain(canvas, 20, 10, FramePacingConfig.DEFAULT)) {
             try (var encoder = device.beginFrame()) {
                 encoder.beginRenderPass(Objects.requireNonNull(chain.acquireNextBackbuffer()),

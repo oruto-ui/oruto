@@ -18,12 +18,6 @@ public record ImageColorInfo(@Nullable ColorSpace colorSpace, @Nullable Cicp cic
         }
     }
 
-    /// Backward-compatible constructor without HDR static metadata.
-    public ImageColorInfo(@Nullable ColorSpace colorSpace, @Nullable Cicp cicp,
-                          @Nullable MemorySegment iccProfile, boolean hasGainMap) {
-        this(colorSpace, cicp, iccProfile, hasGainMap, null);
-    }
-
     /// Standard sRGB metadata.
     public static final ImageColorInfo SRGB = new ImageColorInfo(ColorSpace.SRGB, Cicp.SRGB, null, false, null);
     /// Linear sRGB metadata.

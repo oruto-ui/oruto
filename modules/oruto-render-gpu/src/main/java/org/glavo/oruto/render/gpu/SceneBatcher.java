@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.*;
+
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.color.Color;

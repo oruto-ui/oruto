@@ -27,24 +27,6 @@ public record SystemAppearance(ColorScheme colorScheme, boolean highContrast,
         }
     }
 
-    /// Creates a snapshot without a reported system accent color and with default {@code 1.0f} text scale.
-    public SystemAppearance(ColorScheme colorScheme, boolean highContrast, boolean reducedMotion) {
-        this(colorScheme, highContrast, reducedMotion, null, 1.0f, true, false);
-    }
-
-    /// Creates a snapshot with default {@code 1.0f} text scale.
-    public SystemAppearance(ColorScheme colorScheme, boolean highContrast,
-                            boolean reducedMotion, @Nullable Color accentColor) {
-        this(colorScheme, highContrast, reducedMotion, accentColor, 1.0f, true, false);
-    }
-
-    /// Creates a snapshot with default transparency enabled and persistent scrollbars.
-    public SystemAppearance(ColorScheme colorScheme, boolean highContrast,
-                            boolean reducedMotion, @Nullable Color accentColor,
-                            float textScale) {
-        this(colorScheme, highContrast, reducedMotion, accentColor, textScale, true, false);
-    }
-
     /// Clamps host-reported text scale values into {@code [MIN_TEXT_SCALE, MAX_TEXT_SCALE]}, defaulting invalid values to {@code 1.0f}.
     public static float clampTextScale(float value) {
         if (!Float.isFinite(value) || value <= 0f) return 1.0f;

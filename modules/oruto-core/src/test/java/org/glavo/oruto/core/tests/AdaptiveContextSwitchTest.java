@@ -126,7 +126,7 @@ class AdaptiveContextSwitchTest {
             session.mount(query);
             assertEquals(List.of("desktop"), built);
             var pad = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
-            pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerGlyphStyle.GENERIC,
+            pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerKind.GAMEPAD, ControllerGlyphStyle.GENERIC,
                     false, false, false, -1, false, "test"));
             pad.pressButton(1, GamepadButton.DPAD_DOWN);
             session.commit();

@@ -36,18 +36,6 @@ public record ParagraphFormat(
             List.of()
     );
 
-    /// Backward-compatible constructor omitting {@code exclusions}.
-    public ParagraphFormat(
-            TextWrapMode wrapMode,
-            TextAutospace autospace,
-            TextSpacingTrim spacingTrim,
-            float firstLineIndent,
-            boolean hangingPunctuation,
-            @Nullable TabStops tabStops
-    ) {
-        this(wrapMode, autospace, spacingTrim, firstLineIndent, hangingPunctuation, tabStops, List.of());
-    }
-
     /// Validates non-null enums, finite indent, and defensively copies exclusions.
     public ParagraphFormat {
         Objects.requireNonNull(wrapMode, "wrapMode");

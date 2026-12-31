@@ -5,6 +5,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.gpu.*;
+import org.glavo.oruto.render.gpu.internal.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.geometry.PathFlattener;
 import org.glavo.oruto.scene.resource.GlyphOutlineResolver;

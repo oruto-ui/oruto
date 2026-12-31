@@ -11,7 +11,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Compositor-positioned transient.
 @NotNullByDefault
-final class WaylandPopupSurface extends WaylandSurface implements PopupSurface {
+public final class WaylandPopupSurface extends WaylandSurface implements PopupSurface {
     /// Shell parent.
     final WaylandWindowSurface owner;
     /// Current placement request.
@@ -28,6 +28,16 @@ final class WaylandPopupSurface extends WaylandSurface implements PopupSurface {
         visible(true);
     }
 
+    /// Wayland `xdg_positioner.constraint_adjustment` bitmask allowing slide after requested flips.
+    public static int constraints(PopupFlipRule rule) {
+        return 3 | switch (rule) {
+            case NONE -> 0;
+            case FLIP_HORIZONTAL -> 4;
+            case FLIP_VERTICAL -> 8;
+            case FLIP_BOTH -> 12;
+        };
+    }
+
     /// Last requested placement.
     @Override public PopupAnchor anchor() { return anchor; }
 
@@ -40,7 +50,7 @@ final class WaylandPopupSurface extends WaylandSurface implements PopupSurface {
         host.request(p, 2, Math.round(r.x()), Math.round(r.y()), Math.max(1, Math.round(r.width())), Math.max(1, Math.round(r.height())));
         host.request(p, 3, 6);
         host.request(p, 4, 8);
-        host.request(p, 5, XDGPopupPositioner.constraints(next.flipRule()));
+        host.request(p, 5, constraints(next.flipRule()));
         host.request(p, 6, Math.round(next.offsetLogical().x()), Math.round(next.offsetLogical().y()));
         if (role.address() == 0) {
             role = host.create(shell, 2, "xdg_popup", owner.shell, p);

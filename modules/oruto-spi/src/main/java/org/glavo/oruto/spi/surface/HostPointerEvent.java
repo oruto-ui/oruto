@@ -40,7 +40,9 @@ public record HostPointerEvent(int pointerId, HostPointerKind kind, HostPointerA
                             boolean preciseScroll, boolean momentumScroll) {
         this(pointerId, kind, action, logicalX, logicalY, scrollDeltaX, scrollDeltaY,
                 button, buttonsMask, modifiersMask, timestampNanos, scrollSource, scrollPhase,
-                preciseScroll, momentumScroll, 1f, 0f);
+                preciseScroll, momentumScroll, 1f, 0f,
+                kind == HostPointerKind.PEN ? HostStylusTool.TIP : HostStylusTool.NONE,
+                buttonsMask == 0 ? 0f : 1f, 0, 0, 0, 0, 0);
     }
 
     /// Creates a sample without platform scroll metadata.
@@ -52,19 +54,6 @@ public record HostPointerEvent(int pointerId, HostPointerKind kind, HostPointerA
                 HostScrollSource.UNKNOWN, HostScrollPhase.NONE, false, false);
     }
 
-    /// Creates a legacy sample with neutral device axes.
-    public HostPointerEvent(int pointerId, HostPointerKind kind, HostPointerAction action,
-                               float logicalX, float logicalY, float scrollDeltaX, float scrollDeltaY,
-                               int button, int buttonsMask, int modifiersMask, long timestampNanos,
-                               HostScrollSource scrollSource, HostScrollPhase scrollPhase,
-                               boolean preciseScroll, boolean momentumScroll,
-                               float gestureScale, float gestureRotationRadians) {
-        this(pointerId, kind, action, logicalX, logicalY, scrollDeltaX, scrollDeltaY,
-                button, buttonsMask, modifiersMask, timestampNanos, scrollSource, scrollPhase,
-                preciseScroll, momentumScroll, gestureScale, gestureRotationRadians,
-                kind == HostPointerKind.PEN ? HostStylusTool.TIP : HostStylusTool.NONE,
-                buttonsMask == 0 ? 0f : 1f, 0, 0, 0, 0, 0);
-    }
     /// Replaces stylus measurements without changing motion.
     public HostPointerEvent withStylusAxes(HostStylusTool tool, float pressure, float tiltX, float tiltY, float twist) {
         return new HostPointerEvent(pointerId, kind, action, logicalX, logicalY, scrollDeltaX, scrollDeltaY,

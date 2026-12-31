@@ -61,7 +61,7 @@ class MacOSKeymapAndCursorTest {
         assertEquals("IBeamCursor",MacOSCursorMapper.selector(CursorShape.TEXT));
         assertEquals(SystemAppearance.DEFAULT,MacOSAppearanceParser.parse("NSAppearanceNameAqua",false,false));
         for (String name : List.of("VibrantDark","DarkAqua","AccessibilityHighContrastDarkAqua"))
-            assertEquals(new SystemAppearance(ColorScheme.DARK,true,true),
+            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, null, 1.0f, true, false),
                     MacOSAppearanceParser.parse("NSAppearanceName"+name,!name.contains("Contrast"),true));
     }
 }

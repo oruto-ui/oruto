@@ -4,6 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.gpu.*;
+import org.glavo.oruto.render.gpu.internal.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
 import org.glavo.oruto.spi.gpu.*;
@@ -19,11 +20,13 @@ class GPUGlyphAtlasTest {
         var id = new FontResourceId(1);
         var keys = new java.util.HashSet<GlyphCacheKey>();
         for (var mode : GlyphHintingMode.values()) {
-            var key = new GlyphCacheKey(id, 1, 12, 0, VariationCoordinates.DEFAULT, SubpixelLayout.NONE, mode);
+            var key = new GlyphCacheKey(id, 1, 12, 0, VariationCoordinates.DEFAULT, SubpixelLayout.NONE,
+                    mode, GlyphOrientation.HORIZONTAL_0, false);
             assertTrue(keys.add(key));
-            assertEquals(mode != GlyphHintingMode.NONE, key.hinted());
+            assertEquals(mode != GlyphHintingMode.NONE, key.hinting() != GlyphHintingMode.NONE);
         }
-        assertTrue(keys.contains(new GlyphCacheKey(id, 1, 12, 0, VariationCoordinates.DEFAULT, SubpixelLayout.NONE, true)));
+        assertTrue(keys.contains(new GlyphCacheKey(id, 1, 12, 0, VariationCoordinates.DEFAULT, SubpixelLayout.NONE,
+                GlyphHintingMode.AUTO_VERTICAL, GlyphOrientation.HORIZONTAL_0, false)));
         var run = GlyphRun.of(id, 12, new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, -12, 12, 12));
         var scene = GPUBatchingTest.scene(DisplayList.record(c -> {
             c.drawGlyphRun(run, 10.25f, 20.625f, Brush.solid(Color.BLACK));

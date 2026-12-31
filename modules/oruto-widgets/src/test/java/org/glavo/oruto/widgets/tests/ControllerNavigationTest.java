@@ -34,7 +34,7 @@ class ControllerNavigationTest {
                         TabItem.of(2, "Last", BoxWidget::create)), 0);
                 var dialog = DialogWidget.of("Continue?", BoxWidget.create());
                 session.mount(StackWidget.create().children(tabs, dialog));
-                pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerGlyphStyle.XBOX,
+                pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerKind.GAMEPAD, ControllerGlyphStyle.XBOX,
                         false, false, false, -1, false, "test"));
                 assertTrue(ui.focusManager().requestFocus(new FocusTarget(button), true));
                 pad.pressButton(1, GamepadButton.RIGHT_SHOULDER);

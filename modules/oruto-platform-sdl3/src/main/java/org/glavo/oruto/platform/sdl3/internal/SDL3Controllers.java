@@ -101,7 +101,7 @@ public final class SDL3Controllers implements ControllerCapability, AutoCloseabl
                 default -> ControllerGlyphStyle.infer(vendor, product, name, false);
             };
             int props = sdl.getGamepadProperties(pad);
-            var info = new ControllerInfo(id, name, vendor, product, "", glyphs,
+            var info = new ControllerInfo(id, name, vendor, product, "", ControllerKind.GAMEPAD, glyphs,
                     sdl.getBooleanProperty(props, a.allocateFrom("SDL.joystick.cap.rumble"), false),
                     sdl.getBooleanProperty(props, a.allocateFrom("SDL.joystick.cap.trigger_rumble"), false),
                     false, -1, false, "sdl3");

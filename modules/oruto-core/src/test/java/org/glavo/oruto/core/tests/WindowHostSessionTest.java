@@ -34,6 +34,7 @@ import org.glavo.oruto.spi.surface.HostPointerEvent;
 import org.glavo.oruto.spi.surface.HostPointerKind;
 import org.glavo.oruto.spi.surface.HostScrollPhase;
 import org.glavo.oruto.spi.surface.HostScrollSource;
+import org.glavo.oruto.spi.surface.HostStylusTool;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -166,7 +167,7 @@ final class WindowHostSessionTest {
                 float radians = action == HostPointerAction.ROTATE ? -0.25f : 0;
                 host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action,
                         50, 50, 0, 0, 0, 0, 0, host.nanoTime(), HostScrollSource.TRACKPAD, HostScrollPhase.CHANGED,
-                        true, false, scale, radians));
+                        true, false, scale, radians, HostStylusTool.NONE, 0f, 0f, 0f, 0f, 0f, 0f));
                 var gesture = received.getLast().snapshot().withPredictedScrollEpoch(13);
                 assertEquals(PointerAction.valueOf(action.name()), gesture.action());
                 assertEquals(ScrollSource.TRACKPAD, gesture.scrollSource());

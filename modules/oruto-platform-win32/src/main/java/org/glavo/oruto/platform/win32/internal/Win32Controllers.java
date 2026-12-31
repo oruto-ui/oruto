@@ -108,7 +108,8 @@ final class Win32Controllers implements ControllerCapability {
                 refresh[i] = now;
                 var style = ControllerGlyphStyle.infer(0, 0, "XInput",
                         SteamVirtualGamepadDetector.isSteamDeckEnvironment(System.getenv("SteamDeck")));
-                devices[i] = new ControllerInfo(i, "XInput " + (i + 1), 0, 0, "", style, true, false, false, -1, false, "xinput");
+                devices[i] = new ControllerInfo(i, "XInput " + (i + 1), 0, 0, "", ControllerKind.GAMEPAD,
+                        style, true, false, false, -1, false, "xinput");
                 listener.onConnected(devices[i]);
             }
             if (listener != null && now - refresh[i] >= 0) {

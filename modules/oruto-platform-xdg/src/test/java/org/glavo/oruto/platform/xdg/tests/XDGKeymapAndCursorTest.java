@@ -102,10 +102,11 @@ final class XDGKeymapAndCursorTest {
             var anchor = new PopupAnchor(new Rect(85, 80, 10, 10), new Point(1, 2), rule);
             boolean x = rule == PopupFlipRule.FLIP_HORIZONTAL || rule == PopupFlipRule.FLIP_BOTH;
             boolean y = rule == PopupFlipRule.FLIP_VERTICAL || rule == PopupFlipRule.FLIP_BOTH;
-            assertEquals(3 + (x ? 4 : 0) + (y ? 8 : 0), XDGPopupPositioner.constraints(rule));
+            assertEquals(3 + (x ? 4 : 0) + (y ? 8 : 0),
+                    org.glavo.oruto.platform.xdg.internal.wayland.WaylandPopupSurface.constraints(rule));
             assertEquals(new Rect(x ? 64 : 70, y ? 58 : 80, 30, 20),
-                    XDGPopupPositioner.position(anchor, new Size(30, 20), area));
-            assertEquals(new Rect(0, 0, 100, 100), XDGPopupPositioner.position(anchor, new Size(200, 300), area));
+                    PopupPositioner.position(anchor, new Size(30, 20), area));
+            assertEquals(new Rect(0, 0, 100, 100), PopupPositioner.position(anchor, new Size(200, 300), area));
         }
     }
 

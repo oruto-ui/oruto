@@ -47,7 +47,8 @@ final class MacOSDisplays implements DisplayTopologyCapability {
                         ? Math.max(1f, (float) (double) msg("d", screen, "maximumExtendedDynamicRangeColorComponentValue"))
                         : 1f;
                 var capabilities = new DisplayCapabilities(refreshHz, DisplaySubpixelOrder.NONE,
-                        gamut, headroom, DisplayMedium.STANDARD);
+                        gamut, headroom, DisplayMedium.STANDARD,
+                        org.glavo.oruto.base.color.Color.REFERENCE_SDR_WHITE_NITS);
                 next.add(new DisplayInfo(id,name,i == 0,mapper.flip(frame),
                         mapper.flip(rect(screen,"visibleFrame",a)),mapper.physical(frame,scale),scale,capabilities));
             }

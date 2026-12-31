@@ -25,14 +25,6 @@ public final class SharedAppAssets implements AutoCloseable {
     /// Independently pinned catalog with image IDs from 1 through 999,999.
     private final AppAssets catalog;
 
-    /// Discovers local system fonts and default codecs once.
-    public SharedAppAssets() { this(null); }
-
-    /// Uses a host font provider when available.
-    public SharedAppAssets(@Nullable SystemFontProvider provider) {
-        this(provider, ImageCodecRegistry.createDefault());
-    }
-
     /// Uses a configured registry shared by all derived stores.
     public SharedAppAssets(@Nullable SystemFontProvider provider, ImageCodecRegistry codecs) {
         catalog = new AppAssets(new ResourceLifecycleTracker(), provider, codecs, true);

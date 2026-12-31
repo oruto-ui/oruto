@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.*;
+
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;

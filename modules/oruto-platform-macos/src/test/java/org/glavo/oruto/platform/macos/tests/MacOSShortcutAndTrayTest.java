@@ -12,15 +12,19 @@ class MacOSShortcutAndTrayTest {
     /// Print Screen is F13 on extended Apple keyboards; verify all Carbon-representable shortcut keys.
     @Test void mapping() {
         for (var key:ShortcutKey.values()) {
-            boolean hasCarbon = false;
-            int targetVk = key==ShortcutKey.PRINT_SCREEN ? 124 : key.virtualKey();
-            for (int i=0;i<128;i++) if (MacOSKeymap.key(i)==targetVk) { hasCarbon = true; break; }
-            if (!hasCarbon) continue;
+            int expected;
+            try {
+                expected = MacOSShortcutMapper.carbonKeyCode(key);
+            } catch (IllegalArgumentException unsupported) {
+                continue;
+            }
             for (int m=0;m<16;m++) {
                 var mapped=MacOSShortcutMapper.map(new GlobalShortcut("test","Test",m,key));
-                assertEquals(targetVk,MacOSKeymap.key(mapped.keyCode()));
+                assertEquals(expected, mapped.keyCode());
                 assertEquals(((m&1)!=0?512:0)|((m&2)!=0?4096:0)|((m&4)!=0?2048:0)|((m&8)!=0?256:0),mapped.modifiers());
             }
         }
+        assertEquals(105, MacOSShortcutMapper.carbonKeyCode(ShortcutKey.PRINT_SCREEN));
+        assertEquals(105, MacOSShortcutMapper.carbonKeyCode(ShortcutKey.F13));
     }
 }

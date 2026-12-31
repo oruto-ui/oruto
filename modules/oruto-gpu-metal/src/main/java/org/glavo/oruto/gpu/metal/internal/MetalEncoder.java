@@ -141,13 +141,8 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         var vp = Objects.requireNonNull(viewport);
         var stream = slot.uniforms;
         var uniform = stream.allocate(256, 256L);
-        uniform.set(JAVA_FLOAT, 0, u0);
-        uniform.set(JAVA_FLOAT, 4, u1);
-        uniform.set(JAVA_FLOAT, 8, advanced);
-        uniform.set(JAVA_FLOAT, 12, sampling);
-        uniform.set(JAVA_FLOAT, 16, vp.width());
-        uniform.set(JAVA_FLOAT, 20, vp.height());
-        uniform.set(ValueLayout.JAVA_LONG, 24, 0L);
+        org.glavo.oruto.spi.gpu.GPUCommandValidation.packFrameUniforms(
+                uniform, 0, u0, u1, advanced, sampling, vp.width(), vp.height());
         if (stream.buffer == boundUniforms) {
             send(pass, "setVertexBufferOffset:atIndex:", stream.offset, 0L);
             send(pass, "setFragmentBufferOffset:atIndex:", stream.offset, 0L);

@@ -168,50 +168,27 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
-        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
-        if (!(instances instanceof GLBuffer data) || data.device != device || data.closed
-                || stride != 64 || offset < 0 || count < 0 || offset + (long) count * stride > data.byteSize()) {
+        if (!(instances instanceof GLBuffer data) || data.device != device || data.closed) {
             throw new IllegalArgumentException("Invalid instance span");
         }
+        GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
         if (count == 0 || scissorW == 0 || scissorH == 0) return;
         int program = device.program(pipeline);
         if (program == 0) {
             throw new UnsupportedOperationException("Pipeline unavailable: " + pipeline);
         }
 
-        int advanced = switch (blend) {
-            case MULTIPLY -> 1;
-            case OVERLAY -> 2;
-            case DARKEN -> 3;
-            case LIGHTEN -> 4;
-            default -> 0;
-        };
-        if (advanced != 0 && pipeline != GPUPipelineKind.LAYER_COMPOSITE && pipeline != GPUPipelineKind.TRIANGLE_MESH) {
-            throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
-        }
-        if ((pipeline == GPUPipelineKind.LAYER_COMPOSITE || pipeline == GPUPipelineKind.TRIANGLE_MESH)
-                && blend == GPUBlendState.CLEAR) {
-            advanced = -1;
-            blend = GPUBlendState.DST_OUT;
-        }
+        int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
+        blend = GPUCommandValidation.effectiveBlend(pipeline, blend);
         // Match Vulkan parity handling for sRGB blending precision on textured triangle meshes.
         if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
             advanced = 5;
             blend = GPUBlendState.SRC;
         }
 
-        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
-        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int) u3 & 8);
+        int sampling = GPUCommandValidation.computeSamplingFlags(pipeline, texture0, filter0, u3);
         @Nullable GLTexture source = texture0 == null ? null : device.texture(texture0);
         @Nullable GLTexture aux = texture1 == null ? null : device.texture(texture1);
-        if (source != null && (source.format() == GPUTextureFormat.RGBA16_FLOAT
-                || source.format() == GPUTextureFormat.RGB10A2_UNORM
-                || (source.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0)) {
-            sampling += 2;
-        }
-        if (pipeline == GPUPipelineKind.GLYPH_QUAD && source != null && source.format() == GPUTextureFormat.R8_UNORM) {
-            sampling += 4;
-        }
 
         // Snapshot before binding to avoid framebuffer feedback loops on any target or separable blend.
         if (source == target) source = snapshot(source, 0);
@@ -384,16 +361,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
         var color = device.texture(colorTarget);
         var depth = device.texture(depthTarget);
-        if (depth.format() != GPUTextureFormat.DEPTH32_FLOAT) {
-            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
-        }
-        if (color.width() != depth.width() || color.height() != depth.height()) {
-            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
-        }
-        if ((color.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
-                || (depth.usageMask() & GPUTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
-            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
-        }
+        GPUCommandValidation.validate3DPassAttachments(color, depth);
         if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
                 || (long) vp.x() + vp.width() > color.width()
                 || (long) vp.y() + vp.height() > color.height()) {

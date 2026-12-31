@@ -102,9 +102,9 @@ class SwingEmbeddingTest {
                 first.dispose();
                 assertFalse(first.managedWindow().isOpen());
                 assertTrue(second.managedWindow().isOpen());
-                context.setSystemAppearance(new SystemAppearance(ColorScheme.LIGHT, false, false));
+                context.setSystemAppearance(new SystemAppearance(ColorScheme.LIGHT, false, false, null, 1.0f, true, false));
                 assertEquals(ThemeAppearance.LIGHT, second.context().theme().peek().appearance());
-                context.setSystemAppearance(new SystemAppearance(ColorScheme.DARK, false, false));
+                context.setSystemAppearance(new SystemAppearance(ColorScheme.DARK, false, false, null, 1.0f, true, false));
                 assertEquals(ThemeAppearance.DARK, second.context().theme().peek().appearance());
                 count.set(2);
                 paint(second);
@@ -200,7 +200,8 @@ class SwingEmbeddingTest {
 
     /// Shared assets outlive the Swing application when another UI writer is still attached.
     @Test void sharedAssets() throws Exception {
-        try (var shared = new SharedAppAssets(); var executor = Executors.newSingleThreadExecutor()) {
+        try (var shared = new SharedAppAssets(null, org.glavo.oruto.image.ImageCodecRegistry.createDefault());
+             var executor = Executors.newSingleThreadExecutor()) {
             var config = AppLaunchConfig.builder("Shared", SIZE).sharedAssets(shared).build();
             var background = executor.submit(() -> {
                 var text = Signal.of("Background");

@@ -80,7 +80,8 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
         var capabilities = new DisplayCapabilities(hz,
                 parseSubpixelOrder(System.getProperty("oruto.display.subpixel")),
                 DisplayColorSpace.SRGB, 1f,
-                parseDisplayMedium(System.getProperty("oruto.display.medium")));
+                parseDisplayMedium(System.getProperty("oruto.display.medium")),
+                org.glavo.oruto.base.color.Color.REFERENCE_SDR_WHITE_NITS);
         outputs = List.of(new DisplayInfo(selection.connector().id(), selection.connector().name(), true,
                 bounds, bounds, IntRect.ofSize(metrics.physicalSize()), scale, capabilities));
     }

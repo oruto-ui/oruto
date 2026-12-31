@@ -4,7 +4,7 @@ import org.glavo.oruto.platform.xdg.internal.wayland.WaylandProtocolDefs;
 import org.glavo.oruto.platform.xdg.internal.wayland.WaylandScrollFrame;
 import org.glavo.oruto.spi.surface.HostScrollPhase;
 import org.glavo.oruto.spi.surface.HostScrollSource;
-import org.glavo.oruto.platform.xdg.internal.XDGPopupPositioner;
+import org.glavo.oruto.platform.xdg.internal.wayland.WaylandPopupSurface;
 import org.glavo.oruto.spi.surface.PopupFlipRule;
 import java.lang.foreign.*;
 import java.util.HashSet;
@@ -108,9 +108,9 @@ final class WaylandProtocolDefsTest {
 
     /// Constraint flags use the wire bit assignments.
     @Test void adjustments() {
-        assertEquals(3, XDGPopupPositioner.constraints(PopupFlipRule.NONE));
-        assertEquals(7, XDGPopupPositioner.constraints(PopupFlipRule.FLIP_HORIZONTAL));
-        assertEquals(11, XDGPopupPositioner.constraints(PopupFlipRule.FLIP_VERTICAL));
-        assertEquals(15, XDGPopupPositioner.constraints(PopupFlipRule.FLIP_BOTH));
+        assertEquals(3, WaylandPopupSurface.constraints(PopupFlipRule.NONE));
+        assertEquals(7, WaylandPopupSurface.constraints(PopupFlipRule.FLIP_HORIZONTAL));
+        assertEquals(11, WaylandPopupSurface.constraints(PopupFlipRule.FLIP_VERTICAL));
+        assertEquals(15, WaylandPopupSurface.constraints(PopupFlipRule.FLIP_BOTH));
     }
 }

@@ -49,7 +49,7 @@ final class MacOSPopupSurface extends MacOSSurface implements PopupSurface {
             var work = rect((MemorySegment)msg("R",screen,"visibleFrame",a));
             var bounds = rect((MemorySegment)msg("R",owner.view,"bounds",a));
             var ownerScreen = rect(owner.screen(a,bounds));
-            var r = MacOSPopupPositioner.position(value,size,ownerScreen,work);
+            var r = PopupPositioner.position(value, size, ownerScreen, work, true);
             // AppKit screen Y grows upward, while Oruto view coordinates are flipped downward.
             ownerOffsetX = r.x() - ownerScreen.x();
             ownerOffsetY = (ownerScreen.y() + ownerScreen.height()) - (r.y() + r.height());

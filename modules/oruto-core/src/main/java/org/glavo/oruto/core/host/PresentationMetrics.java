@@ -10,11 +10,6 @@ public record PresentationMetrics(int damageRects, int dirtyTiles, int totalTile
     /// No presentation yet.
     public static final PresentationMetrics EMPTY = new PresentationMetrics(0, 0, 0, 0, 0, 0, 0, 0);
 
-    /// Creates metrics without separate acquire/raster/submit timings or transfer region count.
-    public PresentationMetrics(int damageRects, int dirtyTiles, int totalTiles, long syncedBytes) {
-        this(damageRects, dirtyTiles, totalTiles, syncedBytes, 0L, 0L, 0L, 0);
-    }
-
     /// Projects a completed frame into host diagnostics.
     public static PresentationMetrics from(RenderStats stats) {
         return new PresentationMetrics(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(), stats.syncedBytes(),

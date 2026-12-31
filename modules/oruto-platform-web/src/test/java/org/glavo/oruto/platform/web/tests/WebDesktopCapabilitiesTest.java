@@ -85,7 +85,8 @@ final class WebDesktopCapabilitiesTest {
                 }
                 until(host, () -> window.lifecycleState() == SurfaceLifecycleState.HIBERNATED);
                 assertNull(frames.acquireFrame(20, 20));
-                assertEquals(new SystemAppearance(ColorScheme.DARK, true, true), call(host, style::currentAppearance));
+                assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, null, 1.0f, true, false),
+                        call(host, style::currentAppearance));
                 assertEquals(1, changes.get());
                 try (var tab = new WebProbe(host)) {
                     assertEquals("ew-resize", message(tab, "cursor").get("cursor"));

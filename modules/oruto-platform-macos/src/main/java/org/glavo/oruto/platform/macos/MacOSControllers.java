@@ -167,6 +167,7 @@ final class MacOSControllers implements ControllerCapability, AutoCloseable {
             String category = text(optional(controller, "productCategory"));
             transitions = new ControllerTransitions(id);
             info = new ControllerInfo(id, vendor.isBlank() ? category : vendor, 0, 0, "",
+                    ControllerKind.GAMEPAD,
                     inferGlyphStyle(vendor, category), false, false, false, -1, false, "gccontroller");
             device = ptr(controller, "retain");
             battery(System.nanoTime());

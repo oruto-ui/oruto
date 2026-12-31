@@ -135,42 +135,22 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
-        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
-        long size = (long) count * stride;
-        if (!(instances instanceof VulkanBuffer data) || data.device != d || data.closed || stride != 64
-                || offset < 0 || count < 0 || offset + size > data.byteSize()) {
+        if (!(instances instanceof VulkanBuffer data) || data.device != d || data.closed) {
             throw new IllegalArgumentException("Invalid instance span");
         }
+        GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
         if (count == 0 || width == 0 || height == 0) return;
-        int advanced = switch (blend) {
-            case MULTIPLY -> 1;
-            case OVERLAY -> 2;
-            case DARKEN -> 3;
-            case LIGHTEN -> 4;
-            default -> 0;
-        };
-        if (advanced != 0 && pipeline != GPUPipelineKind.LAYER_COMPOSITE && pipeline != GPUPipelineKind.TRIANGLE_MESH) {
-            throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
-        }
-        if ((pipeline == GPUPipelineKind.LAYER_COMPOSITE || pipeline == GPUPipelineKind.TRIANGLE_MESH)
-                && blend == GPUBlendState.CLEAR) {
-            advanced = -1;
-            blend = GPUBlendState.DST_OUT;
-        }
+        int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
+        blend = GPUCommandValidation.effectiveBlend(pipeline, blend);
         // Fixed-function sRGB blending can quantize nearly opaque texels before composition.
         if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
             advanced = 5;
             blend = GPUBlendState.SRC;
         }
-        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
-        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         var source = texture0 == null ? d.dummy : d.texture(texture0);
         var aux = texture1 == null ? d.dummy : d.texture(texture1);
         var backdrop = d.dummy;
-        if (source.format() == GPUTextureFormat.RGBA16_FLOAT
-                || source.format() == GPUTextureFormat.RGB10A2_UNORM
-                || (source.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
-        if (pipeline == GPUPipelineKind.GLYPH_QUAD && source.format() == GPUTextureFormat.R8_UNORM) sampling += 4;
+        int sampling = GPUCommandValidation.computeSamplingFlags(pipeline, texture0, filter0, u3);
         if (advanced > 0 || needsBarrier(source) || needsBarrier(aux)) {
             d.vk.cmdEndRenderPass(slot.cmd);
             source = sampled(source, aux, null);
@@ -180,13 +160,9 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         }
         var uniforms = slot.uniforms.reserve(32);
         var bytes = uniforms.pixels.asSlice(slot.uniforms.offset, 32);
-        f(bytes, 0, u0);
-        f(bytes, 4, u1);
-        f(bytes, 8, advanced);
-        f(bytes, 12, sampling);
-        f(bytes, 16, viewport.width());
-        f(bytes, 20, viewport.height());
-        put(bytes, 24, 0);
+        GPUCommandValidation.packFrameUniforms(bytes, 0, u0, u1, advanced, sampling,
+                viewport.width(), viewport.height());
+        int size = count * stride;
         var vertices = slot.instances.reserve(size);
         MemorySegment.copy(data.shadow, offset, vertices.pixels, slot.instances.offset, size);
         var p = d.pipelines;

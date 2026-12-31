@@ -158,7 +158,8 @@ public class BackendSelectionTest {
         @Override public Surface surface() { return surface; }
         /// Encodes real commands without a GPU.
         @Override public GPUDevice createDevice() {
-            return new WebGPUDevice(this, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
+            return new WebGPUDevice(this, 4096, GPUTextureFormat.BGRA8_UNORM, 0,
+                    GPUBackendKind.WEBGPU, "Browser WebGPU");
         }
         /// Grants a frame while the connection is live.
         @Override public boolean acquire(WebGPUDevice device) {

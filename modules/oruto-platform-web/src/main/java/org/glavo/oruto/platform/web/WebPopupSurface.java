@@ -2,7 +2,6 @@ package org.glavo.oruto.platform.web;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.platform.web.internal.net.Connection;
-import org.glavo.oruto.platform.web.internal.WebPopupPositioner;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -37,7 +36,7 @@ final class WebPopupSurface extends WebSurface implements PopupSurface {
 
     /// Returns the flipped and clamped logical bounds.
     private Rect bounds() {
-        return WebPopupPositioner.position(anchor, requested, owner.metrics().logicalSize());
+        return PopupPositioner.position(anchor, requested, owner.metrics().logicalSize());
     }
 
     /// Encodes the current child canvas geometry.

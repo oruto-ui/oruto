@@ -21,39 +21,6 @@ public record TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable L
                        @Nullable Float letterSpacing,
                        @Nullable Runnable onClick, @Nullable RubyAnnotation ruby, boolean combineUpright,
                        @Nullable InlineBoxStyle boxStyle) {
-    /// Preserves callers omitting {@code boxStyle}.
-    public TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable List<TextSpan> children,
-                    @Nullable @Unmodifiable List<String> fontFamily,
-                    @Nullable Float fontSize,
-                    @Nullable Float fontWeight,
-                    @Nullable FontSlant fontSlant,
-                    @Nullable Float fontStretch,
-                    @Nullable Color foreground,
-                    @Nullable Color background,
-                    @Nullable TextDecoration decoration,
-                    @Nullable @Unmodifiable List<FontFeature> fontFeatures,
-                    @Nullable Float letterSpacing,
-                    @Nullable Runnable onClick, @Nullable RubyAnnotation ruby, boolean combineUpright) {
-        this(text, embed, children, fontFamily, fontSize, fontWeight, fontSlant, fontStretch, foreground,
-                background, decoration, fontFeatures, letterSpacing, onClick, ruby, combineUpright, null);
-    }
-
-    public TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable List<TextSpan> children,
-                       @Nullable @Unmodifiable List<String> fontFamily,
-                       @Nullable Float fontSize,
-                       @Nullable Float fontWeight,
-                       @Nullable FontSlant fontSlant,
-                       @Nullable Float fontStretch,
-                       @Nullable Color foreground,
-                       @Nullable Color background,
-                       @Nullable TextDecoration decoration,
-                       @Nullable @Unmodifiable List<FontFeature> fontFeatures,
-                       @Nullable Float letterSpacing,
-                       @Nullable Runnable onClick) {
-        this(text, embed, children, fontFamily, fontSize, fontWeight, fontSlant, fontStretch, foreground,
-                background, decoration, fontFeatures, letterSpacing, onClick, null, false, null);
-    }
-
     /// Annotates a base string with a reading.
     public static TextSpan ruby(String base, String reading) {
         return builder(base).ruby(new RubyAnnotation(reading)).build();

@@ -1,4 +1,4 @@
-package org.glavo.oruto.render.gpu;
+package org.glavo.oruto.render.gpu.internal;
 
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.resource.ImageResourceId;
@@ -26,18 +26,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     /// @param colorSpace source color space for shader decoding
     @NotNullByDefault
     public record Region(GPUTexture texture, int x, int y, int width, int height, boolean premultiplied,
-                         int offsetX, int offsetY, ColorSpace colorSpace) {
-        /// Images have no baseline offset and default to sRGB.
-        public Region(GPUTexture texture, int x, int y, int width, int height, boolean premultiplied) {
-            this(texture, x, y, width, height, premultiplied, 0, 0, ColorSpace.SRGB);
-        }
-
-        /// Backward-compatible constructor defaulting color space to sRGB.
-        public Region(GPUTexture texture, int x, int y, int width, int height, boolean premultiplied,
-                      int offsetX, int offsetY) {
-            this(texture, x, y, width, height, premultiplied, offsetX, offsetY, ColorSpace.SRGB);
-        }
-    }
+                         int offsetX, int offsetY, ColorSpace colorSpace) {}
 
     /// Mutable shelf cursor and page-level LRU stamp.
     @NotNullByDefault
@@ -69,9 +58,9 @@ public final class PagedAtlasCache implements AutoCloseable {
     private record Entry(Page page, Region region) {}
 
     /// Device owning the pages.
-    final GPUDevice device;
+    public final GPUDevice device;
     /// Fence collector shared with the renderer.
-    final ResourceLifecycleTracker tracker;
+    public final ResourceLifecycleTracker tracker;
     /// Preferred square page extent.
     private final int pageSize;
     /// Resident byte ceiling.
@@ -87,14 +76,10 @@ public final class PagedAtlasCache implements AutoCloseable {
     /// Whether eviction must wait for a submission.
     private boolean recording;
 
-    /// Uses 1024-pixel shelves where the device and budget allow.
+    /// Uses square shelves capped at 1024 pixels or the device texture limit.
     public PagedAtlasCache(GPUDevice device, ResourceLifecycleTracker tracker, long maxMemoryBytes) {
-        this(device, tracker, Math.min(1024, device.capabilities().maxTextureDimension()), maxMemoryBytes);
-    }
-
-    /// Configures explicit square pages. Larger entries use dedicated pages.
-    public PagedAtlasCache(GPUDevice device, ResourceLifecycleTracker tracker, int pageSize, long maxMemoryBytes) {
-        if (pageSize < 1 || pageSize > device.capabilities().maxTextureDimension() || maxMemoryBytes < 1) {
+        int pageSize = Math.min(1024, device.capabilities().maxTextureDimension());
+        if (pageSize < 1 || maxMemoryBytes < 1) {
             throw new IllegalArgumentException("Invalid atlas size");
         }
         this.device = device;
@@ -137,7 +122,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     }
 
     /// Stores the baseline bearings for exactly the lifetime of the page.
-    synchronized Region put(Object key, GPUImageData data, int offsetX, int offsetY) {
+    public synchronized Region put(Object key, GPUImageData data, int offsetX, int offsetY) {
         if (!(key instanceof ResourceKey || key instanceof GlyphCacheKey || key instanceof ImageResourceId)) {
             throw new IllegalArgumentException("Unknown atlas key");
         }
@@ -160,7 +145,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     }
 
     /// Uses an exact texture for arbitrary normalized UVs and clamp-to-edge filtering.
-    synchronized Region mesh(ImageResourceId key, GPUImageData data) {
+    public synchronized Region mesh(ImageResourceId key, GPUImageData data) {
         Page page = allocate(data, true);
         page.texture.uploadRegion(0, 0, data.width(), data.height(), data.pixels(), data.strideBytes());
         var region = new Region(page.texture, 0, 0, data.width(), data.height(), data.premultiplied(),

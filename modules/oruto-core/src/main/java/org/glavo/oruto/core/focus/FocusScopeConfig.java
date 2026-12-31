@@ -15,12 +15,6 @@ public record FocusScopeConfig(boolean trapFocus, int tabIndex, boolean remember
         java.util.Objects.requireNonNull(boundaryPolicy);
     }
 
-    /// Backward-compatible constructor defaulting {@code navigationGroup = null}.
-    public FocusScopeConfig(boolean trapFocus, int tabIndex, boolean rememberLastFocus,
-                            boolean autoFocus, boolean inert, FocusBoundaryPolicy boundaryPolicy) {
-        this(trapFocus, tabIndex, rememberLastFocus, autoFocus, inert, boundaryPolicy, null);
-    }
-
     /// Trapped scopes wrap by default.
     public FocusScopeConfig(boolean trapFocus, int tabIndex) {
         this(trapFocus, tabIndex, false, false, false,

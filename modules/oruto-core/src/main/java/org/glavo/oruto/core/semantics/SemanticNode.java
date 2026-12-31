@@ -32,16 +32,6 @@ public record SemanticNode(long semanticId, long widgetNodeId, MountId mountId, 
         }
     }
 
-    /// Backward-compatible constructor without an explicit accelerator key string.
-    public SemanticNode(long semanticId, long widgetNodeId, MountId mountId, @Nullable PartId partId,
-                        SemanticRole role, String name, @Nullable String testTag, @Nullable String value,
-                        Rect bounds, int flags, @Unmodifiable Set<SemanticAction> actions,
-                        @Unmodifiable List<Long> childIds, @Nullable Double valueMin,
-                        @Nullable Double valueMax, @Nullable Double valueNow) {
-        this(semanticId, widgetNodeId, mountId, partId, role, name, testTag, value, bounds, flags,
-                actions, childIds, valueMin, valueMax, valueNow, null);
-    }
-
     /// Tests one semantic flag.
     public boolean hasFlag(SemanticFlag flag) {
         return (flags & flag.mask()) != 0;

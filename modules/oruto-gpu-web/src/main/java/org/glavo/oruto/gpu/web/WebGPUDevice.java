@@ -42,11 +42,6 @@ public final class WebGPUDevice implements GPUDevice {
     /// A canvas submission awaits the matching present command.
     private boolean submitted;
 
-    /// Starts a clean generation at the surface's fence watermark.
-    public WebGPUDevice(WebGPUTransport transport, int limit, GPUTextureFormat format, long initial) {
-        this(transport, limit, format, initial, GPUBackendKind.WEBGPU, "Browser WebGPU");
-    }
-
     /// Starts a clean generation reporting the negotiated remote API backend kind and label.
     public WebGPUDevice(WebGPUTransport transport, int limit, GPUTextureFormat format, long initial,
                         GPUBackendKind backendKind, String adapterName) {

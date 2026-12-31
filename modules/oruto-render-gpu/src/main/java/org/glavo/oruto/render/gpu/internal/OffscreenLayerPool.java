@@ -1,4 +1,4 @@
-package org.glavo.oruto.render.gpu;
+package org.glavo.oruto.render.gpu.internal;
 
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;

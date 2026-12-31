@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.PagedAtlasCache;
+
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -40,7 +42,7 @@ public final class GPURenderer implements AutoCloseable {
     }
 
     /// Shares one cache and its queue across multiple surfaces. The caller owns the cache.
-    public GPURenderer(PagedAtlasCache atlas) {
+    GPURenderer(PagedAtlasCache atlas) {
         this(atlas, false);
     }
 

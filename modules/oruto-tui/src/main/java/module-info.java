@@ -3,7 +3,7 @@ module org.glavo.oruto.tui {
     requires transitive org.glavo.oruto.base;
     requires transitive org.glavo.oruto.spi;
     requires transitive org.glavo.oruto.font;
-    requires transitive org.glavo.oruto.text;
+    requires org.glavo.oruto.text;
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.core;
 

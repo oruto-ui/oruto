@@ -53,9 +53,9 @@ final class Fluent2ThemeTest {
         var custom = Fluent2Theme.fromAccent(Color.srgb(0.8f, 0.2f, 0.4f), false);
         assertTrue(Fluent2Tokens.contrastRatio(custom.palette().accent(), custom.palette().onAccent()) >= 4.5f);
 
-        assertSame(hc, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, true, false)));
-        assertSame(dark, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, false, false)));
-        assertSame(light, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.LIGHT, false, false)));
+        assertSame(hc, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, true, false, null, 1.0f, true, false)));
+        assertSame(dark, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, false, false, null, 1.0f, true, false)));
+        assertSame(light, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.LIGHT, false, false, null, 1.0f, true, false)));
     }
 
     /// Verifies Fluent2ElevationBorder emits non-degenerate vertical LinearGradient brushes.

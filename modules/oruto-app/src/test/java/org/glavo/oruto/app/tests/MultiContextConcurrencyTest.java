@@ -7,6 +7,7 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
+import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.host.*;
@@ -46,7 +47,7 @@ final class MultiContextConcurrencyTest {
         var ready = new CyclicBarrier(8);
         var retired = new CountDownLatch(1);
         MemorySegment pinned;
-        try (var shared = new SharedAppAssets(); var pool = RenderExecutor.sharedPool(2);
+        try (var shared = new SharedAppAssets(null, ImageCodecRegistry.createDefault()); var pool = RenderExecutor.sharedPool(2);
              var clients = Executors.newFixedThreadPool(8)) {
             var preload = shared.registerPixels(1, 1, 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, pixel(255));
             assertEquals(1, preload.value());
@@ -112,7 +113,7 @@ final class MultiContextConcurrencyTest {
     @Test void sameThread() {
         var a = Signal.of("A");
         var b = Signal.of("B");
-        try (var host = new VirtualOutputHost(); var shared = new SharedAppAssets()) {
+        try (var host = new VirtualOutputHost(); var shared = new SharedAppAssets(null, ImageCodecRegistry.createDefault())) {
             var config = AppLaunchConfig.builder("EDT", SIZE).sharedAssets(shared).build();
             try (var second = OrutoApp.attach(host, config, ctx -> TextWidget.bind(b::get))) {
                 second.context().theme().set(Themes.light());
@@ -228,7 +229,7 @@ final class MultiContextConcurrencyTest {
     @Test void serverOwnership() throws Exception {
         var exits = new AtomicInteger();
         var builder = AppLaunchConfig.builder("Server", SIZE).onShutdown(exits::incrementAndGet);
-        try (var host = new VirtualOutputHost(); var server = new Server(); var shared = new SharedAppAssets();
+        try (var host = new VirtualOutputHost(); var server = new Server(); var shared = new SharedAppAssets(null, ImageCodecRegistry.createDefault());
              var pool = RenderExecutor.sharedPool(1)) {
             assertThrows(UnsupportedOperationException.class,
                     () -> OrutoApp.runMultiSessionWithHost(host, builder.build(), ctx -> BoxWidget.create()));

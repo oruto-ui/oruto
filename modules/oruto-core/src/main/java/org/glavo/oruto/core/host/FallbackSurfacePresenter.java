@@ -6,7 +6,6 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import org.glavo.oruto.spi.host.DisplayColorSpace;

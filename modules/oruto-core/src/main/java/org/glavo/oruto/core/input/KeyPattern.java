@@ -14,9 +14,9 @@ public record KeyPattern(KeyTarget target, KeyAction action, ModifierSpec modifi
         Objects.requireNonNull(modifiers, "modifiers");
     }
 
-    /// Preserves existing 3-argument physical-key callers.
-    public KeyPattern(PhysicalKey key, KeyAction action, ModifierSpec modifiers) {
-        this(KeyTarget.physical(key), action, modifiers);
+    /// Matches a physical key transition with {@code modifiers}.
+    public static KeyPattern of(PhysicalKey key, KeyAction action, ModifierSpec modifiers) {
+        return new KeyPattern(KeyTarget.physical(key), action, modifiers);
     }
 
     /// Matches an unmodified physical key-down event.

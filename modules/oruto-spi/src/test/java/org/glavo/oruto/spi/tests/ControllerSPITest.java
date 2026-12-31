@@ -68,7 +68,7 @@ class ControllerSPITest {
         assertEquals(ControllerGlyphStyle.NINTENDO, ControllerGlyphStyle.infer(0, 0, "Joy-Con", false));
         assertEquals(ControllerGlyphStyle.PLAYSTATION, ControllerGlyphStyle.infer(0, 0, "DualSense", false));
         assertThrows(IllegalArgumentException.class, () -> new ControllerInfo(1, "", 0, 0, "",
-                ControllerGlyphStyle.GENERIC, false, false, false, 101, false, ""));
+                ControllerKind.GAMEPAD, ControllerGlyphStyle.GENERIC, false, false, false, 101, false, ""));
     }
 
     /// Firmware fallback, half axes, hat diagonals and absent inputs.

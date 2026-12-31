@@ -14,7 +14,8 @@ final class SystemFontCatalogTest {
     /// The legacy constructor omits optional metadata, and snapshots never borrow caller collections.
     @Test void metadata() {
         var path = Path.of("example.ttc");
-        var regular = new SystemFontDescriptor("Example", 400, false, false, path, 0);
+        var regular = new SystemFontDescriptor("Example", 400, false, false, path, 0, 0, 0, 0,
+                false, false, false, List.of());
         assertFalse(regular.isColor());
         assertTrue(regular.aliases().isEmpty());
         var labels = new ArrayList<>(List.of("Localized Name"));

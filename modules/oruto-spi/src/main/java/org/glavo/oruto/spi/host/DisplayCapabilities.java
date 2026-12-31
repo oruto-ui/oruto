@@ -25,12 +25,6 @@ public record DisplayCapabilities(
             60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD,
             Color.REFERENCE_SDR_WHITE_NITS);
 
-    /// Creates capabilities defaulting [sdrWhiteNits] to [Color#REFERENCE_SDR_WHITE_NITS].
-    public DisplayCapabilities(float refreshRateHz, DisplaySubpixelOrder subpixelOrder,
-                               DisplayColorSpace colorSpace, float hdrHeadroom, DisplayMedium medium) {
-        this(refreshRateHz, subpixelOrder, colorSpace, hdrHeadroom, medium, Color.REFERENCE_SDR_WHITE_NITS);
-    }
-
     /// Validates finite nonnegative refresh rate, HDR headroom `>= 1`, positive SDR white nits, and non-null enums.
     public DisplayCapabilities {
         Objects.requireNonNull(subpixelOrder, "subpixelOrder");

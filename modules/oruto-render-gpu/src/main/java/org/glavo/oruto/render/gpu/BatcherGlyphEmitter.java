@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.*;
+
 import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.GlyphRun;
@@ -181,7 +183,7 @@ final class BatcherGlyphEmitter {
             }
             region = atlas.put(key, new GPUImageData(MemorySegment.ofArray(pixels),
                     w, h, lcd ? w * 4 : w, lcd ? GPUTextureFormat.RGBA8_UNORM : GPUTextureFormat.R8_UNORM,
-                    true), l - 257, t - 257);
+                    true, org.glavo.oruto.base.color.ColorSpace.SRGB), l - 257, t - 257);
         }
         if (region.width() == 1) return true;
         var stream = batcher.stream;

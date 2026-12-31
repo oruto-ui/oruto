@@ -133,7 +133,8 @@ public final class XCBHost implements XDGDisplay, GlobalShortcutCapability {
     private void resizeRoot(int w, int h) {
         var bounds = new org.glavo.oruto.base.geometry.Rect(0,0,w/scale,h/scale);
         topology.update(List.of(new org.glavo.oruto.spi.host.DisplayInfo(Integer.toUnsignedLong(api.root),
-                "X11",true,bounds,bounds,new org.glavo.oruto.base.geometry.IntRect(0,0,w,h),scale)));
+                "X11", true, bounds, bounds, new org.glavo.oruto.base.geometry.IntRect(0, 0, w, h), scale,
+                org.glavo.oruto.spi.host.DisplayCapabilities.DEFAULT)));
     }
 
     /// Prefers configured font DPI over physical screen size.

@@ -30,7 +30,7 @@ class MacOSPopupAndStructsTest {
         var screen=new Rect(-100,0,100,100);
         for (var rule:PopupFlipRule.values()) {
             var anchor=new PopupAnchor(new Rect(85,85,10,10),Point.ZERO,rule);
-            var r=MacOSPopupPositioner.position(anchor,new Size(20,20),screen,screen);
+            var r = PopupPositioner.position(anchor, new Size(20, 20), screen, screen, true);
             assertEquals(rule==PopupFlipRule.FLIP_BOTH || rule==PopupFlipRule.FLIP_HORIZONTAL ? -25 : -20,r.x());
             assertEquals(rule==PopupFlipRule.FLIP_BOTH || rule==PopupFlipRule.FLIP_VERTICAL ? 15 : 0,r.y());
         }

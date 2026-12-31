@@ -1,6 +1,5 @@
 package org.glavo.oruto.tui;
 
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.font.FontFace;

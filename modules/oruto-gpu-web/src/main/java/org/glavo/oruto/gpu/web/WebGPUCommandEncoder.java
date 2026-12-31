@@ -60,37 +60,16 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         require(true);
-        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
-        if (!(instances instanceof WebGPUBuffer buffer) || buffer.device != device || buffer.closed || stride != 64
-                || offset < 0 || count < 0 || offset + (long) count * stride > buffer.byteSize()) {
+        if (!(instances instanceof WebGPUBuffer buffer) || buffer.device != device || buffer.closed) {
             throw new IllegalArgumentException("Invalid instance span");
         }
+        GPUCommandValidation.validateInstanceSpan(in3dPass, buffer.byteSize(), offset, count, stride);
         if (count == 0) return;
-        int advanced = switch (blend) {
-            case MULTIPLY -> 1;
-            case OVERLAY -> 2;
-            case DARKEN -> 3;
-            case LIGHTEN -> 4;
-            default -> 0;
-        };
         if (pipeline == GPUPipelineKind.GLYPH_LCD || blend == GPUBlendState.DUAL_SOURCE_LCD)
             throw new UnsupportedOperationException("WebGPU requires grayscale glyphs");
-        if (advanced != 0 && pipeline != GPUPipelineKind.LAYER_COMPOSITE && pipeline != GPUPipelineKind.TRIANGLE_MESH) {
-            throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
-        }
-        if ((pipeline == GPUPipelineKind.LAYER_COMPOSITE || pipeline == GPUPipelineKind.TRIANGLE_MESH)
-                && blend == GPUBlendState.CLEAR) {
-            advanced = -1;
-            blend = GPUBlendState.DST_OUT;
-        }
-        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
-        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
-        if (texture0 != null) {
-            if (texture0.format() == GPUTextureFormat.RGBA16_FLOAT
-                    || texture0.format() == GPUTextureFormat.RGB10A2_UNORM
-                    || (texture0.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
-            if (pipeline == GPUPipelineKind.GLYPH_QUAD && texture0.format() == GPUTextureFormat.R8_UNORM) sampling += 4;
-        }
+        int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
+        blend = GPUCommandValidation.effectiveBlend(pipeline, blend);
+        int sampling = GPUCommandValidation.computeSamplingFlags(pipeline, texture0, filter0, u3);
         int source = texture(texture0), auxiliary = texture(texture1);
         device.commands.op(9).octet(pipeline.ordinal()).octet(blend.ordinal()).word(buffer.id).word(offset).word(count)
                 .word(source).octet(filter0.ordinal()).word(auxiliary).octet(filter1.ordinal())
@@ -109,16 +88,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depthTarget, GPULoadOp colorLoadOp,
                                       boolean clearDepth, float clearDepthValue, GPUViewport vp) {
         require(false);
-        if (depthTarget.format() != GPUTextureFormat.DEPTH32_FLOAT) {
-            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
-        }
-        if ((colorTarget.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
-                || (depthTarget.usageMask() & GPUTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
-            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
-        }
-        if (colorTarget.width() != depthTarget.width() || colorTarget.height() != depthTarget.height()) {
-            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
-        }
+        GPUCommandValidation.validate3DPassAttachments(colorTarget, depthTarget);
         if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
                 || (long) vp.x() + vp.width() > colorTarget.width()
                 || (long) vp.y() + vp.height() > colorTarget.height()) {

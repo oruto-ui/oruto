@@ -35,7 +35,7 @@ final class SystemAppearanceAndHibernateTest {
         /// Current subscription.
         private @Nullable Consumer<SystemAppearance> listener;
         /// Initial preferences.
-        private SystemAppearance value = new SystemAppearance(ColorScheme.DARK, true, true);
+        private SystemAppearance value = new SystemAppearance(ColorScheme.DARK, true, true, null, 1.0f, true, false);
         /// Always cancels.
         private final FileDialogCapability picker = (owner, request) -> CompletableFuture.completedFuture(List.of());
 

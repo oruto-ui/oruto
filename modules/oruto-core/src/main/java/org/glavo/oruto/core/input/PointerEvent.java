@@ -58,19 +58,10 @@ public final class PointerEvent {
                         float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
                         boolean momentumScroll, int button, int buttonsMask, int modifiersMask,
                         long timestampNanos, long surfaceGeneration, long presentedCommitVersion) {
-        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY, momentumScroll,
-                button, buttonsMask, modifiersMask, timestampNanos, surfaceGeneration, presentedCommitVersion, 0);
-    }
-
-    /// Creates a sample with the compositor prediction used at input time.
-    public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
-                        float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
-                        boolean momentumScroll, int button, int buttonsMask, int modifiersMask,
-                        long timestampNanos, long surfaceGeneration, long presentedCommitVersion,
-                        long predictedScrollEpoch) {
-        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY, momentumScroll,
+        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                ScrollSource.UNKNOWN, ScrollPhase.NONE, false, momentumScroll,
                 button, buttonsMask, modifiersMask, timestampNanos, surfaceGeneration, presentedCommitVersion,
-                predictedScrollEpoch, 0);
+                0, 0, 1f, 0f, 0, 0, 0, 0, 0);
     }
 
     /// Includes the authoritative scroll revision independently of speculative compositor motion.
@@ -81,18 +72,8 @@ public final class PointerEvent {
                         long predictedScrollEpoch, long scrollEpoch) {
         this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 ScrollSource.UNKNOWN, ScrollPhase.NONE, false, momentumScroll, button, buttonsMask, modifiersMask,
-                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch);
-    }
-
-    /// Includes native scroll metadata and both presentation revisions.
-    public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
-                        float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
-                        ScrollSource scrollSource, ScrollPhase scrollPhase, boolean preciseScroll, boolean momentumScroll,
-                        int button, int buttonsMask, int modifiersMask, long timestampNanos, long surfaceGeneration,
-                        long presentedCommitVersion, long predictedScrollEpoch, long scrollEpoch) {
-        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
-                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
-                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch, 1f, 0f);
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
+                1f, 0f, 0, 0, 0, 0, 0);
     }
 
     /// Includes a positive magnification factor and finite clockwise rotation.

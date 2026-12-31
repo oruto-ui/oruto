@@ -24,9 +24,4 @@ public record PDFResources(PDFFontResolver fonts, PDFImageResolver images, PDFEx
     public PDFResources(PDFFontResolver fonts, PDFImageResolver images, PDFExternalSurfaceResolver externals) {
         this(fonts, images, externals, GlyphColorResolver.EMPTY);
     }
-
-    /// Creates a bundle with no external surface resolver.
-    public PDFResources(PDFFontResolver fonts, PDFImageResolver images) {
-        this(fonts, images, PDFExternalSurfaceResolver.EMPTY);
-    }
 }

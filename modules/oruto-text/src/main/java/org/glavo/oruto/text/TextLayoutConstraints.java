@@ -15,24 +15,6 @@ public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMo
                                     int maxLines, TextOverflow overflow, Hyphens hyphens,
                                     @Nullable HyphenationProvider hyphenator, Locale locale, TextBaseline baseline,
                                     ParagraphFormat paragraphFormat) {
-    /// Preserves default paragraph formatting for existing callers.
-    public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
-                                 TextAlign alignment, long revision, int maxLineChunks, int maxLines,
-                                 TextOverflow overflow, Hyphens hyphens, @Nullable HyphenationProvider hyphenator,
-                                 Locale locale, TextBaseline baseline) {
-        this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks, maxLines,
-                overflow, hyphens, hyphenator, locale, baseline, ParagraphFormat.DEFAULT);
-    }
-
-    /// Preserves automatic alignment for existing callers.
-    public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
-                                 TextAlign alignment, long revision, int maxLineChunks, int maxLines,
-                                 TextOverflow overflow, Hyphens hyphens, @Nullable HyphenationProvider hyphenator,
-                                 Locale locale) {
-        this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks, maxLines,
-                overflow, hyphens, hyphenator, locale, TextBaseline.AUTO, ParagraphFormat.DEFAULT);
-    }
-
     /// Changes the shared baseline for text runs.
     public TextLayoutConstraints withBaseline(TextBaseline value) {
         return new TextLayoutConstraints(maxInlineExtent, writingMode, baseDirection, alignment, revision,
@@ -80,22 +62,6 @@ public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMo
         return withParagraphFormat(paragraphFormat.withExclusions(value));
     }
 
-    /// Uses English as the default language for discretionary hyphenation.
-    public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
-                                 TextAlign alignment, long revision, int maxLineChunks, int maxLines,
-                                 TextOverflow overflow, Hyphens hyphens, @Nullable HyphenationProvider hyphenator) {
-        this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks, maxLines,
-                overflow, hyphens, hyphenator, Locale.ENGLISH);
-    }
-
-    /// Uses manual soft hyphens and no automatic patterns.
-    /// Preserves the original manual-hyphenation default.
-    public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
-                                 TextAlign alignment, long revision, int maxLineChunks, int maxLines, TextOverflow overflow) {
-        this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks, maxLines,
-                overflow, Hyphens.MANUAL, null);
-    }
-
     /// Changes only the discretionary break policy.
     public TextLayoutConstraints withHyphens(Hyphens value) {
         return new TextLayoutConstraints(maxInlineExtent, writingMode, baseDirection, alignment, revision,
@@ -112,7 +78,8 @@ public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMo
     public TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
                                  TextAlign alignment, long revision, int maxLineChunks) {
         this(maxInlineExtent, writingMode, baseDirection, alignment, revision, maxLineChunks,
-                Integer.MAX_VALUE, TextOverflow.CLIP);
+                Integer.MAX_VALUE, TextOverflow.CLIP, Hyphens.MANUAL, null, Locale.ENGLISH,
+                TextBaseline.AUTO, ParagraphFormat.DEFAULT);
     }
 
     /// Replaces the number of visible lines without changing the chunk budget.

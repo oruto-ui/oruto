@@ -12,9 +12,4 @@ public record RenderStats(int damageRects, int dirtyTiles, int totalTiles, long 
                           long acquireWaitNanos, long submitNanos, int transferRegions) {
     /// Snapshot before the first completed frame.
     public static final RenderStats EMPTY = new RenderStats(0, 0, 0, 0, 0, 0, 0, 0);
-
-    /// Creates statistics without separate acquire/submit timings or transfer region count.
-    public RenderStats(int damageRects, int dirtyTiles, int totalTiles, long renderNanos, long syncedBytes) {
-        this(damageRects, dirtyTiles, totalTiles, renderNanos, syncedBytes, 0L, 0L, 0);
-    }
 }

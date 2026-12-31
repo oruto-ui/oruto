@@ -26,8 +26,11 @@ class PortalScreenshotTest {
         var topology = new XDGDisplays();
         var left = new Rect(-8,0,8,16);
         var right = new Rect(0,0,8,16);
-        topology.update(List.of(new DisplayInfo(1,"Left",false,left,left,new IntRect(-8,0,8,16),1),
-                new DisplayInfo(2,"Right",true,right,right,new IntRect(0,0,8,16),1)));
+        topology.update(List.of(
+                new DisplayInfo(1, "Left", false, left, left, new IntRect(-8, 0, 8, 16), 1,
+                        org.glavo.oruto.spi.host.DisplayCapabilities.DEFAULT),
+                new DisplayInfo(2, "Right", true, right, right, new IntRect(0, 0, 8, 16), 1,
+                        org.glavo.oruto.spi.host.DisplayCapabilities.DEFAULT)));
         assertEquals(new Rect(-8,0,16,16),topology.virtualDesktopLogicalBounds());
         assertTrue(topology.displays().getLast().primary());
         try (var bus = new MockBus(); var connection = bus.connect()) {

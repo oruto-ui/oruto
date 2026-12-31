@@ -1,4 +1,3 @@
-@SuppressWarnings("module")
 module org.glavo.oruto.spi {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;

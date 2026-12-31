@@ -9,7 +9,7 @@ dependencies {
     api(project(":oruto-base"))
     api(project(":oruto-font"))
     api(project(":oruto-text"))
-    api(project(":oruto-image"))
+    implementation(project(":oruto-image"))
     api(project(":oruto-scene"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-test"))

@@ -11,7 +11,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.PopupAnchor;
-import org.glavo.oruto.spi.surface.PopupFlipRule;
+import org.glavo.oruto.spi.surface.PopupPositioner;
 import org.glavo.oruto.spi.surface.PopupSurface;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
@@ -232,22 +232,10 @@ final class AndroidPopupSurface implements PopupSurface, SoftwarePresentCapabili
 
     /// Computes popup placement matching the cross-platform flip and clamp policy.
     private static Rect position(PopupAnchor anchor, Size size, Size owner) {
-        float ownerW = Math.max(1f, owner.width());
-        float ownerH = Math.max(1f, owner.height());
-        var r = anchor.anchorRectLogical();
-        var gap = anchor.offsetLogical();
-        var flip = anchor.flipRule();
-        float w = Math.max(1f, Math.min(size.width(), ownerW));
-        float h = Math.max(1f, Math.min(size.height(), ownerH));
-        float x = r.x() + gap.x();
-        float y = r.maxY() + gap.y();
-        if (x + w > ownerW && (flip == PopupFlipRule.FLIP_BOTH || flip == PopupFlipRule.FLIP_HORIZONTAL)) {
-            x = r.maxX() - gap.x() - w;
-        }
-        if (y + h > ownerH && (flip == PopupFlipRule.FLIP_BOTH || flip == PopupFlipRule.FLIP_VERTICAL)) {
-            y = r.y() - gap.y() - h;
-        }
-        return new Rect(Math.clamp(x, 0f, ownerW - w), Math.clamp(y, 0f, ownerH - h), w, h);
+        var bounds = new Size(Math.max(1f, owner.width()), Math.max(1f, owner.height()));
+        var clamped = new Size(Math.max(1f, Math.min(size.width(), bounds.width())),
+                Math.max(1f, Math.min(size.height(), bounds.height())));
+        return PopupPositioner.position(anchor, clamped, bounds);
     }
 
     /// Exclusive RGBA8 frame lease backed by the popup's retained byte buffer.

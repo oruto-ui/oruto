@@ -52,10 +52,10 @@ final class WasmCapabilitiesParityTest {
         assertEquals(SystemAppearance.DEFAULT, binding.currentAppearance());
         binding.setListener(seen::add);
         holder.getFirst().accept(SystemAppearance.DEFAULT);
-        var dark = new SystemAppearance(ColorScheme.DARK, true, true);
+        var dark = new SystemAppearance(ColorScheme.DARK, true, true, null, 1.0f, true, false);
         holder.getFirst().accept(dark);
         holder.getFirst().accept(dark);
-        var light = new SystemAppearance(ColorScheme.LIGHT, false, true);
+        var light = new SystemAppearance(ColorScheme.LIGHT, false, true, null, 1.0f, true, false);
         holder.getFirst().accept(light);
         assertEquals(List.of(dark, light), seen);
         assertEquals(light, binding.currentAppearance());

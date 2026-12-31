@@ -18,7 +18,8 @@ public final class SDL3Appearance implements SystemAppearanceCapability {
 
     /// Uses the SPI fallback for unknown themes.
     public static SystemAppearance appearance(int theme) {
-        return theme == 2 ? new SystemAppearance(ColorScheme.DARK, false, false) : SystemAppearance.DEFAULT;
+        return theme == 2 ? new SystemAppearance(ColorScheme.DARK, false, false, null, 1.0f, true, false)
+                : SystemAppearance.DEFAULT;
     }
 
     /// Reads the current native theme.

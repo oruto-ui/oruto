@@ -13,7 +13,8 @@ class GPUContractsTest {
     /// Rejects invalid extents, overflow, unknown flags, unsupported export formats and empty storage.
     @Test
     void descriptors() {
-        assertThrows(IllegalArgumentException.class, () -> new GPUCapabilities(GPUBackendKind.MOCK, 0, true, true, ""));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GPUCapabilities(GPUBackendKind.MOCK, 0, true, true, "", false));
         assertThrows(IllegalArgumentException.class, () -> new GPUViewport(0, 0, 0, 2));
         assertThrows(IllegalArgumentException.class, () -> new GPUBufferDescriptor(-1, 1, true, ""));
         assertThrows(IllegalArgumentException.class, () -> new GPUBufferDescriptor(1, 32, true, ""));

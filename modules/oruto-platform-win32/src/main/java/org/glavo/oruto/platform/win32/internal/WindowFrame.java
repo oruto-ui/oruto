@@ -66,6 +66,17 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
         }
     }
 
+    /// Maps a portable {@link WindowCornerPreference} to its Windows `DWM_WINDOW_CORNER_PREFERENCE` code.
+    public static int dwmCornerValue(WindowCornerPreference preference) {
+        Objects.requireNonNull(preference, "preference");
+        return switch (preference) {
+            case DEFAULT -> 0;
+            case SQUARE -> 1;
+            case ROUND -> 2;
+            case ROUND_SMALL -> 3;
+        };
+    }
+
     /// Requests a Windows 11 DWM rounded-corner policy (`DWMWA_WINDOW_CORNER_PREFERENCE = 33`).
     @Override
     public boolean setCornerPreference(WindowCornerPreference preference) {
@@ -74,7 +85,7 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
         if (!DwmSetWindowAttribute.available()) return false;
         try (var arena = Arena.ofConfined()) {
             return DwmSetWindowAttribute.number(window.hwnd, 33,
-                    arena.allocateFrom(JAVA_INT, preference.dwmValue()), 4) == 0;
+                    arena.allocateFrom(JAVA_INT, dwmCornerValue(preference)), 4) == 0;
         }
     }
 

@@ -42,9 +42,12 @@ class Win32TrayAndShortcutMappingTest {
             assertEquals(((m&1)!=0?4:0)|((m&4)!=0?1:0)|(m&10)|0x4000,map.modifiers());
             assertTrue(map.vk()>0 && map.vk()<=226);
         }
-        assertEquals(44,ShortcutKey.PRINT_SCREEN.virtualKey());
-        assertEquals(123,ShortcutKey.F12.virtualKey());
-        assertEquals(135,ShortcutKey.F24.virtualKey());
+        assertEquals(44, Win32ShortcutMapper.virtualKey(ShortcutKey.PRINT_SCREEN));
+        assertEquals(123, Win32ShortcutMapper.virtualKey(ShortcutKey.F12));
+        assertEquals(135, Win32ShortcutMapper.virtualKey(ShortcutKey.F24));
+        assertEquals(0x46, ShortcutKey.PRINT_SCREEN.hidUsageCode());
+        assertEquals(0x45, ShortcutKey.F12.hidUsageCode());
+        assertEquals(0x73, ShortcutKey.F24.hidUsageCode());
     }
 
     /// The caller cannot mutate a published image.

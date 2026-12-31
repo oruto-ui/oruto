@@ -22,10 +22,10 @@ final class Win32FrameStyleAndAppearanceTest {
 
     /// Verifies corner preference constants match Windows DWM documentation.
     @Test void cornerPreferenceValues() {
-        assertEquals(0, WindowCornerPreference.DEFAULT.dwmValue());
-        assertEquals(1, WindowCornerPreference.SQUARE.dwmValue());
-        assertEquals(2, WindowCornerPreference.ROUND.dwmValue());
-        assertEquals(3, WindowCornerPreference.ROUND_SMALL.dwmValue());
+        assertEquals(0, WindowFrame.dwmCornerValue(WindowCornerPreference.DEFAULT));
+        assertEquals(1, WindowFrame.dwmCornerValue(WindowCornerPreference.SQUARE));
+        assertEquals(2, WindowFrame.dwmCornerValue(WindowCornerPreference.ROUND));
+        assertEquals(3, WindowFrame.dwmCornerValue(WindowCornerPreference.ROUND_SMALL));
     }
 
     /// Verifies DWORD registry flag interpretation.

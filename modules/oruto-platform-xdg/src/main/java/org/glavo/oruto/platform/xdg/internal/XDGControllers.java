@@ -157,6 +157,7 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
                 var label = text.getString(0);
                 boolean rumble = writable && testBit(events, EV_FF) && testBit(bits(a, fd, EV_FF, 16), FF_RUMBLE);
                 var info = new ControllerInfo(++sequence, label, id.vendor(), id.product(), id.guid(),
+                        ControllerKind.GAMEPAD,
                         ControllerGlyphStyle.infer(id.vendor(), id.product(), label,
                                 SteamVirtualGamepadDetector.isSteamDeckEnvironment(System.getenv("SteamDeck"))),
                         rumble, false, false, -1, false, "evdev");

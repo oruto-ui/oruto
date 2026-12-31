@@ -1,7 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal.xcb;
 
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.platform.xdg.internal.XDGPopupPositioner;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -41,7 +40,7 @@ final class XCBPopupSurface extends XCBSurface implements PopupSurface {
                 anchor.offsetLogical(), anchor.flipRule());
         int screenW = XCBBindings.u16(api.screen, 20);
         int screenH = XCBBindings.u16(api.screen, 22);
-        var rect = XDGPopupPositioner.position(rootAnchor, size, new Size(screenW / host.scale, screenH / host.scale));
+        var rect = PopupPositioner.position(rootAnchor, size, new Size(screenW / host.scale, screenH / host.scale));
         resizeClient(rect.size());
         var extent = metrics().physicalSize();
         int x = Math.clamp(Math.round(rect.x() * host.scale), 0, Math.max(0, screenW - extent.width()));

@@ -23,6 +23,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.controller.ControllerInfo;
+import org.glavo.oruto.spi.controller.ControllerKind;
 import org.glavo.oruto.spi.controller.GamepadAxis;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -108,7 +109,7 @@ final class CollectionScrollableViewportTest {
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var grid = grid(new SelectionModel<>(SelectionMode.SINGLE));
                 session.mount(grid);
-                pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerGlyphStyle.PLAYSTATION,
+                pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerKind.GAMEPAD, ControllerGlyphStyle.PLAYSTATION,
                         true, false, false, -1, false, "test"));
                 pad.setAxis(1, GamepadAxis.RIGHT_Y, 1);
                 time[0] += 16_000_000;

@@ -32,14 +32,14 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
         var mod = ModifierSpec.NONE.withShift(ModifierMatch.ANY);
         var b = InputMap.<SliderWidget>builder();
         for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
-            b.bind(new KeyPattern(PhysicalKey.HOME, action, mod), c -> c.update(c.min));
-            b.bind(new KeyPattern(PhysicalKey.END, action, mod), c -> c.update(c.max));
-            b.bind(new KeyPattern(PhysicalKey.PAGE_UP, action, mod), c -> c.move(10));
-            b.bind(new KeyPattern(PhysicalKey.PAGE_DOWN, action, mod), c -> c.move(-10));
-            b.bind(new KeyPattern(PhysicalKey.UP, action, mod), c -> c.move(1));
-            b.bind(new KeyPattern(PhysicalKey.DOWN, action, mod), c -> c.move(-1));
-            b.bind(new KeyPattern(PhysicalKey.RIGHT, action, mod), c -> c.move(c.rtl() ? -1 : 1));
-            b.bind(new KeyPattern(PhysicalKey.LEFT, action, mod), c -> c.move(c.rtl() ? 1 : -1));
+            b.bind(KeyPattern.of(PhysicalKey.HOME, action, mod), c -> c.update(c.min));
+            b.bind(KeyPattern.of(PhysicalKey.END, action, mod), c -> c.update(c.max));
+            b.bind(KeyPattern.of(PhysicalKey.PAGE_UP, action, mod), c -> c.move(10));
+            b.bind(KeyPattern.of(PhysicalKey.PAGE_DOWN, action, mod), c -> c.move(-10));
+            b.bind(KeyPattern.of(PhysicalKey.UP, action, mod), c -> c.move(1));
+            b.bind(KeyPattern.of(PhysicalKey.DOWN, action, mod), c -> c.move(-1));
+            b.bind(KeyPattern.of(PhysicalKey.RIGHT, action, mod), c -> c.move(c.rtl() ? -1 : 1));
+            b.bind(KeyPattern.of(PhysicalKey.LEFT, action, mod), c -> c.move(c.rtl() ? 1 : -1));
         }
         return b.build();
     }

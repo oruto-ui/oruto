@@ -18,17 +18,17 @@ final class TextEditorKeymaps {
     /// Helper binding both {@link KeyAction#DOWN} and {@link KeyAction#REPEAT} consuming handled events.
     private static void bindPressOrRepeat(InputMap.Builder<TextEditorWidget> b, PhysicalKey key, ModifierSpec mods,
                                           Consumer<TextEditorWidget> action) {
-        b.bind(new KeyPattern(key, KeyAction.DOWN, mods), action);
-        b.bind(new KeyPattern(key, KeyAction.REPEAT, mods), action);
+        b.bind(KeyPattern.of(key, KeyAction.DOWN, mods), action);
+        b.bind(KeyPattern.of(key, KeyAction.REPEAT, mods), action);
     }
 
     /// Helper binding a platform shortcut whose handler reports whether it consumed the key.
     private static void bindShortcut(InputMap.Builder<TextEditorWidget> b, PhysicalKey key, ModifierSpec mods,
                                      boolean shift) {
-        b.bind(new KeyPattern(key, KeyAction.DOWN, mods), (c, cx) -> {
+        b.bind(KeyPattern.of(key, KeyAction.DOWN, mods), (c, cx) -> {
             if (c.shortcut(key, shift)) cx.preventDefault();
         });
-        b.bind(new KeyPattern(key, KeyAction.REPEAT, mods), (c, cx) -> {
+        b.bind(KeyPattern.of(key, KeyAction.REPEAT, mods), (c, cx) -> {
             if (c.shortcut(key, shift)) cx.preventDefault();
         });
     }

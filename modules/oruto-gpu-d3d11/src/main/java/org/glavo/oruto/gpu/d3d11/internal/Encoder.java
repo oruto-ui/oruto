@@ -153,47 +153,23 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
-        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
-        if (!(instances instanceof D3D11Buffer data) || data.device != device || stride != 64 || offset < 0
-                || count < 0 || offset + (long) count * stride > data.byteSize()) {
+        if (!(instances instanceof D3D11Buffer data) || data.device != device) {
             throw new IllegalArgumentException("Invalid instance span");
         }
+        GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
         var p = device.pipelines;
         int index = pipeline.ordinal();
-        int advanced = switch (blend) {
-            case MULTIPLY -> 1;
-            case OVERLAY -> 2;
-            case DARKEN -> 3;
-            case LIGHTEN -> 4;
-            default -> 0;
-        };
-        if (advanced != 0 && pipeline != GPUPipelineKind.LAYER_COMPOSITE && pipeline != GPUPipelineKind.TRIANGLE_MESH) {
-            throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
-        }
-        if ((pipeline == GPUPipelineKind.LAYER_COMPOSITE || pipeline == GPUPipelineKind.TRIANGLE_MESH)
-                && blend == GPUBlendState.CLEAR) {
-            // A partially opaque clear attenuates the destination independently of source alpha.
-            advanced = -1;
-            blend = GPUBlendState.DST_OUT;
-        }
+        int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
+        blend = GPUCommandValidation.effectiveBlend(pipeline, blend);
         @Nullable D3D11Texture source = texture0 == null ? null : device.texture(texture0);
-        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
-        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
-        if (source != null && (source.format() == GPUTextureFormat.RGBA16_FLOAT
-                || source.format() == GPUTextureFormat.RGB10A2_UNORM
-                || (source.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0)) sampling += 2;
-        if (pipeline == GPUPipelineKind.GLYPH_QUAD && source != null && source.format() == GPUTextureFormat.R8_UNORM) {
-            sampling += 4;
-        }
+        int sampling = GPUCommandValidation.computeSamplingFlags(pipeline, source, filter0, u3);
         // u.zw are reserved by the instance ABI and carry D3D-specific blend and sampling modes.
         if (!uniformValid || a != u0 || b != u1 || c != advanced || d != sampling
                 || vw != viewport.width() || vh != viewport.height()) {
             uniformValid = true; a = u0; b = u1; c = advanced; d = sampling;
             vw = viewport.width(); vh = viewport.height();
-            floats(u0, u1, advanced, sampling);
-            scratch.set(JAVA_FLOAT, 16, viewport.width());
-            scratch.set(JAVA_FLOAT, 20, viewport.height());
-            scratch.set(JAVA_LONG, 24, 0);
+            GPUCommandValidation.packFrameUniforms(scratch, 0, u0, u1, advanced, sampling,
+                    viewport.width(), viewport.height());
             UpdateSubresource.run(ctx, p.uniforms, 0, NULL, scratch, 0, 0);
         }
         if (vertices != data || vertexOffset != offset) {

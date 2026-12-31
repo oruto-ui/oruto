@@ -84,7 +84,8 @@ final class DisplayMediumAppTest {
                 .themeMode(AppThemeMode.LIGHT)
                 .build();
         var ePaperCaps = new DisplayCapabilities(
-                10f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.E_PAPER);
+                10f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.E_PAPER,
+                Color.REFERENCE_SDR_WHITE_NITS);
         try (var host = new StubDisplayHost(ePaperCaps);
              var session = OrutoApp.attach(host, ePaperConfig, app -> BoxWidget.create())) {
             var ctx = session.context();

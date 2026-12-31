@@ -45,7 +45,8 @@ public final class SwingDisplays implements DisplayTopologyCapability {
                 int rate = mode.getRefreshRate();
                 float hz = rate > 0 ? (float) rate : 60f;
                 var capabilities = new DisplayCapabilities(hz, DisplaySubpixelOrder.UNKNOWN,
-                        DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+                        DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD,
+                        org.glavo.oruto.base.color.Color.REFERENCE_SDR_WHITE_NITS);
                 result.add(new DisplayInfo(result.size() + 1, device.getIDstring(),
                         device == environment.getDefaultScreenDevice(), area, work,
                         new IntRect(bounds.x, bounds.y, mode.getWidth(), mode.getHeight()), scale, capabilities));
@@ -53,7 +54,8 @@ public final class SwingDisplays implements DisplayTopologyCapability {
             if (!result.isEmpty()) return List.copyOf(result);
         }
         var screen = new Rect(0, 0, 1920, 1080);
-        return List.of(new DisplayInfo(1, "Offscreen", true, screen, screen, new IntRect(0, 0, 1920, 1080), 1));
+        return List.of(new DisplayInfo(1, "Offscreen", true, screen, screen, new IntRect(0, 0, 1920, 1080), 1,
+                DisplayCapabilities.DEFAULT));
     }
 
     /// Rechecks the monitor list without a polling timer.

@@ -93,7 +93,7 @@ final class DisplayMediumAndSubpixelTest {
     void dynamicRefreshRatePacingInFramePump() throws Exception {
         var intervalNanos = new AtomicLong(60_000_000L);
         var host = new DynamicHost(intervalNanos, new DisplayCapabilities(
-                60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD));
+                60f, DisplaySubpixelOrder.UNKNOWN, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD, 203f));
         var frames = new AtomicInteger();
         var presenter = new SurfacePresenter() {
             @Override public boolean present(Surface surface, Scene scene, @Nullable org.glavo.oruto.scene.composition.EvaluatedPose pose, @Nullable org.glavo.oruto.base.geometry.DamageRegion damage, long id) {
@@ -140,9 +140,9 @@ final class DisplayMediumAndSubpixelTest {
     @Test
     void ePaperDisablesGlassShadowsMotionAndSubpixelAa() {
         var standardCaps = new DisplayCapabilities(
-                60f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+                60f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD, 203f);
         var ePaperCaps = new DisplayCapabilities(
-                10f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.E_PAPER);
+                10f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.E_PAPER, 203f);
         var host = new DynamicHost(new AtomicLong(16_666_667L), standardCaps);
         var configured = new CopyOnWriteArrayList<SubpixelLayout>();
         var lastScene = new AtomicReference<@Nullable Scene>();

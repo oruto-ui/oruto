@@ -1,4 +1,4 @@
-package org.glavo.oruto.render.gpu;
+package org.glavo.oruto.render.gpu.internal;
 
 import org.jetbrains.annotations.NotNullByDefault;
 

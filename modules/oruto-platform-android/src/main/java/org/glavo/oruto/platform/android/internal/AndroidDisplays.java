@@ -75,7 +75,7 @@ public final class AndroidDisplays implements DisplayTopologyCapability {
         float hz = refresh > 0 ? (float) refresh : 60f;
         var gamut = bridge != null && bridge.isWideColorGamut() ? DisplayColorSpace.DISPLAY_P3 : DisplayColorSpace.SRGB;
         var capabilities = new DisplayCapabilities(hz, DisplaySubpixelOrder.NON_STANDARD, gamut, 1f,
-                DisplayMedium.STANDARD);
+                DisplayMedium.STANDARD, org.glavo.oruto.base.color.Color.REFERENCE_SDR_WHITE_NITS);
         return new DisplayInfo(1L, "Android Display", true, bounds, workArea,
                 new IntRect(0, 0, pw, ph), metrics.scaleFactor(), capabilities);
     }

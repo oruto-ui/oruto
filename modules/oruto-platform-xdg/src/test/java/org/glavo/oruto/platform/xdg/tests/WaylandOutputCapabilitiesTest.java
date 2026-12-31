@@ -65,7 +65,8 @@ final class WaylandOutputCapabilitiesTest {
     @Test
     void xdgDisplaysPreservesCapabilities() {
         var caps = new DisplayCapabilities(144f, DisplaySubpixelOrder.BGR_HORIZONTAL,
-                DisplayColorSpace.DISPLAY_P3, 1.5f, DisplayMedium.OLED);
+                DisplayColorSpace.DISPLAY_P3, 1.5f, DisplayMedium.OLED,
+                org.glavo.oruto.base.color.Color.REFERENCE_SDR_WHITE_NITS);
         var bounds = new Rect(0, 0, 2560, 1440);
         var displays = new XDGDisplays();
         displays.update(List.of(new DisplayInfo(10L, "DP-1", false, bounds, bounds,

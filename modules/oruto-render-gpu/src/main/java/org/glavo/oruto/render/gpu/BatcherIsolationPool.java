@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.GPUInstanceLayout;
+
 import java.util.Arrays;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene.Brush;

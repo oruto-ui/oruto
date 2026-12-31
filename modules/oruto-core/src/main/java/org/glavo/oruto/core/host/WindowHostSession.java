@@ -442,6 +442,21 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         return presentationMode;
     }
 
+    /// Requests a native rounded-corner preference on the backing window surface.
+    public boolean setWindowCornerPreference(WindowCornerPreference preference) {
+        requireOpen();
+        Objects.requireNonNull(preference, "preference");
+        @Nullable var cap = surface.queryCapability(WindowFrameStyleCapability.class);
+        return cap != null && cap.setCornerPreference(preference);
+    }
+
+    /// Requests a native border color on the backing window surface (`null` restores OS default).
+    public boolean setWindowBorderColor(@Nullable Color color) {
+        requireOpen();
+        @Nullable var cap = surface.queryCapability(WindowFrameStyleCapability.class);
+        return cap != null && cap.setBorderColor(color);
+    }
+
     /// Configures the logical window footprint requested when entering compact overlay mode.
     public void setCompactOverlaySize(Size size) {
         requireOpen();

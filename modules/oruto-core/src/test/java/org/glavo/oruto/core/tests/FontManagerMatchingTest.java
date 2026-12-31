@@ -242,8 +242,10 @@ final class FontManagerMatchingTest {
     @Test void lazyMapping(@TempDir Path dir) throws IOException {
         var file = Files.write(dir.resolve("test.ttf"), fixture(400, NORMAL, false));
         var unused = Files.copy(file, dir.resolve("unused.ttf"));
-        var provider = new SystemFontCatalog(List.of(new SystemFontDescriptor("Demo", 400, false, false, file, 0),
-                new SystemFontDescriptor("Unused", 400, false, false, unused, 0)), Map.of());
+        var provider = new SystemFontCatalog(List.of(
+                new SystemFontDescriptor("Demo", 400, false, false, file, 0, 0, 0, 0, false, false, false, List.of()),
+                new SystemFontDescriptor("Unused", 400, false, false, unused, 0, 0, 0, 0, false, false, false, List.of())),
+                Map.of());
         MemorySegment table;
         try (var manager = new FontManager(provider)) {
             assertEquals(0, manager.loadedFaceCount());

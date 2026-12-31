@@ -75,12 +75,6 @@ public record Material3ColorScheme(
         Objects.requireNonNull(shadow);
     }
 
-    /// Alias for `surface()`, matching the legacy MD3 `background` semantic role.
-    public Color background() { return surface; }
-
-    /// Alias for `onSurface()`, matching the legacy MD3 `onBackground` semantic role.
-    public Color onBackground() { return onSurface; }
-
     /// Projects this Material 3 scheme into Oruto's generic 25-color `ThemePalette`.
     public ThemePalette toThemePalette(boolean isDark) {
         Color hoverSurface = M3StateLayer.composite(surfaceContainerLow, onSurface, M3StateLayer.HOVER_ALPHA);

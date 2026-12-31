@@ -90,7 +90,8 @@ final class WebControllers implements ControllerCapability {
         if (wire.type().equals("controller_connected")) {
             if (pad != null || !wire.text("mapping", "standard").equals("standard")) return;
             String name = wire.text("name", "Gamepad");
-            var info = new ControllerInfo(--sequence, name, 0, 0, "", ControllerGlyphStyle.infer(0, 0, name, false),
+            var info = new ControllerInfo(--sequence, name, 0, 0, "", ControllerKind.GAMEPAD,
+                    ControllerGlyphStyle.infer(0, 0, name, false),
                     wire.flag("hasRumble"), false, false, -1, false, "web");
             devices.put(info.id(), new Pad(peer, index, info, new boolean[17], new float[6]));
             listener.onConnected(info);

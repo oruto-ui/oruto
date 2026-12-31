@@ -22,8 +22,10 @@ public final class XDGShortcutMapper {
             case PAGE_UP -> "Page_Up";
             case PAGE_DOWN -> "Page_Down";
             default -> {
-                int code = key.virtualKey();
-                if (code >= 48 && code <= 90) yield Character.toString(symbol(key));
+                int hid = key.hidUsageCode();
+                if ((hid >= 0x04 && hid <= 0x1D) || (hid >= 0x1E && hid <= 0x27)) {
+                    yield Character.toString(symbol(key));
+                }
                 yield key.name().charAt(0)+key.name().substring(1).toLowerCase(java.util.Locale.ROOT);
             }
         };
@@ -75,10 +77,15 @@ public final class XDGShortcutMapper {
             case BROWSER_BACK -> 0x1008ff26;
             case BROWSER_FORWARD -> 0x1008ff27;
             default -> {
-                int vk = key.virtualKey();
-                if (vk >= 96 && vk <= 105) yield 0xffb0 + (vk - 96);
-                if (vk >= 112 && vk <= 135) yield 0xffbe + (vk - 112);
-                yield Character.toLowerCase(vk);
+                int hid = key.hidUsageCode();
+                if (hid >= 0x04 && hid <= 0x1D) yield 'a' + (hid - 0x04);
+                if (hid >= 0x1E && hid <= 0x26) yield '1' + (hid - 0x1E);
+                if (hid == 0x27) yield '0';
+                if (hid >= 0x59 && hid <= 0x61) yield 0xffb1 + (hid - 0x59);
+                if (hid == 0x62) yield 0xffb0;
+                if (hid >= 0x3A && hid <= 0x45) yield 0xffbe + (hid - 0x3A);
+                if (hid >= 0x68 && hid <= 0x73) yield 0xffca + (hid - 0x68);
+                throw new IllegalArgumentException(key.name());
             }
         };
     }

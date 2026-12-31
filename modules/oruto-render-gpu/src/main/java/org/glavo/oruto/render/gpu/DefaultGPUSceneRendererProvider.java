@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.internal.PagedAtlasCache;
+
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;

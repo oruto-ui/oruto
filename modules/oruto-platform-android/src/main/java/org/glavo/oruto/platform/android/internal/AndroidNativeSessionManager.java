@@ -263,7 +263,7 @@ public final class AndroidNativeSessionManager {
         @Nullable var accent = accentArgb != 0
                 ? org.glavo.oruto.base.color.Color.argb8(0xFF000000 | accentArgb) : null;
         var next = new SystemAppearance(colorSchemeCode == 1 ? ColorScheme.DARK : ColorScheme.LIGHT,
-                highContrast, reducedMotion, accent, SystemAppearance.clampTextScale(fontScale));
+                highContrast, reducedMotion, accent, SystemAppearance.clampTextScale(fontScale), true, false);
         if (session.callbacks != null) session.callbacks.updateAppearance(next);
         session.host.onAppearanceChanged(next);
     }

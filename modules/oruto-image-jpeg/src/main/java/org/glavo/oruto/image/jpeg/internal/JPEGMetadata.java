@@ -451,7 +451,7 @@ public final class JPEGMetadata {
         PixelFormat natural = components.size() == 1 ? PixelFormat.R8_UNORM : PixelFormat.RGBA8_UNORM;
         var color = iccProfile != null || gainMapDescriptor != null
                 ? new ImageColorInfo(org.glavo.oruto.base.color.ColorSpace.SRGB,
-                        org.glavo.oruto.base.color.Cicp.SRGB, iccProfile, gainMapDescriptor != null)
+                        org.glavo.oruto.base.color.Cicp.SRGB, iccProfile, gainMapDescriptor != null, null)
                 : ImageColorInfo.SRGB;
         return new ImageHeader(ImageFormat.JPEG, ContainerKind.SINGLE, width, height, natural,
                 AlphaMode.OPAQUE, orientation, color, 1, 0, List.of(), List.copyOf(auxiliaryItems));

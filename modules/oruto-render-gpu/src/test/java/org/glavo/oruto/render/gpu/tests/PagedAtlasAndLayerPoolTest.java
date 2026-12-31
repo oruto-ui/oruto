@@ -2,11 +2,14 @@ package org.glavo.oruto.render.gpu.tests;
 
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.FontResourceId;
+import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.render.gpu.*;
+import org.glavo.oruto.render.gpu.internal.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
@@ -22,19 +25,24 @@ class PagedAtlasAndLayerPoolTest {
     /// Variation coordinates partition the atlas under the same font resource.
     @Test void normalizedDesignKeys() {
         var id = new FontResourceId(1);
-        var light = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)-4096));
-        var bold = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)8192));
-        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true);
+        var light = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)-4096),
+                SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false);
+        var bold = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)8192),
+                SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false);
+        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true,
+                ColorSpace.SRGB);
         var tracker = new ResourceLifecycleTracker();
-        try (var d = new RecordingGPUDevice(); var atlas = new PagedAtlasCache(d, tracker, 4, 128)) {
+        try (var d = new RecordingGPUDevice(4); var atlas = new PagedAtlasCache(d, tracker, 128)) {
             atlas.beginFrame();
             var a = atlas.put(light, data);
             var b = atlas.put(bold, data);
             assertNotSame(a, b);
             assertSame(a, atlas.lookup(light));
             assertSame(b, atlas.lookup(new GlyphCacheKey(id, 3, 12, 0,
-                    VariationCoordinates.ofF2Dot14((short)8192, (short)0))));
-            assertNull(atlas.lookup(new GlyphCacheKey(id, 3, 12, 0)));
+                    VariationCoordinates.ofF2Dot14((short)8192, (short)0),
+                    SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false)));
+            assertNull(atlas.lookup(new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.DEFAULT,
+                    SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false)));
             atlas.endFrame(1);
             tracker.signalQueueFence(d.primaryQueue(), 1);
             atlas.purgeAll();
@@ -46,11 +54,13 @@ class PagedAtlasAndLayerPoolTest {
     @Test
     void coldPageRetiresAfterFence() {
         var tracker = new ResourceLifecycleTracker();
-        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true);
+        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true,
+                ColorSpace.SRGB);
         var a = new ResourceKey(ResourceKind.IMAGE, 1);
         var b = new ResourceKey(ResourceKind.IMAGE, 2);
-        var c = new GlyphCacheKey(new FontResourceId(1), 3, 12, 0);
-        try (var d = new RecordingGPUDevice(); var cache = new PagedAtlasCache(d, tracker, 4, 128)) {
+        var c = new GlyphCacheKey(new FontResourceId(1), 3, 12, 0, VariationCoordinates.DEFAULT,
+                SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false);
+        try (var d = new RecordingGPUDevice(4); var cache = new PagedAtlasCache(d, tracker, 128)) {
             cache.beginFrame();
             var hot = cache.put(a, data);
             var cold = (RecordingGPUDevice.Texture) cache.put(b, data).texture();
@@ -76,25 +86,32 @@ class PagedAtlasAndLayerPoolTest {
         }
     }
 
-    /// Two renderers share one packed allocation and leave its ownership with the caller.
+    /// Two consecutive passes share one packed atlas page without transferring ownership on eviction.
     @Test
     void sharedPages() {
         var tracker = new ResourceLifecycleTracker();
-        var scene = GPUBatchingTest.scene(DisplayList.record(c -> {
-            c.drawImage(new ImageResourceId(1), new Rect(0, 0, 20, 20));
-            c.drawImage(new ImageResourceId(2), new Rect(20, 0, 20, 20));
-        }));
-        try (var d = new RecordingGPUDevice(); var cache = new PagedAtlasCache(d, tracker, 8, 256)) {
-            try (var a = new GPURenderer(cache); var b = new GPURenderer(cache)) {
-                var resources = GPUBatchingTest.resources();
-                a.renderToTexture(scene, d.target(512, 512), resources, null);
-                b.renderToTexture(scene, d.target(512, 512), resources, null);
-                assertEquals(1, d.encoder.count);
-                assertEquals(2, d.encoder.sizes[0]);
-                assertEquals(0.5f, d.lane(1, 4));
-                assertEquals(1, d.textures);
-            }
+        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true,
+                ColorSpace.SRGB);
+        var firstKey = new ResourceKey(ResourceKind.IMAGE, 1);
+        var secondKey = new ResourceKey(ResourceKind.IMAGE, 2);
+        try (var d = new RecordingGPUDevice(8); var cache = new PagedAtlasCache(d, tracker, 256)) {
+            cache.beginFrame();
+            var first = cache.put(firstKey, data);
+            var second = cache.put(secondKey, data);
+            cache.endFrame(1);
+            assertSame(first.texture(), second.texture());
             assertEquals(1, d.textures);
+
+            // Second frame reuses the exact same packed allocations without allocating another page.
+            cache.beginFrame();
+            assertSame(first, cache.lookup(firstKey));
+            assertSame(second, cache.lookup(secondKey));
+            cache.endFrame(2);
+            assertEquals(1, d.textures);
+            assertEquals(0, tracker.collectReclaimable());
+            cache.purgeAll();
+            tracker.signalQueueFence(d.primaryQueue(), 2);
+            assertEquals(1, tracker.collectReclaimable());
         }
     }
 

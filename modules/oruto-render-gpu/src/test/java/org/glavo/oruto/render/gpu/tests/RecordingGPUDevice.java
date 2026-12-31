@@ -14,7 +14,17 @@ final class RecordingGPUDevice implements GPUDevice {
     /// Primary queue identity.
     private final QueueKey queue = new QueueKey(1, 0);
     /// Adapter limits.
-    private final GPUCapabilities caps = new GPUCapabilities(GPUBackendKind.MOCK, 8192, false, true, "Recording");
+    private final GPUCapabilities caps;
+
+    /// Creates a recording device with the default 8192-texel dimension limit.
+    RecordingGPUDevice() {
+        this(8192);
+    }
+
+    /// Creates a recording device with an explicit maximum texture dimension.
+    RecordingGPUDevice(int maxTextureDimension) {
+        this.caps = new GPUCapabilities(GPUBackendKind.MOCK, maxTextureDimension, false, true, "Recording", false);
+    }
     /// Reusable encoder.
     final Encoder encoder = new Encoder();
     /// Counts live private allocations.

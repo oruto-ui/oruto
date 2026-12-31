@@ -16,25 +16,12 @@ public final class MetalBlendMapper {
 
     /// Selects the shader operation before lowering the fixed-function state.
     public static int advanced(GPUPipelineKind kind, GPUBlendState mode) {
-        int code = switch (mode) {
-            case MULTIPLY -> 1;
-            case OVERLAY -> 2;
-            case DARKEN -> 3;
-            case LIGHTEN -> 4;
-            case CLEAR -> (kind == GPUPipelineKind.LAYER_COMPOSITE || kind == GPUPipelineKind.TRIANGLE_MESH) ? -1 : 0;
-            default -> 0;
-        };
-        if (code > 0 && kind != GPUPipelineKind.LAYER_COMPOSITE && kind != GPUPipelineKind.TRIANGLE_MESH) {
-            throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
-        }
-        return code;
+        return org.glavo.oruto.spi.gpu.GPUCommandValidation.resolveAdvancedBlend(kind, mode);
     }
 
     /// Clearing an isolated layer or mesh attenuates the destination by coverage.
     public static GPUBlendState effective(GPUPipelineKind kind, GPUBlendState mode) {
-        return mode == GPUBlendState.CLEAR
-                && (kind == GPUPipelineKind.LAYER_COMPOSITE || kind == GPUPipelineKind.TRIANGLE_MESH)
-                ? GPUBlendState.DST_OUT : mode;
+        return org.glavo.oruto.spi.gpu.GPUCommandValidation.effectiveBlend(kind, mode);
     }
 
     /// Shader-composited colors replace the destination; LCD uses dual-source blending factors.

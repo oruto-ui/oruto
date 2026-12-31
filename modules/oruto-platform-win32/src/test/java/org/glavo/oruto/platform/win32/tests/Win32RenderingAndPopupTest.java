@@ -26,7 +26,7 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.platform.win32.PopupPositioner;
+import org.glavo.oruto.spi.surface.PopupPositioner;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.platform.win32.internal.Win32IME;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;

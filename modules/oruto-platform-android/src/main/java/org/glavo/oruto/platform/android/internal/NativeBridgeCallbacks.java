@@ -233,7 +233,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
         boolean reducedMotion = struct.get(JAVA_INT, OFFSET_INITIAL_REDUCED_MOTION) != 0;
         int accentArgb = struct.get(JAVA_INT, OFFSET_RESERVED0);
         var accent = accentArgb != 0 ? org.glavo.oruto.base.color.Color.argb8(0xFF000000 | accentArgb) : null;
-        initialAppearance = new SystemAppearance(scheme, highContrast, reducedMotion, accent);
+        initialAppearance = new SystemAppearance(scheme, highContrast, reducedMotion, accent, 1.0f, true, false);
     }
 
     /// Returns all unique FFM downcall descriptors required for `reachability-metadata.json`.

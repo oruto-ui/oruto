@@ -29,9 +29,4 @@ public record TaskDispatchers(
         Objects.requireNonNull(uiDispatcher, "uiDispatcher");
         Objects.requireNonNull(defaultProgressPolicy, "defaultProgressPolicy");
     }
-
-    /// Creates dispatchers defaulting to {@link ProgressDeliveryPolicy#FRAME_PACED}.
-    public TaskDispatchers(Executor backgroundExecutor, Consumer<Runnable> uiDispatcher) {
-        this(backgroundExecutor, uiDispatcher, ProgressDeliveryPolicy.FRAME_PACED);
-    }
 }

@@ -149,12 +149,12 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                 }
                 cx.preventDefault();
             });
-            b.bind(new KeyPattern(key, KeyAction.REPEAT, ModifierSpec.NONE), (c, cx) -> cx.preventDefault());
+            b.bind(KeyPattern.of(key, KeyAction.REPEAT, ModifierSpec.NONE), (c, cx) -> cx.preventDefault());
         }
         for (var key : new PhysicalKey[]{PhysicalKey.LEFT, PhysicalKey.RIGHT, PhysicalKey.UP, PhysicalKey.DOWN,
                 PhysicalKey.HOME, PhysicalKey.END}) {
             for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
-                b.bind(new KeyPattern(key, action, ModifierSpec.NONE), (c, cx) -> {
+                b.bind(KeyPattern.of(key, action, ModifierSpec.NONE), (c, cx) -> {
                     if (c.navigate(key, cx.targetPartId())) cx.preventDefault();
                 });
             }

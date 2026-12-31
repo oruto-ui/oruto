@@ -3,6 +3,6 @@ plugins {
 }
 
 dependencies {
-    api(project(":oruto-platform-android"))
+    implementation(project(":oruto-platform-android"))
     compileOnly(libs.graalvm.nativeimage)
 }

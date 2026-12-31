@@ -14,12 +14,4 @@ public record GPUCapabilities(GPUBackendKind backendKind, int maxTextureDimensio
         Objects.requireNonNull(adapterName);
         if (maxTextureDimension <= 0) throw new IllegalArgumentException("Invalid texture limit");
     }
-
-    /// Backwards-compatible constructor defaulting {@code supports3DDepthPass} to {@code false}.
-    public GPUCapabilities(GPUBackendKind backendKind, int maxTextureDimension,
-                           boolean supportsDualSourceBlending, boolean supportsLinearRenderTargets,
-                           String adapterName) {
-        this(backendKind, maxTextureDimension, supportsDualSourceBlending, supportsLinearRenderTargets,
-                adapterName, false);
-    }
 }

@@ -182,7 +182,8 @@ final class MacOSInput {
                 float rotation = magnify ? 0f : (float) -Math.toRadians(floatVal(event, "rotation"));
                 surface.listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
                         0, 0, 0, buttons, modifiers, System.nanoTime(), HostScrollSource.TRACKPAD,
-                        MacOSKeymap.scrollPhase((int) number(event, "phase")), true, false, scale, rotation));
+                        MacOSKeymap.scrollPhase((int) number(event, "phase")), true, false, scale, rotation,
+                        HostStylusTool.NONE, buttons == 0 ? 0f : 1f, 0, 0, 0, 0, 0));
             } else if (action == HostPointerAction.SCROLL) {
                 boolean precise = flag(event, "hasPreciseScrollingDeltas");
                 int momentum = (int) number(event, "momentumPhase");

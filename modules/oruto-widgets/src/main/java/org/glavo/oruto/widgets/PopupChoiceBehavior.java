@@ -27,19 +27,19 @@ final class PopupChoiceBehavior<C extends PopupChoice<C>> implements ControlBeha
     private static InputMap<PopupChoice<?>> buildDefaultInputMap() {
         var b = InputMap.<PopupChoice<?>>builder();
         for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
-            b.bind(new KeyPattern(PhysicalKey.DOWN, action, ModifierSpec.NONE), c -> {
+            b.bind(KeyPattern.of(PhysicalKey.DOWN, action, ModifierSpec.NONE), c -> {
                 if (!c.isExpanded()) c.open(false, true, null);
                 else c.highlight(c.next(c.highlightedIndex(), 1));
             });
-            b.bind(new KeyPattern(PhysicalKey.UP, action, ModifierSpec.NONE), c -> {
+            b.bind(KeyPattern.of(PhysicalKey.UP, action, ModifierSpec.NONE), c -> {
                 if (!c.isExpanded()) c.open(true, true, null);
                 else c.highlight(c.next(c.highlightedIndex(), -1));
             });
-            b.bind(new KeyPattern(PhysicalKey.HOME, action, ModifierSpec.NONE), c -> {
+            b.bind(KeyPattern.of(PhysicalKey.HOME, action, ModifierSpec.NONE), c -> {
                 if (!c.isExpanded()) c.open(false, true, null);
                 c.highlight(c.next(-1, 1));
             });
-            b.bind(new KeyPattern(PhysicalKey.END, action, ModifierSpec.NONE), c -> {
+            b.bind(KeyPattern.of(PhysicalKey.END, action, ModifierSpec.NONE), c -> {
                 if (!c.isExpanded()) c.open(true, true, null);
                 c.highlight(c.next(0, -1));
             });

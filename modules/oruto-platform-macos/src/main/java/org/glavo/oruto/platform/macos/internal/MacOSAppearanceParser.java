@@ -26,6 +26,6 @@ public final class MacOSAppearanceParser {
                                          @Nullable Color accentColor, float textScale) {
         return new SystemAppearance(name.contains("Dark") ? ColorScheme.DARK : ColorScheme.LIGHT,
                 contrast || name.contains("HighContrast"), reduced, accentColor,
-                SystemAppearance.clampTextScale(textScale));
+                SystemAppearance.clampTextScale(textScale), true, false);
     }
 }

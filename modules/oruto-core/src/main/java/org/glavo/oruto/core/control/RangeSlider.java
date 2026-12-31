@@ -66,17 +66,17 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
         var mod = ModifierSpec.NONE.withShift(ModifierMatch.ANY);
         var b = InputMap.<RangeSlider>builder();
         for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
-            b.bind(new KeyPattern(PhysicalKey.LEFT, action, mod), RangeSlider::stepDecrement);
-            b.bind(new KeyPattern(PhysicalKey.DOWN, action, mod), RangeSlider::stepDecrement);
-            b.bind(new KeyPattern(PhysicalKey.RIGHT, action, mod), RangeSlider::stepIncrement);
-            b.bind(new KeyPattern(PhysicalKey.UP, action, mod), RangeSlider::stepIncrement);
-            b.bind(new KeyPattern(PhysicalKey.HOME, action, mod), (c, cx) -> {
+            b.bind(KeyPattern.of(PhysicalKey.LEFT, action, mod), RangeSlider::stepDecrement);
+            b.bind(KeyPattern.of(PhysicalKey.DOWN, action, mod), RangeSlider::stepDecrement);
+            b.bind(KeyPattern.of(PhysicalKey.RIGHT, action, mod), RangeSlider::stepIncrement);
+            b.bind(KeyPattern.of(PhysicalKey.UP, action, mod), RangeSlider::stepIncrement);
+            b.bind(KeyPattern.of(PhysicalKey.HOME, action, mod), (c, cx) -> {
                 @Nullable PartId part = cx.targetPartId();
                 if (part != LOWER_THUMB && part != UPPER_THUMB) return;
                 c.adjust(part, c.min);
                 cx.preventDefault();
             });
-            b.bind(new KeyPattern(PhysicalKey.END, action, mod), (c, cx) -> {
+            b.bind(KeyPattern.of(PhysicalKey.END, action, mod), (c, cx) -> {
                 @Nullable PartId part = cx.targetPartId();
                 if (part != LOWER_THUMB && part != UPPER_THUMB) return;
                 c.adjust(part, c.max);

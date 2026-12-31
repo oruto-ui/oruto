@@ -52,7 +52,7 @@ class ImageAPITest {
             segment.fill((byte) 4);
             assertThrows(IllegalArgumentException.class,
                     () -> PixelBuffer.wrapBorrowed(segment, 2, 2, 8, RGBA8_UNORM, STRAIGHT, SRGB));
-            assertTrue(new ImageColorInfo(null, null, segment, false).iccProfile().isReadOnly());
+            assertTrue(new ImageColorInfo(null, null, segment, false, null).iccProfile().isReadOnly());
         }
     }
 

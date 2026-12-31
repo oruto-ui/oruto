@@ -56,27 +56,24 @@ final class SDL3PopupSurface extends SDL3Surface implements PopupSurface {
         }
     }
 
-    /// Applies the requested flips at the usable display edges.
+    /// Applies the requested flips at the usable display edges via {@link PopupPositioner}.
     private static Point position(SDL3WindowSurface parent, PopupAnchor anchor, Size size, boolean screen) {
         var box = anchor.anchorRectLogical();
         var offset = anchor.offsetLogical();
-        float x = box.x() + offset.x(), y = box.y() + box.height() + offset.y();
-        var rule = anchor.flipRule();
-        if (!screen && rule == PopupFlipRule.NONE) return new Point(x, y);
+        if (!screen && anchor.flipRule() == PopupFlipRule.NONE) {
+            return new Point(box.x() + offset.x(), box.y() + box.height() + offset.y());
+        }
         var origin = parent.screenBounds();
         try (var arena = Arena.ofConfined()) {
             var r = arena.allocate(SDL3Layouts.NATIVE.rect);
             if (parent.sdl.getDisplayUsableBounds(parent.sdl.getDisplayForWindow(parent.window), r)) {
-                if ((rule == PopupFlipRule.FLIP_BOTH || rule == PopupFlipRule.FLIP_HORIZONTAL)
-                        && origin.x() + x + size.width() > r.get(JAVA_INT, 0) + r.get(JAVA_INT, 8)) {
-                    x = box.x() + box.width() - size.width() - offset.x();
-                }
-                if ((rule == PopupFlipRule.FLIP_BOTH || rule == PopupFlipRule.FLIP_VERTICAL)
-                        && origin.y() + y + size.height() > r.get(JAVA_INT, 4) + r.get(JAVA_INT, 12)) {
-                    y = box.y() - size.height() - offset.y();
-                }
+                var work = new Rect(r.get(JAVA_INT, 0), r.get(JAVA_INT, 4), r.get(JAVA_INT, 8), r.get(JAVA_INT, 12));
+                var placed = PopupPositioner.position(anchor, size, origin, work, false);
+                return screen ? new Point(placed.x(), placed.y())
+                        : new Point(placed.x() - origin.x(), placed.y() - origin.y());
             }
         }
+        float x = box.x() + offset.x(), y = box.y() + box.height() + offset.y();
         return screen ? new Point(x + origin.x(), y + origin.y()) : new Point(x, y);
     }
 

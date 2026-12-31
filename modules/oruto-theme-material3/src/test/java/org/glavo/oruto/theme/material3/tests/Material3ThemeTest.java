@@ -71,7 +71,8 @@ final class Material3ThemeTest {
         assertTrue(Material3Tokens.from(hcBuilderDark.environment()).colors().surface().toLinearSRGB().c0() < 0.05);
 
         var fallbackDarkHcEnv = Themes.highContrast().environment()
-                .with(Environment.SYSTEM_APPEARANCE, new SystemAppearance(ColorScheme.DARK, true, false));
+                .with(Environment.SYSTEM_APPEARANCE,
+                        new SystemAppearance(ColorScheme.DARK, true, false, null, 1.0f, true, false));
         assertTrue(Material3Tokens.from(fallbackDarkHcEnv).colors().surface().toLinearSRGB().c0() < 0.05);
 
         var reducedEnv = env.with(Environment.REDUCED_MOTION, true);

@@ -85,7 +85,8 @@ final class TextLayoutFeaturesTest {
 
         var periods = new TextLayoutEngine().layout(TextParagraph.of("ABCDE", TestFontBuilder.style()),
                 new TextLayoutConstraints(48, WritingMode.HORIZONTAL_TB, TextDirection.AUTO, TextAlign.START,
-                        1, 1, 1, TextOverflow.ELLIPSIS));
+                        1, 1, 1, TextOverflow.ELLIPSIS, Hyphens.MANUAL, null, java.util.Locale.ENGLISH,
+                        TextBaseline.AUTO, ParagraphFormat.DEFAULT));
         assertEquals(3, periods.glyphRuns().getLast().glyphCount());
         assertEquals('.', periods.glyphRuns().getLast().glyphId(0));
         assertEquals(48, periods.lines().getFirst().bounds().width());

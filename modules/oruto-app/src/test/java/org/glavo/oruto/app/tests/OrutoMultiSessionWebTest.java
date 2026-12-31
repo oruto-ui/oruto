@@ -7,6 +7,7 @@ import org.glavo.oruto.core.host.SharedRenderPool;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.platform.web.*;
 import org.glavo.oruto.theme.ThemeAppearance;
 import java.io.ByteArrayOutputStream;
@@ -100,7 +101,7 @@ final class OrutoMultiSessionWebTest {
         var exits = new AtomicInteger();
         var failure = new CompletableFuture<Throwable>();
         try (var host = new WebPlatformHostProvider().create(Map.of("web.sessionMode", "per_tab_isolated",
-                "web.mode", "raster")); var shared = new SharedAppAssets(); var pool = RenderExecutor.sharedPool(2);
+                "web.mode", "raster")); var shared = new SharedAppAssets(null, ImageCodecRegistry.createDefault()); var pool = RenderExecutor.sharedPool(2);
              var client = HttpClient.newHttpClient(); var driver = Executors.newSingleThreadExecutor()) {
             host.setSessionFailureHandler((id, error) -> failure.complete(error));
             var config = AppLaunchConfig.builder("Clients", new Size(200, 120))
