@@ -298,6 +298,7 @@ final class WebViewPage {
             } else if (ready && payload.startsWith("action:")) {
                 switch (payload.substring(7)) {
                     case "page/overview" -> state.page.set(GalleryState.PAGE_OVERVIEW);
+                    case "page/catalog" -> state.page.set(GalleryState.PAGE_CATALOG);
                     case "page/controls", "page/design" -> state.openRoomAndTab(GalleryState.PAGE_DESIGN, GalleryState.DESIGN_TAB_FORM);
                     case "page/typography" -> state.page.set(GalleryState.PAGE_TYPOGRAPHY);
                     case "page/collections", "page/data" -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_EXPLORER);

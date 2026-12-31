@@ -65,6 +65,10 @@ final class OverviewPage {
         var quickBar = buildLiveStudioBar(state, selectLocale, activeFontPicker, openFontPicker);
         var roomsHeader = GalleryComponents.sectionHeader(state.theme, m.ovShowcaseTitle(), m.ovShowcaseHelp(), null);
         var grid = ResponsiveGrid.of(280f,
+                roomCard(state, GalleryState.PAGE_CATALOG, GalleryIcons.Icon.CATALOG,
+                        m.navCatalog(), m.ovCardCatalogDesc(),
+                        Integer.toString(WidgetCatalogRegistry.entries().size()),
+                        GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS,
                         m.navControls(), m.ovCardControls(), m.ovTagControls(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY,

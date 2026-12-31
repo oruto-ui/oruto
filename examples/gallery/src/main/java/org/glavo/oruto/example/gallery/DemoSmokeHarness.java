@@ -93,6 +93,7 @@ final class DemoSmokeHarness {
                 {GalleryState.PAGE_GRAPHICS, 2}, {GalleryState.PAGE_GRAPHICS, 3},
                 {GalleryState.PAGE_PLATFORM, 0}, {GalleryState.PAGE_PLATFORM, 1},
                 {GalleryState.PAGE_PLATFORM, 2}, {GalleryState.PAGE_PLATFORM, 3},
+                {GalleryState.PAGE_CATALOG, 0},
                 {GalleryState.PAGE_OVERVIEW, 0}
         };
         for (int[] visit : visits) {
@@ -100,6 +101,15 @@ final class DemoSmokeHarness {
             int tab = visit[1];
             session.runtime().runEventBatch(() -> state.openRoomAndTab(page, tab));
             session.commit();
+            if (page == GalleryState.PAGE_CATALOG) {
+                session.runtime().runEventBatch(() -> state.catalogCompareMode.set(true));
+                session.commit();
+                if (session.runtime().lastFailure() != null) {
+                    throw new IllegalStateException("Catalog compare mode failed", session.runtime().lastFailure());
+                }
+                session.runtime().runEventBatch(() -> state.catalogCompareMode.set(false));
+                session.commit();
+            }
             if (page == GalleryState.PAGE_DATA && tab == GalleryState.DATA_TAB_EDITOR) {
                 for (String family : List.of("sans-serif", "monospace")) {
                     long before = session.runtime().commitVersion();

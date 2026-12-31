@@ -9,6 +9,8 @@ open module org.glavo.oruto.example.gallery.tests {
     requires org.glavo.oruto.render.cpu;
     requires org.glavo.oruto.core;
     requires org.glavo.oruto.widgets;
+    requires org.glavo.oruto.theme;
+    requires org.glavo.oruto.text;
     requires org.glavo.oruto.theme.material3;
     requires org.glavo.oruto.theme.spectrum2;
     requires org.glavo.oruto.theme.fluent2;

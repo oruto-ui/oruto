@@ -427,11 +427,13 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 case GalleryState.PAGE_GRAPHICS -> graphics.get();
                 case GalleryState.PAGE_PLATFORM -> PlatformWorkspacePage.build(state, host, session, window,
                         fonts, utility, desktop);
+                case GalleryState.PAGE_CATALOG -> WidgetCatalogPage.build(state, fonts, compact);
                 default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
             if (current == GalleryState.PAGE_DATA
                     || current == GalleryState.PAGE_GRAPHICS
-                    || current == GalleryState.PAGE_PLATFORM) {
+                    || current == GalleryState.PAGE_PLATFORM
+                    || current == GalleryState.PAGE_CATALOG) {
                 return wrapPageTransition(content);
             }
             var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compact(compact);
@@ -680,6 +682,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var navContent = Flex.block(
                 navGroup(m.navDiscover(), List.of(
                         new NavSpec(GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
+                        new NavSpec(GalleryState.PAGE_CATALOG, GalleryIcons.Icon.CATALOG, m.navCatalog()),
                         new NavSpec(GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS, m.navControls()),
                         new NavSpec(GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY, m.navTypography())),
                         inDrawer),
@@ -780,11 +783,36 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     private CommandPalette launcher(StudioMessages m, CommandPaletteController controller, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var rooms = List.of(m.navOverview(), m.navControls(), m.navTypography(),
-                m.navData(), m.navGraphics(), m.navPlatform());
+                m.navData(), m.navGraphics(), m.navPlatform(), m.navCatalog());
         for (int i = 0; i < rooms.size(); i++) {
             int page = i;
             commands.add(CommandItem.of("page-" + page, rooms.get(page), () -> state.page.set(page))
                     .withGroup(m.cmdNavigate()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        }
+        // Widget Catalog category and direct control detail jumps.
+        var catalogCategories = WidgetCatalogRegistry.CatalogCategory.values();
+        for (int i = 0; i < catalogCategories.length; i++) {
+            var cat = catalogCategories[i];
+            int tab = i;
+            commands.add(CommandItem.of("catalog-cat-" + cat.id(),
+                    m.navCatalog() + " · " + cat.label(m),
+                    () -> state.openRoomAndTab(GalleryState.PAGE_CATALOG, tab))
+                    .withGroup(m.navCatalog())
+                    .withKeywords(cat.id(), "catalog")
+                    .withIcon(StandardIcon.CHEVRON_RIGHT));
+        }
+        for (var entry : WidgetCatalogRegistry.entries()) {
+            commands.add(CommandItem.of("catalog-entry-" + entry.id(),
+                    m.navCatalog() + " · " + entry.apiName(),
+                    () -> {
+                        state.catalogCategory.set(entry.category().id());
+                        state.catalogSelectedId.set(entry.id());
+                        state.catalogCompareMode.set(false);
+                        state.page.set(GalleryState.PAGE_CATALOG);
+                    })
+                    .withGroup(m.navCatalog() + " · " + entry.category().label(m))
+                    .withKeywords(entry.id(), entry.title().apply(m), entry.apiName())
+                    .withIcon(StandardIcon.CHEVRON_RIGHT));
         }
         // Direct sub-tab jumps keep deep destinations one keystroke away.
         commands.add(CommandItem.of("tab-material3", m.m3Tab(),

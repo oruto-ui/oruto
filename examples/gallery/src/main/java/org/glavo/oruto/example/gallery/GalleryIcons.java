@@ -55,6 +55,8 @@ final class GalleryIcons {
     enum Icon {
         /// Dashboard grid icon for Overview.
         OVERVIEW,
+        /// Component catalog blocks icon for Widget Catalog.
+        CATALOG,
         /// Slider toggles icon for Controls & Forms.
         CONTROLS,
         /// Serif glyph icon for Typography & i18n.
@@ -131,6 +133,15 @@ final class GalleryIcons {
                     c.strokeRoundedRect(RoundedRect.of(9f, 2f, 5f, 5f, 1.1f), strokeWidth, brush);
                     c.strokeRoundedRect(RoundedRect.of(2f, 9f, 5f, 5f, 1.1f), strokeWidth, brush);
                     c.strokeRoundedRect(RoundedRect.of(9f, 9f, 5f, 5f, 1.1f), strokeWidth, brush);
+                }
+                case CATALOG -> {
+                    c.strokeRoundedRect(RoundedRect.of(2f, 2f, 5f, 5f, 1.1f), strokeWidth, brush);
+                    c.strokeRoundedRect(RoundedRect.of(2f, 9f, 5f, 5f, 1.1f), strokeWidth, brush);
+                    c.strokeRoundedRect(RoundedRect.of(9f, 9f, 5f, 5f, 1.1f), strokeWidth, brush);
+                    var plus = Path.builder();
+                    plus.moveTo(11.5f, 2f); plus.lineTo(11.5f, 7f);
+                    plus.moveTo(9f, 4.5f); plus.lineTo(14f, 4.5f);
+                    c.strokePath(plus.build(), stroke, brush);
                 }
                 case CONTROLS -> {
                     var p = Path.builder();

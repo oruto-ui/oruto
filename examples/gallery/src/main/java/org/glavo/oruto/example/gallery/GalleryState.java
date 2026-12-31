@@ -63,8 +63,10 @@ final class GalleryState {
     static final int PAGE_GRAPHICS = 4;
     /// Hybrid & Platform room hosting WebView, Terminal, Media, and desktop integration.
     static final int PAGE_PLATFORM = 5;
+    /// Standalone multi-theme Widget Catalog room cataloging every standard and theme-exclusive control.
+    static final int PAGE_CATALOG = 6;
     /// Number of top-level showcase rooms.
-    static final int PAGE_COUNT = 6;
+    static final int PAGE_COUNT = 7;
 
     /// Design System tab indices.
     static final int DESIGN_TAB_FORM = 0;
@@ -336,12 +338,20 @@ final class GalleryState {
     /// Target size is shared across theme packs.
     final Signal<Density> density = Signal.of(Density.COMFORTABLE);
     /// One live theme binding shared by shell chrome, workspace and inspector.
-    final ReadableSignal<Theme> theme = Signal.computed(() -> {
-        var pack = themePack.get();
+    final ReadableSignal<Theme> theme = Signal.computed(() ->
+            buildTheme(themePack.get(), appearance.get(), density.get()));
+
+    /// Builds a theme for the supplied pack, appearance, and density using the gallery's current accents.
+    Theme buildTheme(ThemePack pack, Spectrum2Appearance app, Density targetDensity) {
+        return buildTheme(pack, app, targetDensity, m3Expressive.get());
+    }
+
+    /// Builds a theme with an explicit Material 3 expressive motion override for local {@code ThemeScope} previews.
+    Theme buildTheme(ThemePack pack, Spectrum2Appearance app, Density targetDensity, boolean expressiveOverride) {
         if (pack == ThemePack.SPECTRUM2) {
-            return Spectrum2Theme.of(appearance.get(), s2Accent.get(), density.get());
+            return Spectrum2Theme.of(app, s2Accent.get(), targetDensity);
         }
-        ThemeAppearance mode = switch (appearance.get()) {
+        ThemeAppearance mode = switch (app) {
             case LIGHT -> ThemeAppearance.LIGHT;
             case DARK, DARKEST -> ThemeAppearance.DARK;
             case HIGH_CONTRAST -> ThemeAppearance.HIGH_CONTRAST;
@@ -350,19 +360,46 @@ final class GalleryState {
             @Nullable Color osAccent = systemAccent.get();
             Color seed = m3UseSystemAccent.get() && osAccent != null ? osAccent : m3Seed.get();
             double contrast = mode == ThemeAppearance.HIGH_CONTRAST ? 1.0 : m3Contrast.get();
-            var motion = m3Expressive.get() ? Material3MotionScheme.EXPRESSIVE : Material3MotionScheme.STANDARD;
-            return Material3Theme.of(mode, seed, m3Variant.get(), contrast, motion, density.get());
+            var motion = expressiveOverride ? Material3MotionScheme.EXPRESSIVE : Material3MotionScheme.STANDARD;
+            return Material3Theme.of(mode, seed, m3Variant.get(), contrast, motion, targetDensity);
         }
         if (pack == ThemePack.FLUENT2) {
-            return Fluent2Theme.of(mode, fluent2Accent.get(), density.get());
+            return Fluent2Theme.of(mode, fluent2Accent.get(), targetDensity);
         }
         Theme preset = switch (mode) {
             case LIGHT -> Themes.light();
             case DARK -> Themes.dark();
             case HIGH_CONTRAST -> Themes.highContrast();
         };
-        return preset.withDensity(density.get());
-    });
+        return preset.withDensity(targetDensity);
+    }
+
+    // --- Widget Catalog Room ---
+
+    /// Active category identifier in the standalone Widget Catalog room.
+    final Signal<String> catalogCategory = Signal.of("actions");
+    /// Selected control entry ID for Detail mode, or null for Category Grid mode.
+    final Signal<@Nullable String> catalogSelectedId = Signal.of(null);
+    /// Search query filtering Widget Catalog categories and entries.
+    final Signal<String> widgetCatalogSearch = Signal.of("");
+    /// Local theme pack override for Widget Catalog previews (null follows global {@link #themePack}).
+    final Signal<@Nullable ThemePack> catalogThemeOverride = Signal.of(null);
+    /// Local appearance override for Widget Catalog previews (null follows global {@link #appearance}).
+    final Signal<@Nullable Spectrum2Appearance> catalogAppearanceOverride = Signal.of(null);
+    /// Local density override for Widget Catalog previews (null follows global {@link #density}).
+    final Signal<@Nullable Density> catalogDensityOverride = Signal.of(null);
+    /// Whether the Widget Catalog displays the 4-theme side-by-side comparison matrix.
+    final BooleanSignal catalogCompareMode = Signal.ofBoolean(false);
+    /// Whether interactive controls inside the Widget Catalog preview stage are disabled.
+    final BooleanSignal catalogDisabled = Signal.ofBoolean(false);
+    /// Whether continuous motion previews inside the Widget Catalog are enabled (off by default for zero idle cost).
+    final BooleanSignal catalogAnimate = Signal.ofBoolean(false);
+    /// Local Material 3 expressive toggle used when {@link #catalogThemeOverride} selects Material 3.
+    final BooleanSignal catalogExpressive = Signal.ofBoolean(false);
+    /// Whether Compare mode renders full detail previews instead of compact card previews.
+    final BooleanSignal catalogCompareDetail = Signal.ofBoolean(false);
+    /// Most recent interactive event emitted by a Widget Catalog preview control.
+    final Signal<String> catalogLastEvent = Signal.of("");
     /// Whether OS appearance changes override manual theme selection.
     final Signal<Boolean> followSystem = Signal.of(true);
     /// Active navigation rail destination index.
@@ -941,6 +978,12 @@ final class GalleryState {
             case PAGE_DATA -> dataTab.set(Math.clamp(targetTab, 0, 4));
             case PAGE_GRAPHICS -> graphicsTab.set(Math.clamp(targetTab, 0, 3));
             case PAGE_PLATFORM -> platformTab.set(Math.clamp(targetTab, 0, 3));
+            case PAGE_CATALOG -> {
+                var categories = WidgetCatalogRegistry.CatalogCategory.values();
+                catalogCategory.set(categories[Math.clamp(targetTab, 0, categories.length - 1)].id());
+                catalogSelectedId.set(null);
+                catalogCompareMode.set(false);
+            }
             default -> {}
         }
     }
