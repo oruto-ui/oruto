@@ -48,6 +48,12 @@ import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.image.ImageFormat;
+import org.glavo.oruto.particles.ParticleAtlas;
+import org.glavo.oruto.particles.ParticleEmitter;
+import org.glavo.oruto.particles.ParticleLayer;
+import org.glavo.oruto.particles.ParticleLayerWidget;
+import org.glavo.oruto.particles.ParticlePresets;
+import org.glavo.oruto.particles.ParticleSystemController;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -169,7 +175,8 @@ final class GraphicsPage {
                         Flex.block(
                                 () -> new CompositionShowcase(state, session, blockUiThread),
                                 () -> new DeclarativeMotionShowcase(state).view(),
-                                motionCard(state))
+                                motionCard(state),
+                                particleLabCard(state, imageStore))
                                 .gap(14f)
                                 .crossAxisAlignment(CrossAxisAlignment.STRETCH))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_STUDIO, m.grTabStudio(),
@@ -486,6 +493,109 @@ final class GraphicsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.block(GalleryComponents.sectionHeader(state.theme, m.grMotionTitle(), null, null), stage, buttons)
+                        .gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH));
+    }
+
+    /// Idle-by-default interactive SoA particle lab backed by the procedural 2x2 sprite atlas.
+    private static WidgetSpec particleLabCard(GalleryState state, DemoImageStore imageStore) {
+        var controller = new ParticleSystemController(2048);
+        var atlas = ParticleAtlas.ProceduralSprites.defaultAtlasSpec(imageStore.particleAtlasAsset());
+        var snowEmitter = ParticlePresets.snowEmitter(18f);
+        var sparksMode = Signal.ofBoolean(false);
+        var snowEnabled = Signal.ofBoolean(false);
+        var layerRef = new java.util.concurrent.atomic.AtomicReference<@Nullable ParticleLayerWidget>();
+
+        var hintText = GalleryComponents.boundText(state.theme,
+                () -> controller.activeCountSignal().get() == 0 && !snowEnabled.get()
+                        ? "Click anywhere on the canvas to burst particles"
+                        : "",
+                12.5f, 500, true);
+        var stageFill = Box.of(Stack.of(hintText).alignment(Alignment.CENTER))
+                .height(280f)
+                .background(new org.glavo.oruto.scene.RadialGradient(
+                        new Point(320f, 100f), 420f,
+                        List.of(new ColorStop(0f, Color.argb8(0xFF_18223D)),
+                                new ColorStop(1f, Color.argb8(0xFF_0B1020))),
+                        GradientSpread.CLAMP, GradientInterpolation.OKLAB))
+                .cornerRadius(14f)
+                .borderWidth(BorderWidth.dp(1f))
+                .borderColor(Signal.computed(() -> state.theme.get().palette().borderSubtle()))
+                .clipContent(true)
+                .testTag("gallery.particles.canvas")
+                .onPointer(EventPhase.AT_TARGET, ctx -> {
+                    if (ctx.event().action() != PointerAction.DOWN) return;
+                    @Nullable var layer = layerRef.get();
+                    if (sparksMode.peek()) {
+                        if (layer != null) layer.blendMode(BlendMode.PLUS);
+                        ParticlePresets.sparksBurst(controller, ctx.localX(), ctx.localY(), 56);
+                    } else {
+                        if (layer != null) layer.blendMode(BlendMode.SRC_OVER);
+                        ParticlePresets.confettiBurst(controller, ctx.localX(), ctx.localY(), 64);
+                    }
+                });
+
+        WidgetSpec layeredCanvas = () -> {
+            var widget = ParticleLayer.wrap(controller, stageFill)
+                    .atlas(atlas)
+                    .blendMode(sparksMode.peek() ? BlendMode.PLUS : BlendMode.SRC_OVER)
+                    .clipToBounds(true)
+                    .materialize();
+            if (widget instanceof ParticleLayerWidget plw) {
+                layerRef.set(plw);
+            }
+            return widget;
+        };
+
+        var countBadge = GalleryComponents.badge(
+                () -> controller.activeCountSignal().get() + " active",
+                GalleryComponents.Tone.INFORMATIVE);
+        var header = Flex.inline(
+                Flex.grow(1f, GalleryComponents.sectionHeader(state.theme,
+                        "Particle System", "SoA engine, single-batch TriangleMesh, zero idle cost", null)),
+                countBadge)
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
+
+        var confettiButton = ActionButton.of("Confetti", () -> {
+            sparksMode.set(false);
+            @Nullable var layer = layerRef.get();
+            if (layer != null) layer.blendMode(BlendMode.SRC_OVER);
+            ParticlePresets.confettiBurst(controller, 320f, 175f, 72);
+        }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
+
+        var sparksButton = ActionButton.of("Sparks (Additive)", () -> {
+            sparksMode.set(true);
+            @Nullable var layer = layerRef.get();
+            if (layer != null) layer.blendMode(BlendMode.PLUS);
+            ParticlePresets.sparksBurst(controller, 320f, 145f, 64);
+        }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
+
+        var snowToggle = ToggleSwitch.controlled("Snow", snowEnabled, enabled -> {
+            snowEnabled.set(enabled);
+            if (enabled) {
+                @Nullable var layer = layerRef.get();
+                if (layer != null && !sparksMode.peek()) {
+                    layer.blendMode(BlendMode.SRC_OVER);
+                }
+                controller.addEmitter(snowEmitter);
+            } else {
+                controller.removeEmitter(snowEmitter);
+            }
+        });
+
+        var clearButton = ActionButton.of("Clear", () -> {
+            snowEnabled.set(false);
+            controller.removeEmitter(snowEmitter);
+            controller.clear();
+        }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
+
+        var toolbar = Flex.inline(confettiButton, sparksButton, snowToggle, clearButton)
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
+
+        return GalleryComponents.surfaceCard(
+                Flex.block(header, layeredCanvas, toolbar)
                         .gap(12f)
                         .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }

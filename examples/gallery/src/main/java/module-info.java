@@ -20,6 +20,7 @@ module org.glavo.oruto.example.gallery {
     requires org.glavo.oruto.charts;
     requires org.glavo.oruto.charts.scene3d;
     requires org.glavo.oruto.scene3d;
+    requires org.glavo.oruto.particles;
     requires org.glavo.oruto.render.cpu;
     requires org.glavo.oruto.render.gpu;
     requires org.glavo.oruto.image;

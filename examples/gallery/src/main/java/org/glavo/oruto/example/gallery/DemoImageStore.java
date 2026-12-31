@@ -12,6 +12,7 @@ import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelBufferAllocator;
 import org.glavo.oruto.image.PixelFormat;
+import org.glavo.oruto.particles.ParticleAtlas;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
@@ -38,6 +39,8 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     static final ImageResourceId QOI_ARTWORK_ID = new ImageResourceId(900_002L);
     /// Stable resource identifier for the synthetic UltraHDR gain-map composite image.
     static final ImageResourceId GAINMAP_ARTWORK_ID = new ImageResourceId(900_003L);
+    /// Stable resource identifier for the procedural 2x2 particle sprite sheet.
+    static final ImageResourceId PARTICLE_ATLAS_ID = new ImageResourceId(900_010L);
 
     /// Metadata produced when encoding and decoding one codec sample lazily.
     @NotNullByDefault
@@ -60,6 +63,8 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     private volatile @Nullable CodecAsset qoiAsset;
     /// Whether the synthetic UltraHDR gain-map composite has been pinned.
     private volatile boolean gainMapReady;
+    /// Whether the procedural 2x2 particle sprite sheet has been pinned.
+    private volatile boolean particleAtlasReady;
 
     /// Creates an image store backed by the given resource ledger and fallback resolver.
     DemoImageStore(ResourceLifecycleTracker tracker, ImageResourceResolver fallback) {
@@ -84,6 +89,15 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     synchronized CodecAsset qoiAsset() {
         if (qoiAsset == null) qoiAsset = sample(ImageFormat.QOI, QOI_ARTWORK_ID);
         return qoiAsset;
+    }
+
+    /// Lazily pins the procedural 2x2 RGBA8 particle sprite atlas once per window session.
+    synchronized ImageResourceId particleAtlasAsset() {
+        if (!particleAtlasReady) {
+            pin(PARTICLE_ATLAS_ID, ParticleAtlas.ProceduralSprites.createDefaultAtlas());
+            particleAtlasReady = true;
+        }
+        return PARTICLE_ATLAS_ID;
     }
 
     /// Lazily composes a synthetic UltraHDR gain-map sample into extended linear RGBA16F.
@@ -260,6 +274,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
         if (images.containsKey(PNG_ARTWORK_ID)) tracker.unpin(ResourceKey.of(PNG_ARTWORK_ID));
         if (images.containsKey(QOI_ARTWORK_ID)) tracker.unpin(ResourceKey.of(QOI_ARTWORK_ID));
         if (images.containsKey(GAINMAP_ARTWORK_ID)) tracker.unpin(ResourceKey.of(GAINMAP_ARTWORK_ID));
+        if (images.containsKey(PARTICLE_ATLAS_ID)) tracker.unpin(ResourceKey.of(PARTICLE_ATLAS_ID));
         tracker.collectReclaimable();
     }
 }
