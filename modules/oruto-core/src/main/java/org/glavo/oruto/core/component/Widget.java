@@ -37,6 +37,9 @@ import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.Subscription;
+import org.glavo.oruto.base.reactive.WatchCallback;
+import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.MountId;
@@ -81,8 +84,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -1478,6 +1483,74 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         mountScope().effect(() -> {
             if (changed.getAsBoolean()) owner.paintChanged(this);
         });
+    }
+
+    /// Registers a mount-scoped effect whose initial run and invalidations flush in Phase 8 ({@code POST_COMMIT_EFFECTS}).
+    protected final Subscription postEffect(Runnable fn) {
+        Objects.requireNonNull(fn, "fn");
+        return PostCommitEffects.schedule(runtime(), mountScope(), mountGuard(), post -> post.effect(fn));
+    }
+
+    /// Registers a mount-scoped per-run cleanup effect flushing in Phase 8 ({@code POST_COMMIT_EFFECTS}).
+    protected final Subscription postEffect(Consumer<EffectScope> fn) {
+        Objects.requireNonNull(fn, "fn");
+        return PostCommitEffects.schedule(runtime(), mountScope(), mountGuard(), post -> post.effect(fn));
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} in Phase 8 on distinct changes.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback) {
+        return postWatch(source, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} in Phase 8 on distinct changes.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} in Phase 8.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(callback, "callback");
+        Objects.requireNonNull(options, "options");
+        return PostCommitEffects.schedule(runtime(), mountScope(), mountGuard(),
+                post -> post.watch(source, callback, options));
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} in Phase 8.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, options);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, WatchCallback<T> callback) {
+        return postWatch(source, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, WatchCallback<T> callback) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, WatchCallback<T> callback, WatchOptions options) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(callback, "callback");
+        Objects.requireNonNull(options, "options");
+        return PostCommitEffects.schedule(runtime(), mountScope(), mountGuard(),
+                post -> post.watch(source, callback, options));
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    protected final <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, WatchCallback<T> callback, WatchOptions options) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, options);
     }
 
     /// Framework-owned sources for a single retained viewport item. External signals

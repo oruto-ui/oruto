@@ -1,7 +1,9 @@
 package org.glavo.oruto.base.reactive;
 
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -93,6 +95,12 @@ public final class EffectScope implements AutoCloseable {
         return child(scheduler);
     }
 
+    /// Creates a child scope dispatching reactive invalidations through {@code scheduler}.
+    /// Pausing or closing this parent propagates to the returned child.
+    public EffectScope childScope(Consumer<Runnable> scheduler) {
+        return child(Objects.requireNonNull(scheduler, "scheduler"));
+    }
+
     /// Attaches a child at the current cleanup position.
     private EffectScope child(Consumer<Runnable> dispatch) {
         checkActive();
@@ -180,6 +188,130 @@ public final class EffectScope implements AutoCloseable {
             throw ex;
         }
         return detachable(entry);
+    }
+
+    /// Lazily observes {@code source}, invoking {@code callback} outside reactive tracking on distinct changes.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback) {
+        return watch(source, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Lazily observes {@code source}, invoking {@code callback} outside reactive tracking on distinct changes.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback) {
+        return watch(Objects.requireNonNull(source, "source")::get, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Observes {@code source} under {@code options}, invoking {@code callback} outside reactive tracking.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        return watchInternal(source, Objects.requireNonNull(callback, "callback"), null, options);
+    }
+
+    /// Observes {@code source} under {@code options}, invoking {@code callback} outside reactive tracking.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        return watchInternal(Objects.requireNonNull(source, "source")::get,
+                Objects.requireNonNull(callback, "callback"), null, options);
+    }
+
+    /// Lazily observes {@code source}, invoking {@code callback} with a per-run cleanup scope on distinct changes.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, WatchCallback<T> callback) {
+        return watch(source, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Lazily observes {@code source}, invoking {@code callback} with a per-run cleanup scope on distinct changes.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, WatchCallback<T> callback) {
+        return watch(Objects.requireNonNull(source, "source")::get, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Observes {@code source} under {@code options}, invoking {@code callback} with a per-run cleanup scope.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, WatchCallback<T> callback, WatchOptions options) {
+        return watchInternal(source, null, Objects.requireNonNull(callback, "callback"), options);
+    }
+
+    /// Observes {@code source} under {@code options}, invoking {@code callback} with a per-run cleanup scope.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, WatchCallback<T> callback, WatchOptions options) {
+        return watchInternal(Objects.requireNonNull(source, "source")::get,
+                null, Objects.requireNonNull(callback, "callback"), options);
+    }
+
+    /// Pins observation and any retained per-run cleanup scope inside a dedicated child slot.
+    private <T extends @Nullable Object> Subscription watchInternal(
+            Supplier<T> source,
+            @Nullable BiConsumer<@Nullable T, T> plainCallback,
+            @Nullable WatchCallback<T> scopedCallback,
+            WatchOptions options) {
+        checkActive();
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(options, "options");
+        EffectScope watchSlot = childScope();
+        boolean[] initialized = new boolean[1];
+        boolean[] firedOnce = new boolean[1];
+        @SuppressWarnings("unchecked")
+        @Nullable T[] last = (T[]) new Object[1];
+        @Nullable EffectScope[] activeRunScope = scopedCallback == null ? null : new EffectScope[1];
+        @Nullable Subscription[] effectSub = new Subscription[1];
+        try {
+            Subscription sub = watchSlot.effect(() -> {
+                T next = source.get();
+                @Nullable T prev;
+                if (!initialized[0]) {
+                    initialized[0] = true;
+                    last[0] = next;
+                    if (!options.immediate()) return;
+                    prev = null;
+                } else {
+                    if (Objects.equals(last[0], next)) return;
+                    prev = last[0];
+                    last[0] = next;
+                }
+                Signal.untracked(() -> {
+                    if (options.once()) {
+                        firedOnce[0] = true;
+                        // Detach upstream immediately while keeping watchSlot alive for any active runScope.
+                        if (effectSub[0] != null) effectSub[0].unsubscribe();
+                    }
+                    if (scopedCallback != null && activeRunScope != null) {
+                        @Nullable EffectScope previousRun = activeRunScope[0];
+                        if (previousRun != null) {
+                            activeRunScope[0] = null;
+                            previousRun.close();
+                        }
+                        if (watchSlot.isDisposed()) return;
+                        EffectScope nextRun = watchSlot.childScope();
+                        activeRunScope[0] = nextRun;
+                        try {
+                            scopedCallback.onChange(prev, next, nextRun);
+                        } catch (RuntimeException | Error failure) {
+                            if (activeRunScope[0] == nextRun) {
+                                activeRunScope[0] = null;
+                            }
+                            try {
+                                nextRun.close();
+                            } catch (RuntimeException | Error cleanupFailure) {
+                                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+                            }
+                            throw failure;
+                        }
+                    } else if (plainCallback != null) {
+                        plainCallback.accept(prev, next);
+                    }
+                });
+            });
+            effectSub[0] = sub;
+            if (firedOnce[0]) {
+                sub.unsubscribe();
+            }
+        } catch (RuntimeException | Error ex) {
+            watchSlot.close();
+            throw ex;
+        }
+        return watchSlot::close;
     }
 
     /// Reports whether this scope or any enclosing ancestor scope is paused.

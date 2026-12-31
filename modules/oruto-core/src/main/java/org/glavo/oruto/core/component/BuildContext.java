@@ -2,35 +2,33 @@ package org.glavo.oruto.core.component;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
-import org.glavo.oruto.base.reactive.OptimisticSignal;
-import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
-import org.glavo.oruto.base.reactive.Subscription;
-import org.glavo.oruto.core.task.OptimisticTasks;
-import org.glavo.oruto.core.task.SuspensePolicy;
-import org.glavo.oruto.core.task.SuspenseTracker;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.LatestTaskSlot;
+import org.glavo.oruto.base.reactive.OptimisticSignal;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Subscription;
+import org.glavo.oruto.base.reactive.WatchCallback;
+import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DeferredSignal;
+import org.glavo.oruto.core.FlushTiming;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.StateOwner;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.task.OptimisticTasks;
 import org.glavo.oruto.core.task.ProgressDeliveryPolicy;
 import org.glavo.oruto.core.task.RestartableTask;
+import org.glavo.oruto.core.task.SuspensePolicy;
+import org.glavo.oruto.core.task.SuspenseTracker;
 import org.glavo.oruto.core.task.TaskDispatchers;
 import org.glavo.oruto.core.task.UITask;
 import org.glavo.oruto.core.task.UITaskBody;
-import java.util.Objects;
-import java.util.function.Supplier;
-import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
-import org.glavo.oruto.base.reactive.Subscription;
-import org.glavo.oruto.core.task.SuspensePolicy;
-import org.glavo.oruto.core.task.SuspenseTracker;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -65,6 +63,198 @@ public final class BuildContext {
     /// Lifetime for effects, callbacks and timers.
     public EffectScope scope() {
         return scope;
+    }
+
+    /// Registers a mount-scoped effect flushed in {@code timing}.
+    public Subscription effect(FlushTiming timing, Runnable fn) {
+        Objects.requireNonNull(timing, "timing");
+        Objects.requireNonNull(fn, "fn");
+        return timing == FlushTiming.POST_COMMIT ? postEffect(fn) : scope.effect(fn);
+    }
+
+    /// Registers a mount-scoped per-run cleanup effect flushed in {@code timing}.
+    public Subscription effect(FlushTiming timing, Consumer<EffectScope> fn) {
+        Objects.requireNonNull(timing, "timing");
+        Objects.requireNonNull(fn, "fn");
+        return timing == FlushTiming.POST_COMMIT ? postEffect(fn) : scope.effect(fn);
+    }
+
+    /// Registers a mount-scoped effect whose initial run and invalidations flush in Phase 8.
+    public Subscription postEffect(Runnable fn) {
+        Objects.requireNonNull(fn, "fn");
+        return PostCommitEffects.schedule(runtime, scope, guard, post -> post.effect(fn));
+    }
+
+    /// Registers a mount-scoped per-run cleanup effect flushing in Phase 8.
+    public Subscription postEffect(Consumer<EffectScope> fn) {
+        Objects.requireNonNull(fn, "fn");
+        return PostCommitEffects.schedule(runtime, scope, guard, post -> post.effect(fn));
+    }
+
+    /// Lazily watches {@code source} on this mount scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback) {
+        return scope.watch(source, callback);
+    }
+
+    /// Lazily watches {@code source} on this mount scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback) {
+        return scope.watch(source, callback);
+    }
+
+    /// Watches {@code source} under {@code options} on this mount scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        return scope.watch(source, callback, options);
+    }
+
+    /// Watches {@code source} under {@code options} on this mount scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        return scope.watch(source, callback, options);
+    }
+
+    /// Lazily watches {@code source} with a per-run cleanup scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, WatchCallback<T> callback) {
+        return scope.watch(source, callback);
+    }
+
+    /// Lazily watches {@code source} with a per-run cleanup scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, WatchCallback<T> callback) {
+        return scope.watch(source, callback);
+    }
+
+    /// Watches {@code source} under {@code options} with a per-run cleanup scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            Supplier<T> source, WatchCallback<T> callback, WatchOptions options) {
+        return scope.watch(source, callback, options);
+    }
+
+    /// Watches {@code source} under {@code options} with a per-run cleanup scope during {@link FlushTiming#REACTIVE}.
+    public <T extends @Nullable Object> Subscription watch(
+            ReadableSignal<T> source, WatchCallback<T> callback, WatchOptions options) {
+        return scope.watch(source, callback, options);
+    }
+
+    /// Lazily watches {@code source} flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, Supplier<T> source, BiConsumer<@Nullable T, T> callback) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT ? postWatch(source, callback) : scope.watch(source, callback);
+    }
+
+    /// Lazily watches {@code source} flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT ? postWatch(source, callback) : scope.watch(source, callback);
+    }
+
+    /// Watches {@code source} under {@code options} flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, Supplier<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT
+                ? postWatch(source, callback, options)
+                : scope.watch(source, callback, options);
+    }
+
+    /// Watches {@code source} under {@code options} flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT
+                ? postWatch(source, callback, options)
+                : scope.watch(source, callback, options);
+    }
+
+    /// Lazily watches {@code source} with a per-run cleanup scope flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, Supplier<T> source, WatchCallback<T> callback) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT ? postWatch(source, callback) : scope.watch(source, callback);
+    }
+
+    /// Lazily watches {@code source} with a per-run cleanup scope flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, ReadableSignal<T> source, WatchCallback<T> callback) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT ? postWatch(source, callback) : scope.watch(source, callback);
+    }
+
+    /// Watches {@code source} under {@code options} with a per-run cleanup scope flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, Supplier<T> source, WatchCallback<T> callback, WatchOptions options) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT
+                ? postWatch(source, callback, options)
+                : scope.watch(source, callback, options);
+    }
+
+    /// Watches {@code source} under {@code options} with a per-run cleanup scope flushed in {@code timing}.
+    public <T extends @Nullable Object> Subscription watch(
+            FlushTiming timing, ReadableSignal<T> source, WatchCallback<T> callback, WatchOptions options) {
+        Objects.requireNonNull(timing, "timing");
+        return timing == FlushTiming.POST_COMMIT
+                ? postWatch(source, callback, options)
+                : scope.watch(source, callback, options);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} in Phase 8 on distinct changes.
+    public <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback) {
+        return postWatch(source, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} in Phase 8 on distinct changes.
+    public <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} in Phase 8.
+    public <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(callback, "callback");
+        Objects.requireNonNull(options, "options");
+        return PostCommitEffects.schedule(runtime, scope, guard, post -> post.watch(source, callback, options));
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} in Phase 8.
+    public <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, BiConsumer<@Nullable T, T> callback, WatchOptions options) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, options);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    public <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, WatchCallback<T> callback) {
+        return postWatch(source, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Lazily watches {@code source} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    public <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, WatchCallback<T> callback) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, WatchOptions.DEFAULT);
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    public <T extends @Nullable Object> Subscription postWatch(
+            Supplier<T> source, WatchCallback<T> callback, WatchOptions options) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(callback, "callback");
+        Objects.requireNonNull(options, "options");
+        return PostCommitEffects.schedule(runtime, scope, guard, post -> post.watch(source, callback, options));
+    }
+
+    /// Watches {@code source} under {@code options} on this mount, invoking {@code callback} with a per-run scope in Phase 8.
+    public <T extends @Nullable Object> Subscription postWatch(
+            ReadableSignal<T> source, WatchCallback<T> callback, WatchOptions options) {
+        return postWatch(Objects.requireNonNull(source, "source")::get, callback, options);
     }
 
     /// Immutable mount-time context.

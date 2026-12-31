@@ -46,6 +46,22 @@ public final class Signal<T extends @Nullable Object> extends Node implements Re
         return new Signal.Derived<>(supplier);
     }
 
+    /// Lazily derives a reference value, passing the last committed value (or {@code null} on the
+    /// first evaluation) to {@code compute} and suppressing propagation when the result is equal.
+    public static <T extends @Nullable Object> ReadableSignal<T> computedWithPrevious(
+            UnaryOperator<@Nullable T> compute) {
+        return new Signal.DerivedWithPrevious<>(null, compute);
+    }
+
+    /// Lazily derives a reference value, passing {@code initialPrevious} on the first evaluation
+    /// and the last committed value thereafter, suppressing propagation when the result is equal.
+    @SuppressWarnings("unchecked")
+    public static <T extends @Nullable Object> ReadableSignal<T> computedWithPrevious(
+            T initialPrevious, UnaryOperator<T> compute) {
+        Objects.requireNonNull(compute, "compute");
+        return new Signal.DerivedWithPrevious<>(initialPrevious, (UnaryOperator<@Nullable T>) compute);
+    }
+
     /// Creates a writable int source.
     public static IntSignal ofInt(int initial) {
         return new IntSignal(initial);
@@ -177,6 +193,47 @@ public final class Signal<T extends @Nullable Object> extends Node implements Re
             T next = supplier.get();
             if (Objects.equals(value, next)) return false;
             value = next;
+            return true;
+        }
+
+        /// Pulls and subscribes.
+        @Override
+        public T get() {
+            read(true);
+            return value;
+        }
+
+        /// Pulls without subscribing the caller.
+        @Override
+        public T peek() {
+            read(false);
+            return value;
+        }
+    }
+
+    /// Independently typed derived cache receiving its previous committed value on evaluation.
+    @NotNullByDefault
+    static final class DerivedWithPrevious<T extends @Nullable Object> extends Computation implements ReadableSignal<T> {
+        /// Tracked derivation function receiving the previous committed value or seed.
+        private final UnaryOperator<@Nullable T> compute;
+        /// Seed value before the first commit, and the last committed result thereafter.
+        private @Nullable T value;
+        /// Whether at least one evaluation has committed successfully.
+        private boolean initialized;
+
+        /// Captures the derivation function and initial seed without evaluating it.
+        DerivedWithPrevious(@Nullable T initialPrevious, UnaryOperator<@Nullable T> compute) {
+            this.compute = Objects.requireNonNull(compute, "compute");
+            this.value = initialPrevious;
+        }
+
+        /// Evaluates using the previous committed value and suppresses equal results after initialization.
+        @Override
+        boolean evaluate() {
+            T next = compute.apply(value);
+            if (initialized && Objects.equals(value, next)) return false;
+            value = next;
+            initialized = true;
             return true;
         }
 
