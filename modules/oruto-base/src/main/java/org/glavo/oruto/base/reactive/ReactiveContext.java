@@ -195,6 +195,11 @@ public final class ReactiveContext {
         }
     }
 
+    /// Enqueues a resumed effect into the pending flush queue.
+    void enqueue(Effect effect) {
+        pending.addLast(effect);
+    }
+
     /// Flushes committed writes even when a batch exits exceptionally.
     void batch(Runnable body) {
         depth++;

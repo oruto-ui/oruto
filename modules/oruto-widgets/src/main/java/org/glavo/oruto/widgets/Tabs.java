@@ -29,6 +29,8 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
     private final @Nullable Runnable onAdd;
     /// Optional scrollable tab-strip toggle.
     private final @Nullable Boolean scrollable;
+    /// Optional keep-alive panel hibernation toggle.
+    private final @Nullable Boolean keepAlive;
     /// Optional drag-reorder handler receiving (fromIndex, toIndex).
     private final @Nullable BiConsumer<Integer, Integer> onReorder;
     /// Optional keyboard activation mode.
@@ -45,6 +47,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
                  @Nullable K initial, @Nullable ReadableSignal<K> selected,
                  @Nullable Consumer<K> onChange, @Nullable Consumer<K> onClose,
                  @Nullable Runnable onAdd, @Nullable Boolean scrollable,
+                 @Nullable Boolean keepAlive,
                  @Nullable BiConsumer<Integer, Integer> onReorder,
                  @Nullable TabActivationMode activationMode,
                  @Nullable String barTestTag) {
@@ -57,6 +60,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
         this.onClose = onClose;
         this.onAdd = onAdd;
         this.scrollable = scrollable;
+        this.keepAlive = keepAlive;
         this.onReorder = onReorder;
         this.activationMode = activationMode;
         this.barTestTag = barTestTag;
@@ -65,7 +69,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
     /// Creates an uncontrolled tabs spec.
     public static <K> Tabs<K> of(List<TabItem<K>> items, K initial) {
         return new Tabs<>(WidgetModifiers.EMPTY, List.copyOf(items), null,
-                Objects.requireNonNull(initial, "initial"), null, null, null, null, null, null, null, null);
+                Objects.requireNonNull(initial, "initial"), null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled tabs spec.
@@ -73,7 +77,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
                                          Consumer<K> onChange) {
         return new Tabs<>(WidgetModifiers.EMPTY, List.copyOf(items), null, null,
                 Objects.requireNonNull(selected, "selected"), Objects.requireNonNull(onChange, "onChange"),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled tabs spec whose tab list updates reactively.
@@ -81,55 +85,61 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
                                       Consumer<K> onChange) {
         return new Tabs<>(WidgetModifiers.EMPTY, List.of(), Objects.requireNonNull(items, "items"), null,
                 Objects.requireNonNull(selected, "selected"), Objects.requireNonNull(onChange, "onChange"),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     @Override
     protected Tabs<K> withModifiers(WidgetModifiers next) {
         return new Tabs<>(next, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy attaching a selection change listener.
     public Tabs<K> onChange(Consumer<K> listener) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, Objects.requireNonNull(listener, "listener"),
-                onClose, onAdd, scrollable, onReorder, activationMode, barTestTag);
+                onClose, onAdd, scrollable, keepAlive, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy attaching a tab close request handler.
     public Tabs<K> onClose(@Nullable Consumer<K> handler) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, handler, onAdd,
-                scrollable, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy attaching a new-tab action button.
     public Tabs<K> onAdd(@Nullable Runnable action) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, action,
-                scrollable, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy enabling or disabling natural-width scrolling on the tab bar.
     public Tabs<K> scrollable(boolean enabled) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                enabled, onReorder, activationMode, barTestTag);
+                enabled, keepAlive, onReorder, activationMode, barTestTag);
+    }
+
+    /// Returns a copy configuring whether visited tab panels remain mounted and hibernated when inactive.
+    public Tabs<K> keepAlive(boolean enabled) {
+        return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
+                scrollable, enabled, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy enabling drag reordering with callback {@code (fromIndex, toIndex)}.
     public Tabs<K> onReorder(@Nullable BiConsumer<Integer, Integer> handler) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, handler, activationMode, barTestTag);
+                scrollable, keepAlive, handler, activationMode, barTestTag);
     }
 
     /// Returns a copy configuring keyboard activation mode.
     public Tabs<K> activationMode(TabActivationMode mode) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, onReorder, Objects.requireNonNull(mode, "mode"), barTestTag);
+                scrollable, keepAlive, onReorder, Objects.requireNonNull(mode, "mode"), barTestTag);
     }
 
     /// Returns a copy assigning an automation test tag directly to the tab bar.
     public Tabs<K> barTestTag(@Nullable String tag) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, onReorder, activationMode, tag);
+                scrollable, keepAlive, onReorder, activationMode, tag);
     }
 
     @Override
@@ -143,6 +153,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
         if (onClose != null) widget.onClose(onClose);
         if (onAdd != null) widget.onAdd(onAdd);
         if (scrollable != null) widget.scrollable(scrollable);
+        if (keepAlive != null) widget.keepAlive(keepAlive);
         if (onReorder != null) widget.onReorder(onReorder);
         if (activationMode != null) widget.activationMode(activationMode);
         if (barTestTag != null) widget.bar().testTag(barTestTag);

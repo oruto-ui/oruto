@@ -629,6 +629,12 @@ public final class FocusManager {
         if (focused != null) change(null, Objects.requireNonNull(origin), false, false);
     }
 
+    /// Clears logical focus during teardown or hibernation without invoking guarded pseudo-state setters.
+    public void retireFocus() {
+        runtime.checkThread();
+        if (focused != null) change(null, Objects.requireNonNull(origin), false, true);
+    }
+
     /// Deactivates the editor without losing its restoration point.
     public void suspendWindowFocus() {
         suspended = focused == null ? null : new SavedFocus(focused, visible);

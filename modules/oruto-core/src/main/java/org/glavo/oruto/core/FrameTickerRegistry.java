@@ -22,38 +22,45 @@ final class FrameTickerRegistry {
     /// Reused snapshot buffer preventing steady-state heap allocations during iteration.
     private @Nullable Registration @Nullable [] buffer;
 
-    /// Registers a ticker tied to {@code scope} and returns whether it is immediately active.
+    /// Reports whether {@code registration} belongs to a live, unpaused scope and requests frames.
+    private static boolean isRunnable(Registration registration) {
+        return !registration.scope.isDisposed()
+                && !registration.scope.isPaused()
+                && registration.ticker.isActive();
+    }
+
+    /// Registers a ticker tied to {@code scope} and returns whether it is immediately runnable.
     boolean add(EffectScope scope, FrameTicker ticker) {
         var entry = new Registration(scope, Objects.requireNonNull(ticker));
         scope.onDispose(() -> tickers.remove(entry));
         tickers.add(entry);
-        return entry.ticker.isActive();
+        return isRunnable(entry);
     }
 
-    /// Counts registrations currently requesting frames.
+    /// Counts runnable registrations currently requesting frames.
     int activeCount() {
         int count = 0;
         for (var registration : tickers) {
-            if (registration.ticker.isActive()) count++;
+            if (isRunnable(registration)) count++;
         }
         return count;
     }
 
-    /// Reports whether any registered ticker is currently active.
+    /// Reports whether any registered ticker is currently runnable.
     boolean hasActive() {
         for (var registration : tickers) {
-            if (registration.ticker.isActive()) return true;
+            if (isRunnable(registration)) return true;
         }
         return false;
     }
 
-    /// Advances every active, undisposed ticker using {@code frameTime}.
+    /// Advances every runnable ticker using {@code frameTime}.
     void advance(UIRuntime runtime, long frameTime) {
         int count = tickers.size();
         if (count == 0) return;
         if (count == 1) {
             var registration = tickers.getFirst();
-            if (!registration.scope.isDisposed() && registration.ticker.isActive()) {
+            if (isRunnable(registration)) {
                 runtime.markReactivePending();
                 runtime.runScopedTick(registration.scope, () -> registration.ticker.tick(frameTime));
             }
@@ -68,7 +75,7 @@ final class FrameTickerRegistry {
         try {
             for (int i = 0; i < count; i++) {
                 var registration = Objects.requireNonNull(snap[i]);
-                if (!registration.scope.isDisposed() && registration.ticker.isActive()) {
+                if (isRunnable(registration)) {
                     runtime.markReactivePending();
                     runtime.runScopedTick(registration.scope, () -> registration.ticker.tick(frameTime));
                 }

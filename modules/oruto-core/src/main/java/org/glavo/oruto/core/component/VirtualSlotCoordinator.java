@@ -129,6 +129,7 @@ final class VirtualSlotCoordinator {
         destination.children = List.copyOf(next);
         node.parent = destination;
         updateDepth(node, destination.depth + 1);
+        host.syncNodeActivity(node);
         host.markHitGeometryDirty();
         host.markDirtyInternal(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
         host.markDirtyInternal(from, DirtyDomain.LAYOUT.mask());

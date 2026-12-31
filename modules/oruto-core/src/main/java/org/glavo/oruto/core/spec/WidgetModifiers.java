@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.animation.LayoutAnimationSpec;
 import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.animation.SharedElementSpec;
@@ -45,7 +46,7 @@ public final class WidgetModifiers {
             null, null, null, null, false, false, null, null, null, Map.of(),
             null, false, List.of(), false, null, null, null, null,
             List.of(), List.of(), List.of(), List.of(), null, null, null, null, null, null,
-            null, null
+            null, null, List.of()
     );
 
     /// Single immutable keyboard accelerator or standard-shortcut binding entry.
@@ -170,6 +171,8 @@ public final class WidgetModifiers {
     private final @Nullable BooleanProp animationsEnabled;
     /// Optional ambient transaction policy override.
     private final @Nullable TransactionPolicy transactionPolicy;
+    /// Optional foreground activation callbacks executed with each active scope.
+    private final @Unmodifiable List<Consumer<EffectScope>> whenActiveListeners;
 
     /// Full immutable constructor.
     private WidgetModifiers(
@@ -202,7 +205,8 @@ public final class WidgetModifiers {
             @Nullable HitShape hitShape,
             @Nullable Insets hitInsets,
             @Nullable BooleanProp animationsEnabled,
-            @Nullable TransactionPolicy transactionPolicy
+            @Nullable TransactionPolicy transactionPolicy,
+            @Unmodifiable List<Consumer<EffectScope>> whenActiveListeners
     ) {
         this.styleSheet = styleSheet;
         this.disabled = disabled;
@@ -234,6 +238,7 @@ public final class WidgetModifiers {
         this.hitInsets = hitInsets;
         this.animationsEnabled = animationsEnabled;
         this.transactionPolicy = transactionPolicy;
+        this.whenActiveListeners = whenActiveListeners;
     }
 
     /// Returns a copy replacing only the specified fields via a shared factory helper.
@@ -268,7 +273,7 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
     }
 
     /// Returns a copy with {@code styleSheet}.
@@ -512,7 +517,7 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, List.copyOf(next), gamepadAxisListeners,
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
     }
 
     /// Returns a copy appending a raw gamepad axis listener.
@@ -525,7 +530,7 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, List.copyOf(next),
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
     }
 
     /// Returns a copy with {@code onBringIntoView}.
@@ -571,7 +576,7 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, shape, hitInsets,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
     }
 
     /// Returns a copy with device-agnostic outward logical {@code hitInsets}.
@@ -581,7 +586,7 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, expansion,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
     }
 
     /// Returns a copy with widget-level {@code animationsEnabled} override.
@@ -591,7 +596,7 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
     }
 
     /// Returns a copy with ambient {@code transactionPolicy}.
@@ -601,7 +606,20 @@ public final class WidgetModifiers {
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
                 onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets,
-                animationsEnabled, transactionPolicy);
+                animationsEnabled, transactionPolicy, whenActiveListeners);
+    }
+
+    /// Returns a copy appending a foreground activation listener.
+    public WidgetModifiers withWhenActive(Consumer<EffectScope> setup) {
+        Objects.requireNonNull(setup, "setup");
+        var next = new ArrayList<>(whenActiveListeners);
+        next.add(setup);
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, gamepadButtonListeners, gamepadAxisListeners,
+                onBringIntoView, onEffectiveViewportChanged, onShortcutOverride, fixedSize, hitShape, hitInsets,
+                animationsEnabled, transactionPolicy, List.copyOf(next));
     }
 
     /// Applies all configured modifiers to a freshly materialized {@code target} widget.
@@ -653,5 +671,8 @@ public final class WidgetModifiers {
         if (hitInsets != null) target.hitInsets(hitInsets);
         if (transactionPolicy != null) target.transactionPolicy(transactionPolicy);
         if (animationsEnabled != null) animationsEnabled.apply(target, target::animationsEnabled);
+        for (int i = 0; i < whenActiveListeners.size(); i++) {
+            target.whenActive(whenActiveListeners.get(i));
+        }
     }
 }

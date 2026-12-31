@@ -553,6 +553,119 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Captures the source coordinates of a state-preserving transfer.
     protected abstract void onBeforeMove(MovableContent node, @Nullable AnimationTransaction transaction);
 
+    /// Synchronizes active/hibernated lifecycle state for descendants of {@code container}.
+    final void syncSubtreeActivity(Widget container) {
+        checkThread();
+        if (!container.isMounted()) return;
+        if (!container.childSubtreeActive()) {
+            var fm = runtime().focusManager();
+            var cur = fm.currentFocus();
+            if (cur != null && cur.widget() != container && fm.isAncestorOrSelfFocused(container)) {
+                fm.retireFocus();
+            }
+            @Nullable Throwable error = null;
+            for (int ci = container.children.size() - 1; ci >= 0; ci--) {
+                error = hibernateNode(container.children.get(ci), error);
+            }
+            markHitGeometryDirty();
+            markDirtyInternal(container, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+            rethrow(error);
+        } else {
+            @Nullable Throwable error = null;
+            for (int ci = 0, count = container.children.size(); ci < count; ci++) {
+                error = activateNode(container.children.get(ci), error);
+            }
+            markHitGeometryDirty();
+            markDirtyInternal(container,
+                    DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+            if (runtime().activeTickers() > 0) {
+                runtime().notifyTickerActive();
+            }
+            rethrow(error);
+        }
+    }
+
+    /// Synchronizes a moved node and its descendants with the enclosing parent's activity state.
+    final void syncNodeActivity(Widget node) {
+        checkThread();
+        if (!node.isMounted()) return;
+        boolean shouldBeActive = node.parent == null || node.parent.childSubtreeActive();
+        if (shouldBeActive && !node.subtreeActive) {
+            @Nullable Throwable error = activateNode(node, null);
+            markHitGeometryDirty();
+            markDirtyInternal(node,
+                    DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+            if (runtime().activeTickers() > 0) {
+                runtime().notifyTickerActive();
+            }
+            rethrow(error);
+        } else if (!shouldBeActive && node.subtreeActive) {
+            var fm = runtime().focusManager();
+            if (fm.isAncestorOrSelfFocused(node)) {
+                fm.retireFocus();
+            }
+            @Nullable Throwable error = hibernateNode(node, null);
+            markHitGeometryDirty();
+            markDirtyInternal(node, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+            rethrow(error);
+        }
+    }
+
+    /// Hibernates {@code node} bottom-up, closing active scopes and pausing mount scopes.
+    private @Nullable Throwable hibernateNode(Widget node, @Nullable Throwable error) {
+        if (!node.isMounted() || !node.subtreeActive) return error;
+        for (int ci = node.children.size() - 1; ci >= 0; ci--) {
+            error = hibernateNode(node.children.get(ci), error);
+        }
+        @Nullable EffectScope enclosing = callbackOwner;
+        callbackOwner = node.mountScope;
+        try {
+            error = TreeReconciler.deactivateScope(node, error);
+            try {
+                retireInteraction(node);
+            } catch (RuntimeException | Error failure) {
+                error = combine(error, failure);
+            }
+            node.clearTransientInteraction();
+            node.subtreeActive = false;
+            if (node.mountScope != null && !node.mountScope.isDisposed()) {
+                node.mountScope.setPaused(true);
+            }
+        } finally {
+            callbackOwner = enclosing;
+        }
+        return error;
+    }
+
+    /// Reactivates {@code node} top-down while stopping at any nested hidden activity boundary.
+    private @Nullable Throwable activateNode(Widget node, @Nullable Throwable error) {
+        if (!node.isMounted()) return error;
+        if (!node.subtreeActive) {
+            node.subtreeActive = true;
+            @Nullable EffectScope enclosing = callbackOwner;
+            callbackOwner = node.mountScope;
+            try {
+                if (node.mountScope != null && !node.mountScope.isDisposed()) {
+                    node.mountScope.setPaused(false);
+                    var active = node.mountScope.childScope();
+                    node.activeScope = active;
+                    node.invokeActivateHooks(active);
+                }
+                onWidgetMounted(node);
+            } catch (RuntimeException | Error failure) {
+                error = combine(error, failure);
+            } finally {
+                callbackOwner = enclosing;
+            }
+        }
+        if (node.childSubtreeActive()) {
+            for (int ci = 0, count = node.children.size(); ci < count; ci++) {
+                error = activateNode(node.children.get(ci), error);
+            }
+        }
+        return error;
+    }
+
     /// Invalidates the generation before any unmount callbacks are allowed to run.
     private @Nullable Throwable dispose(Widget node, @Nullable Throwable error) {
         return reconciler.dispose(this, stylePass, dirtyTracker, node, error);

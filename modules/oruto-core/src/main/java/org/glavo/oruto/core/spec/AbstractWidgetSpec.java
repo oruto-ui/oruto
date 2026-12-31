@@ -4,6 +4,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.geometry.Insets;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableFloatSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -274,5 +275,10 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Configures the ambient {@link TransactionPolicy} for this widget subtree.
     public final S transactionPolicy(TransactionPolicy policy) {
         return withModifiers(modifiers.withTransactionPolicy(policy));
+    }
+
+    /// Registers a foreground side-effect callback executed against each active scope lifetime.
+    public final S whenActive(Consumer<EffectScope> setup) {
+        return withModifiers(modifiers.withWhenActive(setup));
     }
 }

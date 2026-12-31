@@ -14,14 +14,17 @@ public final class EffectScope implements AutoCloseable {
     private static final class Entry {
         /// Cleanup callback.
         final Runnable action;
+        /// Owned {@link Effect} or child {@link EffectScope}, or {@code null} for plain cleanups.
+        final @Nullable Object pausable;
         /// Adjacent registered entries in attachment order.
         @Nullable Entry prev, next;
         /// True once detached or consumed.
         boolean removed;
 
-        /// Wraps one registration callback.
-        Entry(Runnable action) {
+        /// Wraps one registration callback with an optional pausable target.
+        Entry(Runnable action, @Nullable Object pausable) {
             this.action = action;
+            this.pausable = pausable;
         }
     }
 
@@ -35,6 +38,8 @@ public final class EffectScope implements AutoCloseable {
     private @Nullable EffectScope parent;
     /// Node representing this child in its parent's list.
     private @Nullable Entry parentEntry;
+    /// Local hibernation flag independent of any ancestor pause state.
+    private boolean localPaused;
     /// Becomes true before any teardown callback.
     private boolean disposed;
 
@@ -49,8 +54,8 @@ public final class EffectScope implements AutoCloseable {
     }
 
     /// Appends one cleanup entry at the tail for LIFO release.
-    private Entry append(Runnable action) {
-        var entry = new Entry(action);
+    private Entry append(Runnable action, @Nullable Object pausable) {
+        var entry = new Entry(action, pausable);
         if (tail == null) {
             head = tail = entry;
         } else {
@@ -93,7 +98,7 @@ public final class EffectScope implements AutoCloseable {
         checkActive();
         var child = new EffectScope(dispatch);
         child.parent = this;
-        child.parentEntry = append(child::close);
+        child.parentEntry = append(child::close, child);
         return child;
     }
 
@@ -121,7 +126,7 @@ public final class EffectScope implements AutoCloseable {
     /// The returned {@link Subscription} detaches and invokes {@code cleanup} immediately once.
     public Subscription onDispose(Runnable cleanup) {
         checkActive();
-        return detachable(append(Objects.requireNonNull(cleanup)));
+        return detachable(append(Objects.requireNonNull(cleanup), null));
     }
 
     /// Attaches an external {@link Subscription} to be unsubscribed when this scope closes.
@@ -131,11 +136,16 @@ public final class EffectScope implements AutoCloseable {
     }
 
     /// Tracks a callback immediately, discarding its subscriptions on initial failure.
+    /// If this scope is currently paused, initial execution is deferred until resume.
     /// The returned {@link Subscription} disposes and unlinks the effect in O(1).
     public Subscription effect(Runnable fn) {
         checkActive();
-        var effect = new Effect(scheduler, Objects.requireNonNull(fn));
-        var entry = append(effect::dispose);
+        var effect = new Effect(this, scheduler, Objects.requireNonNull(fn));
+        var entry = append(effect::dispose, effect);
+        if (isPaused()) {
+            effect.markDirtyWhilePaused();
+            return detachable(entry);
+        }
         try {
             effect.runInitial();
         } catch (RuntimeException | Error ex) {
@@ -144,6 +154,46 @@ public final class EffectScope implements AutoCloseable {
             throw ex;
         }
         return detachable(entry);
+    }
+
+    /// Reports whether this scope or any enclosing ancestor scope is paused.
+    public boolean isPaused() {
+        context.checkThread();
+        for (@Nullable EffectScope scope = this; scope != null; scope = scope.parent) {
+            if (scope.localPaused) return true;
+        }
+        return false;
+    }
+
+    /// Reports whether this scope itself has been paused via {@link #setPaused(boolean)}.
+    public boolean isLocallyPaused() {
+        context.checkThread();
+        return localPaused;
+    }
+
+    /// Pauses or resumes this scope without disposing subscriptions or child scopes.
+    /// Resuming replays only effects invalidated while paused, coalesced in a single batch,
+    /// and never resumes child scopes that are independently locally paused.
+    public void setPaused(boolean paused) {
+        checkActive();
+        if (localPaused == paused) return;
+        boolean wasEffective = isPaused();
+        localPaused = paused;
+        boolean nowEffective = isPaused();
+        if (wasEffective && !nowEffective) {
+            context.batch(() -> resumeSubtree(this));
+        }
+    }
+
+    /// Recursively re-enqueues dirty effects inside unpaused descendants of {@code scope}.
+    private static void resumeSubtree(EffectScope scope) {
+        for (@Nullable Entry entry = scope.head; entry != null; entry = entry.next) {
+            if (entry.pausable instanceof Effect effect) {
+                effect.resumeIfDirty();
+            } else if (entry.pausable instanceof EffectScope child && !child.disposed && !child.localPaused) {
+                resumeSubtree(child);
+            }
+        }
     }
 
     /// True from the start of disposal, including inside cleanup callbacks.

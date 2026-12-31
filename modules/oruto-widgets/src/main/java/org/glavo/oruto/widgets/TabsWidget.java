@@ -3,6 +3,7 @@ package org.glavo.oruto.widgets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import java.util.function.Consumer;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.UIRuntime;
@@ -18,8 +20,11 @@ import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.widgets.ActivityMode;
+import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.input.HoverBoundary;
@@ -95,6 +100,8 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
     @Nullable BiConsumer<Integer, Integer> reorder;
     /// Enables natural-width scrolling independently of workspace actions.
     private boolean scrollable;
+    /// Whether visited tab panels remain mounted and hibernated via {@link ActivityWidget}.
+    private boolean keepAlive;
     /// Local value for uncontrolled selection.
     private final Signal<K> local;
     /// External authority, when supplied.
@@ -149,16 +156,19 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
             }
             return Optional.ofNullable(fallback);
         });
+        Widget panel = keepAlive
+                ? new KeepAliveDeck<>(this, current)
+                : SwitchWidget.of(current, page -> {
+                    if (page.isEmpty()) return new TabsStrip.Panel<>(null, this);
+                    var item = page.get();
+                    return new TabsStrip.Panel<>(item.key(), this)
+                            .children(item.content().get().materialize())
+                            .semanticName(item.label());
+                });
         var body = FlexWidget.create(FlexDirection.BLOCK)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(workspace() ? new TabsStrip.Strip<>(this, add) : bar, FlexLayoutData.grow(1)
-                        .applyTo(SwitchWidget.of(current, page -> {
-                            if (page.isEmpty()) return new TabsStrip.Panel<>(null, this);
-                            var item = page.get();
-                            return new TabsStrip.Panel<>(item.key(), this)
-                                    .children(item.content().get().materialize())
-                                    .semanticName(item.label());
-                        })));
+                .children(workspace() ? new TabsStrip.Strip<>(this, add) : bar,
+                        FlexLayoutData.grow(1).applyTo(panel));
         body.onNavigation(cx -> {
             if (cx.isDefaultPrevented()) return;
             int step = switch (cx.event().action()) {
@@ -193,6 +203,12 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
     public TabsWidget<K> onAdd(@Nullable Runnable handler) { add = handler; return this; }
     /// Enables physical wheel scrolling of naturally sized tabs.
     public TabsWidget<K> scrollable(boolean value) { scrollable = value; return this; }
+    /// Keeps visited tab panels mounted and hibernated inside {@link ActivityWidget}s when inactive.
+    public TabsWidget<K> keepAlive(boolean enabled) {
+        checkBeforeMount();
+        keepAlive = enabled;
+        return this;
+    }
     /// Reports drag requests using final insertion indices.
     public TabsWidget<K> onReorder(@Nullable BiConsumer<Integer, Integer> handler) {
         reorder = handler;
@@ -243,6 +259,115 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
             if (item.key().equals(key) && !item.disabled()) return i;
         }
         return -1;
+    }
+
+    /// Lazily caches visited tab panels inside hibernating {@link ActivityWidget}s when {@link #keepAlive} is enabled.
+    @NotNullByDefault
+    private static final class KeepAliveDeck<K> extends ContainerWidget {
+        /// Owning tab group.
+        private final TabsWidget<K> owner;
+        /// Reactive active tab descriptor.
+        private final ReadableSignal<Optional<TabItem<K>>> activeItem;
+        /// Cached panel activities keyed by tab identity.
+        private final LinkedHashMap<K, ActivityWidget> cache = new LinkedHashMap<>();
+        /// Fallback active activity when the latest selection is not yet materialized.
+        private @Nullable ActivityWidget activeActivity;
+        /// Suppresses duplicate initial effect synchronization.
+        private boolean initialized;
+
+        /// Initializes the deck with the current active tab panel if present.
+        KeepAliveDeck(TabsWidget<K> owner, ReadableSignal<Optional<TabItem<K>>> activeItem) {
+            this.owner = owner;
+            this.activeItem = activeItem;
+            syncEntries(owner.itemsSource.peek(), activeItem.peek());
+        }
+
+        /// Lazily materializes newly visited tabs and prunes removed dynamic keys.
+        private void syncEntries(List<TabItem<K>> allItems, Optional<TabItem<K>> current) {
+            var liveKeys = new HashSet<K>(Math.max(4, allItems.size() * 2));
+            for (var item : allItems) liveKeys.add(item.key());
+            boolean listChanged = cache.keySet().removeIf(k -> !liveKeys.contains(k));
+            @Nullable ActivityWidget nextActive = null;
+            if (current.isPresent()) {
+                var item = current.get();
+                K key = item.key();
+                @Nullable ActivityWidget existing = cache.get(key);
+                if (existing == null) {
+                    var panel = new TabsStrip.Panel<>(key, owner)
+                            .children(item.content().get().materialize())
+                            .semanticName(item.label());
+                    existing = ActivityWidget.of(
+                            Signal.computed(() -> activeItem.get()
+                                    .map(t -> Objects.equals(t.key(), key))
+                                    .orElse(false)
+                                    ? ActivityMode.VISIBLE
+                                    : ActivityMode.HIDDEN),
+                            panel);
+                    cache.put(key, existing);
+                    listChanged = true;
+                }
+                nextActive = existing;
+            }
+            if (listChanged) {
+                children(cache.values().toArray(Widget[]::new));
+            }
+            if (activeActivity != nextActive) {
+                activeActivity = nextActive;
+                if (isMounted()) {
+                    markDirty(DirtyDomain.LAYOUT);
+                    markDirty(DirtyDomain.PAINT);
+                }
+            }
+        }
+
+        /// Resolves the currently active cached activity immediately when already materialized.
+        private @Nullable ActivityWidget resolveActive() {
+            var current = activeItem.peek();
+            if (current.isPresent()) {
+                @Nullable ActivityWidget cached = cache.get(current.get().key());
+                if (cached != null) return cached;
+            }
+            return activeActivity != null && cache.containsValue(activeActivity) ? activeActivity : null;
+        }
+
+        /// Exposes only the active tab activity.
+        @Override
+        public @Unmodifiable List<Widget> activeChildren() {
+            @Nullable ActivityWidget active = resolveActive();
+            return active == null ? List.of() : List.of(active);
+        }
+
+        /// Measures only the active tab activity.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            @Nullable ActivityWidget active = resolveActive();
+            if (active == null) {
+                return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
+            }
+            var metrics = cx.layout(active, limits, cx.parentUsesBaseline());
+            cx.place(active, 0f, 0f);
+            return metrics;
+        }
+
+        /// Synchronizes lazy materialization and dynamic-key pruning on selection or model changes.
+        @Override
+        protected void onMount() {
+            mountScope().effect(() -> {
+                var allItems = owner.itemsSource.get();
+                var current = activeItem.get();
+                if (!initialized) {
+                    initialized = true;
+                    return;
+                }
+                var guard = mountGuard();
+                Runnable apply = () -> {
+                    if (!guard.isAlive()) return;
+                    syncEntries(allItems, current);
+                };
+                if (runtime().currentPhase() == CommitPhase.IDLE) apply.run();
+                else runtime().scheduleAfterCommit(apply);
+            });
+        }
     }
 
     /// A distinct panel is mounted only when the selected key changes.

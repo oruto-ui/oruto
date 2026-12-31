@@ -15,6 +15,8 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.widgets.ActivityMode;
+import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -44,12 +46,16 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
     private @Nullable RouteCodec<R> historyCodec;
     /// Whether an empty initial path seeds itself from {@link NavigationHistoryCapability#currentLocation()}.
     private boolean syncInitialLocation = true;
-    /// Retained root widget instance when mounted.
+    /// Retained root destination widget instance when mounted.
     private @Nullable Widget rootPage;
+    /// Hibernating wrapper around {@link #rootPage} when {@link #preserveBackStackState} is enabled.
+    private @Nullable ActivityWidget rootActivity;
     /// Retained destination widgets keyed by stack entry index (preserving identity while on stack).
     private final List<PageEntry<R>> retainedStack = new ArrayList<>();
-    /// Currently visible top widget.
+    /// Currently visible unwrapped top destination widget.
     private @Nullable Widget activePage;
+    /// Direct child slot currently active (either an {@link ActivityWidget} or {@link #activePage}).
+    private @Nullable Widget activeSlot;
     /// Removal handle for the active LIFO Back handler.
     private @Nullable Runnable unregisterBack;
     /// Active history capability attached on mount.
@@ -59,9 +65,9 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
     /// Last slide sign (`+1` trailing push, `-1` trailing pop, `0` replace/none) for transition diagnostics.
     private int lastSlideSign;
 
-    /// Associates a route value with its retained widget instance.
+    /// Associates a route value with its retained destination widget and optional hibernating wrapper.
     @NotNullByDefault
-    private record PageEntry<R>(R route, Widget widget) {}
+    private record PageEntry<R>(R route, Widget widget, @Nullable ActivityWidget activity) {}
 
     /// Creates a stack bound to {@code path} and {@code rootBuilder}.
     private NavigationStackWidget(NavigationPath<R> path, Supplier<Widget> rootBuilder,
@@ -178,6 +184,9 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
         if (preserveBackStackState) {
             if (rootPage == null) {
                 rootPage = Objects.requireNonNull(rootBuilder.get(), "root widget");
+                rootActivity = ActivityWidget.of(ActivityMode.HIDDEN, rootPage);
+            } else if (rootActivity == null) {
+                rootActivity = ActivityWidget.of(ActivityMode.HIDDEN, rootPage);
             }
             int common = 0;
             int min = Math.min(retainedStack.size(), entries.size());
@@ -190,26 +199,43 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
             }
             for (int i = common; i < entries.size(); i++) {
                 R route = entries.get(i);
-                retainedStack.add(new PageEntry<>(route, buildDestination(route)));
+                Widget destination = buildDestination(route);
+                retainedStack.add(new PageEntry<>(route, destination,
+                        ActivityWidget.of(ActivityMode.HIDDEN, destination)));
             }
             var all = new ArrayList<Widget>(1 + retainedStack.size());
-            all.add(rootPage);
-            for (var page : retainedStack) {
-                all.add(page.widget);
+            boolean rootActive = retainedStack.isEmpty();
+            rootActivity.mode(rootActive ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+            all.add(rootActivity);
+            for (int i = 0; i < retainedStack.size(); i++) {
+                var page = retainedStack.get(i);
+                var wrapper = Objects.requireNonNull(page.activity);
+                wrapper.mode(i == retainedStack.size() - 1 ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+                all.add(wrapper);
             }
-            activePage = retainedStack.isEmpty() ? rootPage : retainedStack.getLast().widget;
+            if (rootActive) {
+                activePage = rootPage;
+                activeSlot = rootActivity;
+            } else {
+                var top = retainedStack.getLast();
+                activePage = top.widget;
+                activeSlot = top.activity;
+            }
             children(all.toArray(Widget[]::new));
         } else {
             retainedStack.clear();
+            rootActivity = null;
             if (entries.isEmpty()) {
                 rootPage = Objects.requireNonNull(rootBuilder.get(), "root widget");
                 activePage = rootPage;
+                activeSlot = rootPage;
                 children(rootPage);
             } else {
                 R top = entries.getLast();
                 Widget page = buildDestination(top);
-                retainedStack.add(new PageEntry<>(top, page));
+                retainedStack.add(new PageEntry<>(top, page, null));
                 activePage = page;
+                activeSlot = page;
                 children(page);
             }
         }
@@ -221,17 +247,17 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
     /// Only the active top page participates in layout, painting, hit-testing, focus, and semantics.
     @Override
     public @Unmodifiable List<Widget> activeChildren() {
-        return activePage == null ? List.of() : List.of(activePage);
+        return activeSlot == null ? List.of() : List.of(activeSlot);
     }
 
     /// Measures and places only the active top page.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        if (activePage == null) {
+        if (activeSlot == null) {
             return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
         }
-        var m = cx.layout(activePage, limits, cx.parentUsesBaseline());
-        cx.place(activePage, 0f, 0f);
+        var m = cx.layout(activeSlot, limits, cx.parentUsesBaseline());
+        cx.place(activeSlot, 0f, 0f);
         return m;
     }
 

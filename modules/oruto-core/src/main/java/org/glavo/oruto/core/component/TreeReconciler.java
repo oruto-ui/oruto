@@ -75,6 +75,9 @@ final class TreeReconciler {
         node.depth = node.parent == null ? 0 : node.parent.depth + 1;
         node.subtreePaintDirty = false;
         node.environment = env;
+        boolean active = node.parent == null || node.parent.childSubtreeActive();
+        node.subtreeActive = active;
+        node.activeScope = null;
         MountId id = node.mountId;
         try (var attempt = lifetime.beginTentativeChild(job -> {
             effects.add(new Job(node, id, job, StyleResolutionPass.activeTransaction()));
@@ -100,7 +103,15 @@ final class TreeReconciler {
                     recover.accept(new ErrorBoundaryRuntimeFailure(boundary, failure));
                 }
                 attempt.commit();
-                host.onWidgetMounted(node);
+                if (active) {
+                    var activeScope = attempt.scope().childScope();
+                    node.activeScope = activeScope;
+                    node.invokeActivateHooks(activeScope);
+                    host.onWidgetMounted(node);
+                } else {
+                    // Freeze baseline subscriptions and tickers immediately after initial mount commits.
+                    attempt.scope().setPaused(true);
+                }
                 host.markDirtyInternal(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
             } catch (RuntimeException | Error failure) {
                 dispose(host, stylePass, null, node, failure);
@@ -141,6 +152,8 @@ final class TreeReconciler {
         for (int ci = 0, count = node.children.size(); ci < count; ci++) {
             error = dispose(host, stylePass, dirtyTracker, node.children.get(ci), error);
         }
+        error = deactivateScope(node, error);
+        node.subtreeActive = true;
         try {
             scope.close();
         } catch (RuntimeException | Error failure) {
@@ -222,6 +235,24 @@ final class TreeReconciler {
             if (job.transaction == StyleResolutionPass.activeTransaction()) host.runMountAction(job.widget, job.action);
             else ReactiveContext.withMutationCause(job.transaction, () -> host.runMountAction(job.widget, job.action));
         }
+    }
+
+    /// Closes {@code node}'s active scope and invokes {@link Widget#onDeactivate()} if currently active.
+    static @Nullable Throwable deactivateScope(Widget node, @Nullable Throwable error) {
+        @Nullable EffectScope active = node.activeScope;
+        if (active == null) return error;
+        node.activeScope = null;
+        try {
+            active.close();
+        } catch (RuntimeException | Error failure) {
+            error = combine(error, failure);
+        }
+        try {
+            node.onDeactivate();
+        } catch (RuntimeException | Error failure) {
+            error = combine(error, failure);
+        }
+        return error;
     }
 
     /// Aggregates teardown errors while ensuring every lifetime is retired.

@@ -9,12 +9,16 @@ import org.jetbrains.annotations.Nullable;
 final class Effect extends Computation implements Runnable {
     /// Maximum number of re-dispatches allowed for one effect within a single flush turn.
     private static final int MAX_TURN_DISPATCHES = 64;
+    /// Owning scope whose paused state suppresses dispatch and execution.
+    private final EffectScope owner;
     /// Scheduler receiving one pending job across any number of source writes.
     private final Consumer<Runnable> scheduler;
     /// Released on disposal so a pending job cannot retain the caller's closure.
     private @Nullable Runnable body;
     /// A job already accepted by the reactive or external queue.
     boolean queued;
+    /// True when invalidated while {@link #owner} was paused.
+    private boolean dirtyWhilePaused;
     /// Last dispatch turn for feedback detection.
     private long lastTurn;
     /// Number of times this effect has been dispatched in the current turn.
@@ -23,15 +27,21 @@ final class Effect extends Computation implements Runnable {
     private boolean running;
 
     /// Attaches immediately. The scope registers cleanup before the initial execution.
-    Effect(Consumer<Runnable> scheduler, Runnable body) {
+    Effect(EffectScope owner, Consumer<Runnable> scheduler, Runnable body) {
+        this.owner = owner;
         this.scheduler = scheduler;
         this.body = body;
         watch(true);
     }
 
-    /// Dispatches only while the scope is live.
+    /// Dispatches only while the scope is live and unpaused.
     void dispatch() {
         if (body == null) return;
+        if (owner.isPaused()) {
+            dirtyWhilePaused = true;
+            queued = false;
+            return;
+        }
         try {
             if (running) throw new ReactiveCycleException();
             if (lastTurn == context.turn) {
@@ -47,6 +57,22 @@ final class Effect extends Computation implements Runnable {
         }
     }
 
+    /// Marks this effect dirty while registered under an already paused scope.
+    void markDirtyWhilePaused() {
+        dirtyWhilePaused = true;
+    }
+
+    /// Re-enqueues this effect once if it was dirtied while its scope was paused.
+    void resumeIfDirty() {
+        if (body != null && dirtyWhilePaused && !owner.isPaused()) {
+            dirtyWhilePaused = false;
+            if (!queued) {
+                queued = true;
+                context.enqueue(this);
+            }
+        }
+    }
+
     /// Runs the initial evaluation and disposes immediately on failure before pending flushes run.
     void runInitial() {
         context.batch(() -> {
@@ -59,11 +85,16 @@ final class Effect extends Computation implements Runnable {
         });
     }
 
-    /// Executes on the writer inside a batch, ignoring stale jobs after disposal.
+    /// Executes on the writer inside a batch, ignoring stale jobs after disposal and deferring while paused.
     @Override
     public void run() {
         context.checkThread();
         if (body == null) {
+            queued = false;
+            return;
+        }
+        if (owner.isPaused()) {
+            dirtyWhilePaused = true;
             queued = false;
             return;
         }
@@ -100,6 +131,8 @@ final class Effect extends Computation implements Runnable {
     void dispose() {
         if (body == null) return;
         body = null;
+        dirtyWhilePaused = false;
+        queued = false;
         clearDependencies();
     }
 }

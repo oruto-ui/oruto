@@ -148,6 +148,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<Consumer<ShortcutOverrideEvent>> SHORTCUT_OVERRIDE = new PropertyKey<>();
     /// Optional pre-mount dynamic property effect binders attached on every mount.
     private static final PropertyKey<List<Consumer<EffectScope>>> MOUNT_EFFECTS = new PropertyKey<>();
+    /// Optional foreground activation callbacks invoked for each active scope lifetime.
+    private static final PropertyKey<List<Consumer<EffectScope>>> ACTIVE_HOOKS = new PropertyKey<>();
 
     /// Single keyboard accelerator binding attached to a widget.
     @NotNullByDefault
@@ -225,6 +227,10 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     Environment environment = Environment.empty();
     /// Subscription lifetime for this mount.
     @Nullable EffectScope mountScope;
+    /// False while hibernated inside a hidden ancestor {@code ActivityWidget}.
+    boolean subtreeActive = true;
+    /// Foreground effect lifetime, non-null iff this widget is mounted and active.
+    @Nullable EffectScope activeScope;
     /// Alternating typed keys and values. No array for nodes without extension data.
     private @Nullable Object @Nullable [] properties;
 
@@ -306,6 +312,59 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final EffectScope mountScope() {
         if (!isMounted()) throw new IllegalStateException("Detached widget");
         return Objects.requireNonNull(mountScope);
+    }
+
+    /// Whether this widget is mounted and not hibernated by a hidden ancestor {@code ActivityWidget}.
+    public final boolean isSubtreeActive() {
+        return isMounted() && subtreeActive;
+    }
+
+    /// Foreground effect lifetime closed on {@code VISIBLE -> HIDDEN} and recreated on {@code HIDDEN -> VISIBLE}.
+    /// Returns {@code null} when detached or hibernated.
+    public final @Nullable EffectScope activeScope() {
+        return isSubtreeActive() ? activeScope : null;
+    }
+
+    /// Invoked on mount (when initially active) and on every {@code HIDDEN -> VISIBLE} transition.
+    protected void onActivate(EffectScope activeScope) {}
+
+    /// Invoked after {@link #activeScope()} closes on {@code VISIBLE -> HIDDEN} and before unmount when active.
+    protected void onDeactivate() {}
+
+    /// Registers a foreground side-effect callback executed against each {@link #activeScope()}.
+    /// When this widget is already active, {@code setup} executes immediately with the current scope.
+    public final Widget whenActive(Consumer<EffectScope> setup) {
+        Objects.requireNonNull(setup, "setup");
+        @Nullable List<Consumer<EffectScope>> list = property(ACTIVE_HOOKS);
+        if (list == null) {
+            list = new ArrayList<>(2);
+            store(ACTIVE_HOOKS, list);
+        }
+        list.add(setup);
+        if (isSubtreeActive() && activeScope != null) {
+            setup.accept(activeScope);
+        }
+        return this;
+    }
+
+    /// Runs {@link #onActivate(EffectScope)} and all registered {@link #whenActive(Consumer)} callbacks.
+    final void invokeActivateHooks(EffectScope scope) {
+        onActivate(scope);
+        @Nullable List<Consumer<EffectScope>> list = property(ACTIVE_HOOKS);
+        if (list == null) return;
+        for (int i = 0; i < list.size(); i++) {
+            list.get(i).accept(scope);
+        }
+    }
+
+    /// Whether descendants of this widget remain active when this widget itself is active.
+    protected boolean childSubtreeActive() {
+        return subtreeActive;
+    }
+
+    /// Synchronizes active/hibernated lifecycle state for mounted descendants.
+    protected final void syncSubtreeActivity() {
+        if (isMounted()) host().syncSubtreeActivity(this);
     }
 
     /// Direct parent, absent for roots.
@@ -897,6 +956,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         host().checkThread();
         @Nullable LayoutGeometry geo = layoutGeometry();
         if (geo == null) {
+            // Allow hidden containers (e.g., collapsed Activity-backed Disclosure) to expand before layout.
+            for (@Nullable Widget ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+                @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
+                if (handler != null) {
+                    Rect fallback = options.targetRect() != null ? options.targetRect() : new Rect(0f, 0f, 0f, 0f);
+                    var event = new BringIntoViewEvent(this, fallback, options);
+                    handler.accept(event);
+                    if (event.isHandled()) return;
+                }
+            }
             if (allowDefer) {
                 var guard = mountGuard();
                 runtime().scheduleAfterCommit(() -> {
@@ -1231,6 +1300,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         else pseudoStateMask &= ~PseudoState.FOCUS_VISIBLE.mask();
     }
 
+    /// Clears transient interaction pseudo-states while preserving focus handles across hibernation.
+    final void clearTransientInteraction() {
+        pseudoStateMask &= ~(PseudoState.FOCUS_WITHIN.mask() | PseudoState.FOCUSED.mask() | PseudoState.FOCUS_VISIBLE.mask()
+                | PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask() | PseudoState.EDITED.mask());
+    }
+
     /// Clears states belonging only to the retired generation.
     final void resetInteraction() {
         var handle = focusHandle();
@@ -1238,8 +1313,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
             store(HANDLE, null);
             handle.bind(null);
         }
-        pseudoStateMask &= ~(PseudoState.FOCUS_WITHIN.mask() | PseudoState.FOCUSED.mask() | PseudoState.FOCUS_VISIBLE.mask()
-                | PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask() | PseudoState.EDITED.mask());
+        clearTransientInteraction();
     }
 
     /// Toggles one pseudo state and schedules resolution on a change.

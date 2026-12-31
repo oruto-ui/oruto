@@ -3,7 +3,6 @@ package org.glavo.oruto.widgets;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.theme.*;
 import java.util.Objects;
@@ -61,56 +60,31 @@ public final class DisclosureWidget extends Component {
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
         var header = trailing == null ? button
                 : FlexWidget.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlotWidget(trailing));
-        Widget body = keep ? BoxWidget.create().clipContent(true).child(new Retained(content.get(), expanded, () -> change.accept(true)))
+        Widget body = keep ? retained(content.get(), expanded, () -> change.accept(true))
                 : ShowWidget.when(expanded::get, content);
         return FlexWidget.create(FlexDirection.BLOCK).children(header, body);
     }
 
-    @NotNullByDefault
-    static final class Retained extends ContainerWidget {
-        /// Retained subtree, excluded from traversal while hidden.
-        private final Widget child;
-        /// Keeps local state without exposing collapsed controls to keyboard focus.
-        private final ReadableBooleanSignal expanded;
-
-        Retained(Widget child, ReadableBooleanSignal expanded, @Nullable Runnable onExpand) {
-            this.expanded = expanded;
-            this.child = new ContentSlotWidget(child);
-            children(this.child);
-            focusScope(org.glavo.oruto.core.focus.FocusScopeConfig.DEFAULT.withInert(!expanded.peek()));
-            if (onExpand != null) {
-                onBringIntoView(event -> {
-                    if (!expanded.peek()) {
-                        onExpand.run();
-                        event.markRevealed();
-                        event.markHandled();
-                        var source = event.originalSource();
-                        var opts = event.options();
-                        var guard = source.mountGuard();
-                        runtime().scheduleAfterCommit(() -> {
-                            if (guard.isAlive() && expanded.peek()) {
-                                source.bringIntoView(opts);
-                            }
-                        });
-                    }
-                });
-            }
-        }
-        @Override protected void onMount() {
-            watchLayout(() -> {
-                boolean inert = !expanded.get();
-                if (focusScope().inert() != inert) {
-                    var guard = mountGuard();
-                    runtime().scheduleAfterCommit(() -> {
-                        if (guard.isAlive()) focusScope(focusScope().withInert(!expanded.peek()));
+    /// Wraps a kept-alive collapsible body in an {@link ActivityWidget} with bring-into-view auto-expansion.
+    static ActivityWidget retained(Widget child, ReadableBooleanSignal expanded, @Nullable Runnable onExpand) {
+        var activity = ActivityWidget.visible(expanded, child);
+        if (onExpand != null) {
+            activity.onBringIntoView(event -> {
+                if (!expanded.peek()) {
+                    onExpand.run();
+                    event.markRevealed();
+                    event.markHandled();
+                    var source = event.originalSource();
+                    var opts = event.options();
+                    var guard = source.mountGuard();
+                    activity.runtime().scheduleAfterCommit(() -> {
+                        if (guard.isAlive() && expanded.peek()) {
+                            source.bringIntoView(opts);
+                        }
                     });
                 }
             });
         }
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var result = cx.layout(child, expanded.peek() ? limits : BoxConstraints.tightFor(0, 0), false);
-            cx.place(child, 0, 0);
-            return expanded.peek() ? result : LayoutMetrics.of(limits.minWidth(), limits.minHeight());
-        }
+        return activity;
     }
 }

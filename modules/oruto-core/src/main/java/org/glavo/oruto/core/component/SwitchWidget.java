@@ -1,33 +1,58 @@
 package org.glavo.oruto.core.component;
 
-import org.glavo.oruto.base.reactive.ReadableSignal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicContext;
+import org.glavo.oruto.core.layout.IntrinsicKind;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.widgets.ActivityMode;
+import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Selects one lazy branch by value equality.
+/// Selects one lazy branch by value equality, optionally keeping visited branches hibernated via {@link ActivityWidget}.
 @NotNullByDefault
 public final class SwitchWidget<K> extends Widget {
     /// Reactive branch key.
     private final ReadableSignal<K> selector;
     /// Generates only the selected branch.
     private final Function<? super K, ? extends WidgetSource> builder;
+    /// Whether visited branches stay mounted and hibernated instead of unmounting.
+    private boolean keepAlive;
+    /// Cached hibernating wrappers keyed by visited selector value when {@link #keepAlive} is enabled.
+    private final Map<K, ActivityWidget> cachedBranches = new LinkedHashMap<>();
+    /// Currently visible branch wrapper when {@link #keepAlive} is enabled.
+    private @Nullable ActivityWidget activeBranch;
     /// Last successfully mounted key.
     private @Nullable K key;
 
     /// Captures the selection sources.
-    private SwitchWidget(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSource> builder) {
+    private SwitchWidget(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSource> builder,
+                         boolean keepAlive) {
         this.selector = Objects.requireNonNull(selector);
         this.builder = Objects.requireNonNull(builder);
+        this.keepAlive = keepAlive;
     }
 
     /// Creates an exhaustive selector.
     public static <K> SwitchWidget<K> of(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSource> builder) {
-        return new SwitchWidget<>(selector, builder);
+        return new SwitchWidget<>(selector, builder, false);
+    }
+
+    /// Creates a selector that lazily caches visited branches inside hibernating {@link ActivityWidget}s.
+    public static <K> SwitchWidget<K> keepAlive(ReadableSignal<K> selector,
+                                                Function<? super K, ? extends WidgetSource> builder) {
+        return new SwitchWidget<>(selector, builder, true);
     }
 
     /// Creates a keyed selector with an explicit default branch.
@@ -35,6 +60,39 @@ public final class SwitchWidget<K> extends Widget {
                                    Supplier<? extends WidgetSource> fallback) {
         var snapshot = Map.copyOf(cases);
         return of(selector, k -> snapshot.getOrDefault(k, fallback).get());
+    }
+
+    /// Configures whether visited branches stay mounted and hibernated instead of unmounting.
+    public SwitchWidget<K> keepAlive(boolean enabled) {
+        checkBeforeMount();
+        keepAlive = enabled;
+        return this;
+    }
+
+    /// Exposes only the active branch when keeping visited branches hibernated.
+    @Override
+    public @Unmodifiable List<Widget> activeChildren() {
+        if (!keepAlive) return super.activeChildren();
+        return activeBranch == null ? List.of() : List.of(activeBranch);
+    }
+
+    /// Measures only the active branch when keeping visited branches hibernated.
+    @Override
+    public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        if (!keepAlive) return super.measure(cx, constraints);
+        if (activeBranch == null) {
+            return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
+        }
+        var metrics = cx.layout(activeBranch, constraints, cx.parentUsesBaseline());
+        cx.place(activeBranch, 0f, 0f);
+        return metrics;
+    }
+
+    /// Reports intrinsic size strictly from the active branch when keeping visited branches hibernated.
+    @Override
+    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        if (!keepAlive) return super.computeIntrinsic(cx, kind, crossExtent);
+        return activeBranch == null ? 0f : cx.intrinsic(activeBranch);
     }
 
     /// Marks the branch for structural evaluation.
@@ -50,16 +108,40 @@ public final class SwitchWidget<K> extends Widget {
     @Override
     void reconcile() {
         K next = selector.peek();
-        if (children.isEmpty() || !Objects.equals(key, next)) {
-            var branch = host().initialize(() -> builder.apply(next).materialize());
-            host().replace(this, List.of(branch));
-            key = next;
+        if (!keepAlive) {
+            if (children.isEmpty() || !Objects.equals(key, next)) {
+                var branch = host().initialize(() -> builder.apply(next).materialize());
+                host().replace(this, List.of(branch));
+                key = next;
+            }
+            return;
         }
+        if (activeBranch != null && Objects.equals(key, next)) {
+            return;
+        }
+        @Nullable ActivityWidget target = cachedBranches.get(next);
+        if (target == null) {
+            var branch = host().initialize(() -> builder.apply(next).materialize());
+            target = ActivityWidget.of(ActivityMode.VISIBLE, branch);
+            var nextChildren = new java.util.ArrayList<Widget>(cachedBranches.size() + 1);
+            nextChildren.addAll(cachedBranches.values());
+            nextChildren.add(target);
+            host().replace(this, List.copyOf(nextChildren));
+            cachedBranches.put(next, target);
+        }
+        for (var entry : cachedBranches.entrySet()) {
+            CoreInternalAccess.setActivityVisible(entry.getValue(), Objects.equals(entry.getKey(), next));
+        }
+        activeBranch = target;
+        key = next;
+        host().markDirtyInternal(this, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
     }
 
-    /// Releases the selection and its generated description.
+    /// Releases the selection, cached branches, and generated description.
     @Override
     void detach() {
+        cachedBranches.clear();
+        activeBranch = null;
         key = null;
         clearGenerated();
     }

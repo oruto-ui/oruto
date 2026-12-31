@@ -103,9 +103,9 @@ public final class AccordionWidget extends Component {
             nodes.add(item.trailing() == null ? button : FlexWidget.create(FlexDirection.INLINE).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexLayoutData.grow(1).applyTo(button), new ContentSlotWidget(item.trailing().materialize())));
-            nodes.add(keep ? BoxWidget.create().clipContent(true).child(new DisclosureWidget.Retained(item.content().get().materialize(), open, () -> {
+            nodes.add(keep ? DisclosureWidget.retained(item.content().get().materialize(), open, () -> {
                         if (!expanded.peek().contains(item.id())) toggle(item.id());
-                    }))
+                    })
                     : ShowWidget.when(open::get, () -> item.content().get().materialize()));
         }
         var body = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
