@@ -6,6 +6,8 @@ import java.util.function.BooleanSupplier;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
 import java.util.concurrent.FutureTask;
 import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.resource.FontResourceId;
+import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.scene.sync.SceneDeltaEngine;
 import org.glavo.oruto.scene.sync.SlowConsumerChannel;
 import org.glavo.oruto.scene.tree.Scene;
@@ -57,6 +59,10 @@ final class FramePump implements AutoCloseable {
     private final @Nullable Thread worker;
     /// Current logical holds, guarded by this monitor.
     private @Unmodifiable Set<ResourceKey> pins = Set.of();
+    /// Last image dependency set corresponding to {@link #pins}, guarded by this monitor.
+    private @Unmodifiable Set<ImageResourceId> pinnedImages = Set.of();
+    /// Last font dependency set corresponding to {@link #pins}, guarded by this monitor.
+    private @Unmodifiable Set<FontResourceId> pinnedFonts = Set.of();
     /// Highest commit version submitted to the channel or inline presenter, guarded by this monitor.
     private long publishedVersion = -1;
     /// Pending delta leases use commit versions in a separate namespace.
@@ -163,11 +169,21 @@ final class FramePump implements AutoCloseable {
     /// Advances logical pins even while the surface is occluded.
     void publish(Scene scene, boolean active) {
         checkFailure();
-        var next = dependencies(scene);
+        var images = scene.imageDependencies();
+        var fonts = scene.fontDependencies();
+        @Unmodifiable Set<ResourceKey> next;
         synchronized (this) {
-            if (!pins.equals(next)) {
-                tracker.replaceScenePins(pins, next);
-                pins = next;
+            // Fast path avoids rebuilding HashSet/ResourceKey wrappers when scene resources are unchanged.
+            if (pinnedImages.equals(images) && pinnedFonts.equals(fonts)) {
+                next = pins;
+            } else {
+                next = dependencies(images, fonts);
+                if (!pins.equals(next)) {
+                    tracker.replaceScenePins(pins, next);
+                    pins = next;
+                }
+                pinnedImages = images;
+                pinnedFonts = fonts;
             }
             if (active && scene.commitVersion() > publishedVersion) publishedVersion = scene.commitVersion();
         }
@@ -181,12 +197,18 @@ final class FramePump implements AutoCloseable {
         }
     }
 
-    /// Resolves both resource namespaces once per snapshot.
+    /// Resolves both resource namespaces for a scene snapshot.
     private static @Unmodifiable Set<ResourceKey> dependencies(Scene scene) {
-        if (scene.imageDependencies().isEmpty() && scene.fontDependencies().isEmpty()) return Set.of();
-        var next = new HashSet<ResourceKey>();
-        for (var id : scene.imageDependencies()) next.add(ResourceKey.of(id));
-        for (var id : scene.fontDependencies()) next.add(ResourceKey.of(id));
+        return dependencies(scene.imageDependencies(), scene.fontDependencies());
+    }
+
+    /// Resolves both resource namespaces once per distinct dependency pair.
+    private static @Unmodifiable Set<ResourceKey> dependencies(
+            @Unmodifiable Set<ImageResourceId> images, @Unmodifiable Set<FontResourceId> fonts) {
+        if (images.isEmpty() && fonts.isEmpty()) return Set.of();
+        var next = new HashSet<ResourceKey>(images.size() + fonts.size());
+        for (var id : images) next.add(ResourceKey.of(id));
+        for (var id : fonts) next.add(ResourceKey.of(id));
         return Set.copyOf(next);
     }
 
