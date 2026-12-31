@@ -83,21 +83,21 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.core",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
-                "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.canvas", "org.glavo.oruto.svg",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.canvas", "org.glavo.oruto.svg",
                 "org.glavo.oruto.shader", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.theme",
-                "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.canvas", "org.glavo.oruto.svg",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.canvas", "org.glavo.oruto.svg",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.app",
-                "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.canvas", "org.glavo.oruto.svg",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.canvas", "org.glavo.oruto.svg",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.shader", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.widgets",
                 "org.glavo.oruto.svg", "org.glavo.oruto.widgets.editor",
-                "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.canvas", "org.glavo.oruto.scene3d",
+                "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.canvas", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.canvas",

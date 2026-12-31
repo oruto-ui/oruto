@@ -41,7 +41,7 @@ val ffmAbiModules = listOf("win32-abi")
 val coreModules = listOf(
     "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "shader", "print",
     "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",
-    "widgets-osk", "widgets-docking", "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d",
+    "widgets-osk", "widgets-docking", "widgets-document", "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d",
     "3d", "canvas", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
     "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web"
 )
