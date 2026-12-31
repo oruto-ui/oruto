@@ -67,6 +67,8 @@ import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.fluent2.Fluent2ElevationBorder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -203,11 +205,15 @@ final class FontPicker {
                 return Box.of(GalleryComponents.text(state.theme, state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2))
                         .padding(14f, 18f);
             }
-            return VirtualList.of(items, PickerItem::id,
+            var list = VirtualList.of(items, PickerItem::id,
                     (item, index) -> pickerRow(state, item, selected, onSelect, dismiss))
                     .estimatedItemExtent(34f)
                     .overscan(96)
                     .anchorGravity(AnchorGravity.START);
+            // Keep the virtualized Latin-heavy font catalog horizontal inside vertical popups.
+            return state.vertical()
+                    ? EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, list)
+                    : list;
         });
 
         var footer = Flex.inline(
@@ -223,7 +229,7 @@ final class FontPicker {
                 .gap(8f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
 
-        WidgetSpec searchSpec = () -> search;
+        WidgetSpec searchSpec = state.vertical() ? Box.of(() -> search).width(36f) : () -> search;
         var controls = catalogAction == null
                 ? Flex.block(searchSpec, filters).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 : Flex.block(searchSpec, filters, () -> catalogAction).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
@@ -231,8 +237,8 @@ final class FontPicker {
         var footerWrap = Box.of(footer).padding(10f, 8f);
 
         var card = Box.of(
-                Flex.block(header, GalleryComponents.divider(false), Flex.grow(1f, body),
-                        GalleryComponents.divider(false), footerWrap)
+                Flex.block(header, GalleryComponents.divider(state.vertical()), Flex.grow(1f, body),
+                        GalleryComponents.divider(state.vertical()), footerWrap)
                         .crossAxisAlignment(CrossAxisAlignment.STRETCH))
                 .clipContent(true)
                 .cornerRadius(12f)
@@ -241,8 +247,7 @@ final class FontPicker {
                 .borderColor(Signal.computed(() -> state.theme.get().palette().border()))
                 .styleConfigurer(s -> s.bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
 
-        var horizontal = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB, card);
-        return new PopupView(new PopupSurfaceBox(horizontal.materialize(), onUnmountCallback), search);
+        return new PopupView(new PopupSurfaceBox(card.materialize(), onUnmountCallback), search);
     }
 
     /// Groups matching presets and font families by source.
@@ -550,8 +555,13 @@ final class FontPicker {
             if (tag != null) button.testTag(tag);
             button.skin(new TriggerSkin(mode, selected, labelRef, activeAnchor));
             button.onKey(EventPhase.AT_TARGET, eventCx -> {
-                if (eventCx.event().action() == KeyAction.DOWN
-                        && eventCx.event().physicalKey() == PhysicalKey.DOWN) {
+                if (eventCx.event().action() != KeyAction.DOWN) return;
+                var key = eventCx.event().physicalKey();
+                boolean vertical = button.environment().get(Environment.WRITING_MODE).isVertical();
+                boolean openKey = vertical
+                        ? (key == PhysicalKey.LEFT || key == PhysicalKey.RIGHT || key == PhysicalKey.DOWN)
+                        : key == PhysicalKey.DOWN;
+                if (openKey) {
                     opener.open(button, mode, selected, onSelect);
                     eventCx.preventDefault();
                     eventCx.stopPropagation();
@@ -606,8 +616,12 @@ final class FontPicker {
         private final String[] labelRef;
         /// Signal identifying which trigger currently owns the open popup.
         private final ReadableSignal<@Nullable Widget> activeAnchor;
-        /// Cached shaped text layout.
+        /// Cached unconstrained shaped text layout.
         private @Nullable TextLayoutResult layout;
+        /// Cached single-line ellipsized layout matching {@link #cachedMaxInline}.
+        private @Nullable TextLayoutResult ellipsized;
+        /// Inline constraint used for {@link #ellipsized}.
+        private float cachedMaxInline = -1f;
         /// Reused text layout engine.
         private final TextLayoutEngine textEngine = new TextLayoutEngine();
         /// Family value used for the cached layout.
@@ -616,6 +630,10 @@ final class FontPicker {
         private @Nullable String cachedLabel;
         /// Fallback font chain used for the cached layout.
         private @Nullable FontFallbackChain cachedUiFonts;
+        /// Writing mode used for cached layouts.
+        private @Nullable WritingMode cachedMode;
+        /// Text direction used for cached layouts.
+        private @Nullable TextDirection cachedDirection;
 
         /// Configures the trigger skin.
         TriggerSkin(Mode mode, ReadableSignal<String> selected, String[] labelRef,
@@ -627,28 +645,38 @@ final class FontPicker {
         }
 
         /// Shapes the active label in its own family stack when safe, falling back to UI fonts.
-        private TextLayoutResult shape(Button c) {
+        private TextLayoutResult shape(Button c, float maxInline, boolean ellipsis) {
             var env = c.environment();
             String value = selected.peek();
             String label = labelRef[0];
             var uiChain = env.get(TextWidget.FONTS);
+            var mode = env.get(Environment.WRITING_MODE);
+            var dir = env.get(Environment.TEXT_DIRECTION);
             var chain = uiChain;
             @Nullable var manager = env.get(Environment.FONT_MANAGER);
             if (manager != null && !DemoFonts.isSymbolFont(value)) {
                 try {
-                    chain = manager.resolveChain(previewStack(mode, value), 400f, FontSlant.NORMAL,
+                    chain = manager.resolveChain(previewStack(this.mode, value), 400f, FontSlant.NORMAL,
                             FontSynthesis.ALL, env.get(Environment.LOCALE));
                 } catch (IllegalStateException ignored) {
                     chain = uiChain;
                 }
             }
-            cachedValue = value;
-            cachedLabel = label;
-            cachedUiFonts = uiChain;
+            if (!ellipsis) {
+                cachedValue = value;
+                cachedLabel = label;
+                cachedUiFonts = uiChain;
+                cachedMode = mode;
+                cachedDirection = dir;
+                ellipsized = null;
+                cachedMaxInline = -1f;
+            }
             var style = TextStyle.builder(chain, Theme.from(env).fontSize(ControlSize.M)).build();
-            var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
-                    env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
-                    TextAlign.START, 0, 64);
+            var limits = new TextLayoutConstraints(ellipsis ? Math.max(0f, maxInline) : Float.POSITIVE_INFINITY,
+                    mode, dir, TextAlign.START, 0, 64);
+            if (ellipsis) {
+                limits = limits.withMaxLines(1).withOverflow(TextOverflow.ELLIPSIS);
+            }
             return textEngine.layout(TextParagraph.of(label, style), limits);
         }
 
@@ -668,10 +696,13 @@ final class FontPicker {
         public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
             var theme = Theme.from(c.environment());
             boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
-            layout = shape(c);
+            layout = shape(c, Float.POSITIVE_INFINITY, false);
             float block = triggerHeight(theme);
             if (vertical) {
-                float targetH = Float.isFinite(limits.maxHeight()) ? Math.min(limits.maxHeight(), 180f) : 160f;
+                float naturalH = (layout == null ? 96f : layout.extent().height()) + 38f;
+                float targetH = Float.isFinite(limits.maxHeight())
+                        ? Math.min(limits.maxHeight(), Math.clamp(naturalH, 96f, 220f))
+                        : Math.clamp(naturalH, 96f, 220f);
                 var size = limits.constrain(new Size(block, Math.max(96f, targetH)));
                 return LayoutMetrics.of(size.width(), size.height());
             }
@@ -680,21 +711,24 @@ final class FontPicker {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Paints the rounded trigger, chevron glyph, WYSIWYG label, and focus ring.
+        /// Paints the rounded trigger, chevron glyph, WYSIWYG ellipsized label, and focus ring.
         @Override
         public void paint(Button c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var env = c.environment();
-            var p = Theme.from(env).palette();
+            var theme = Theme.from(env);
+            var p = theme.palette();
             boolean open = activeAnchor.peek() == c;
             boolean disabled = c.isDisabled();
             int mask = c.pseudoStateMask();
             boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
             boolean hover = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
+            boolean focused = !disabled && (mask & PseudoState.FOCUSED.mask()) != 0;
             @Nullable var tokens = GalleryComponents.m3Tokens(env);
+            boolean fluent = GalleryComponents.isFluent2(theme);
+            float focusRadius = fluent ? 4f : tokens != null ? tokens.shapes().extraSmall() : 6f;
             if (tokens != null) {
                 var colors = tokens.colors();
-                boolean focused = (mask & PseudoState.FOCUSED.mask()) != 0;
                 boolean active = !disabled && (open || pressed || focused);
                 float stroke = active ? 2f : 1f;
                 float radius = tokens.shapes().extraSmall();
@@ -709,6 +743,26 @@ final class FontPicker {
                     if (alpha > 0f) canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(colors.onSurface(), alpha)));
                     ripple.paint(canvas, box, shape, colors.onSurface());
                 }
+            } else if (fluent) {
+                var fill = disabled ? p.surfaceSubtle() : pressed ? p.surfaceActive()
+                        : hover ? p.surfaceHover() : p.surface();
+                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 4f);
+                canvas.fillRoundedRect(shape, Brush.solid(fill));
+                if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                    canvas.strokeRoundedRect(RoundedRect.of(box.inset(0.5f, 0.5f), CornerRadii.all(3.5f)),
+                            1f, Brush.solid(disabled ? p.borderSubtle() : open || focused ? p.accent() : p.border()));
+                } else {
+                    boolean dark = theme.appearance() == ThemeAppearance.DARK;
+                    canvas.strokeRoundedRect(RoundedRect.of(box.inset(0.5f, 0.5f), CornerRadii.all(3.5f)),
+                            1f, Fluent2ElevationBorder.controlBorder(box, dark, pressed, false));
+                    if (open || focused) {
+                        canvas.fillRect(new Rect(box.x() + 2f, box.maxY() - 2f,
+                                Math.max(0f, box.width() - 4f), 2f), Brush.solid(p.accent()));
+                    } else if (!disabled) {
+                        canvas.fillRect(new Rect(box.x() + 2f, box.maxY() - 1f,
+                                Math.max(0f, box.width() - 4f), 1f), Brush.solid(p.borderStrong()));
+                    }
+                }
             } else {
                 var fill = disabled ? p.surfaceSubtle() : pressed ? p.surfaceActive()
                         : hover ? p.surfaceHover() : p.surface();
@@ -722,13 +776,15 @@ final class FontPicker {
             var value = selected.peek();
             var label = labelRef[0];
             var uiChain = env.get(TextWidget.FONTS);
-            if (layout == null || !value.equals(cachedValue) || !label.equals(cachedLabel) || uiChain != cachedUiFonts) {
-                layout = shape(c);
+            var mode = env.get(Environment.WRITING_MODE);
+            var dir = env.get(Environment.TEXT_DIRECTION);
+            if (layout == null || !value.equals(cachedValue) || !label.equals(cachedLabel)
+                    || uiChain != cachedUiFonts || mode != cachedMode || dir != cachedDirection) {
+                layout = shape(c, Float.POSITIVE_INFINITY, false);
             }
-            var shaped = layout;
             var ink = disabled ? p.textDisabled() : tokens != null ? tokens.colors().onSurface() : p.textPrimary();
-            boolean vertical = env.get(Environment.WRITING_MODE).isVertical();
-            boolean rtl = !vertical && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            boolean vertical = mode.isVertical();
+            boolean rtl = !vertical && dir == TextDirection.RTL;
             var iconRect = vertical
                     ? new Rect(box.centerX() - 7f, box.maxY() - 20f, 14f, 14f)
                     : new Rect(rtl ? box.x() + 8f : box.maxX() - 22f, box.centerY() - 7f, 14f, 14f);
@@ -737,6 +793,18 @@ final class FontPicker {
             var textRect = vertical
                     ? new Rect(box.x(), box.y() + 10f, box.width(), Math.max(0f, box.height() - 34f))
                     : new Rect(box.x() + (rtl ? 26f : 10f), box.y(), Math.max(0f, box.width() - 36f), box.height());
+            float maxInline = vertical ? textRect.height() : textRect.width();
+            float naturalInline = vertical ? layout.extent().height() : layout.extent().width();
+            TextLayoutResult shaped;
+            if (naturalInline <= maxInline + 0.5f) {
+                shaped = layout;
+            } else {
+                if (ellipsized == null || Math.abs(cachedMaxInline - maxInline) > 0.5f) {
+                    ellipsized = shape(c, maxInline, true);
+                    cachedMaxInline = maxInline;
+                }
+                shaped = ellipsized;
+            }
             canvas.withClip(textRect, clip -> {
                 if (vertical) {
                     clip.drawGlyphRuns(shaped.glyphRuns(),
@@ -749,7 +817,7 @@ final class FontPicker {
             });
             if ((mask & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
                 var inset = box.inset(1f, 1f);
-                canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(5f)),
+                canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(1f, focusRadius - 1f))),
                         2f, Brush.solid(p.focusRing()));
             }
         }

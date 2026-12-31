@@ -2,7 +2,6 @@ package org.glavo.oruto.example.gallery;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
@@ -14,12 +13,11 @@ import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -41,8 +39,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.Gradient;
-import org.glavo.oruto.scene.OpticalGlassSpec;
-import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -55,7 +51,7 @@ import org.glavo.oruto.widgets.SegmentedControl;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Landing exhibition room introducing Oruto Gallery with an optical glass aurora hero, live bar, and room grid.
+/// Landing exhibition room introducing Oruto Gallery with an animated aurora hero, live bar, and room grid.
 @NotNullByDefault
 final class OverviewPage {
     /// Utility container only.
@@ -86,7 +82,7 @@ final class OverviewPage {
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
-    /// Builds the flagship aurora hero with a cached animated backdrop and draggable optical glass lens.
+    /// Builds the flagship aurora hero with a cached animated backdrop.
     private static WidgetSpec buildHero(GalleryState state) {
         var m = state.messages();
         var eyebrow = GalleryComponents.staticBadge(m.ovEyebrow(), GalleryComponents.Tone.INFORMATIVE);
@@ -124,8 +120,7 @@ final class OverviewPage {
         var foreground = EnvironmentScope.with(Theme.KEY, heroTheme,
                 Box.of(copy).padding(28f, state.vertical() ? 38f : 28f));
 
-        WidgetSpec stage = () -> new HeroGlassStage(new HeroAuroraCanvas(state), foreground.materialize(),
-                new HeroGlassLens(state));
+        WidgetSpec stage = () -> new HeroStage(new HeroAuroraCanvas(state), foreground.materialize());
         return Box.of(stage).clipContent(true).cornerRadius(18f);
     }
 
@@ -272,156 +267,33 @@ final class OverviewPage {
         }
     }
 
-    /// Draggable optical glass capsule rendered inside the Overview aurora hero.
+    /// Single-pass hero stage placing the animated backdrop behind foreground copy.
     @NotNullByDefault
-    private static final class HeroGlassLens extends ContainerWidget {
-        /// Glass card surface.
-        private final BoxWidget glass;
-        /// Relative horizontal center while positioned freely on wide heroes.
-        private float fracX = 0.78f;
-        /// Relative vertical center while positioned freely on wide heroes.
-        private float fracY = 0.50f;
-        /// Active pointer ID when dragging, or -1 when idle.
-        private int pointer = -1;
-        /// Pointer grab offsets relative to the lens center.
-        private float grabX;
-        /// Vertical pointer grab offset relative to the lens center.
-        private float grabY;
-        /// Tracks whether the user dragged the lens manually away from its default spot.
-        private boolean moved;
-
-        /// Builds the refractive capsule with live backend and motion telemetry.
-        HeroGlassLens(GalleryState state) {
-            var m = state.messages();
-            var label = Text.of(m.ovLensTitle()).maxLines(1).fontSize(13f).fontWeight(700).color(Color.WHITE);
-            var hint = Text.of(m.ovLensHint()).maxLines(1).fontSize(11.5f).color(Color.argb8(0xd6e6f3ff));
-            var statusText = Signal.computed(() -> state.backendId.get().toUpperCase(Locale.ROOT)
-                    + " · " + (state.heroAnimating.get() ? m.ovAnimating() : m.ovIdle()));
-            var status = Text.of(statusText).maxLines(1).fontSize(11f).fontWeight(600).color(Color.argb8(0xffb5f5ec));
-            glass = BoxWidget.create().child(Flex.block(label, hint, status)
-                    .gap(4f).crossAxisAlignment(CrossAxisAlignment.START).materialize());
-            glass.style(s -> s.rounded(18f).paddingInline(18f).paddingBlock(14f).borderWidth(1f)
-                    .borderColor(Color.argb8(0x70ffffff))
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(state.heroAnimating.get()
-                            ? Color.argb8(0x2cffffff) : Color.TRANSPARENT))
-                    .bind(StyleKey.OPTICAL_GLASS, () -> state.heroAnimating.get()
-                            ? Optional.empty()
-                            : Optional.of(OpticalGlassSpec.liquid(
-                                    4.5f, 22f, 3.8f, 0.88f, Color.argb8(0x22ffffff))))
-                    .cursor(CursorShape.GRAB));
-            glass.touchSlopEnabled(false);
-            glass.onPointer(EventPhase.AT_TARGET, this::onDrag);
-            children(glass);
-        }
-
-        /// Clears active drag state on unmount.
-        @Override
-        protected void onUnmount() {
-            pointer = -1;
-            super.onUnmount();
-        }
-
-        /// Updates the relative coordinates inside the owning hero stage.
-        private void onDrag(RoutedEventContext<PointerEvent> cx) {
-            var ev = cx.event();
-            var dispatcher = runtime().inputDispatcher();
-            if (ev.pointerId() == pointer && (ev.action() == PointerAction.UP || ev.action() == PointerAction.CANCEL)) {
-                dispatcher.releasePointerCapture(pointer);
-                pointer = -1;
-            } else {
-                var hits = runtime().lastHitTestSnapshot();
-                @Nullable var parentWidget = parent();
-                var stage = hits == null || parentWidget == null ? null : hits.entry(parentWidget, null);
-                var entry = hits == null ? null : hits.entry(this, null);
-                if (stage == null || entry == null) return;
-                var box = entry.worldBounds();
-                if (ev.action() == PointerAction.DOWN && ev.button() <= 1 && pointer < 0) {
-                    pointer = ev.pointerId();
-                    grabX = ev.x() - box.centerX();
-                    grabY = ev.y() - box.centerY();
-                    dispatcher.setPointerCapture(pointer, glass, null);
-                } else if (ev.action() == PointerAction.MOVE && pointer == ev.pointerId()) {
-                    var b = stage.worldBounds();
-                    fracX = clampFraction(ev.x() - grabX - b.x(), b.width(), box.width());
-                    fracY = clampFraction(ev.y() - grabY - b.y(), b.height(), box.height());
-                    moved = true;
-                    if (parentWidget != null) parentWidget.markDirty(DirtyDomain.LAYOUT);
-                } else {
-                    return;
-                }
-            }
-            cx.preventDefault();
-            cx.stopPropagation();
-        }
-
-        /// Keeps the draggable capsule inside its stage margins.
-        private static float clampFraction(float center, float extent, float size) {
-            float inset = size / 2f + 14f;
-            return extent <= inset * 2f ? 0.5f : Math.clamp(center, inset, extent - inset) / extent;
-        }
-
-        /// Measures the glass capsule once within the provided limits.
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var measured = cx.layout(glass, limits, false);
-            cx.place(glass, 0f, 0f);
-            return measured;
-        }
-    }
-
-    /// Single-pass hero stage placing background, foreground copy, and draggable glass lens cleanly.
-    @NotNullByDefault
-    private static final class HeroGlassStage extends ContainerWidget {
+    private static final class HeroStage extends ContainerWidget {
         /// Animated aurora backdrop.
         private final Widget background;
         /// Foreground title, subtitle, and actions.
         private final Widget foreground;
-        /// Draggable optical glass capsule.
-        private final HeroGlassLens lens;
 
-        /// Combines backdrop, foreground copy, and lens inside one stage.
-        HeroGlassStage(Widget background, Widget foreground, HeroGlassLens lens) {
+        /// Combines backdrop and foreground copy inside one stage.
+        HeroStage(Widget background, Widget foreground) {
             this.background = background;
             this.foreground = foreground;
-            this.lens = lens;
-            children(background, foreground, lens);
+            children(background, foreground);
         }
 
-        /// Docks the lens below foreground copy on narrow horizontal viewports and floats it on wide ones.
+        /// Measures foreground across the full stage width and stretches the backdrop tightly behind it.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             boolean vertical = cx.writingMode().isVertical();
             float maxW = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 960f;
-            boolean dockBelow = !vertical && maxW < 760f;
-            var fgLimits = dockBelow || vertical
-                    ? limits
-                    : new BoxConstraints(0f, Math.max(260f, maxW * 0.62f), 0f, limits.maxHeight());
-            var fg = cx.layout(foreground, fgLimits, false);
-            var lensSize = cx.layout(lens, BoxConstraints.loose(new Size(
-                    Math.min(260f, Math.max(180f, maxW - 40f)), 112f)), false);
-
+            var fg = cx.layout(foreground, limits, false);
             float stageW = vertical ? fg.width() : maxW;
-            float stageH = dockBelow
-                    ? fg.height() + lensSize.height() + 14f
-                    : Math.max(fg.height(), vertical ? fg.height() : Math.max(188f, lensSize.height() + 56f));
+            float stageH = Math.max(fg.height(), vertical ? fg.height() : 188f);
             var total = limits.constrain(new Size(stageW, stageH));
             cx.layout(background, BoxConstraints.tightFor(total.width(), total.height()), false);
             cx.place(background, 0f, 0f);
-            cx.place(foreground, 0f, dockBelow ? 0f : (total.height() - fg.height()) / 2f);
-
-            if (dockBelow && !lens.moved) {
-                cx.place(lens, 24f, fg.height() - 4f);
-            } else if (vertical && !lens.moved) {
-                float lx = Math.max(16f, (total.width() - lensSize.width()) / 2f);
-                float ly = Math.max(16f, total.height() - lensSize.height() - 24f);
-                cx.place(lens, lx, ly);
-            } else {
-                float lx = Math.clamp(total.width() * lens.fracX - lensSize.width() / 2f,
-                        14f, Math.max(14f, total.width() - lensSize.width() - 14f));
-                float ly = Math.clamp(total.height() * lens.fracY - lensSize.height() / 2f,
-                        14f, Math.max(14f, total.height() - lensSize.height() - 14f));
-                cx.place(lens, lx, ly);
-            }
+            cx.place(foreground, 0f, vertical ? 0f : (total.height() - fg.height()) / 2f);
             return LayoutMetrics.of(total.width(), total.height());
         }
     }
@@ -448,6 +320,12 @@ final class OverviewPage {
         private float lastH;
         /// Last frame timestamp in nanoseconds, or 0 when idle.
         private long lastNanos;
+        /// Cached reduced-motion preference updated reactively when the environment changes.
+        private boolean reducedMotion;
+        /// Next wave phase staged by {@link #tick(long)} for post-commit application.
+        private float pendingPhase;
+        /// Reused callback avoiding per-frame lambda allocations during playback.
+        private final Runnable applyPhase = this::applyPendingPhase;
 
         /// Creates the ambient aurora canvas bound to gallery motion state.
         HeroAuroraCanvas(GalleryState state) {
@@ -462,7 +340,10 @@ final class OverviewPage {
             runtime().addTicker(mountScope(), this);
             watchPaint(() -> {
                 state.heroPhase.get();
-                if (!state.heroAnimating.get()) lastNanos = 0L;
+                reducedMotion = environment().get(Environment.REDUCED_MOTION);
+                if (!state.heroAnimating.get() || reducedMotion) {
+                    lastNanos = 0L;
+                }
             });
         }
 
@@ -473,16 +354,29 @@ final class OverviewPage {
             super.onUnmount();
         }
 
-        /// Runs only while motion is toggled on.
+        /// Reports whether motion is enabled and reduced motion is not requested.
+        private boolean shouldAnimate() {
+            return state.heroAnimating.peek() && !reducedMotion;
+        }
+
+        /// Runs only while motion is toggled on and reduced motion is off.
         @Override
         public boolean isActive() {
-            return state.heroAnimating.peek();
+            return shouldAnimate();
+        }
+
+        /// Commits the staged wave phase after the current frame tick.
+        private void applyPendingPhase() {
+            if (isMounted() && shouldAnimate()) {
+                state.heroPhase.set(pendingPhase);
+                markDirty(DirtyDomain.PAINT);
+            }
         }
 
         /// Advances the wave phase deterministically without allocating scene state.
         @Override
         public void tick(long nanos) {
-            if (!state.heroAnimating.peek()) {
+            if (!shouldAnimate()) {
                 lastNanos = 0L;
                 return;
             }
@@ -492,16 +386,11 @@ final class OverviewPage {
             }
             double dt = Math.clamp((nanos - lastNanos) * 1e-9, 0d, 0.25d);
             lastNanos = nanos;
-            float next = (float) ((state.heroPhase.peek() + dt * 2.1) % (Math.PI * 2.0));
-            runtime().scheduleAfterCommit(() -> {
-                if (isMounted() && state.heroAnimating.peek()) {
-                    state.heroPhase.set(next);
-                    markDirty(DirtyDomain.PAINT);
-                }
-            });
+            pendingPhase = (float) ((state.heroPhase.peek() + dt * 2.1) % (Math.PI * 2.0));
+            runtime().scheduleAfterCommit(applyPhase);
         }
 
-        /// Fills whatever tight dimensions the owning HeroGlassStage supplies.
+        /// Fills whatever tight dimensions the owning HeroStage supplies.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 800f;

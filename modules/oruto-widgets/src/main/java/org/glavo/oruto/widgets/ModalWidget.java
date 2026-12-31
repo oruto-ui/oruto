@@ -2,7 +2,13 @@ package org.glavo.oruto.widgets;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.core.animation.Easing;
+import org.glavo.oruto.core.animation.Edge;
+import org.glavo.oruto.core.animation.PresenceTransition;
+import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.style.TweenTransition;
+import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountGuard;
@@ -211,10 +217,27 @@ public final class ModalWidget extends Component {
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
                 .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()));
+        if (edge != null) {
+            boolean reverseStart = environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                    || environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            Edge slideEdge = switch (edge) {
+                case START -> reverseStart ? Edge.RIGHT : Edge.LEFT;
+                case END -> reverseStart ? Edge.LEFT : Edge.RIGHT;
+                case TOP -> Edge.TOP;
+                case BOTTOM -> Edge.BOTTOM;
+            };
+            var slide = PresenceTransition.slideRelative(slideEdge).withSpring(SpringSpec.SNAPPY);
+            card.transition(slide, slide);
+        }
         var stage = new Stage();
         stage.children(card);
         stage.semanticName(title);
         if (blocking) {
+            if (edge != null) {
+                var scrimFade = PresenceTransition.fade()
+                        .withTransition(new TweenTransition(160_000_000L, Easing.EASE_OUT));
+                stage.transition(scrimFade, scrimFade);
+            }
             active = stage;
             stage.focusable(true);
             stage.focusScope(new FocusScopeConfig(true, 0));
@@ -269,7 +292,9 @@ public final class ModalWidget extends Component {
                         : Math.max(0, Math.min(Math.max(16, topAnchor * h), Math.max(0, h - size.height() - 16)));
             } else {
                 boolean side = edge == DrawerSide.START || edge == DrawerSide.END;
-                boolean right = (edge == DrawerSide.END) != (environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL);
+                boolean reverseStart = environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                        || environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+                boolean right = (edge == DrawerSide.END) != reverseStart;
                 float cw = side ? (finiteW ? Math.min(w * .9f, extent) : extent) : w;
                 float ch = side ? h : (finiteH ? Math.min(h * .9f, extent) : extent);
                 if (!finiteW && side) w = Math.max(w, cw);

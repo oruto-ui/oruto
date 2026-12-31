@@ -14,6 +14,10 @@ import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.Easing;
+import org.glavo.oruto.core.animation.Edge;
+import org.glavo.oruto.core.animation.PresenceTransition;
+import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
@@ -25,6 +29,8 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.TweenTransition;
+import org.glavo.oruto.core.widgets.AnimatedSize;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.BreakpointSwitch;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
@@ -208,24 +214,19 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 : buildBackendCombo(choices));
     }
 
+    /// Resolves the single active {@link BackendOption} matching both backend ID and optional physical adapter index.
+    static @Nullable BackendOption resolveActiveBackend(
+            List<BackendOption> choices, String activeId, @Nullable Integer activeAdapterIndex) {
+        return BackendOption.resolveActive(choices, activeId, activeAdapterIndex);
+    }
+
     /// Restores the focused editor after a pointer-driven handoff.
     private WidgetSpec buildBackendCombo(@Unmodifiable List<BackendOption> choices) {
         return () -> {
             var selected = Signal.computed(() -> {
-                String id = state.backendId.get();
-                @Nullable Integer index = state.backendAdapterIndex.get();
-                if (index != null) {
-                    for (var option : choices) {
-                        if (option.id().equals(id) && option.adapter() != null
-                                && option.adapter().adapterIndex() == index) {
-                            return option;
-                        }
-                    }
-                }
-                for (var option : choices) {
-                    if (option.id().equals(id)) return option;
-                }
-                return choices.getLast();
+                @Nullable var active = resolveActiveBackend(
+                        choices, state.backendId.get(), state.backendAdapterIndex.get());
+                return active != null ? active : choices.getLast();
             });
             var previous = new AtomicReference<@Nullable FocusTarget>();
             var control = ComboBoxWidget.controlled(choices, state::backendLabel, selected, option -> {
@@ -274,7 +275,17 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             return new Layout(locale, state.writingMode());
         });
         return ToastHost.of(state.toasts,
-                Switch.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
+                Switch.of(shell, key -> {
+                    var messages = StudioMessages.forLocale(key.locale());
+                    var direction = messages.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR;
+                    // Apply locale, direction, and writing mode synchronously so a newly mounted shell
+                    // measures in its target orientation before the deferred base-environment update runs.
+                    return EnvironmentScope.builder()
+                            .with(Environment.LOCALE, messages.locale())
+                            .with(Environment.TEXT_DIRECTION, direction)
+                            .with(Environment.WRITING_MODE, key.mode())
+                            .build(localizedView(messages));
+                }));
     }
 
     /// Locale and writing mode determine the layout direction.
@@ -286,7 +297,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         @Nullable var tools = desktop == null ? null : desktop.tools();
         var overlays = ControlsPage.overlays(state);
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.uiFontFamily.get(),
-                state.backendId.get()));
+                state.backendId.get(), state.backendAdapterIndex.get()));
         var launcherController = new CommandPaletteController();
         var launcher = launcher(m, launcherController, overlays.reset()::open);
         var navDrawer = Drawer.controlled(state.navDrawerOpen, state.navDrawerOpen::set, m.appTitle(),
@@ -302,7 +313,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             Flex body;
             if (state.vertical()) {
                 var stripItems = new ArrayList<WidgetSpec>();
-                if (compact) stripItems.add(navToggle(m));
+                stripItems.add(navToggle(m, compact));
                 stripItems.add(menus);
                 stripItems.add(Flex.grow(1f, Box.create()));
                 stripItems.add(controls);
@@ -316,8 +327,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                             chromeDivider(true), buildStatusBar(m))
                             .crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 } else {
-                    center = Flex.block(strip, chromeDivider(true), buildRail(m),
-                            chromeDivider(true), Flex.grow(1f, workspace),
+                    center = Flex.block(strip, chromeDivider(true), collapsibleRail(m, true),
+                            Flex.grow(1f, workspace),
                             chromeDivider(true), buildStatusBar(m))
                             .crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 }
@@ -327,7 +338,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             } else {
                 var center = compact
                         ? workspace
-                        : Flex.inline(buildRail(m), chromeDivider(true), Flex.grow(1f, workspace))
+                        : Flex.inline(collapsibleRail(m, false), Flex.grow(1f, workspace))
                                 .crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 body = Flex.column(header, Flex.grow(1f, center),
                         chromeDivider(false), buildStatusBar(m), utility.promptBar())
@@ -420,23 +431,55 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             if (current == GalleryState.PAGE_DATA
                     || current == GalleryState.PAGE_GRAPHICS
                     || current == GalleryState.PAGE_PLATFORM) {
-                return content;
+                return wrapPageTransition(content);
             }
             var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compact(compact);
             var scroll = state.vertical() ? ScrollView.horizontal(staged) : ScrollView.vertical(staged);
-            return scroll.testTag("gallery.workspaceScroll");
+            return wrapPageTransition(scroll.testTag("gallery.workspaceScroll"));
         });
     }
 
-    /// Builds the compact navigation drawer toggle button.
-    private WidgetSpec navToggle(StudioMessages m) {
-        return headerButton(() -> GalleryIcons.Icon.MENU, m.navDrawerOpen(),
-                () -> state.navDrawerOpen.set(!state.navDrawerOpen.peek()), null, "gallery.navToggle");
+    /// Applies compositor-driven fade and subtle directional slide on room switches.
+    private WidgetSpec wrapPageTransition(WidgetSpec room) {
+        Edge enterEdge = state.verticalRl() ? Edge.LEFT : state.vertical() ? Edge.RIGHT : Edge.BOTTOM;
+        var enter = PresenceTransition.fade()
+                .combinedWith(PresenceTransition.slide(enterEdge, 12f))
+                .withTransition(new TweenTransition(180_000_000L, Easing.EASE_OUT));
+        var exit = PresenceTransition.fade()
+                .withTransition(new TweenTransition(110_000_000L, Easing.EASE_IN));
+        return Box.of(room).transition(enter, exit);
+    }
+
+    /// Smoothly expands and collapses the wide desktop sidebar rail using spring-driven sizing.
+    private WidgetSpec collapsibleRail(StudioMessages m, boolean vertical) {
+        Edge slideEdge = state.verticalRl() ? Edge.RIGHT : Edge.LEFT;
+        var railTransition = PresenceTransition.fade()
+                .combinedWith(PresenceTransition.slide(slideEdge, 16f))
+                .withSpring(SpringSpec.SNAPPY);
+        var branch = Switch.of(Signal.computed(state.sidebarExpanded::get), expanded -> {
+            if (!expanded) return Box.create().size(0f, 0f);
+            WidgetSpec pane = vertical
+                    ? Flex.block(buildRail(m), chromeDivider(true)).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    : Flex.inline(buildRail(m), chromeDivider(true)).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            return Box.of(pane).transition(railTransition, railTransition);
+        });
+        return AnimatedSize.of(branch).spring(SpringSpec.SNAPPY);
+    }
+
+    /// Builds the navigation toggle button (drawer on compact viewports, collapsible rail on wide ones).
+    private WidgetSpec navToggle(StudioMessages m, boolean compact) {
+        return headerButton(() -> GalleryIcons.Icon.MENU, m.navDrawerOpen(), () -> {
+            if (compact) {
+                state.navDrawerOpen.set(!state.navDrawerOpen.peek());
+            } else {
+                state.sidebarExpanded.set(!state.sidebarExpanded.peek());
+            }
+        }, null, "gallery.navToggle");
     }
 
     /// Preferences that invalidate the immutable menu descriptors.
     @NotNullByDefault
-    private record MenuChecks(boolean automatic, String family, String backend) {}
+    private record MenuChecks(boolean automatic, String family, String backend, @Nullable Integer adapterIndex) {}
 
     /// Marks the automatic choice independently of the resolved locale.
     private MenuItem languageItem(String label, @Nullable Locale locale, MenuChecks checks) {
@@ -485,11 +528,13 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             fileItems.add(MenuItem.separator());
             fileItems.add(MenuItem.of(m.menuQuit(), desktop.quit()));
         }
+        var rendererChoices = renderers.options().apply(checks.backend());
+        @Nullable var activeRenderer = resolveActiveBackend(rendererChoices, checks.backend(), checks.adapterIndex());
         return MenuBar.of(List.of(
                 new MenuBarMenu(m.menuFile(), fileItems),
                 new MenuBarMenu(m.menuView(), viewItems),
-                new MenuBarMenu(m.menuRenderer(), renderers.options().apply(checks.backend()).stream().map(option ->
-                        MenuItem.checkbox(state.backendLabel(option), option.id().equalsIgnoreCase(checks.backend()),
+                new MenuBarMenu(m.menuRenderer(), rendererChoices.stream().map(option ->
+                        MenuItem.checkbox(state.backendLabel(option), Objects.equals(option, activeRenderer),
                                 () -> selectRenderer(option, () -> {}))).toList()),
                 new MenuBarMenu(m.menuHelp(), List.of(
                         MenuItem.of(m.menuShortcuts(), () -> state.page.set(GalleryState.PAGE_DESIGN))))));
@@ -589,12 +634,13 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         WidgetSpec leading;
         if (state.vertical()) {
             leading = compact
-                    ? Flex.row(navToggle(m), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    ? Flex.row(navToggle(m, true), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     : brand;
         } else if (compact) {
-            leading = Flex.row(navToggle(m), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+            leading = Flex.row(navToggle(m, true), brand).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
         } else {
             leading = Flex.row(
+                    navToggle(m, false),
                     Box.of(brand).paddingInline(6f),
                     Box.create().size(1f, 18f).background(Signal.computed(() -> Brush.solid(
                             state.theme.get().extension(Material3Tokens.class) == null

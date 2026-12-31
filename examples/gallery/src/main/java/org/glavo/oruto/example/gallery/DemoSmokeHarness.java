@@ -152,6 +152,8 @@ final class DemoSmokeHarness {
         ui.setFrameClock(ignored -> clock.addAndGet(16_666_667L));
         ui.runEventBatch(() -> state.typeHeadline.set("Edited sample"));
         session.commit();
+        // Exercise pause/resume (or start) so the motion button holds focus and hero remains active.
+        if (state.heroAnimating.peek()) clickMotionButton(host, session);
         clickMotionButton(host, session);
         var scroll = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
                 .map(e -> e.widget()).filter(w -> w instanceof ScrollViewWidget sv && "gallery.workspaceScroll".equals(sv.testTag()))
@@ -324,7 +326,7 @@ final class DemoSmokeHarness {
         long pauseMs = Long.getLong("oruto.demo.profilePauseMs", 0L);
         System.out.println("idle " + pid);
         if (pauseMs > 0L) LockSupport.parkNanos(pauseMs * 1_000_000L);
-        clickMotionButton(host, session);
+        if (!state.heroAnimating.peek()) clickMotionButton(host, session);
         double initial = state.heroPhase.peek();
         long before = bean.getCurrentThreadAllocatedBytes();
         long time = System.nanoTime();
@@ -382,7 +384,8 @@ final class DemoSmokeHarness {
                     || !containsText(root, m.ovSubtitle())
                     || !containsText(root, m.itemCount(GalleryState.CATALOG_SIZE))
                     || ui.semanticsBus().nodes().stream().noneMatch(node -> m.menuView().equals(node.name()))
-                    || ui.semanticsBus().nodes().stream().noneMatch(node -> m.ovAnimate().equals(node.name()))
+                    || ui.semanticsBus().nodes().stream().noneMatch(node ->
+                            (state.heroAnimating.peek() ? m.ovPause() : m.ovAnimate()).equals(node.name()))
                     || ui.semanticsBus().nodes().stream().noneMatch(node -> m.navOverview().equals(node.name()))
                     || !state.typeHeadline.peek().equals("Edited sample")
                     || state.page.peek() != page
@@ -494,22 +497,28 @@ final class DemoSmokeHarness {
         }
     }
 
-    /// Drives the Overview motion button through two complete presses with animation frames between them.
+    /// Verifies Overview motion runs by default, pauses on the first click, and resumes on the second.
     private static void checkMotion(PlatformHost host, WindowHostSession session, GalleryState state) {
         var ui = session.runtime();
         float start = state.heroPhase.peek();
         var clock = new AtomicLong(host.nanoTime());
         ui.setFrameClock(ignored -> clock.addAndGet(16_666_667L));
         try {
-            clickMotionButton(host, session);
             session.commit();
             session.commit();
             if (!state.heroAnimating.peek() || state.heroPhase.peek() == start) {
-                throw new IllegalStateException("Start Motion did not advance hero animation");
+                throw new IllegalStateException("Hero animation did not run by default");
             }
             clickMotionButton(host, session);
             if (state.heroAnimating.peek()) {
                 throw new IllegalStateException("Pause Motion did not stop hero animation");
+            }
+            float paused = state.heroPhase.peek();
+            clickMotionButton(host, session);
+            session.commit();
+            session.commit();
+            if (!state.heroAnimating.peek() || state.heroPhase.peek() == paused) {
+                throw new IllegalStateException("Resume Motion did not advance hero animation");
             }
         } finally {
             ui.setFrameClock(null);

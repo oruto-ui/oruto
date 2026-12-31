@@ -176,6 +176,33 @@ final class DesktopProductivityWidgetsTest {
             app.pressKey(ESCAPE, 0, null);
             assertFalse(drawer.isOpen());
         }
+        // VERTICAL_RL mirrors START/END horizontally just like RTL.
+        try (var app = host()) {
+            var body = ActionButtonWidget.of("Edit");
+            var drawer = DrawerWidget.of("Settings", body).extent(200);
+            var trigger = ActionButtonWidget.of("Open", drawer::open);
+            app.mount(StackWidget.create().children(trigger, drawer), Environment.empty()
+                    .with(Environment.WRITING_MODE, org.glavo.oruto.text.WritingMode.VERTICAL_RL));
+            app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Open")));
+            app.commit();
+            assertTrue(bounds(app, body).centerX() < 300);
+            drawer.close();
+            app.commit();
+            assertFalse(drawer.isOpen());
+        }
+        // Reduced motion keeps drawer open/close immediate with zero lingering exit state.
+        try (var app = host()) {
+            var body = ActionButtonWidget.of("Edit");
+            var drawer = DrawerWidget.of("Settings", body).extent(200);
+            app.mount(StackWidget.create().children(drawer),
+                    Environment.empty().with(Environment.REDUCED_MOTION, true));
+            drawer.open();
+            app.commit();
+            assertTrue(drawer.isOpen());
+            drawer.close();
+            app.commit();
+            assertFalse(drawer.isOpen());
+        }
         try (var app = host()) {
             var clicks = new AtomicInteger();
             var drawer = DrawerWidget.of("Settings", BoxWidget.create()).modal(false).extent(180);

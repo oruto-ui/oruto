@@ -43,6 +43,7 @@ final class GalleryTerminalTest {
                     host.drainPending();
                     platform.commit();
                     assertNull(platform.findByTestTag("terminal-native"));
+                    assertNull(platform.findByTestTag("terminal-demo"));
                     var view = terminal(runtime);
                     var shell = view.session();
                     assertTrue(shell.isAlive());
@@ -55,13 +56,68 @@ final class GalleryTerminalTest {
                             .anyMatch(e -> "terminal-progress-bar".equals(e.widget().testTag())));
                     platform.click(platform.requireByTestTag("terminal-chart"));
                     assertTrue(shell.snapshot().text().contains("CPU"));
-                    platform.click(platform.requireByTestTag("terminal-demo"));
+                    platform.click(platform.requireByTestTag("gallery.page.0"));
                     assertFalse(shell.isAlive());
                     assertFalse(view.isMounted());
-                    var next = terminal(runtime).session();
-                    assertNotSame(shell, next);
+                    assertNull(runtime.lastFailure());
+                }
+            });
+        }
+    }
+
+    /// Launches a provided local shell by default without displaying demo command chips.
+    @Test void launchesLocalShellByDefault() throws IOException {
+        var clock = new AtomicLong();
+        var launched = new TerminalSession[]{null};
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 5, () -> {
+                var shell = new DemoTerminalShell().command("localcheck", arg -> "LOCAL-OK");
+                launched[0] = new TerminalSession(shell);
+                return launched[0];
+            }, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    var bar = platform.requireByTestTag("gallery.platform.tabs");
+                    var tabs = platform.findAll(node -> node.role() == SemanticRole.TAB
+                            && node.widgetNodeId() == bar.widgetNodeId());
+                    platform.click(tabs.get(1));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(platform.findByTestTag("terminal-native"));
+                    assertNull(platform.findByTestTag("terminal-demo"));
+                    assertNull(platform.findByTestTag("terminal-progress"));
+                    assertNotNull(launched[0]);
+                    assertSame(launched[0], terminal(runtime).session());
+                    assertTrue(launched[0].isAlive());
                     platform.click(platform.requireByTestTag("gallery.page.0"));
-                    assertFalse(next.isAlive());
+                    assertFalse(launched[0].isAlive());
+                    assertNull(runtime.lastFailure());
+                }
+            });
+        }
+    }
+
+    /// Falls back transparently to the in-process demo shell when launcher startup fails.
+    @Test void failingLauncherFallsBackToDemoShell() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 5, () -> {
+                throw new IOException("PTY unavailable");
+            }, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    var bar = platform.requireByTestTag("gallery.platform.tabs");
+                    var tabs = platform.findAll(node -> node.role() == SemanticRole.TAB
+                            && node.widgetNodeId() == bar.widgetNodeId());
+                    platform.click(tabs.get(1));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(platform.findByTestTag("terminal-native"));
+                    assertNull(platform.findByTestTag("terminal-demo"));
+                    assertNotNull(platform.findByTestTag("terminal-progress"));
+                    assertTrue(terminal(runtime).session().snapshot().text().contains("Oruto Demo Shell"));
                     assertNull(runtime.lastFailure());
                 }
             });

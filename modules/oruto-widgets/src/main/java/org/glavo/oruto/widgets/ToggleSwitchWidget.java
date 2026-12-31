@@ -200,8 +200,16 @@ public final class ToggleSwitchWidget extends FormControl<ToggleSwitchWidget> im
     /// Whether the active skin animates the thumb via {@code compositionSubLayers} without frame ticks.
     public boolean usesIndependentComposition() {
         return isMounted()
+                && !dragging
                 && (skin() instanceof Skin || skin() instanceof IndependentCompositionSkin)
                 && theme().motion().tween().easing().toCompositionCurve() != null;
+    }
+
+    /// Returns the active normalized `[0, 1]` thumb trajectory at {@code nowNanos} for synchronized compositor tracks.
+    public ScalarMotion thumbMotion(long nowNanos) {
+        return thumbMotion.isActiveAt(nowNanos)
+                ? thumbMotion
+                : new ScalarMotion.Constant(thumbMotion.endpointValue());
     }
 
     /// Builds a compositor transform binding translating the thumb by {@code (dx, dy)} between states.
@@ -212,9 +220,7 @@ public final class ToggleSwitchWidget extends FormControl<ToggleSwitchWidget> im
     /// Builds a compositor transform binding translating and uniformly scaling the thumb between states.
     public CompositionBinding thumbCompositionBinding(float dx, float dy, float fromScale, float toScale,
                                                       float pivotX, float pivotY, long nowNanos) {
-        var active = thumbMotion.isActiveAt(nowNanos)
-                ? thumbMotion
-                : new ScalarMotion.Constant(thumbMotion.endpointValue());
+        var active = thumbMotion(nowNanos);
         var tx = scaleMotion(active, 0f, dx);
         var ty = scaleMotion(active, 0f, dy);
         var scale = fromScale == toScale

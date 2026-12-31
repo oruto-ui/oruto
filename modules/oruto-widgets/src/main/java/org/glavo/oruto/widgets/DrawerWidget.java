@@ -90,25 +90,27 @@ public final class DrawerWidget extends Component {
         return surface;
     }
 
-    /// Keeps the controls independent of the body scroll offset.
+    /// Keeps the controls independent of the body scroll offset while honoring vertical writing modes.
     private Widget panel() {
+        boolean vertical = environment().get(org.glavo.oruto.core.environment.Environment.WRITING_MODE).isVertical();
         var children = new ArrayList<Widget>();
         if (header) {
             var heading = FormFieldWidget.caption(environment(), () -> title);
             heading.style(s -> s.fontWeight(600).fontSize(15));
-            var row = FlexWidget.create(FlexDirection.ROW).crossAxisAlignment(CrossAxisAlignment.CENTER)
+            var row = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexLayoutData.grow(1).applyTo(heading),
                             IconButtonWidget.of(StandardIcon.CLOSE, "Close", this::close).size(ControlSize.S));
             children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(8)).child(row));
-            children.add(DividerWidget.horizontal());
+            children.add(vertical ? DividerWidget.vertical() : DividerWidget.horizontal());
         }
         var body = BoxWidget.create().style(s -> s.paddingInline(16).paddingBlock(16)).child(new ContentSlotWidget(content.get()));
-        children.add(FlexLayoutData.grow(1).applyTo(ScrollViewWidget.of(body).fitWidth(true)));
+        var scroller = vertical ? ScrollViewWidget.of(body).fitHeight(true) : ScrollViewWidget.of(body).fitWidth(true);
+        children.add(FlexLayoutData.grow(1).applyTo(scroller));
         if (footer != null) {
-            children.add(DividerWidget.horizontal());
+            children.add(vertical ? DividerWidget.vertical() : DividerWidget.horizontal());
             children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(10)).child(new ContentSlotWidget(footer)));
         }
-        var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var column = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
         var card = BoxWidget.create().child(column).style(s -> {
             s.borderWidth(1).bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())

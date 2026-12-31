@@ -18,6 +18,7 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.scene.composition.MotionOpacityTrack;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -191,6 +192,77 @@ final class Material3ControlSkinsTest {
                 assertNull(ui.lastFailure());
                 assertEquals(0, ui.activeTickers(), widget.toString());
             }
+        }
+    }
+
+    /// Confirms MD3 switch emits synchronized opacity tracks and smoothly interpolates track and thumb
+    /// colors both during compositor transitions and live pointer dragging.
+    @Test
+    void switchMorphsTrackThumbAndCheckmarkSmoothly() {
+        var checked = Signal.ofBoolean(false);
+        var toggle = ToggleSwitchWidget.controlled("", checked, checked::set);
+        try (var platform = HeadlessTestPlatform.create(new Size(64, 40), 1f, Color.WHITE)) {
+            var env = Material3Theme.light().environment();
+            platform.mount(toggle, env);
+            var startScene = Objects.requireNonNull(platform.runtime().lastScene());
+            assertEquals(0, platform.runtime().activeTickers());
+            int uncheckedThumbRGB = rgb(platform, 20, 20);
+
+            checked.set(true);
+            platform.commit();
+            assertTrue(toggle.checked());
+            assertEquals(0, platform.runtime().activeTickers());
+
+            long now = platform.nowNanos();
+            var layers = toggle.compositionSubLayers(
+                    new org.glavo.oruto.base.geometry.Rect(0f, 0f, 64f, 40f), 1f, now);
+            long opacityTracks = layers.stream()
+                    .filter(layer -> layer.binding().opacityTrack() instanceof MotionOpacityTrack)
+                    .count();
+            assertEquals(3, opacityTracks, "Expected opacity tracks for checked track, checked thumb, and checkmark");
+            assertTrue(Objects.requireNonNull(platform.runtime().lastScene()).hasCompositionTracks());
+
+            // Advance into the midpoint of the switch tween and verify thumb color is intermediate.
+            platform.advanceTime(Duration.ofMillis(75));
+            int midThumbRGB = rgb(platform, 30, 20);
+            settle(platform);
+            int checkedThumbRGB = rgb(platform, 40, 20);
+            assertNotEquals(uncheckedThumbRGB, checkedThumbRGB);
+            assertNotEquals(uncheckedThumbRGB, midThumbRGB, "Thumb must begin morphing smoothly at midpoint");
+            assertNotEquals(checkedThumbRGB, midThumbRGB, "Thumb must not snap immediately to final checked color");
+            assertNotNull(startScene);
+        }
+
+        // Live pointer drag interpolates track and thumb colors without spawning a UI jump.
+        var dragToggle = ToggleSwitchWidget.of("", false);
+        try (var platform = HeadlessTestPlatform.create(new Size(64, 40), 1f, Color.WHITE)) {
+            platform.mount(dragToggle, Material3Theme.light().environment());
+            int offTrack = rgb(platform, 44, 20);
+            var ui = platform.runtime();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.DOWN,
+                    20, 20, platform.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+            platform.commit();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.MOVE,
+                    30, 20, platform.nowNanos() + 16_000_000L, ui.surfaceGeneration(), ui.commitVersion()));
+            platform.commit();
+            assertTrue(dragToggle.isDragging());
+            int midTrack = rgb(platform, 44, 20);
+            assertNotEquals(offTrack, midTrack, "Dragging to midpoint must smoothly blend track fill");
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.UP,
+                    30, 20, platform.nowNanos() + 32_000_000L, ui.surfaceGeneration(), ui.commitVersion()));
+            settle(platform);
+        }
+    }
+
+    /// Reads one packed 0xRRGGBB pixel sample from a CPU-rendered frame.
+    private static int rgb(HeadlessTestPlatform platform, int x, int y) {
+        try (var pixels = platform.renderPixels(RESOURCES)) {
+            var seg = pixels.segment();
+            long off = pixels.rowOffset(y) + x * 4L;
+            int r = Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off));
+            int g = Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off + 1));
+            int b = Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off + 2));
+            return (r << 16) | (g << 8) | b;
         }
     }
 

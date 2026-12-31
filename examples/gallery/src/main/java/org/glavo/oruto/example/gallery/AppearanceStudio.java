@@ -15,6 +15,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FitAxes;
 import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.core.widgets.ViewThatFits;
 import org.glavo.oruto.theme.ControlSize;
@@ -54,11 +55,14 @@ final class AppearanceStudio {
             return button;
         };
         var wrappedTrigger = Tooltip.of(trigger, m.appearanceStudio()).placement(placement);
-        return Popover.controlled(open, open::set, wrappedTrigger,
+        var popoverPlacement = state.verticalRl() ? PopoverPlacement.START
+                : state.vertical() ? PopoverPlacement.END : PopoverPlacement.BOTTOM_END;
+        var popover = Popover.controlled(open, open::set, wrappedTrigger,
                 () -> content(state, followSystem, picker))
-                .placement(PopoverPlacement.BOTTOM_END)
-                .maxWidth(330f)
+                .placement(popoverPlacement)
+                .maxWidth(state.vertical() ? 560f : 330f)
                 .padding(14f, 14f);
+        return state.vertical() ? popover.maxHeight(440f) : popover;
     }
 
     /// Constructs the popover controls lazily when opened.
@@ -174,19 +178,20 @@ final class AppearanceStudio {
         rows.add(appearances);
         rows.add(followToggle);
         rows.add(packOptions);
-        rows.add(GalleryComponents.divider(false));
+        rows.add(GalleryComponents.divider(state.vertical()));
         rows.add(GalleryComponents.fieldLabel(state.theme, m.menuDensity()));
         rows.add(densities);
         if (state.isChinese()) {
             rows.add(ToggleSwitch.controlled(m.menuChineseVertical(), state.chineseVertical,
                     state::setChineseVertical));
         }
-        rows.add(GalleryComponents.divider(false));
+        rows.add(GalleryComponents.divider(state.vertical()));
         rows.add(GalleryComponents.fieldLabel(state.theme, m.menuLanguage()));
         rows.add(langRow);
         rows.add(GalleryComponents.fieldLabel(state.theme, m.tyUiFont()));
         rows.add(() -> fontTrigger);
-        return Flex.block(rows).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var body = Flex.block(rows).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        return state.vertical() ? ScrollView.horizontal(body) : body;
     }
 
     /// Creates one quick-switch locale tag inside the Appearance Studio popover.

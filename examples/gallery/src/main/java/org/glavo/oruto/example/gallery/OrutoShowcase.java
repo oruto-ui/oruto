@@ -155,17 +155,31 @@ public final class OrutoShowcase {
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
             showWindow(host, preview, exportPDF, previewPage, previewTab, previewWidth, previewHeight,
                     previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig, tracker, fonts,
-                    null, enableLocalTerminal);
+                    null, enableLocalTerminal, null);
         }
     }
 
     /// Runs a synchronous driver against a mounted gallery with bundled assets and no native window.
     public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UIRuntime, SceneRenderResources> driver)
             throws IOException {
+        runHeadless(host, page, null, driver);
+    }
+
+    /// Launches a terminal session for headless gallery tests without spawning native OS shells.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface TerminalLauncher {
+        /// Starts a terminal session or throws when unavailable.
+        org.glavo.oruto.terminal.TerminalSession launch() throws IOException;
+    }
+
+    /// Runs a synchronous headless gallery with an optional custom terminal session launcher.
+    public static void runHeadless(VirtualOutputHost host, int page, @Nullable TerminalLauncher terminalLauncher,
+                                   BiConsumer<UIRuntime, SceneRenderResources> driver) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker)) {
             showWindow(host, null, null, page, 0, 1240, 820, null, null, "cpu", "raster", true, false,
-                    null, tracker, fonts, Objects.requireNonNull(driver), false);
+                    null, tracker, fonts, Objects.requireNonNull(driver), false, terminalLauncher);
         }
     }
 
@@ -177,7 +191,8 @@ public final class OrutoShowcase {
                                    @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts,
                                    @Nullable BiConsumer<UIRuntime, SceneRenderResources> driver,
-                                   boolean enableLocalTerminal) throws IOException {
+                                   boolean enableLocalTerminal,
+                                   @Nullable TerminalLauncher testTerminal) throws IOException {
         var windowSize = new Size(Math.max(320, previewWidth), Math.max(240, previewHeight));
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", windowSize, true, true);
         var window = host.createWindow(galleryDescriptor);
@@ -216,7 +231,9 @@ public final class OrutoShowcase {
                         : window.queryCapability(NativeHandleCapability.class), remote, webMode);
         @Nullable var server = host instanceof WebPlatformHost web ? web.config() : null;
         boolean desktop = !browser && window.queryCapability(NativeHandleCapability.class) != null;
-        @Nullable var launcher = state.interactive && (server != null || mirrorConfig != null || desktop)
+        @Nullable TerminalPage.Launcher launcher = testTerminal != null
+                ? testTerminal::launch
+                : state.interactive && (server != null || mirrorConfig != null || desktop)
                 ? OrutoGalleryMain.nativeShell(server, mirrorConfig, enableLocalTerminal) : null;
         var app = new OrutoShowcase(state, utility, presenter, available, remote != null, launcher);
         var owner = new AtomicReference<@Nullable WindowHostSession>();
@@ -514,7 +531,22 @@ public final class OrutoShowcase {
         @Nullable var hitEntry = hits == null ? null : hits.entry(owner, null);
         var bounds = hitEntry != null ? hitEntry.worldBounds()
                 : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
-        var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
+        var writingMode = owner.environment().get(Environment.WRITING_MODE);
+        boolean vertical = writingMode.isVertical();
+        var popupSize = vertical ? new Size(460, 380) : new Size(360, 408);
+        PopupAnchor anchor;
+        if (vertical) {
+            @Nullable var lastScene = session.runtime().lastScene();
+            float viewportW = lastScene == null ? 1280f : lastScene.viewportSize().width();
+            float gap = 6f;
+            float targetX = writingMode == org.glavo.oruto.text.WritingMode.VERTICAL_RL
+                    ? (bounds.x() - gap - popupSize.width() >= 0f ? bounds.x() - gap - popupSize.width() : bounds.maxX() + gap)
+                    : (bounds.maxX() + gap + popupSize.width() <= viewportW ? bounds.maxX() + gap : bounds.x() - gap - popupSize.width());
+            anchor = new PopupAnchor(new org.glavo.oruto.base.geometry.Rect(Math.max(0f, targetX), bounds.y(), 0f, 0f),
+                    new Point(0, 0), PopupFlipRule.FLIP_BOTH);
+        } else {
+            anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
+        }
         Consumer<String> onLoaded = switch (mode) {
             case UI -> state::selectUIFont;
             case EDITOR -> state.editorFontFamily::set;
@@ -529,7 +561,7 @@ public final class OrutoShowcase {
                 () -> host.eventLoop().post(() -> {
                     if (activeFontPicker.peek() == owner) activeFontPicker.set(null);
                 }));
-        var opened = session.openPopup(anchor, new Size(360, 408), view.root());
+        var opened = session.openPopup(anchor, popupSize, view.root());
         popup = opened;
         activeFontPicker.set(owner);
         opened.runtime().runEventBatch(() -> {

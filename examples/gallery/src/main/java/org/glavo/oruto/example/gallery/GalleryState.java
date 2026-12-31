@@ -362,6 +362,8 @@ final class GalleryState {
     final Signal<Integer> platformTab = Signal.of(PLATFORM_TAB_WEBVIEW);
     /// Whether the compact navigation drawer is currently open.
     final BooleanSignal navDrawerOpen = Signal.ofBoolean(false);
+    /// Whether the desktop wide sidebar rail is currently expanded.
+    final BooleanSignal sidebarExpanded = Signal.ofBoolean(true);
     /// Effective renderer identifier reflecting active device or fallback.
     final Signal<String> backendId = Signal.of("cpu");
     /// Optional physical GPU adapter index disambiguating same-backend multi-GPU choices.
@@ -392,7 +394,7 @@ final class GalleryState {
     // --- Overview Hero Animation ---
 
     /// Whether the Overview ambient hero canvas is animating at 60 Hz.
-    final Signal<Boolean> heroAnimating = Signal.of(false);
+    final Signal<Boolean> heroAnimating = Signal.of(true);
     /// Phase angle in radians driving the Overview ambient wave bars.
     final FloatSignal heroPhase = Signal.ofFloat(0f);
 

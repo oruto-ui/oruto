@@ -23,10 +23,10 @@ import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.example.gallery.GalleryComponents.*;
 
-/// An offline terminal lab with an optional host shell supplied by the JVM launcher.
+/// Terminal workspace launching the host shell by default with transparent fallback to the demo shell.
 @NotNullByDefault
 final class TerminalPage extends Component {
-    /// Host service invoked only by the explicit native shell command.
+    /// Host service invoked automatically when starting the terminal workspace.
     @FunctionalInterface
     @NotNullByDefault
     interface Launcher {
@@ -47,7 +47,7 @@ final class TerminalPage extends Component {
     /// Palette selection survives a guest replacement.
     private final Signal<TerminalColorScheme> colors = Signal.of(TerminalColorScheme.DARK);
 
-    /// The default guest uses no host services.
+    /// Uses the host shell launcher when provided, falling back to the in-process demo shell.
     TerminalPage(GalleryState state, @Nullable Launcher launcher) {
         this.state = state;
         this.launcher = launcher;
@@ -58,11 +58,16 @@ final class TerminalPage extends Component {
         return new Guest(new TerminalSession(new DemoTerminalShell()), false);
     }
 
-    /// Consecutive commands in a single input batch can replace a guest before a view owns it.
-    private void select(Signal<Guest> guests, Guest next) {
-        closePending();
-        pending = next.session();
-        guests.set(next);
+    /// Attempts to start the host shell when enabled, falling back cleanly to the in-process demo shell.
+    private Guest initialGuest() {
+        if (launcher != null) {
+            try {
+                return new Guest(launcher.launch(), true);
+            } catch (IOException | RuntimeException ignored) {
+                // Fall back seamlessly to the portable in-process demonstration shell.
+            }
+        }
+        return demo();
     }
 
     /// Closes any guest that never reached a view mount.
@@ -71,27 +76,13 @@ final class TerminalPage extends Component {
         pending = null;
     }
 
-    /// Replaces only the terminal workspace when restarting a guest.
+    /// Launches the default guest and presents the terminal workspace without mode-switch chrome.
     @Override protected Widget build(BuildContext cx) {
-        var m = state.messages();
-        var guest = Signal.of(demo());
+        Guest initial = initialGuest();
+        pending = initial.session();
+        var guest = Signal.of(initial);
         cx.scope().onDispose(this::closePending);
-        var restart = command(m.termDemo(), "demo", () -> select(guest, demo()));
-        var controls = row();
-        if (launcher != null) {
-            var launch = command(m.termNative(), "native", () -> {
-                try {
-                    select(guest, new Guest(launcher.launch(), true));
-                } catch (IOException | UnsupportedOperationException failure) {
-                    state.notifyUser(m.termStartFailed() + " · " + failure.getMessage());
-                }
-            });
-            controls = controls.children(restart, launch);
-        } else {
-            controls = controls.children(restart);
-        }
-        var panel = Switch.of(guest, this::workspace);
-        return Box.of(column().children(controls, Flex.grow(1f, panel)))
+        return Box.of(Switch.of(guest, this::workspace))
                 .paddingBlock(10f)
                 .materialize();
     }

@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import java.util.List;
 import org.glavo.oruto.app.AppPresenter;
 import org.glavo.oruto.spi.gpu.GPUAdapterInfo;
 import org.jetbrains.annotations.*;
@@ -37,5 +38,27 @@ public record BackendOption(String id, String label, boolean gpu, @Nullable GPUA
             return adapter == null ? base : new BackendOption(base.id(), base.label(), base.gpu(), adapter);
         }
         return ofAdapter(adapter);
+    }
+
+    /// Resolves the single active option matching both backend ID and optional physical adapter index.
+    public static @Nullable BackendOption resolveActive(
+            List<BackendOption> choices, String activeId, @Nullable Integer activeAdapterIndex) {
+        if (activeAdapterIndex != null) {
+            for (var option : choices) {
+                if (option.id().equalsIgnoreCase(activeId)
+                        && option.adapter() != null
+                        && option.adapter().adapterIndex() == activeAdapterIndex) {
+                    return option;
+                }
+            }
+        }
+        @Nullable BackendOption firstIdMatch = null;
+        for (var option : choices) {
+            if (option.id().equalsIgnoreCase(activeId)) {
+                if (option.adapter() == null) return option;
+                if (firstIdMatch == null) firstIdMatch = option;
+            }
+        }
+        return firstIdMatch;
     }
 }

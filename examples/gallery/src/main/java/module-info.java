@@ -35,6 +35,6 @@ module org.glavo.oruto.example.gallery {
 
     requires org.glavo.oruto.webview;
     requires org.glavo.oruto.media;
-    requires org.glavo.oruto.terminal;
+    requires transitive org.glavo.oruto.terminal;
     requires static org.glavo.oruto.media.mpv;
 }

@@ -216,13 +216,14 @@ final class GalleryRedesignTest {
 
     /// Collapses the persistent sidebar rail into a compact drawer below 900px physical width.
     @Test void responsiveDrawerCollapsesAndNavigates() throws IOException {
-        var clock = new AtomicLong();
-        try (var host = new VirtualOutputHost(clock::get, 1)) {
+        var clock = new java.util.concurrent.atomic.AtomicReference<java.util.function.LongSupplier>(() -> 0L);
+        try (var host = new VirtualOutputHost(() -> clock.get().getAsLong(), 1)) {
             OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    clock.set(platform::nowNanos);
                     host.drainPending();
                     platform.commit();
-                    assertNull(platform.findByTestTag("gallery.navToggle"));
+                    assertNotNull(platform.findByTestTag("gallery.navToggle"));
                     assertNotNull(platform.findByTestTag("gallery.page.0"));
 
                     platform.runtime().configureViewport(new Size(640f, 820f), 1f, Color.WHITE);
@@ -237,12 +238,16 @@ final class GalleryRedesignTest {
                     host.drainPending();
                     platform.commit();
                     platform.advanceTime(Duration.ofMillis(400));
+                    host.drainPending();
+                    platform.commit();
 
                     var designLink = platform.requireByTestTag("gallery.page.1");
                     platform.click(designLink);
                     host.drainPending();
                     platform.commit();
                     platform.advanceTime(Duration.ofMillis(400));
+                    host.drainPending();
+                    platform.commit();
                     assertNull(runtime.lastFailure());
                     assertNotNull(platform.findByTestTag("gallery.design.tabs"));
                     // Drawer closes automatically after navigation.
@@ -454,6 +459,124 @@ final class GalleryRedesignTest {
         return max;
     }
 
+    /// Verifies wide-mode sidebar collapse/expand and room switching run cleanly without failures.
+    @Test void wideSidebarTogglesAndPageSwitchTransitions() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    runtime.configureViewport(new Size(1240f, 820f), 1f, Color.WHITE);
+                    host.drainPending();
+                    platform.commit();
+
+                    float expandedScrollX = platform.requireByTestTag("gallery.workspaceScroll").bounds().x();
+                    float expandedX = platform.requireByTestTag("gallery.overview.font").bounds().x();
+                    platform.click(platform.requireByTestTag("gallery.navToggle"));
+                    for (int i = 0; i < 30; i++) platform.advanceTime(Duration.ofMillis(20));
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+                    float collapsedScrollX = platform.requireByTestTag("gallery.workspaceScroll").bounds().x();
+                    float collapsedX = platform.requireByTestTag("gallery.overview.font").bounds().x();
+                    assertEquals(220f, expandedScrollX, 2f);
+                    assertEquals(0f, collapsedScrollX, 2f);
+                    assertTrue(collapsedX < expandedX,
+                            "Collapsing wide sidebar should shift workspace left: " + expandedX + " -> " + collapsedX);
+                    assertNull(platform.findByTestTag("gallery.page.0"));
+
+                    // Expand again and confirm the rail returns.
+                    platform.click(platform.requireByTestTag("gallery.navToggle"));
+                    for (int i = 0; i < 30; i++) platform.advanceTime(Duration.ofMillis(20));
+                    host.drainPending();
+                    platform.commit();
+                    assertNotNull(platform.findByTestTag("gallery.page.0"));
+
+                    // Room switching uses PresenceTransition fade/slide cleanly.
+                    platform.click(platform.requireByTestTag("gallery.page.1"));
+                    for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
+                    host.drainPending();
+                    platform.commit();
+                    assertNotNull(platform.findByTestTag("gallery.design.tabs"));
+                    assertNull(runtime.lastFailure());
+                }
+            });
+        }
+    }
+
+    /// Verifies vertical writing modes (VERTICAL_RL Chinese and VERTICAL_LR Mongolian) render
+    /// FontPicker triggers, AppearanceStudio popover, and rooms without failures or clipped axes.
+    @Test void verticalModeFontPickerAndAppearanceStudio() throws IOException {
+        var previous = Locale.getDefault(Locale.Category.DISPLAY);
+        for (var locale : List.of(Locale.SIMPLIFIED_CHINESE, Locale.forLanguageTag("mn-Mong"))) {
+            Locale.setDefault(Locale.Category.DISPLAY, locale);
+            try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
+                OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                    try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                        host.drainPending();
+                        platform.commit();
+                        if (locale.equals(Locale.SIMPLIFIED_CHINESE)) {
+                            platform.click(platform.requireByTestTag("gallery.appearanceStudio"));
+                            host.drainPending();
+                            platform.commit();
+                            // Enable Chinese vertical mode toggle if present inside AppearanceStudio.
+                            var toggle = platform.findAll(n -> n.role() == SemanticRole.SWITCH).stream()
+                                    .filter(n -> n.name().contains("竖") || n.name().contains("Vertical"))
+                                    .findFirst();
+                            if (toggle.isPresent()) {
+                                platform.click(toggle.get());
+                                host.drainPending();
+                                platform.commit();
+                            }
+                            assertNull(runtime.lastFailure());
+                            // Dismiss the popover via Escape after live orientation switch.
+                            platform.pressKey(org.glavo.oruto.core.input.PhysicalKey.ESCAPE, 0, null);
+                            host.drainPending();
+                            platform.commit();
+                        } else {
+                            // Mongolian defaults to VERTICAL_LR; verify vertical FontPicker trigger geometry.
+                            var fontTrigger = platform.requireByTestTag("gallery.overview.font").bounds();
+                            assertTrue(fontTrigger.height() > fontTrigger.width(),
+                                    "Expected vertical FontPicker trigger height > width, got " + fontTrigger);
+                            platform.click(platform.requireByTestTag("gallery.appearanceStudio"));
+                            host.drainPending();
+                            platform.commit();
+                            assertNull(runtime.lastFailure());
+                            platform.click(platform.requireByTestTag("gallery.appearanceStudio"));
+                            host.drainPending();
+                            platform.commit();
+                        }
+                        var page2 = platform.requireByTestTag("gallery.page.2");
+                        assertNotNull(page2);
+                        platform.click(page2);
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure());
+                    }
+                });
+            }
+        }
+        Locale.setDefault(Locale.Category.DISPLAY, previous);
+    }
+
+    /// Verifies multi-GPU backend options match strictly by both backend ID and adapter index.
+    @Test void rendererMenuChecksOnlyActiveAdapter() {
+        var gpu0 = new org.glavo.oruto.spi.gpu.GPUAdapterInfo("vulkan",
+                org.glavo.oruto.spi.gpu.GPUBackendKind.VULKAN, 0, "GPU A",
+                0x10DE, 0x0001, org.glavo.oruto.spi.gpu.GPUAdapterKind.DISCRETE, 0L, null, true);
+        var gpu1 = new org.glavo.oruto.spi.gpu.GPUAdapterInfo("vulkan",
+                org.glavo.oruto.spi.gpu.GPUBackendKind.VULKAN, 1, "GPU B",
+                0x1002, 0x0002, org.glavo.oruto.spi.gpu.GPUAdapterKind.INTEGRATED, 0L, null, false);
+        var opt0 = org.glavo.oruto.example.gallery.BackendOption.ofAdapter(gpu0);
+        var opt1 = org.glavo.oruto.example.gallery.BackendOption.ofAdapter(gpu1);
+        var cpu = org.glavo.oruto.example.gallery.BackendOption.of("cpu");
+        var choices = List.of(opt0, opt1, cpu);
+
+        assertSame(opt0, org.glavo.oruto.example.gallery.BackendOption.resolveActive(choices, "vulkan", 0));
+        assertSame(opt1, org.glavo.oruto.example.gallery.BackendOption.resolveActive(choices, "vulkan", 1));
+        assertSame(cpu, org.glavo.oruto.example.gallery.BackendOption.resolveActive(choices, "cpu", null));
+        assertSame(opt0, org.glavo.oruto.example.gallery.BackendOption.resolveActive(choices, "vulkan", null));
+    }
+
     /// Keeps wide-rail navigation active on 1240x820 desktop windows under Traditional Mongolian (VERTICAL_LR).
     @Test void verticalMongolianStaysWideRail() throws IOException {
         var previous = Locale.getDefault(Locale.Category.DISPLAY);
@@ -467,7 +590,7 @@ final class GalleryRedesignTest {
                         platform.commit();
                         host.drainPending();
                         platform.commit();
-                        assertNull(platform.findByTestTag("gallery.navToggle"));
+                        assertNotNull(platform.findByTestTag("gallery.navToggle"));
                         assertNotNull(platform.findByTestTag("gallery.page.0"));
                         assertNull(runtime.lastFailure());
                     }
