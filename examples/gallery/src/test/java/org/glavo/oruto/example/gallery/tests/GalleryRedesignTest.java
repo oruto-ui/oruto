@@ -91,7 +91,7 @@ final class GalleryRedesignTest {
                         assertNull(runtime.lastFailure());
                         var selector = platform.requireByTestTag("gallery.overview.themePack");
                         var packs = selector.bounds();
-                        assertEquals(width <= 480 ? 0 : 3, platform.findAll(n -> n.role() == SemanticRole.RADIO
+                        assertEquals(width <= 480 ? 0 : 4, platform.findAll(n -> n.role() == SemanticRole.RADIO
                                 && n.widgetNodeId() == selector.widgetNodeId()).size());
                         var font = platform.requireByTestTag("gallery.overview.font").bounds();
                         var language = platform.requireByTestTag("gallery.overview.language").bounds();
@@ -127,8 +127,8 @@ final class GalleryRedesignTest {
         var group = platform.requireByTestTag("gallery.overview.themePack");
         var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
                 && n.widgetNodeId() == group.widgetNodeId());
-        assertEquals(3, options.size());
-        platform.click(options.getLast());
+        assertEquals(4, options.size());
+        platform.click(options.get(2));
         for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
     }
 

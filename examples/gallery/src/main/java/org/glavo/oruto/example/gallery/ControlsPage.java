@@ -6,15 +6,23 @@ import org.glavo.oruto.core.widgets.WrapWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.FloatSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.SwitchWidget;
+import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.control.RangeSlider;
+import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
+import org.glavo.oruto.core.widgets.Show;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
@@ -33,6 +41,10 @@ import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.BreadcrumbWidget;
 import org.glavo.oruto.widgets.BreadcrumbItem;
+import org.glavo.oruto.widgets.ButtonMatrix;
+import org.glavo.oruto.widgets.ButtonMatrixCell;
+import org.glavo.oruto.widgets.ButtonMatrixRow;
+import org.glavo.oruto.widgets.ButtonMatrixStyle;
 import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ColorPickerWidget;
@@ -66,12 +78,21 @@ import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.TagGroupWidget;
 import org.glavo.oruto.widgets.editor.TextAreaWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
+import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.core.toast.ToastRequest;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.glavo.oruto.widgets.osk.OSKKeyboard;
+import org.glavo.oruto.widgets.osk.OSKLayouts;
+import org.glavo.oruto.theme.fluent2.Fluent2Surface;
+import org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Expander;
+import org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar;
+import org.glavo.oruto.theme.fluent2.component.Fluent2SettingsCard;
+import java.util.Set;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -144,7 +165,8 @@ final class ControlsPage {
                                                         buttonsCard(state),
                                                         overlaysCard(state, overlays.drawer()::open, overlays.preview()::open)).gap(16f),
                                                 feedbackCard(state),
-                                                workspace(m)))),
+                                                workspace(m),
+                                                matrixAndOSKCard(state)))),
                 TabItem.of(GalleryState.DESIGN_TAB_TOKENS, m.ctTabTokens(),
                         () -> BoxWidget.create().style(s -> s.paddingBlock(12f)).child(
                                 FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -193,27 +215,23 @@ final class ControlsPage {
                                 GalleryComponents.fieldLabel(m.m3Contrast()), contrast, motion);
             }
             if (pack == GalleryState.ThemePack.FLUENT2) {
-                var showcase = org.glavo.oruto.theme.fluent2.Fluent2Surface.of(
-                        org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind.ACRYLIC_DEFAULT,
-                        () -> FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                .children(
-                                        org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar.of(
-                                                org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar.Severity.INFORMATIONAL,
-                                                "Fluent 2", "Reactive Acrylic surface with automatic fallback")
-                                                .materialize(),
-                                        org.glavo.oruto.theme.fluent2.component.Fluent2SettingsCard.of("System appearance")
-                                                .description("Adapts contrast, density, and transparency live")
-                                                .icon(StandardIcon.EYE)
-                                                .onClick(() -> {})
-                                                .materialize(),
-                                        org.glavo.oruto.theme.fluent2.component.Fluent2Expander.of(
-                                                "Elevation & Materials",
-                                                org.glavo.oruto.core.widgets.Text.of("1px top-light gradient borders and 2dp bottom Accent focus bars"))
-                                                .icon(StandardIcon.INFO)
-                                                .materialize()))
-                        .padding(10f)
-                        .materialize();
-                return showcase;
+                return Fluent2Surface.of(
+                        Fluent2SurfaceKind.ACRYLIC_DEFAULT,
+                        Flex.column(
+                                Fluent2InfoBar.of(
+                                        Fluent2InfoBar.Severity.INFORMATIONAL,
+                                        "Fluent 2", "Reactive Acrylic surface with automatic fallback"),
+                                Fluent2SettingsCard.of("System appearance")
+                                        .description("Adapts contrast, density, and transparency live")
+                                        .icon(StandardIcon.EYE)
+                                        .onClick(() -> {}),
+                                Fluent2Expander.of(
+                                        "Elevation & Materials",
+                                        Text.of("1px top-light gradient borders and 2dp bottom Accent focus bars"))
+                                        .icon(StandardIcon.INFO))
+                                .gap(8f)
+                                .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                        .padding(10f);
             }
             var appearance = ComboBoxWidget.controlled(List.of(Spectrum2Appearance.values()),
                     value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);
@@ -592,6 +610,119 @@ final class ControlsPage {
         });
         return GalleryComponents.surfaceCard(FlexWidget.create(FlexDirection.BLOCK).gap(12)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(pickers, tabs));
+    }
+
+    /// Showcases declarative {@link ButtonMatrix} variants (separated/connected, single/multi-select,
+    /// hold-to-repeat) and the optional non-focus-stealing {@link OSKKeyboard}.
+    private static Widget matrixAndOSKCard(GalleryState state) {
+        return GalleryComponents.surfaceCard(new MatrixAndOSKView(state).materialize());
+    }
+
+    /// Declarative showcase view for {@link ButtonMatrix} and {@link OSKKeyboard}.
+    @NotNullByDefault
+    private record MatrixAndOSKView(GalleryState state) implements View {
+        @Override
+        public WidgetSource build(BuildContext cx) {
+            var selectedTool = Signal.<@Nullable String>of("select");
+            var activeFormats = Signal.of(Set.of("bold"));
+            var repeatCount = Signal.ofInt(10);
+            var showOSK = Signal.ofBoolean(false);
+            var oskText = Signal.of("Tap keys below");
+            var targetRef = new @Nullable TextInputClient[1];
+
+            var toolMatrix = ButtonMatrix.singleSelect(
+                    List.of(ButtonMatrixRow.of(
+                            ButtonMatrixCell.of("select", "Select"),
+                            ButtonMatrixCell.of("pen", "Pen"),
+                            ButtonMatrixCell.of("crop", "Crop"))),
+                    selectedTool,
+                    id -> {
+                        selectedTool.set(id);
+                        report(state, "Tool: " + (id == null ? "none" : id));
+                    })
+                    .style(ButtonMatrixStyle.SEPARATED)
+                    .size(ControlSize.S);
+
+            var formatMatrix = ButtonMatrix.multiSelect(
+                    List.of(ButtonMatrixRow.of(
+                            ButtonMatrixCell.of("bold", "B"),
+                            ButtonMatrixCell.of("italic", "I"),
+                            ButtonMatrixCell.of("underline", "U"),
+                            ButtonMatrixCell.of("strike", "S"))),
+                    activeFormats,
+                    next -> {
+                        activeFormats.set(next);
+                        report(state, "Format: " + next);
+                    })
+                    .style(ButtonMatrixStyle.CONNECTED)
+                    .size(ControlSize.S);
+
+            var stepperMatrix = ButtonMatrix.of(
+                    ButtonMatrixRow.of(
+                            ButtonMatrixCell.of("dec", "−").repeatable(true),
+                            ButtonMatrixCell.of("reset", "0"),
+                            ButtonMatrixCell.of("inc", "+").repeatable(true).variant(ControlVariant.ACCENT)))
+                    .style(ButtonMatrixStyle.CONNECTED)
+                    .size(ControlSize.S)
+                    .onActivate(id -> {
+                        int next = switch (id) {
+                            case "dec" -> repeatCount.peek() - 1;
+                            case "inc" -> repeatCount.peek() + 1;
+                            default -> 0;
+                        };
+                        repeatCount.set(next);
+                        report(state, "Counter: " + next);
+                    });
+
+            var matrices = Flex.row(
+                    Flex.column(Text.of("Separated · Single").fontSize(12f).fontWeight(600), toolMatrix).gap(6f),
+                    Flex.column(Text.of("Connected · Multi").fontSize(12f).fontWeight(600), formatMatrix).gap(6f),
+                    Flex.column(
+                            Text.of(Signal.computed(() -> "Hold-to-repeat (" + repeatCount.get() + ")"))
+                                    .fontSize(12f).fontWeight(600),
+                            stepperMatrix)
+                            .gap(6f))
+                    .gap(16f)
+                    .crossAxisAlignment(CrossAxisAlignment.START);
+
+            var oskToggle = ToggleSwitch.controlled("Show On-Screen Keyboard", showOSK, showOSK::set);
+            var oskSection = Show.when(showOSK, () -> Flex.column(
+                    new OSKTargetInputSpec(oskText, targetRef),
+                    new OSKKeyboardSpec(() -> targetRef[0], () -> showOSK.set(false)))
+                    .gap(8f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH));
+
+            return Flex.column(
+                    Text.of("ButtonMatrix & On-Screen Keyboard").fontSize(15f).fontWeight(600),
+                    matrices,
+                    oskToggle,
+                    oskSection)
+                    .gap(12f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        }
+    }
+
+    /// Leaf spec hosting a controlled {@link TextFieldWidget} exposing its {@link TextInputClient} to {@link OSKKeyboard}.
+    @NotNullByDefault
+    private record OSKTargetInputSpec(Signal<String> text, @Nullable TextInputClient[] targetRef) implements WidgetSpec {
+        @Override
+        public Widget materialize() {
+            var field = TextFieldWidget.controlled(text, text::set).placeholder("Focus or tap on-screen keys");
+            targetRef[0] = field.input();
+            return field;
+        }
+    }
+
+    /// Leaf spec wrapping the optional pure-Java {@link OSKKeyboard}.
+    @NotNullByDefault
+    private record OSKKeyboardSpec(
+            java.util.function.Supplier<@Nullable TextInputClient> targetResolver,
+            Runnable onDismiss
+    ) implements WidgetSpec {
+        @Override
+        public Widget materialize() {
+            return new OSKKeyboard(targetResolver, OSKLayouts.qwerty()).onDismiss(onDismiss);
+        }
     }
 
     /// Showcases ColorPicker, single/range DatePicker, Avatar/AvatarGroup, Skeleton, and EmptyState.

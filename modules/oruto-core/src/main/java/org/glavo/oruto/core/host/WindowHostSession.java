@@ -881,6 +881,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     }
     /// Publishes the latest connected controller snapshot to reactive observers.
     void syncConnectedControllers() {
+        // Initial HID attach callbacks can fire synchronously before mirrorCoordinator is constructed.
+        if (mirrorCoordinator == null) return;
         var next = mirrorCoordinator.connectedControllers();
         if (!connectedControllersSignal.peek().equals(next)) {
             connectedControllersSignal.set(next);

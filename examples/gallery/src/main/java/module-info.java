@@ -12,6 +12,7 @@ module org.glavo.oruto.example.gallery {
     requires org.glavo.oruto.widgets.svg;
     requires org.glavo.oruto.widgets.collection;
     requires org.glavo.oruto.widgets.editor;
+    requires org.glavo.oruto.widgets.osk;
     requires org.glavo.oruto.theme.spectrum2;
     requires org.glavo.oruto.theme.material3;
     requires org.glavo.oruto.theme.fluent2;

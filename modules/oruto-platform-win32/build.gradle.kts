@@ -24,6 +24,7 @@ val galleryRuntimeDeps = listOf(
     ":oruto-widgets-svg",
     ":oruto-widgets-collection",
     ":oruto-widgets-editor",
+    ":oruto-widgets-osk",
     ":oruto-i18n",
     ":oruto-theme-spectrum2",
     ":oruto-theme-material3",
