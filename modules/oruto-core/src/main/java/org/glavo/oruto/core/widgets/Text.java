@@ -75,6 +75,8 @@ public final class Text extends AbstractWidgetSpec<Text> {
     private final @Nullable FontFallbackChain fonts;
     /// Optional paragraph formatting and CJK micro-typography.
     private final @Nullable ParagraphFormat paragraphFormat;
+    /// Optional compositor-driven single-line marquee configuration.
+    private final @Nullable TextMarqueeConfig marquee;
 
     /// Full immutable constructor.
     private Text(
@@ -99,7 +101,8 @@ public final class Text extends AbstractWidgetSpec<Text> {
             @Nullable FontSynthesis fontSynthesis,
             @Nullable @Unmodifiable List<FontFeature> fontFeatures,
             @Nullable FontFallbackChain fonts,
-            @Nullable ParagraphFormat paragraphFormat
+            @Nullable ParagraphFormat paragraphFormat,
+            @Nullable TextMarqueeConfig marquee
     ) {
         super(modifiers);
         this.text = text;
@@ -123,6 +126,38 @@ public final class Text extends AbstractWidgetSpec<Text> {
         this.fontFeatures = fontFeatures;
         this.fonts = fonts;
         this.paragraphFormat = paragraphFormat;
+        this.marquee = marquee;
+    }
+
+    /// Backwards-compatible internal constructor keeping {@code marquee = null}.
+    private Text(
+            WidgetModifiers modifiers,
+            String text,
+            @Nullable ReadableSignal<String> textSignal,
+            @Nullable FloatProp fontSize,
+            @Nullable FloatProp fontWeight,
+            @Nullable Prop<Color> color,
+            @Nullable @Unmodifiable List<String> fontFamilies,
+            @Nullable FontSlant fontSlant,
+            @Nullable TextAlign textAlign,
+            @Nullable Integer maxLines,
+            @Nullable TextOverflow overflow,
+            @Nullable Float lineHeightMultiplier,
+            @Nullable Boolean selectable,
+            @Nullable Boolean textScaleAware,
+            @Nullable Float wordSpacing,
+            @Nullable Float letterSpacing,
+            @Nullable TextDecoration decoration,
+            @Nullable Hyphens hyphens,
+            @Nullable FontSynthesis fontSynthesis,
+            @Nullable @Unmodifiable List<FontFeature> fontFeatures,
+            @Nullable FontFallbackChain fonts,
+            @Nullable ParagraphFormat paragraphFormat
+    ) {
+        this(modifiers, text, textSignal, fontSize, fontWeight, color, fontFamilies, fontSlant,
+                textAlign, maxLines, overflow, lineHeightMultiplier, selectable, textScaleAware,
+                wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis, fontFeatures,
+                fonts, paragraphFormat, null);
     }
 
     /// Creates a static text specification (zero reactive subscriptions).
@@ -144,7 +179,20 @@ public final class Text extends AbstractWidgetSpec<Text> {
         return new Text(next, text, textSignal, fontSize, fontWeight, color, fontFamilies,
                 fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier, selectable,
                 textScaleAware, wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis,
-                fontFeatures, fonts, paragraphFormat);
+                fontFeatures, fonts, paragraphFormat, marquee);
+    }
+
+    /// Returns a copy configuring compositor-driven single-line marquee scrolling.
+    public Text marquee(TextMarqueeConfig config) {
+        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color, fontFamilies,
+                fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier, selectable,
+                textScaleAware, wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis,
+                fontFeatures, fonts, paragraphFormat, Objects.requireNonNull(config, "config"));
+    }
+
+    /// Returns a copy enabling a marquee mode with standard trigger, speed, dwell, and gap defaults.
+    public Text marquee(TextMarqueeMode mode) {
+        return marquee(TextMarqueeConfig.ofMode(mode));
     }
 
     /// Returns a copy with constant font size.
@@ -410,6 +458,7 @@ public final class Text extends AbstractWidgetSpec<Text> {
             widget.tabStops(paragraphFormat.tabStops());
             if (!paragraphFormat.exclusions().isEmpty()) widget.exclusions(paragraphFormat.exclusions());
         }
+        if (marquee != null) widget.marquee(marquee);
         return widget;
     }
 }

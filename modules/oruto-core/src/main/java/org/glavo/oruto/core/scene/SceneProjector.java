@@ -38,7 +38,10 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
+import org.glavo.oruto.core.widgets.TextMarqueeConfig;
+import org.glavo.oruto.core.widgets.TextMarqueeMode;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
@@ -89,7 +92,9 @@ public final class SceneProjector {
                          DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks,
                          @Unmodifiable List<SubDrawing> subLayers, @Nullable FlipLayoutTracker flip,
                          @Nullable Arrival arrival, boolean hasTransitions,
-                         int extractRank, @Unmodifiable List<Elevated> elevated) {}
+                         int extractRank, @Unmodifiable List<Elevated> elevated,
+                         boolean marqueeActive, @Nullable TextLayoutResult marqueeLayout,
+                         @Nullable MotionTransformTrack marqueeTrack) {}
 
     /// Retains each skin-local ID and recording independently of sub-layer order.
     @NotNullByDefault
@@ -330,9 +335,16 @@ public final class SceneProjector {
         if (arrival != null) transitioning++;
         @Nullable var flip = arrival != null && arrival.shared() ? null
                 : FlipLayoutTracker.stage(widget, bounds, nowNanos, previous, change);
+        boolean marqueeActive = widget instanceof TextWidget tw
+                && tw.isMarqueeActive()
+                && SceneProjector.effectiveRedaction(tw) == null;
+        @Nullable TextLayoutResult marqueeLayout = marqueeActive
+                ? ((TextWidget) widget).marqueeFullLayout() : null;
         if (prior != null && arrival == null && !prior.hasTransitions()
                 && previous == flip && change == null && !widget.subtreePaintDirty()
                 && bounds.equals(prior.bounds()) && scale == prior.scale()
+                && marqueeActive == prior.marqueeActive()
+                && (!marqueeActive || marqueeLayout == prior.marqueeLayout())
                 && (prior.extractRank() == 0) == (ownRank == 0 || parentElevated == null)) {
             for (int i = 0; i < prior.tracks().size(); i++) tracks.add(prior.tracks().get(i));
             if (prior.extractRank() > 0 && parentElevated != null) {
@@ -360,7 +372,35 @@ public final class SceneProjector {
         DisplayList tape = DisplayList.EMPTY;
         @Nullable Consumer<Canvas> foregroundPaint = null;
         DisplayList foregroundTape = DisplayList.EMPTY;
-        if (paint != null) {
+        @Nullable MotionTransformTrack activeMarqueeTrack = null;
+        if (marqueeActive && marqueeLayout != null) {
+            var tw = (TextWidget) widget;
+            var cfg = tw.marqueeConfig();
+            boolean vertical = marqueeLayout.writingMode().isVertical();
+            boolean rtl = !vertical && tw.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float dirX = vertical ? 0f : (rtl ? 1f : -1f);
+            float dirY = vertical ? -1f : 0f;
+            float naturalInline = tw.marqueeNaturalInline();
+            float viewportInline = tw.marqueeViewportInline();
+            float baseX = rtl ? -(naturalInline - viewportInline) : 0f;
+            float secondOffsetX = cfg.mode() == TextMarqueeMode.CIRCULAR
+                    ? -dirX * (naturalInline + cfg.circularGapDp()) : 0f;
+            float secondOffsetY = cfg.mode() == TextMarqueeMode.CIRCULAR
+                    ? -dirY * (naturalInline + cfg.circularGapDp()) : 0f;
+            paint = SceneNodePainters.marqueeText(marqueeLayout, tw.presented(FOREGROUND),
+                    baseX, secondOffsetX, secondOffsetY);
+            boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
+            tape = !repaint && prior != null && prior.marqueeActive() && paint.equals(prior.paint())
+                    ? prior.tape() : recordList(paint);
+            boolean reuseTrack = prior != null && prior.marqueeActive()
+                    && prior.marqueeLayout() == marqueeLayout
+                    && prior.bounds().equals(bounds)
+                    && prior.marqueeTrack() != null;
+            activeMarqueeTrack = reuseTrack
+                    ? prior.marqueeTrack()
+                    : buildMarqueeTrack(tw.marqueeSlotId(), cfg, dirX, dirY,
+                            naturalInline, viewportInline, nowNanos);
+        } else if (paint != null) {
             boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0
                     || widget instanceof Control<?, ?> && widget.subtreePaintDirty();
             tape = !repaint && prior != null && paint.equals(prior.paint())
@@ -385,7 +425,15 @@ public final class SceneProjector {
         @Nullable List<Elevated> childElevated = order.hasElevated(widget) ? new ArrayList<>() : null;
         SceneNode result;
         if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
-            result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
+            if (activeMarqueeTrack != null) {
+                tracks.add(activeMarqueeTrack);
+                var textNode = new DisplayListNode(taggedId(id, 31), new Point(bounds.x(), bounds.y()), tape);
+                var moved = new TransformNode(taggedId(id, 29), Affine.IDENTITY, textNode,
+                        activeMarqueeTrack.slotId());
+                result = new ClipNode(taggedId(id, 30), new RectClip(bounds), moved);
+            } else {
+                result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
+            }
         } else {
             var children = new ArrayList<SceneNode>(widget.children().size());
             var ordered = order.children(widget);
@@ -554,7 +602,7 @@ public final class SceneProjector {
         if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
                 tracks.snapshotFrom(start), drawings, flip, arrival, transitioning != before,
-                extractRank, propagatedElevated)));
+                extractRank, propagatedElevated, marqueeActive, marqueeLayout, activeMarqueeTrack)));
         if (arrival != null && arrival.elevated()) return new GroupNode(taggedId(id, 21), List.of());
         if (extractRank > 0 && parentElevated != null) {
             parentElevated.add(new Elevated(extractRank, result));
@@ -635,6 +683,59 @@ public final class SceneProjector {
     /// Freezes repeating effects at their origin and resolves finite transitions immediately.
     private static EvaluatedPose endpoint(CompositionTrack track) {
         return EvaluatedPose.sampleEndpoints(new CompositionTrackTable.Builder().add(track).build());
+    }
+
+    /// Synthesizes a zero-commit {@link MotionTransformTrack} using {@link ScalarMotion.Keyframes}.
+    private static MotionTransformTrack buildMarqueeTrack(long slotId, TextMarqueeConfig config,
+                                                          float dirX, float dirY,
+                                                          float naturalInline, float viewportInline,
+                                                          long nowNanos) {
+        double dwellSec = config.dwellDuration().toNanos() * 1e-9;
+        var linear = new CompositionCurve.Linear();
+        ScalarMotion motion;
+        if (config.mode() == TextMarqueeMode.PING_PONG) {
+            float distance = Math.max(0f, naturalInline - viewportInline);
+            float target = (dirX != 0f ? dirX : dirY) * distance;
+            double scrollSec = distance / config.speedDpPerSecond();
+            double halfSec = Math.max(1e-6, dwellSec + scrollSec + dwellSec);
+            long durationNanos = Math.max(1L, Math.round(halfSec * 1e9));
+            List<ScalarMotion.Keyframe> stops;
+            if (dwellSec > 0.0) {
+                float dwellFrac = (float) Math.clamp(dwellSec / halfSec, 1e-4, 0.499);
+                stops = List.of(
+                        new ScalarMotion.Keyframe(0f, 0f, linear),
+                        new ScalarMotion.Keyframe(dwellFrac, 0f, linear),
+                        new ScalarMotion.Keyframe(1f - dwellFrac, target, linear),
+                        new ScalarMotion.Keyframe(1f, target, linear));
+            } else {
+                stops = List.of(
+                        new ScalarMotion.Keyframe(0f, 0f, linear),
+                        new ScalarMotion.Keyframe(1f, target, linear));
+            }
+            motion = new ScalarMotion.Keyframes(stops, nowNanos, durationNanos, CompositionRepeat.PING_PONG);
+        } else {
+            float cycleDistance = naturalInline + config.circularGapDp();
+            float target = (dirX != 0f ? dirX : dirY) * cycleDistance;
+            double scrollSec = cycleDistance / config.speedDpPerSecond();
+            double totalSec = Math.max(1e-6, dwellSec + scrollSec);
+            long durationNanos = Math.max(1L, Math.round(totalSec * 1e9));
+            List<ScalarMotion.Keyframe> stops;
+            if (dwellSec > 0.0) {
+                float dwellFrac = (float) Math.clamp(dwellSec / totalSec, 1e-4, 0.999);
+                stops = List.of(
+                        new ScalarMotion.Keyframe(0f, 0f, linear),
+                        new ScalarMotion.Keyframe(dwellFrac, 0f, linear),
+                        new ScalarMotion.Keyframe(1f, target, linear));
+            } else {
+                stops = List.of(
+                        new ScalarMotion.Keyframe(0f, 0f, linear),
+                        new ScalarMotion.Keyframe(1f, target, linear));
+            }
+            motion = new ScalarMotion.Keyframes(stops, nowNanos, durationNanos, CompositionRepeat.LOOP);
+        }
+        return dirX != 0f
+                ? MotionTransformTrack.translation(slotId, motion, new ScalarMotion.Constant(0f))
+                : MotionTransformTrack.translation(slotId, new ScalarMotion.Constant(0f), motion);
     }
 
     /// Resolves the effective redaction reason for a widget, respecting {@link Widget#unredacted(boolean)}.

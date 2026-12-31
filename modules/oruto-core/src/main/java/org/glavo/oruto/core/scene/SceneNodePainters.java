@@ -190,6 +190,32 @@ final class SceneNodePainters {
         }
     }
 
+    /// Creates a painter drawing one or two spaced copies of a single-line marquee layout.
+    static Consumer<Canvas> marqueeText(TextLayoutResult layout, Color foreground,
+                                        float baseX, float secondOffsetX, float secondOffsetY) {
+        return new MarqueeText(layout, foreground, baseX, secondOffsetX, secondOffsetY);
+    }
+
+    /// Draws one base copy (plus an optional second seamless copy for {@code CIRCULAR} marquee looping).
+    @NotNullByDefault
+    private record MarqueeText(TextLayoutResult layout, Color foreground,
+                               float baseX, float secondOffsetX, float secondOffsetY)
+            implements Consumer<Canvas> {
+        /// Emits glyph runs once for ping-pong or twice spaced by cycle distance for circular wrap.
+        @Override
+        public void accept(Canvas canvas) {
+            var single = new Text(layout, foreground, null, null, null);
+            if (baseX == 0f) {
+                single.accept(canvas);
+            } else {
+                canvas.withTransform(Affine.translate(baseX, 0f), single);
+            }
+            if (secondOffsetX != 0f || secondOffsetY != 0f) {
+                canvas.withTransform(Affine.translate(baseX + secondOffsetX, secondOffsetY), single);
+            }
+        }
+    }
+
     /// Text layout offsets already include each span's origin.
     @NotNullByDefault
     private record Text(TextLayoutResult layout, Color foreground,

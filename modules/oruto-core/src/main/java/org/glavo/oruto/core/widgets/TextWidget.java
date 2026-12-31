@@ -12,14 +12,19 @@ import java.util.List;
 import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
+import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.scene.composition.CompositionSlot;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.LineExclusion;
@@ -70,7 +75,7 @@ public final class TextWidget extends TextBlock {
                          TextAlign align, float lineHeight, float spacing, float wordSpacing, int maxLines,
                          TextOverflow overflow, Hyphens hyphens, TextDecoration decoration, boolean managed,
                          @Unmodifiable List<FontFeature> features, TextOrientation orientation, int digits,
-                         ParagraphFormat paragraphFormat) {}
+                         ParagraphFormat paragraphFormat, boolean marqueeEnabled) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -96,6 +101,18 @@ public final class TextWidget extends TextBlock {
     private @Nullable Input key;
     /// Positioned glyphs retained for projection.
     private @Nullable TextLayoutResult result;
+    /// Compositor-driven single-line marquee configuration.
+    private TextMarqueeConfig marquee = TextMarqueeConfig.NONE;
+    /// Un-ellipsized single-line layout retained only while overflowing under an active marquee configuration.
+    private @Nullable TextLayoutResult marqueeFullLayout;
+    /// Natural inline extent of {@link #marqueeFullLayout}.
+    private float marqueeNaturalInline;
+    /// Available clipped inline extent during the latest final measure.
+    private float marqueeViewportInline;
+    /// Whether the latest single-line layout overflowed its available inline extent.
+    private boolean marqueeOverflow;
+    /// Lazily allocated compositor transform slot ID owned for the active mount.
+    private @Nullable CompositionSlot marqueeSlot;
 
     /// Defers evaluating dynamic text until mount.
     private TextWidget(String initial, @Nullable Supplier<String> binding) {
@@ -123,6 +140,95 @@ public final class TextWidget extends TextBlock {
             revision++;
             return true;
         });
+    }
+
+    /// Releases any lazily allocated marquee compositor slot on unmount.
+    @Override
+    protected void onUnmount() {
+        marqueeSlot = null;
+        super.onUnmount();
+    }
+
+    /// Configures compositor-driven single-line marquee scrolling.
+    public TextWidget marquee(TextMarqueeConfig config) {
+        checkMutation();
+        Objects.requireNonNull(config, "config");
+        if (marquee.equals(config)) return this;
+        marquee = config;
+        key = null;
+        if (config.mode() == TextMarqueeMode.NONE) {
+            marqueeFullLayout = null;
+            marqueeOverflow = false;
+        }
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Convenience setter enabling a marquee mode with standard trigger, speed, dwell, and gap defaults.
+    public TextWidget marquee(TextMarqueeMode mode) {
+        return marquee(TextMarqueeConfig.ofMode(mode));
+    }
+
+    /// Returns the active marquee configuration.
+    public TextMarqueeConfig marqueeConfig() {
+        return marquee;
+    }
+
+    /// Returns whether the latest single-line layout overflowed and marquee scrolling is eligible.
+    public boolean isMarqueeOverflowing() {
+        return marqueeOverflow && marqueeFullLayout != null;
+    }
+
+    /// Returns the un-ellipsized full single-line layout captured for active marquee projection, or {@code null}.
+    public @Nullable TextLayoutResult marqueeFullLayout() {
+        return marqueeFullLayout;
+    }
+
+    /// Returns the natural inline extent of {@link #marqueeFullLayout()}.
+    public float marqueeNaturalInline() {
+        return marqueeNaturalInline;
+    }
+
+    /// Returns the available clipped inline extent for marquee travel calculation.
+    public float marqueeViewportInline() {
+        return marqueeViewportInline;
+    }
+
+    /// Allocates and returns a stable compositor transform slot ID for active marquee playback.
+    public long marqueeSlotId() {
+        if (marqueeSlot == null) {
+            marqueeSlot = CompositionSlot.allocate();
+        }
+        return marqueeSlot.id();
+    }
+
+    /// Reports whether marquee scrolling should actively run in the current trigger and environment state.
+    public boolean isMarqueeActive() {
+        if (marquee.mode() == TextMarqueeMode.NONE || lines != 1 || !isMarqueeOverflowing()) {
+            return false;
+        }
+        var env = environment();
+        if (env.get(Environment.REDUCED_MOTION) || env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER) {
+            return false;
+        }
+        return switch (marquee.trigger()) {
+            case ALWAYS -> true;
+            case ON_FOCUS -> matchesPseudoState(PseudoState.FOCUSED.mask() | PseudoState.FOCUS_WITHIN.mask());
+            case ON_FOCUS_OR_HOVER -> matchesPseudoState(
+                    PseudoState.FOCUSED.mask() | PseudoState.FOCUS_WITHIN.mask() | PseudoState.HOVERED.mask());
+        };
+    }
+
+    /// Checks pseudo-states on this widget and its nearest interactive ancestor only.
+    private boolean matchesPseudoState(int mask) {
+        if ((pseudoStateMask() & mask) != 0) return true;
+        for (@Nullable var w = parent(); w != null; w = w.parent()) {
+            if (w.isFocusable() || w instanceof Control<?, ?> || w.hitTestPolicy() == HitTestPolicy.OPAQUE) {
+                return (w.pseudoStateMask() & mask) != 0;
+            }
+        }
+        return false;
     }
 
     /// Whether ancestor selection regions may include this paragraph.
@@ -363,7 +469,8 @@ public final class TextWidget extends TextBlock {
                 hyphens == null ? presented(StyleKey.HYPHENS) : hyphens,
                 decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null,
                 features == null ? presented(StyleKey.FONT_FEATURES) : features,
-                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), paragraphFormat);
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), paragraphFormat,
+                marquee.mode() != TextMarqueeMode.NONE && lines == 1);
     }
 
     /// Intrinsic requests never replace the final renderable result.
@@ -409,15 +516,57 @@ public final class TextWidget extends TextBlock {
         float minInline = vertical ? constraints.minHeight() : constraints.minWidth();
         float maxInline = constraints.maxInline(cx.writingMode());
         var next = input(minInline, maxInline);
-        var layout = shape(next);
-        key = next;
-        result = layout;
+        TextLayoutResult layout;
+        if (next.marqueeEnabled() && Float.isFinite(maxInline)) {
+            if (next.equals(key) && result != null) {
+                layout = result;
+            } else {
+                var naturalIn = new Input(next.text, 0f, Float.POSITIVE_INFINITY, next.mode, next.direction,
+                        next.locale, next.fonts, next.size, next.weight, next.ink, next.align, next.lineHeight,
+                        next.spacing, next.wordSpacing, 1, TextOverflow.CLIP, next.hyphens, next.decoration,
+                        next.managed, next.features, next.orientation, next.digits, next.paragraphFormat, false);
+                var natural = shape(naturalIn);
+                float naturalInline = 0f;
+                for (var line : natural.lines()) {
+                    var b = line.bounds();
+                    naturalInline = Math.max(naturalInline, vertical ? b.height() : b.width());
+                }
+                if (naturalInline > maxInline + 0.5f) {
+                    marqueeFullLayout = natural;
+                    marqueeNaturalInline = naturalInline;
+                    marqueeViewportInline = maxInline;
+                    marqueeOverflow = true;
+                    // Retain static ELLIPSIS layout for idle, REDUCED_MOTION, and e-paper zero-cost fallback.
+                    var fallbackIn = new Input(next.text, next.minInline, next.maxInline, next.mode, next.direction,
+                            next.locale, next.fonts, next.size, next.weight, next.ink, next.align, next.lineHeight,
+                            next.spacing, next.wordSpacing, 1, TextOverflow.ELLIPSIS, next.hyphens, next.decoration,
+                            next.managed, next.features, next.orientation, next.digits, next.paragraphFormat, false);
+                    layout = shape(fallbackIn);
+                } else {
+                    marqueeFullLayout = null;
+                    marqueeNaturalInline = naturalInline;
+                    marqueeViewportInline = maxInline;
+                    marqueeOverflow = false;
+                    layout = natural;
+                }
+                key = next;
+                result = layout;
+            }
+        } else {
+            marqueeFullLayout = null;
+            marqueeOverflow = false;
+            layout = shape(next);
+            key = next;
+            result = layout;
+        }
         float contentInline = 0;
         for (var line : layout.lines()) {
             var b = line.bounds();
             contentInline = Math.max(contentInline, vertical ? b.height() : b.width());
         }
-        float chosenInline = Math.clamp(contentInline, minInline, maxInline);
+        float chosenInline = next.marqueeEnabled() && marqueeOverflow && Float.isFinite(maxInline)
+                ? maxInline
+                : Math.clamp(contentInline, minInline, maxInline);
         float block = vertical ? layout.extent().width() : layout.extent().height();
         var size = constraints.constrain(vertical ? new org.glavo.oruto.base.geometry.Size(block, chosenInline)
                 : new org.glavo.oruto.base.geometry.Size(chosenInline, block));
