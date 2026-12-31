@@ -4,9 +4,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.DeferredSignal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -29,6 +31,12 @@ public final class SwitchWidget<K> extends Widget {
     private final Function<? super K, ? extends WidgetSource> builder;
     /// Whether visited branches stay mounted and hibernated instead of unmounting.
     private boolean keepAlive;
+    /// Whether selector updates defer branch reconciliation to the next frame.
+    private boolean deferred;
+    /// Optional listener notified when deferred selector staleness changes.
+    private @Nullable Consumer<Boolean> onStale;
+    /// Deferred wrapper active while mounted when {@link #deferred} is enabled.
+    private @Nullable DeferredSignal<K> deferredSelector;
     /// Cached hibernating wrappers keyed by visited selector value when {@link #keepAlive} is enabled.
     private final Map<K, ActivityWidget> cachedBranches = new LinkedHashMap<>();
     /// Currently visible branch wrapper when {@link #keepAlive} is enabled.
@@ -38,21 +46,28 @@ public final class SwitchWidget<K> extends Widget {
 
     /// Captures the selection sources.
     private SwitchWidget(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSource> builder,
-                         boolean keepAlive) {
+                         boolean keepAlive, boolean deferred) {
         this.selector = Objects.requireNonNull(selector);
         this.builder = Objects.requireNonNull(builder);
         this.keepAlive = keepAlive;
+        this.deferred = deferred;
     }
 
     /// Creates an exhaustive selector.
     public static <K> SwitchWidget<K> of(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSource> builder) {
-        return new SwitchWidget<>(selector, builder, false);
+        return new SwitchWidget<>(selector, builder, false, false);
     }
 
     /// Creates a selector that lazily caches visited branches inside hibernating {@link ActivityWidget}s.
     public static <K> SwitchWidget<K> keepAlive(ReadableSignal<K> selector,
                                                 Function<? super K, ? extends WidgetSource> builder) {
-        return new SwitchWidget<>(selector, builder, true);
+        return new SwitchWidget<>(selector, builder, true, false);
+    }
+
+    /// Creates a selector whose branch reconciliation yields to urgent work and runs on the next frame.
+    public static <K> SwitchWidget<K> deferred(ReadableSignal<K> selector,
+                                               Function<? super K, ? extends WidgetSource> builder) {
+        return new SwitchWidget<>(selector, builder, false, true);
     }
 
     /// Creates a keyed selector with an explicit default branch.
@@ -66,6 +81,20 @@ public final class SwitchWidget<K> extends Widget {
     public SwitchWidget<K> keepAlive(boolean enabled) {
         checkBeforeMount();
         keepAlive = enabled;
+        return this;
+    }
+
+    /// Configures whether selector transitions defer branch reconciliation to the next frame.
+    public SwitchWidget<K> deferred(boolean enabled) {
+        checkBeforeMount();
+        deferred = enabled;
+        return this;
+    }
+
+    /// Registers a listener notified when deferred selector staleness changes.
+    public SwitchWidget<K> onStale(@Nullable Consumer<Boolean> listener) {
+        checkBeforeMount();
+        onStale = listener;
         return this;
     }
 
@@ -98,16 +127,29 @@ public final class SwitchWidget<K> extends Widget {
     /// Marks the branch for structural evaluation.
     @Override
     void attach() {
-        mountScope().effect(() -> {
-            selector.get();
-            host().structure(this);
-        });
+        if (deferred) {
+            var ds = DeferredSignal.of(host().runtime(), mountScope(), selector);
+            deferredSelector = ds;
+            if (onStale != null) {
+                var listener = onStale;
+                mountScope().effect(() -> listener.accept(ds.isStale().get()));
+            }
+            mountScope().effect(() -> {
+                ds.get();
+                host().structure(this);
+            });
+        } else {
+            mountScope().effect(() -> {
+                selector.get();
+                host().structure(this);
+            });
+        }
     }
 
     /// Changes the branch only when its key changes.
     @Override
     void reconcile() {
-        K next = selector.peek();
+        K next = deferredSelector != null ? deferredSelector.peek() : selector.peek();
         if (!keepAlive) {
             if (children.isEmpty() || !Objects.equals(key, next)) {
                 var branch = host().initialize(() -> builder.apply(next).materialize());
@@ -140,6 +182,7 @@ public final class SwitchWidget<K> extends Widget {
     /// Releases the selection, cached branches, and generated description.
     @Override
     void detach() {
+        deferredSelector = null;
         cachedBranches.clear();
         activeBranch = null;
         key = null;

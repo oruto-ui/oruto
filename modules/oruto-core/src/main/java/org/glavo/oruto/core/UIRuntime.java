@@ -538,7 +538,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     public boolean hasPendingWork() {
         checkThread();
         if (awaitingReplacement()) return false;
-        if (tickerRegistry.hasBeforeCommit()) return true;
+        if (tickerRegistry.hasBeforeCommit() || tickerRegistry.hasDeferred()) return true;
         if (pending != 0 || isStyleActive() || !after.isEmpty()) return true;
         return tickerRegistry.hasActive();
     }
@@ -548,6 +548,14 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     public void scheduleAfterCommit(Runnable action) {
         checkThread();
         after.addLast(bindCallback(Objects.requireNonNull(action)));
+        if (phase == IDLE) onWorkPending();
+    }
+
+    /// Schedules low-priority writer work to yield to urgent work in the current frame and run next frame.
+    @Override
+    public void scheduleDeferred(Runnable action) {
+        checkThread();
+        tickerRegistry.addDeferred(bindCallback(Objects.requireNonNull(action, "action")));
         if (phase == IDLE) onWorkPending();
     }
 
@@ -675,6 +683,11 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         requireIdle();
         workNotified = false;
         if (!hasPendingWork()) return null;
+        boolean hasUrgent = tickerRegistry.hasBeforeCommit()
+                || pending != 0 || isStyleActive() || !after.isEmpty() || tickerRegistry.hasActive();
+        if (!hasUrgent && tickerRegistry.hasDeferred()) {
+            tickerRegistry.promoteDeferredToBeforeCommit();
+        }
         tickerRegistry.drainBeforeCommit();
         compositionTimeNanos = frameTimeNanos;
         frameTime = frameClock == null ? frameTimeNanos : frameClock.applyAsLong(frameTimeNanos);
@@ -712,6 +725,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     listener.accept(Objects.requireNonNull(frames.snapshot), System.nanoTime() - started);
                 }
                 if (after.isEmpty()) {
+                    tickerRegistry.promoteDeferredToBeforeCommit();
                     completed = true;
                     return frames.snapshot;
                 }

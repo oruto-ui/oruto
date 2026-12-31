@@ -1,8 +1,13 @@
 package org.glavo.oruto.core.component;
 
+import java.time.Duration;
+import java.util.Objects;
+import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.LatestTaskSlot;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.DeferredSignal;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.StateOwner;
 import org.glavo.oruto.core.UIRuntime;
@@ -15,6 +20,7 @@ import org.glavo.oruto.core.task.UITaskBody;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Immutable mount capture for a single component build and later event handlers.
 @NotNullByDefault
@@ -62,6 +68,17 @@ public final class BuildContext {
     /// New independent slot that supersedes only its own requests.
     public LatestTaskSlot latestTaskSlot() {
         return LatestTaskSlot.in(scope);
+    }
+
+    /// Creates a next-frame deferred view of {@code source} scoped to this mount.
+    public <T extends @Nullable Object> DeferredSignal<T> deferred(ReadableSignal<T> source) {
+        return DeferredSignal.of(runtime, scope, source);
+    }
+
+    /// Creates a debounced deferred view of {@code source} scoped to this mount.
+    public <T extends @Nullable Object> DeferredSignal<T> deferred(
+            ReadableSignal<T> source, Duration minDelay) {
+        return DeferredSignal.of(runtime, scope, source, minDelay);
     }
 
     /// Resolves {@link TaskDispatchers#KEY} from this mount's environment or throws clearly.

@@ -19,6 +19,8 @@ final class FrameTickerRegistry {
     private final List<Registration> tickers = new ArrayList<>();
     /// One-shot writer callbacks drained at the start of the next commit while still {@code IDLE}.
     private final ArrayList<Runnable> beforeCommit = new ArrayList<>();
+    /// Low-priority writer callbacks deferred until after urgent work in the current frame commits.
+    private final ArrayList<Runnable> deferredNextFrame = new ArrayList<>();
     /// Reused snapshot buffer preventing steady-state heap allocations during iteration.
     private @Nullable Registration @Nullable [] buffer;
 
@@ -105,10 +107,29 @@ final class FrameTickerRegistry {
         }
     }
 
+    /// Queues a low-priority callback to run after urgent work in the current frame commits.
+    void addDeferred(Runnable action) {
+        deferredNextFrame.add(Objects.requireNonNull(action, "action"));
+    }
+
+    /// Reports whether any deferred next-frame callbacks are queued.
+    boolean hasDeferred() {
+        return !deferredNextFrame.isEmpty();
+    }
+
+    /// Moves queued deferred callbacks into {@link #beforeCommit} for execution in the next commit.
+    boolean promoteDeferredToBeforeCommit() {
+        if (deferredNextFrame.isEmpty()) return false;
+        beforeCommit.addAll(deferredNextFrame);
+        deferredNextFrame.clear();
+        return true;
+    }
+
     /// Clears all registrations and releases the scratch buffer.
     void clear() {
         tickers.clear();
         beforeCommit.clear();
+        deferredNextFrame.clear();
         buffer = null;
     }
 }

@@ -24,6 +24,12 @@ public interface CommitScheduler {
     /// Enqueues a callback after successful publication.
     void scheduleAfterCommit(Runnable hook);
 
+    /// Schedules low-priority writer work to run after any urgent work in the current frame
+    /// has been committed and presented, or immediately on the next commit when otherwise idle.
+    default void scheduleDeferred(Runnable action) {
+        scheduleAfterCommit(action);
+    }
+
     /// Returns null when idle. A failed recovery retains the prior snapshot.
     @Nullable CommitSnapshot commitFrame(long frameTimeNanos);
 
