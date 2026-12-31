@@ -264,6 +264,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(services.files);
         if (type == DesktopLaunchCapability.class) return type.cast(this);
         if (type == SystemAppearanceCapability.class || type == RemoteEndpointCapability.class) return type.cast(this);
+        if (type == PlatformBehaviorCapability.class && mirror == null) return type.cast(services.behaviorCapability);
         if (type == ControllerCapability.class) return type.cast(currentPads == null ? gamepads : currentPads);
         if (type == ClipboardCapability.class) return type.cast(current == null ? shared : current);
         return null;
@@ -333,7 +334,16 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
         current = tab.clipboard;
         currentPads = tab.pads;
         try {
-            if (wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused")) active = peer;
+            boolean isInteractiveEvent = wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused");
+            if (isInteractiveEvent) active = peer;
+            if (mirror == null && peer.role() == WebMirrorRole.INTERACTIVE) {
+                if (wire.type().equals("client_caps")) {
+                    boolean apply = active == null || active == peer || active.role() != WebMirrorRole.INTERACTIVE;
+                    services.recordClientPlatform(peer, tab, wire.text("clientPlatform", ""), true, apply);
+                } else if (isInteractiveEvent && tab.clientBehavior != null) {
+                    services.applyBehavior(tab.clientBehavior);
+                }
+            }
             services.receive(peer, tab, wire);
         } catch (IllegalArgumentException malformed) {
             peer.close();
@@ -386,6 +396,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
             }
         }
         services.appearanceListener = null;
+        services.behaviorListener = null;
         try {
             gamepads.setListener(null);
             shared.close();

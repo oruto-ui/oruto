@@ -156,8 +156,15 @@ public final class SDL3PlatformHost implements PlatformHost {
         return future;
     }
 
+    /// Immutable host-OS platform behavior capability.
+    private static final PlatformBehaviorCapability BEHAVIOR = new PlatformBehaviorCapability() {
+        @Override public PlatformBehavior currentBehavior() { return PlatformBehavior.current(); }
+        @Override public void setListener(@Nullable java.util.function.Consumer<PlatformBehavior> listener) {}
+    };
+
     /// Returns host-scoped desktop capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == PlatformBehaviorCapability.class) return type.cast(BEHAVIOR);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == FileDialogCapability.class) return type.cast(dialogs);

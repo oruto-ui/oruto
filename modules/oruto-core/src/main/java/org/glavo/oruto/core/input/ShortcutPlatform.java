@@ -1,6 +1,7 @@
 package org.glavo.oruto.core.input;
 
 import java.util.Locale;
+import org.glavo.oruto.spi.host.PlatformBehavior;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,9 +15,18 @@ public enum ShortcutPlatform {
     /// Linux/BSD desktop conventions (`Ctrl` primary, `Ctrl+Shift+Z` primary redo, `Ctrl+Q` quit).
     LINUX;
 
-    /// Returns the process default derived from {@code os.name}.
+    /// Returns the process default derived from {@link PlatformBehavior#current()}.
     public static ShortcutPlatform current() {
-        return fromName(System.getProperty("os.name", ""));
+        return fromBehavior(PlatformBehavior.current());
+    }
+
+    /// Maps a {@link PlatformBehavior} onto its corresponding {@link ShortcutPlatform}.
+    public static ShortcutPlatform fromBehavior(PlatformBehavior behavior) {
+        return switch (behavior.family()) {
+            case MACOS -> MACOS;
+            case WINDOWS -> WINDOWS;
+            default -> behavior.useMetaAsPrimaryModifier() ? MACOS : LINUX;
+        };
     }
 
     /// Maps an OS name or client platform hint onto a {@link ShortcutPlatform}.

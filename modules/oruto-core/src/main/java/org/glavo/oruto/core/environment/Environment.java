@@ -21,6 +21,7 @@ import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayMedium;
+import org.glavo.oruto.spi.host.PlatformBehavior;
 import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.PrimarySelectionCapability;
@@ -108,17 +109,21 @@ public final class Environment {
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
     /// Dynamic accessibility text scale multiplier applied to text and scaled metrics.
     public static final EnvironmentKey<Float> TEXT_SCALE = EnvironmentKey.of(() -> 1.0f);
+    /// Theme-independent OS or client interaction conventions driving shortcuts, keymaps, menus, dialogs, and text behavior.
+    public static final EnvironmentKey<PlatformBehavior> PLATFORM_BEHAVIOR =
+            EnvironmentKey.of(PlatformBehavior::current);
     /// Operating-system convention governing {@link org.glavo.oruto.core.input.StandardShortcut} mappings and formatting.
+    /// Defaults to {@link #PLATFORM_BEHAVIOR} when not explicitly bound.
     public static final EnvironmentKey<ShortcutPlatform> SHORTCUT_PLATFORM =
-            EnvironmentKey.of(ShortcutPlatform::current);
+            EnvironmentKey.of(() -> ShortcutPlatform.fromBehavior(PlatformBehavior.current()));
     /// Platform primary shortcut modifier mask (`Ctrl` on Windows/Linux, `Meta` on macOS).
-    /// Defaults to {@link #SHORTCUT_PLATFORM}'s primary modifier when not explicitly bound.
+    /// Defaults to {@link #SHORTCUT_PLATFORM} / {@link #PLATFORM_BEHAVIOR} when not explicitly bound.
     public static final EnvironmentKey<Integer> PRIMARY_MODIFIER_MASK = EnvironmentKey.of(
-            () -> ShortcutPlatform.current().primaryModifierMask());
+            () -> PlatformBehavior.current().useMetaAsPrimaryModifier() ? KeyEvent.META : KeyEvent.CTRL);
     /// Whether shortcut labels use macOS glyph symbols (`⌘`, `⇧`, `⌥`, `⌃`).
-    /// Defaults to {@link #SHORTCUT_PLATFORM}'s symbol convention when not explicitly bound.
+    /// Defaults to {@link #SHORTCUT_PLATFORM} / {@link #PLATFORM_BEHAVIOR} when not explicitly bound.
     public static final EnvironmentKey<Boolean> USE_MAC_SHORTCUT_SYMBOLS = EnvironmentKey.of(
-            () -> ShortcutPlatform.current().usesMacSymbols());
+            () -> PlatformBehavior.current().useMacShortcutSymbols());
     /// Empty snapshot shared across roots.
     private static final Environment EMPTY = new Environment(Map.of());
     /// Distinguishes an explicit null override from an absent binding in immutable maps.
@@ -164,11 +169,25 @@ public final class Environment {
         if (value != null) {
             return value == NULL_SENTINEL ? (T) null : (T) value;
         }
+        if (key == SHORTCUT_PLATFORM) {
+            return (T) ShortcutPlatform.fromBehavior(get(PLATFORM_BEHAVIOR));
+        }
         if (key == PRIMARY_MODIFIER_MASK) {
-            return (T) Integer.valueOf(get(SHORTCUT_PLATFORM).primaryModifierMask());
+            if (values.containsKey(SHORTCUT_PLATFORM)) {
+                return (T) Integer.valueOf(get(SHORTCUT_PLATFORM).primaryModifierMask());
+            }
+            return (T) Integer.valueOf(get(PLATFORM_BEHAVIOR).useMetaAsPrimaryModifier() ? KeyEvent.META : KeyEvent.CTRL);
         }
         if (key == USE_MAC_SHORTCUT_SYMBOLS) {
-            return (T) Boolean.valueOf(get(SHORTCUT_PLATFORM).usesMacSymbols());
+            if (values.containsKey(SHORTCUT_PLATFORM)) {
+                return (T) Boolean.valueOf(get(SHORTCUT_PLATFORM).usesMacSymbols());
+            }
+            return (T) Boolean.valueOf(get(PLATFORM_BEHAVIOR).useMacShortcutSymbols());
+        }
+        if (key == org.glavo.oruto.core.control.KeymapPreset.KEY) {
+            return (T) (get(PLATFORM_BEHAVIOR).macOSKeymap()
+                    ? org.glavo.oruto.core.control.KeymapPreset.MACOS
+                    : org.glavo.oruto.core.control.KeymapPreset.STANDARD);
         }
         return key.defaultValue();
     }

@@ -82,8 +82,15 @@ public final class SwingPlatformHost implements PlatformHost {
     /// Overrides automatic toolkit interaction-hints detection until the next change.
     public void setInteractionHints(InteractionHints next) { interactionHints.set(next); }
 
+    /// Immutable host-OS platform behavior capability.
+    private static final PlatformBehaviorCapability BEHAVIOR = new PlatformBehaviorCapability() {
+        @Override public PlatformBehavior currentBehavior() { return PlatformBehavior.current(); }
+        @Override public void setListener(@Nullable java.util.function.Consumer<PlatformBehavior> listener) {}
+    };
+
     /// Offers only services available through Swing and AWT.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == PlatformBehaviorCapability.class) return type.cast(BEHAVIOR);
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == DesktopLaunchCapability.class) return type.cast(desktop);
         if (type == DisplayTopologyCapability.class) return type.cast(displays);

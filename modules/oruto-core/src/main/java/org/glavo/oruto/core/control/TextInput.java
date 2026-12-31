@@ -635,10 +635,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         markDirty(DirtyDomain.PAINT);
     }
 
-    /// Publishes non-empty non-password selections to the optional Linux primary selection.
+    /// Publishes non-empty non-password selections to the optional Linux primary selection when enabled.
     private void publishPrimarySelection() {
         if (password || start >= end || !isMounted()) return;
-        @Nullable var primary = environment().get(Environment.PRIMARY_SELECTION);
+        var env = environment();
+        if (!env.get(Environment.PLATFORM_BEHAVIOR).primarySelectionEnabled()) return;
+        @Nullable var primary = env.get(Environment.PRIMARY_SELECTION);
         if (primary != null) {
             primary.writePrimary(document.substring(start, end));
         }

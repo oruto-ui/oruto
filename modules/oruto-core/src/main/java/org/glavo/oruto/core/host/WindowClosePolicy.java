@@ -10,5 +10,7 @@ public enum WindowClosePolicy {
     /// Closes all remaining managed windows and requests event-loop exit when the primary window closes.
     EXIT_WHEN_PRIMARY_CLOSED,
     /// Tracks window closures without calling {@code requestExit()}.
-    MANUAL
+    MANUAL,
+    /// Follows {@link org.glavo.oruto.spi.host.PlatformBehavior#quitOnLastWindowClosed()} when the last window closes.
+    PLATFORM_DEFAULT
 }

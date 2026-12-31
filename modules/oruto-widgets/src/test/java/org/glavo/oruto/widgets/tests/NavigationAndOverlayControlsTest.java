@@ -106,6 +106,9 @@ final class NavigationAndOverlayControlsTest {
             ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
                     b.centerX(), b.centerY(), 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
                     ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.UP,
+                    b.centerX(), b.centerY(), 1, 0, 0, false, 2, 0, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
             app.commit();
             assertTrue(wrapped.menu().isExpanded());
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Open")));
@@ -238,10 +241,16 @@ final class NavigationAndOverlayControlsTest {
             ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
                     boxA.centerX(), boxA.centerY(), 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
                     ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.UP,
+                    boxA.centerX(), boxA.centerY(), 1, 0, 0, false, 2, 0, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
             app.commit();
             assertTrue(wrapped.menu().isExpanded());
             ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
                     boxB.centerX(), boxB.centerY(), 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.UP,
+                    boxB.centerX(), boxB.centerY(), 1, 0, 0, false, 2, 0, 0, app.nowNanos(),
                     ui.surfaceGeneration(), ui.commitVersion()));
             app.commit();
             assertTrue(wrapped.menu().isExpanded());
@@ -263,6 +272,9 @@ final class NavigationAndOverlayControlsTest {
             assertNull(ui.focusManager().currentFocus());
             ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
                     20, 20, 1, 0, 0, false, 2, 2, 0, app.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.UP,
+                    20, 20, 1, 0, 0, false, 2, 0, 0, app.nowNanos(),
                     ui.surfaceGeneration(), ui.commitVersion()));
             app.commit();
             assertTrue(wrapped.menu().isExpanded());

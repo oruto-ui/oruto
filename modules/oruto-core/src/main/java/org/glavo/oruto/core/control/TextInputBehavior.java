@@ -35,9 +35,11 @@ final class TextInputBehavior implements ControlBehavior<TextInput> {
     public void pointer(TextInput c, RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
         var action = event.action();
-        if (event.button() == 2 && action == PointerAction.DOWN) {
+        if ((event.button() == 4 || event.button() == 3) && action == PointerAction.DOWN) {
             if (!c.editable()) return;
-            @Nullable var primary = c.environment().get(Environment.PRIMARY_SELECTION);
+            var env = c.environment();
+            if (!env.get(Environment.PLATFORM_BEHAVIOR).primarySelectionEnabled()) return;
+            @Nullable var primary = env.get(Environment.PRIMARY_SELECTION);
             if (primary == null) return;
             c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
             int caret = c.lastLayoutResult() == null || c.hasPreedit() ? c.selectionStartUTF16() : hitOffset(c, cx);

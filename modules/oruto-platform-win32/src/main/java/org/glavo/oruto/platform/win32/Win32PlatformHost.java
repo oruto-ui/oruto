@@ -48,9 +48,19 @@ public final class Win32PlatformHost implements PlatformHost {
         loop.setUncaughtUpcallHandler(handler);
     }
 
+    /// Immutable Windows platform behavior capability.
+    private static final org.glavo.oruto.spi.host.PlatformBehaviorCapability BEHAVIOR =
+            new org.glavo.oruto.spi.host.PlatformBehaviorCapability() {
+                @Override public org.glavo.oruto.spi.host.PlatformBehavior currentBehavior() {
+                    return org.glavo.oruto.spi.host.PlatformBehavior.WINDOWS;
+                }
+                @Override public void setListener(@Nullable Consumer<org.glavo.oruto.spi.host.PlatformBehavior> listener) {}
+            };
+
     /// Returns optional desktop services on the platform thread.
     @Override
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == org.glavo.oruto.spi.host.PlatformBehaviorCapability.class) return capabilityType.cast(BEHAVIOR);
         if (capabilityType == WakeLockCapability.class) return capabilityType.cast(wakeLocks);
         if (capabilityType == SystemFontProvider.class) {
             if (fonts == null) fonts = Win32SystemFonts.discover();

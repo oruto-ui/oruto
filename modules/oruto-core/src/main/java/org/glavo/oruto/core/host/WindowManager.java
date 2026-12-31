@@ -485,6 +485,15 @@ public final class WindowManager implements AutoCloseable {
                         }
                     }
                     case MANUAL -> {}
+                    case PLATFORM_DEFAULT -> {
+                        if (liveWindows.isEmpty()) {
+                            @Nullable var cap = host.queryCapability(org.glavo.oruto.spi.host.PlatformBehaviorCapability.class);
+                            var behavior = cap != null ? cap.currentBehavior() : org.glavo.oruto.spi.host.PlatformBehavior.current();
+                            if (behavior.quitOnLastWindowClosed()) {
+                                host.eventLoop().requestExit();
+                            }
+                        }
+                    }
                 }
             }
         }

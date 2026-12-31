@@ -53,7 +53,9 @@ final class TextEditorVerticalLayout {
                 if (!primary) return false;
                 target = key == PhysicalKey.UP
                         ? TextEditorBehavior.wordLeft(editor.document().snapshot(), editor.caretOffset())
-                        : TextEditorBehavior.wordRight(editor.document().snapshot(), editor.caretOffset());
+                        : TextEditorBehavior.wordRight(editor.document().snapshot(), editor.caretOffset(),
+                                editor.environment().get(org.glavo.oruto.core.environment.Environment.PLATFORM_BEHAVIOR)
+                                        .wordBoundaryStyle());
             }
             case LEFT, RIGHT, PAGE_UP, PAGE_DOWN -> {
                 int page = Math.max(1, (int) (editor.viewportWidth() / Math.max(1, line.bounds().width())));

@@ -494,9 +494,19 @@ public final class FocusManager {
         return requestFocus(target, keyboardOrigin ? FocusOrigin.KEYBOARD : FocusOrigin.POINTER);
     }
 
-    /// Requests focus with the default ring policy for the cause.
+    /// Requests focus with the default ring policy for the cause, active {@link org.glavo.oruto.spi.host.FocusRingPolicy},
+    /// and high-contrast setting.
     public boolean requestFocus(FocusTarget target, FocusOrigin cause) {
-        return requestFocus(target, cause, cause.showsFocusRing());
+        var env = target.widget().environment();
+        var policy = env.get(org.glavo.oruto.core.environment.Environment.PLATFORM_BEHAVIOR).focusRingPolicy();
+        boolean showRing = env.get(org.glavo.oruto.core.environment.Environment.HIGH_CONTRAST)
+                || switch (policy) {
+                    case NON_POINTER_ONLY -> cause.showsFocusRing();
+                    case TEXT_AND_NON_POINTER -> cause.showsFocusRing()
+                            || target.widget() instanceof org.glavo.oruto.core.control.TextInputClient;
+                    case ALWAYS -> true;
+                };
+        return requestFocus(target, cause, showRing);
     }
 
     /// Restores an explicit ring policy while enforcing current barriers.

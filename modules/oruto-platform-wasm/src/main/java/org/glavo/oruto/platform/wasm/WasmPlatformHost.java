@@ -8,12 +8,14 @@ import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmNavigationHistory;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
+import org.glavo.oruto.platform.wasm.internal.WasmPlatformBehaviorBinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
+import org.glavo.oruto.spi.host.PlatformBehaviorCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -125,6 +127,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private @Nullable WasmPWACapability pwa;
     /// Optional system appearance capability bound by the browser canvas.
     private @Nullable SystemAppearanceCapability appearance;
+    /// Optional platform behavior capability bound by the browser canvas.
+    private @Nullable PlatformBehaviorCapability platformBehavior;
     /// Optional display topology capability bound by the browser canvas.
     private @Nullable DisplayTopologyCapability displays;
     /// Optional external URI launch capability bound by the browser canvas.
@@ -181,6 +185,13 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         this.appearance = appearance;
     }
 
+    /// Binds or clears the platform behavior capability exposed by this host.
+    public void bindPlatformBehavior(@Nullable PlatformBehaviorCapability platformBehavior) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.platformBehavior = platformBehavior;
+    }
+
     /// Binds or clears the display topology capability exposed by this host.
     public void bindDisplays(@Nullable DisplayTopologyCapability displays) {
         checkThread();
@@ -208,6 +219,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == WasmPWACapability.class) return type.cast(pwa);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        if (type == PlatformBehaviorCapability.class) return type.cast(platformBehavior);
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == DesktopLaunchCapability.class) return type.cast(desktopLaunch);
         if (type == FileTransferCapability.class) return type.cast(fileTransfer);
@@ -307,11 +319,13 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             var boundClipboard = clipboard;
             var boundPwa = pwa;
             var boundAppearance = appearance;
+            var boundPlatformBehavior = platformBehavior;
             var boundDisplays = displays;
             var boundFileTransfer = fileTransfer;
             clipboard = null;
             pwa = null;
             appearance = null;
+            platformBehavior = null;
             displays = null;
             desktopLaunch = null;
             fileTransfer = null;
@@ -325,9 +339,13 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
                         if (boundAppearance instanceof WasmAppearanceBinding binding) binding.close();
                     } finally {
                         try {
-                            if (boundDisplays instanceof WasmDisplayBinding binding) binding.close();
+                            if (boundPlatformBehavior instanceof WasmPlatformBehaviorBinding binding) binding.close();
                         } finally {
-                            if (boundFileTransfer instanceof WasmFileTransferBinding binding) binding.close();
+                            try {
+                                if (boundDisplays instanceof WasmDisplayBinding binding) binding.close();
+                            } finally {
+                                if (boundFileTransfer instanceof WasmFileTransferBinding binding) binding.close();
+                            }
                         }
                     }
                 }

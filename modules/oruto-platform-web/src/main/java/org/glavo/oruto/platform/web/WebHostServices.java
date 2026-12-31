@@ -20,6 +20,32 @@ final class WebHostServices {
     SystemAppearance appearance = SystemAppearance.DEFAULT;
     /// Application preference subscription.
     @Nullable Consumer<SystemAppearance> appearanceListener;
+    /// Latest interactive client OS conventions; defaults to {@link PlatformBehavior#WEB}.
+    PlatformBehavior behavior = PlatformBehavior.WEB;
+    /// Application platform-behavior subscription.
+    @Nullable Consumer<PlatformBehavior> behaviorListener;
+    /// Capability view exposing {@link #behavior} and {@link #behaviorListener} for standalone sessions.
+    final PlatformBehaviorCapability behaviorCapability = new PlatformBehaviorCapability() {
+        @Override public PlatformBehavior currentBehavior() { return behavior; }
+        @Override public void setListener(@Nullable Consumer<PlatformBehavior> listener) { behaviorListener = listener; }
+    };
+
+    /// Publishes changed client behavior snapshots on the host thread.
+    void applyBehavior(PlatformBehavior next) {
+        if (next.equals(behavior)) return;
+        behavior = next;
+        if (behaviorListener != null) behaviorListener.accept(next);
+    }
+
+    /// Records the client OS from `client_caps` for standalone interactive peers only.
+    void recordClientPlatform(Connection peer, WebTab tab, @Nullable String clientPlatform,
+                              boolean standalone, boolean isActive) {
+        if (!standalone || peer.role() != WebMirrorRole.INTERACTIVE) return;
+        if (clientPlatform == null || clientPlatform.isBlank()) return;
+        PlatformBehavior resolved = PlatformBehavior.forClientPlatform(clientPlatform);
+        tab.clientBehavior = resolved;
+        if (isActive) applyBehavior(resolved);
+    }
 
     /// Binds new services to one host.
     WebHostServices(WebSurfaceOwner host, WebServer server) {

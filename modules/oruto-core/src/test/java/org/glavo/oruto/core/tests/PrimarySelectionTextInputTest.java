@@ -39,6 +39,7 @@ final class PrimarySelectionTextInputTest {
     @Test void selectionWritePasswordGuardAndMiddleClickPaste() {
         var primary = new MockPrimarySelection();
         var env = Environment.empty()
+                .with(Environment.PLATFORM_BEHAVIOR, org.glavo.oruto.spi.host.PlatformBehavior.LINUX_GNOME)
                 .with(Environment.PRIMARY_SELECTION, primary)
                 .with(Environment.UI_EXECUTOR, Runnable::run);
 
@@ -57,7 +58,7 @@ final class PrimarySelectionTextInputTest {
             primary.nextRead = CompletableFuture.completedFuture("!");
             var middleDown = new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
                     entry.worldBounds().x() + 4f, entry.worldBounds().centerY(),
-                    1f, 0f, 0f, false, 2, 4, 0, 1_000_000L,
+                    1f, 0f, 0f, false, 4, 4, 0, 1_000_000L,
                     ui.surfaceGeneration(), ui.commitVersion());
             ui.inputDispatcher().dispatch(middleDown);
             assertTrue(input.text().contains("!"));
@@ -73,6 +74,7 @@ final class PrimarySelectionTextInputTest {
         // Password mode must NEVER publish to primary selection.
         var pwPrimary = new MockPrimarySelection();
         var pwEnv = Environment.empty()
+                .with(Environment.PLATFORM_BEHAVIOR, org.glavo.oruto.spi.host.PlatformBehavior.LINUX_GNOME)
                 .with(Environment.PRIMARY_SELECTION, pwPrimary)
                 .with(Environment.UI_EXECUTOR, Runnable::run);
         var pwInput = TextInput.of("secret").passwordMode(true);

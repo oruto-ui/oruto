@@ -305,6 +305,17 @@ function download(m) {
 
 let gpu, gpuApi = "raster";
 let serverAllowGpu = false, serverAllowGl2 = false, webgl2Failed = false;
+function detectClientPlatform() {
+    const raw = ((navigator.userAgentData && navigator.userAgentData.platform)
+        || navigator.platform || navigator.userAgent || "").toLowerCase();
+    if (raw.includes("iphone") || raw.includes("ipad") || raw.includes("ios")) return "ios";
+    if (raw.includes("android")) return "android";
+    if (raw.includes("mac") || raw.includes("darwin")) return "macos";
+    if (raw.includes("win")) return "windows";
+    if (raw.includes("linux") || raw.includes("x11") || raw.includes("wayland") || raw.includes("bsd")) return "linux";
+    return "unknown";
+}
+const clientPlatform = detectClientPlatform();
 let capsPayload = null;
 function sendCaps(surfaceId) {
     if (capsPayload) send("client_caps", capsPayload, surfaceId);
@@ -338,7 +349,7 @@ async function negotiate(ws, id, allowGpu = serverAllowGpu, allowGl2 = serverAll
                 if (gpu === candidate) fallback(e.error);
             });
             capsPayload = {webgpu: true, webgl2: false, gpuApi: "webgpu", preferredFormat,
-                maxTextureDimension: device.limits.maxTextureDimension2D};
+                maxTextureDimension: device.limits.maxTextureDimension2D, clientPlatform};
             console.info("Browser renderer: WebGPU");
         } else if (allowGl2 && !webgl2Failed && rendererOverride !== "raster" && rendererOverride !== "webgpu") {
             const gl2 = probeWebGl2();
@@ -346,18 +357,18 @@ async function negotiate(ws, id, allowGpu = serverAllowGpu, allowGl2 = serverAll
                 gpu = gl2;
                 gpuApi = "webgl2";
                 capsPayload = {webgpu: false, webgl2: true, gpuApi: "webgl2", preferredFormat: "rgba8unorm",
-                    maxTextureDimension: gl2.maxTextureDimension};
+                    maxTextureDimension: gl2.maxTextureDimension, clientPlatform};
                 console.info("Browser renderer: WebGL2");
             } else {
                 gpu = null;
                 gpuApi = "raster";
-                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
+                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
                 console.info("Browser renderer: Raster PNG");
             }
         } else {
             gpu = null;
             gpuApi = "raster";
-            capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
+            capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
             console.info("Browser renderer: Raster PNG");
         }
         for (const sid of surfaces.keys()) sendCaps(sid);
@@ -384,7 +395,7 @@ function fallback(error) {
     } else if (failedApi === "webgl2") {
         webgl2Failed = true;
     }
-    capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
+    capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
     for (const [id, surface] of surfaces) {
         if (surface.renderer || id === primary) {
             resetGpu(id);
@@ -981,7 +992,7 @@ function message(m) {
                 gpu = null;
                 gpuApi = "raster";
                 if (previousApi === "webgpu") previousGpu?.device?.destroy();
-                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster"};
+                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
                 sendCaps(id);
             } else negotiate(socket, id, serverAllowGpu, serverAllowGl2);
             appearance();

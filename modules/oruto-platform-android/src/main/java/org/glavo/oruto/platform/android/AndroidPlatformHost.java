@@ -183,9 +183,19 @@ public final class AndroidPlatformHost implements PlatformHost {
         return System.nanoTime();
     }
 
+    /// Immutable Android platform behavior capability.
+    private static final org.glavo.oruto.spi.host.PlatformBehaviorCapability BEHAVIOR =
+            new org.glavo.oruto.spi.host.PlatformBehaviorCapability() {
+                @Override public org.glavo.oruto.spi.host.PlatformBehavior currentBehavior() {
+                    return org.glavo.oruto.spi.host.PlatformBehavior.ANDROID;
+                }
+                @Override public void setListener(@Nullable Consumer<org.glavo.oruto.spi.host.PlatformBehavior> listener) {}
+            };
+
     /// Queries host-scoped capabilities backed by [AndroidHostBridge] and Android system fonts.
     @Override
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == org.glavo.oruto.spi.host.PlatformBehaviorCapability.class) return capabilityType.cast(BEHAVIOR);
         if (capabilityType == SystemFontProvider.class) {
             if (fonts == null) fonts = AndroidSystemFontProvider.systemDefault();
             return capabilityType.cast(fonts);

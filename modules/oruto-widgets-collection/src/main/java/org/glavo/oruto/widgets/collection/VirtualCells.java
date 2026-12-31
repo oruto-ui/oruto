@@ -645,7 +645,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
         int row = (int) Math.floor((offset + y) / pitch);
         int col = (int) Math.floor(x / stride);
         int i = row * columns + col;
-        boolean additive = (modifiers & environment().get(PlatformEtiquette.KEY).primaryModifierMask()) != 0;
+        boolean additive = (modifiers & PlatformEtiquette.from(environment()).primaryModifierMask()) != 0;
         if (col >= 0 && col < columns && row >= 0 && i >= 0 && i < keys.size() && x - col * stride < cellWidth()
                 && offset + y - row * pitch < height) {
             Object id = keys.get(i);
@@ -658,7 +658,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
 
     /// Tests the platform primary modifier.
     final boolean additive(PointerEvent event) {
-        return (event.modifiersMask() & environment().get(PlatformEtiquette.KEY).primaryModifierMask()) != 0;
+        return (event.modifiersMask() & PlatformEtiquette.from(environment()).primaryModifierMask()) != 0;
     }
 
     /// Handles disclosure clicks.

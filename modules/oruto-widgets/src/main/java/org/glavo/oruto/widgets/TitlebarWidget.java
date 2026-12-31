@@ -186,7 +186,7 @@ public final class TitlebarWidget extends Component {
             return current;
         });
         closeButton = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
-        boolean right = env.get(PlatformEtiquette.KEY).windowControlsOnRight();
+        boolean right = PlatformEtiquette.from(env).windowControlsOnRight();
         var buttons = right ? RowWidget.create().children(minimizeButton, maximizeSlot, closeButton)
                 : RowWidget.create().children(closeButton, minimizeButton, maximizeSlot);
         var content = new ArrayList<Widget>();

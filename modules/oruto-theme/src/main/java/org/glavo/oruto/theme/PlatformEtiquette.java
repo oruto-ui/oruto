@@ -4,24 +4,45 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.spi.host.DialogButtonLayout;
+import org.glavo.oruto.spi.host.PlatformBehavior;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Platform conventions for shortcuts and command ordering.
+/// Platform conventions for shortcuts and command ordering derived from {@link Environment#PLATFORM_BEHAVIOR}.
 @NotNullByDefault
 public record PlatformEtiquette(int primaryModifierMask, boolean confirmButtonFirst, boolean windowControlsOnRight) {
-    /// Desktop convention with leading confirmation.
+    /// Windows and KDE desktop convention with leading confirmation.
     public static final PlatformEtiquette WINDOWS_LINUX = new PlatformEtiquette(KeyEvent.CTRL, true, true);
+    /// GNOME convention using `Ctrl` shortcuts with trailing confirmation.
+    public static final PlatformEtiquette GNOME = new PlatformEtiquette(KeyEvent.CTRL, false, true);
     /// Command-key convention with trailing confirmation.
     public static final PlatformEtiquette MACOS = new PlatformEtiquette(KeyEvent.META, false, false);
-    /// Hosts can override the local platform, including for remote windows.
+    /// Hosts can override the etiquette explicitly; otherwise defaults derive from {@link Environment#PLATFORM_BEHAVIOR}.
     public static final EnvironmentKey<PlatformEtiquette> KEY = EnvironmentKey.of(PlatformEtiquette::current);
 
-    /// Returns the convention of this process.
+    /// Returns the convention derived from {@link PlatformBehavior#current()}.
     public static PlatformEtiquette current() {
-        return System.getProperty("os.name", "").startsWith("Mac") ? MACOS : WINDOWS_LINUX;
+        return fromBehavior(PlatformBehavior.current());
+    }
+
+    /// Resolves {@link PlatformEtiquette} from {@code env}, honoring explicit {@link #KEY} overrides
+    /// before deriving from {@link Environment#PLATFORM_BEHAVIOR}.
+    public static PlatformEtiquette from(Environment env) {
+        Objects.requireNonNull(env, "env");
+        if (env.containsLocal(KEY)) return env.get(KEY);
+        return fromBehavior(env.get(Environment.PLATFORM_BEHAVIOR));
+    }
+
+    /// Converts a {@link PlatformBehavior} snapshot into its button-ordering and window-chrome etiquette.
+    public static PlatformEtiquette fromBehavior(PlatformBehavior behavior) {
+        Objects.requireNonNull(behavior, "behavior");
+        int mod = behavior.useMetaAsPrimaryModifier() ? KeyEvent.META : KeyEvent.CTRL;
+        boolean confirmFirst = behavior.dialogButtonLayout() == DialogButtonLayout.WINDOWS_CONFIRM_FIRST;
+        return new PlatformEtiquette(mod, confirmFirst, behavior.windowControlsOnRight());
     }
 
     /// Leading and trailing groups produced by {@link #partitionActions(List, Function)}.

@@ -59,6 +59,7 @@ public final class WebSessionHost extends WebSurfaceOwner {
         } finally {
             services.wake.releaseAll();
             services.appearanceListener = null;
+            services.behaviorListener = null;
             tab.pads.setListener(null);
             tab.pads.leave(peer);
             tab.window = null;
@@ -79,7 +80,12 @@ public final class WebSessionHost extends WebSurfaceOwner {
 
     /// Routes a parsed message directly to this connection's single writer.
     void post(Wire wire) {
-        loop.post(() -> services.receive(peer, tab, wire));
+        loop.post(() -> {
+            if (wire.type().equals("client_caps")) {
+                services.recordClientPlatform(peer, tab, wire.text("clientPlatform", ""), true, true);
+            }
+            services.receive(peer, tab, wire);
+        });
     }
 
     /// Returns this session's stable diagnostic identifier.
@@ -119,6 +125,7 @@ public final class WebSessionHost extends WebSurfaceOwner {
         if (type == ControllerCapability.class) return type.cast(tab.pads);
         if (type == ClipboardCapability.class) return type.cast(tab.clipboard);
         if (type == DesktopLaunchCapability.class || type == SystemAppearanceCapability.class) return type.cast(this);
+        if (type == PlatformBehaviorCapability.class) return type.cast(services.behaviorCapability);
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(services.files);
         return null;
     }

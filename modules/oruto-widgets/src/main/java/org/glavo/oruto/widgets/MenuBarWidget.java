@@ -41,7 +41,7 @@ public final class MenuBarWidget extends Component {
             var actions = new HashMap<String, Runnable>();
             var tree = java.util.stream.IntStream.range(0, menus.size()).mapToObj(i -> {
                 var menu = menus.get(i);
-                return new AppMenu(menu.title(), descriptors(menu.items(), actions, "menu-" + i));
+                return new AppMenu(menu.title(), descriptors(menu.items(), actions, "menu-" + i, cx.environment()));
             }).toList();
             var guard = cx.mountGuard();
             app.setApplicationMenu(tree, id -> {
@@ -71,18 +71,19 @@ public final class MenuBarWidget extends Component {
     }
 
     /// Assigns path-based command IDs independent of localized labels.
-    private static @Unmodifiable List<AppMenuItem> descriptors(List<MenuItem> items, Map<String, Runnable> actions, String prefix) {
+    private static @Unmodifiable List<AppMenuItem> descriptors(List<MenuItem> items, Map<String, Runnable> actions,
+                                                             String prefix, Environment env) {
+        var etiquette = org.glavo.oruto.theme.PlatformEtiquette.from(env);
         return java.util.stream.IntStream.range(0, items.size()).mapToObj(index -> {
             var item = items.get(index);
             String id = prefix + "-" + index;
             if (item.action() != null && !item.disabled()) actions.put(id, item.action());
             var acc = item.accelerator();
-            var etiquette = org.glavo.oruto.theme.PlatformEtiquette.current();
             String shortcut = acc == null ? "" : acc.formatDisplay(
                     etiquette.primaryModifierMask(),
                     etiquette.primaryModifierMask() == org.glavo.oruto.core.input.KeyEvent.META);
             return new AppMenuItem(id, item.label(), shortcut, item.disabled(), item.checked(),
-                    item.action() == null && item.children().isEmpty(), descriptors(item.children(), actions, id));
+                    item.action() == null && item.children().isEmpty(), descriptors(item.children(), actions, id, env));
         }).toList();
     }
 

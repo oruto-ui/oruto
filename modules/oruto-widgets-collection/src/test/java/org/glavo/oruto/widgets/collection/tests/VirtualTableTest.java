@@ -206,6 +206,9 @@ final class VirtualTableTest {
             runtime.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE,
                     PointerAction.DOWN, 50, 48, 1, 0, 0, false, 2, 2, 0,
                     0, runtime.surfaceGeneration(), runtime.commitVersion()));
+            runtime.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE,
+                    PointerAction.UP, 50, 48, 1, 0, 0, false, 2, 0, 0,
+                    1_000_000L, runtime.surfaceGeneration(), runtime.commitVersion()));
             assertTrue(menu.menu().isExpanded());
             source.set(data(50));
             host.commit();

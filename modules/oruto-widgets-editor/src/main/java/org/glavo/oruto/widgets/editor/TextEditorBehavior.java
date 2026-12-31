@@ -121,7 +121,7 @@ final class TextEditorBehavior implements ControlBehavior<TextEditorWidget> {
             return true;
         }
         int mods = event.modifiersMask();
-        int primary = c.environment().get(PlatformEtiquette.KEY).primaryModifierMask();
+        int primary = PlatformEtiquette.from(c.environment()).primaryModifierMask();
         boolean altGr = (mods & (KeyEvent.CTRL | KeyEvent.ALT)) == (KeyEvent.CTRL | KeyEvent.ALT);
         var columns = c.columns();
         if (c.environment().get(Environment.WRITING_MODE).isVertical() && !altGr) {
@@ -191,7 +191,8 @@ final class TextEditorBehavior implements ControlBehavior<TextEditorWidget> {
                     return true;
                 }
                 case RIGHT -> {
-                    int target = wordRight(s, c.caretOffset());
+                    var style = c.environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+                    int target = wordRight(s, c.caretOffset(), style);
                     c.select(shift ? c.anchorOffset() : target, target);
                     return true;
                 }
@@ -210,7 +211,8 @@ final class TextEditorBehavior implements ControlBehavior<TextEditorWidget> {
                     return true;
                 }
                 case DELETE -> {
-                    if (a == b) b = wordRight(s, b);
+                    var style = c.environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+                    if (a == b) b = wordRight(s, b, style);
                     if (a != b) c.replaceRange(a, b, "");
                     return true;
                 }
@@ -289,9 +291,31 @@ final class TextEditorBehavior implements ControlBehavior<TextEditorWidget> {
         return p;
     }
 
-    /// Finds the following word boundary offset in committed text.
+    /// Finds the following word boundary offset using {@link org.glavo.oruto.spi.host.WordBoundaryStyle#NEXT_WORD_START}.
     static int wordRight(DocumentSnapshot s, int offset) {
+        return wordRight(s, offset, org.glavo.oruto.spi.host.WordBoundaryStyle.NEXT_WORD_START);
+    }
+
+    /// Finds the following word boundary offset using the supplied {@link org.glavo.oruto.spi.host.WordBoundaryStyle}.
+    static int wordRight(DocumentSnapshot s, int offset, org.glavo.oruto.spi.host.WordBoundaryStyle style) {
         int p = offset, len = s.length();
+        if (style == org.glavo.oruto.spi.host.WordBoundaryStyle.WORD_END) {
+            while (p < len && Character.isWhitespace(Character.codePointAt(s, p))) {
+                p = s.nextGraphemeOffset(p);
+            }
+            if (p < len) {
+                int cp = Character.codePointAt(s, p);
+                if (!Character.isLetterOrDigit(cp)) {
+                    return s.nextGraphemeOffset(p);
+                }
+                while (p < len) {
+                    int next = Character.codePointAt(s, p);
+                    if (Character.isWhitespace(next) || !Character.isLetterOrDigit(next)) break;
+                    p = s.nextGraphemeOffset(p);
+                }
+            }
+            return p;
+        }
         while (p < len) {
             int cp = Character.codePointAt(s, p);
             if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {

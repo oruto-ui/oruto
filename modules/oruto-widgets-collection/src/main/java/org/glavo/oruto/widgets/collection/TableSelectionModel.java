@@ -285,7 +285,7 @@ final class TableSelectionModel<T> {
     /// Applies desktop selection modifiers for {@code id}.
     void choose(Widget table, Object id, int modifiers) {
         if ((modifiers & KeyEvent.SHIFT) != 0) selection.selectRange(order, id);
-        else if ((modifiers & table.environment().get(PlatformEtiquette.KEY).primaryModifierMask()) != 0) {
+        else if ((modifiers & PlatformEtiquette.from(table.environment()).primaryModifierMask()) != 0) {
             selection.toggle(id);
         } else selection.selectSingle(id);
     }

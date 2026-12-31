@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.web;
 
 import org.glavo.oruto.platform.web.internal.net.Connection;
+import org.glavo.oruto.spi.host.PlatformBehavior;
 import org.glavo.oruto.spi.surface.*;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,8 @@ final class WebTab {
     @Nullable WebWindowSurface window;
     /// Application resources owned by an independent tab.
     @Nullable AutoCloseable scope;
+    /// Client OS behavior reported by this peer's `client_caps`, if provided.
+    @Nullable PlatformBehavior clientBehavior;
 
     /// Associates a tab with its clipboard before the window opens.
     WebTab(WebClipboard clipboard, WebControllers pads) { this.clipboard = clipboard; this.pads = pads; }

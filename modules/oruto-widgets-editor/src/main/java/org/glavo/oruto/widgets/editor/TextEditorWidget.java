@@ -759,10 +759,11 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         select(extend ? anchor : target, target);
     }
 
-    /// Moves or extends by one word boundary.
+    /// Moves or extends by one word boundary using {@link Environment#PLATFORM_BEHAVIOR}.
     void moveWord(boolean right, boolean extend) {
         var s = document.snapshot();
-        int target = right ? TextEditorBehavior.wordRight(s, caret) : TextEditorBehavior.wordLeft(s, caret);
+        var style = environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+        int target = right ? TextEditorBehavior.wordRight(s, caret, style) : TextEditorBehavior.wordLeft(s, caret);
         select(extend ? anchor : target, target);
     }
 
@@ -802,7 +803,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         var s = document.snapshot();
         int a = selectionStartUTF16(), b = selectionEndUTF16();
         if (a == b) {
-            if (right) b = TextEditorBehavior.wordRight(s, b);
+            var style = environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+            if (right) b = TextEditorBehavior.wordRight(s, b, style);
             else a = TextEditorBehavior.wordLeft(s, a);
         }
         if (a != b) replaceRange(a, b, "");

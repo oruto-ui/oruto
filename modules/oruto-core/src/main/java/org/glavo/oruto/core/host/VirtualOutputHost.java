@@ -16,11 +16,12 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
     private final PlatformAlarms alarms = new PlatformAlarms();
     /// Hardware-free input for the owner thread.
     private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
-    /// Exposes deterministic controller, back, wake-lock, and interaction-hints injection.
+    /// Exposes deterministic controller, back, wake-lock, interaction-hints, and platform-behavior injection.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SystemBackCapability.class) return type.cast(this);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (type == InteractionHintsCapability.class) return type.cast(hintsCapability);
+        if (type == PlatformBehaviorCapability.class) return type.cast(behaviorCapability);
         return type == org.glavo.oruto.spi.controller.ControllerCapability.class || type == VirtualControllerCapability.class
                 ? type.cast(controllers) : null;
     }
@@ -138,6 +139,7 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
         wakeLocks.releaseAll();
         controllers.setListener(null);
         hintsCapability.setListener(null);
+        behaviorCapability.setListener(null);
         requestExit();
         work.clear();
         alarms.clear();
@@ -168,6 +170,32 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
         if (interactionHints.equals(next)) return;
         interactionHints = next;
         if (interactionHintsListener != null) interactionHintsListener.accept(next);
+    }
+
+    /// Simulated platform behavior conventions for deterministic testing.
+    private PlatformBehavior platformBehavior = PlatformBehavior.current();
+    /// Active platform-behavior change observer.
+    private @Nullable java.util.function.Consumer<PlatformBehavior> platformBehaviorListener;
+    /// Capability adapter exposing {@link #platformBehavior}.
+    private final PlatformBehaviorCapability behaviorCapability = new PlatformBehaviorCapability() {
+        /// Returns the latest configured platform behavior.
+        @Override public PlatformBehavior currentBehavior() { return platformBehavior; }
+        /// Replaces or clears the change observer.
+        @Override public void setListener(@Nullable java.util.function.Consumer<PlatformBehavior> listener) {
+            platformBehaviorListener = listener;
+        }
+    };
+
+    /// Returns the currently configured platform behavior.
+    public PlatformBehavior platformBehavior() { return platformBehavior; }
+
+    /// Replaces the platform behavior and notifies any registered session observer on the host thread.
+    public void setPlatformBehavior(PlatformBehavior next) {
+        check();
+        Objects.requireNonNull(next, "next");
+        if (platformBehavior.equals(next)) return;
+        platformBehavior = next;
+        if (platformBehaviorListener != null) platformBehaviorListener.accept(next);
     }
 
     /// Simulated idle policy shared by all windows.

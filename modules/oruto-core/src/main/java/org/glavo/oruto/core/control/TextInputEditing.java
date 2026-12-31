@@ -2,6 +2,8 @@ package org.glavo.oruto.core.control;
 
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.WordBoundaryStyle;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.unicode.GraphemeBreaker;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -88,10 +90,32 @@ final class TextInputEditing {
         return p;
     }
 
-    /// Finds the following word boundary offset in committed text.
+    /// Finds the following word boundary offset using {@link WordBoundaryStyle#NEXT_WORD_START}.
     static int wordRight(String document, boolean password, int offset) {
+        return wordRight(document, password, offset, WordBoundaryStyle.NEXT_WORD_START);
+    }
+
+    /// Finds the following word boundary offset using the supplied {@link WordBoundaryStyle}.
+    static int wordRight(String document, boolean password, int offset, WordBoundaryStyle style) {
         if (password) return document.length();
         int p = offset, len = document.length();
+        if (style == WordBoundaryStyle.WORD_END) {
+            while (p < len && Character.isWhitespace(document.codePointAt(p))) {
+                p = GraphemeBreaker.nextBoundary(document, p);
+            }
+            if (p < len) {
+                int cp = document.codePointAt(p);
+                if (!Character.isLetterOrDigit(cp)) {
+                    return GraphemeBreaker.nextBoundary(document, p);
+                }
+                while (p < len) {
+                    int next = document.codePointAt(p);
+                    if (Character.isWhitespace(next) || !Character.isLetterOrDigit(next)) break;
+                    p = GraphemeBreaker.nextBoundary(document, p);
+                }
+            }
+            return p;
+        }
         while (p < len) {
             int cp = document.codePointAt(p);
             if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
@@ -180,19 +204,21 @@ final class TextInputEditing {
         input.selectDirectional(input.selectionAnchor(), wordLeft(input.text(), input.isPassword(), focus));
     }
 
-    /// Moves the caret to the end of the next word.
+    /// Moves the caret to the next word boundary according to {@link Environment#PLATFORM_BEHAVIOR}.
     static void moveWordRight(TextInput input) {
         int focus = input.selectionAnchor() == input.selectionStartUTF16()
                 ? input.selectionEndUTF16() : input.selectionStartUTF16();
-        int next = wordRight(input.text(), input.isPassword(), focus);
+        var style = input.environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+        int next = wordRight(input.text(), input.isPassword(), focus, style);
         input.select(next, next);
     }
 
-    /// Extends the selection to the end of the next word.
+    /// Extends the selection to the next word boundary according to {@link Environment#PLATFORM_BEHAVIOR}.
     static void selectWordRight(TextInput input) {
         int focus = input.selectionAnchor() == input.selectionStartUTF16()
                 ? input.selectionEndUTF16() : input.selectionStartUTF16();
-        input.selectDirectional(input.selectionAnchor(), wordRight(input.text(), input.isPassword(), focus));
+        var style = input.environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+        input.selectDirectional(input.selectionAnchor(), wordRight(input.text(), input.isPassword(), focus, style));
     }
 
     /// Deletes the active selection or the previous grapheme cluster.
@@ -222,7 +248,10 @@ final class TextInputEditing {
     static void deleteWordRight(TextInput input) {
         int start = input.selectionStartUTF16(), end = input.selectionEndUTF16();
         if (start < end) input.replace(start, end, "");
-        else if (end < input.documentLength()) input.replace(end, wordRight(input.text(), input.isPassword(), end), "");
+        else if (end < input.documentLength()) {
+            var style = input.environment().get(Environment.PLATFORM_BEHAVIOR).wordBoundaryStyle();
+            input.replace(end, wordRight(input.text(), input.isPassword(), end, style), "");
+        }
     }
 
     /// Deletes from the selection start through the end of the line.

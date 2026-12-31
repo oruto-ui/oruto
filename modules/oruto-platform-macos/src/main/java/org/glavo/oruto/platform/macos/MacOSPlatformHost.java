@@ -100,8 +100,15 @@ public final class MacOSPlatformHost implements PlatformHost {
         if (!loop.isPlatformThread()) throw new IllegalStateException("Expected AppKit thread");
         return new MacOSWindowSurface(this,descriptor);
     }
+    /// Immutable macOS platform behavior capability.
+    private static final PlatformBehaviorCapability BEHAVIOR = new PlatformBehaviorCapability() {
+        @Override public PlatformBehavior currentBehavior() { return PlatformBehavior.MACOS; }
+        @Override public void setListener(@Nullable Consumer<PlatformBehavior> listener) {}
+    };
+
     /// Host services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == PlatformBehaviorCapability.class) return type.cast(BEHAVIOR);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (closed) return null;
         if (type == org.glavo.oruto.spi.tray.TrayCapability.class) {

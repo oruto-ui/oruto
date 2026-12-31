@@ -281,7 +281,7 @@ public final class SelectionRegionWidget extends ContainerWidget implements Over
         var e = cx.event();
         if (e.action() == KeyAction.UP) return;
         var key = e.physicalKey();
-        int primary = environment().get(PlatformEtiquette.KEY).primaryModifierMask();
+        int primary = PlatformEtiquette.from(environment()).primaryModifierMask();
         if ((e.modifiersMask() & primary) != 0 && key == PhysicalKey.C) {
             String selected = selectedText();
             if (!selected.isEmpty() && environment().containsLocal(Environment.CLIPBOARD)) {

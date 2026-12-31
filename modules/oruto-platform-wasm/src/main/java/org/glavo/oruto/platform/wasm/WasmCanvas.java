@@ -9,6 +9,7 @@ import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBrowserDriver;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
+import org.glavo.oruto.platform.wasm.internal.WasmPlatformBehaviorBinding;
 import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.IMEEventKind;
@@ -61,6 +62,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmPWABinding pwa;
     /// System appearance and accessibility preferences from CSS media queries.
     private final WasmAppearanceBinding appearance;
+    /// Host OS interaction conventions detected from `navigator`.
+    private final WasmPlatformBehaviorBinding platformBehavior;
     /// Display gamut and dynamic-range probes from CSS media queries.
     private final WasmDisplayBinding displays;
     /// Browser external URI launcher.
@@ -95,6 +98,8 @@ public final class WasmCanvas implements AutoCloseable {
         host.bindPWA(pwa);
         appearance = WasmAppearanceBinding.browser(host::checkThread);
         host.bindAppearance(appearance);
+        platformBehavior = WasmPlatformBehaviorBinding.browser(host::checkThread);
+        host.bindPlatformBehavior(platformBehavior);
         displays = WasmDisplayBinding.browser(host::checkThread);
         host.bindDisplays(displays);
         desktopLaunch = WasmDesktopLaunchBinding.browser(host::checkThread);
@@ -351,12 +356,16 @@ public final class WasmCanvas implements AutoCloseable {
                     appearance.close();
                 } finally {
                     try {
-                        displays.close();
+                        platformBehavior.close();
                     } finally {
                         try {
-                            fileTransfer.close();
+                            displays.close();
                         } finally {
-                            host.close();
+                            try {
+                                fileTransfer.close();
+                            } finally {
+                                host.close();
+                            }
                         }
                     }
                 }

@@ -43,6 +43,8 @@ import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.InteractionHints;
 import org.glavo.oruto.spi.host.InteractionHintsCapability;
+import org.glavo.oruto.spi.host.PlatformBehavior;
+import org.glavo.oruto.spi.host.PlatformBehaviorCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
@@ -81,6 +83,10 @@ final class SessionEnvironmentCoordinator {
     private static final SharedCapabilitySubscription<InteractionHintsCapability, Consumer<InteractionHints>> INTERACTION_HINTS_SUBS =
             new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
                     InteractionHintsCapability::setListener);
+    /// Shares one native platform-behavior listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<PlatformBehaviorCapability, Consumer<PlatformBehavior>> PLATFORM_BEHAVIOR_SUBS =
+            new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
+                    PlatformBehaviorCapability::setListener);
     /// Shares one native power listener across a host's windows and popups.
     private static final SharedCapabilitySubscription<SystemPowerCapability, Consumer<SystemPowerState>> POWER_SUBS =
             new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
@@ -116,6 +122,8 @@ final class SessionEnvironmentCoordinator {
     private final @Nullable SystemAppearanceCapability appearance;
     /// Optional host interaction-hints capability.
     private final @Nullable InteractionHintsCapability interactionHints;
+    /// Optional host platform-behavior capability.
+    private final @Nullable PlatformBehaviorCapability platformBehavior;
     /// Optional display topology capability.
     private final @Nullable DisplayTopologyCapability topology;
     /// Optional clipboard capability.
@@ -147,6 +155,8 @@ final class SessionEnvironmentCoordinator {
     private @Nullable Runnable unsubscribeAppearance;
     /// Releases this window's share of the interaction-hints listener.
     private @Nullable Runnable unsubscribeInteractionHints;
+    /// Releases this window's share of the platform-behavior listener.
+    private @Nullable Runnable unsubscribePlatformBehavior;
     /// Releases this window's share of the display-topology listener.
     private @Nullable Runnable unsubscribeTopology;
     /// Outstanding clipboard subscriptions owned by this session.
@@ -234,6 +244,7 @@ final class SessionEnvironmentCoordinator {
         powerState = power == null ? SystemPowerState.UNKNOWN : power.currentPowerState();
         appearance = host.queryCapability(SystemAppearanceCapability.class);
         interactionHints = host.queryCapability(InteractionHintsCapability.class);
+        platformBehavior = host.queryCapability(PlatformBehaviorCapability.class);
     }
 
     /// Registers all shared host capability subscriptions.
@@ -247,12 +258,17 @@ final class SessionEnvironmentCoordinator {
         }));
         unsubscribeAppearance = appearance == null ? () -> {} : APPEARANCE_SUBS.observe(appearance, value ->
                 input.accept(() -> {
-                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints()));
+                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints(), currentPlatformBehavior()));
                     if (appearanceListener != null) appearanceListener.accept(value);
                 }));
         unsubscribeInteractionHints = interactionHints == null ? () -> {} : INTERACTION_HINTS_SUBS.observe(interactionHints, value ->
                 input.accept(() -> {
-                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(), value));
+                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(), value, currentPlatformBehavior()));
+                }));
+        unsubscribePlatformBehavior = platformBehavior == null ? () -> {} : PLATFORM_BEHAVIOR_SUBS.observe(platformBehavior, value ->
+                input.accept(() -> {
+                    ui.cancelPendingKeySequence();
+                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(), currentInteractionHints(), value));
                 }));
         unsubscribeTopology = topology == null ? () -> {} : TOPOLOGY_SUBS.observe(topology,
                 () -> whenIdle.accept(this::onDisplayTopologyChanged));
@@ -289,6 +305,14 @@ final class SessionEnvironmentCoordinator {
         if (unsubscribeInteractionHints != null) {
             unsubscribeInteractionHints.run();
             unsubscribeInteractionHints = null;
+        }
+    }
+
+    /// Releases this session's platform-behavior registration if active.
+    void unsubscribePlatformBehavior() {
+        if (unsubscribePlatformBehavior != null) {
+            unsubscribePlatformBehavior.run();
+            unsubscribePlatformBehavior = null;
         }
     }
 
@@ -513,17 +537,28 @@ final class SessionEnvironmentCoordinator {
         return interactionHints == null ? InteractionHints.DEFAULT : interactionHints.currentHints();
     }
 
-    /// Computes the effective environment including host appearance, interaction hints, and e-paper reduced-motion enforcement.
-    private Environment effectiveEnvironment() {
-        return effectiveEnvironment(appearance == null ? null : systemAppearance(),
-                interactionHints == null ? null : interactionHints.currentHints());
+    /// Current platform behavior conventions reported by the host, falling back to {@link PlatformBehavior#current()}.
+    PlatformBehavior currentPlatformBehavior() {
+        return platformBehavior == null ? PlatformBehavior.current() : platformBehavior.currentBehavior();
     }
 
-    /// Applies optional OS appearance defaults, interaction hints, e-paper reduced-motion, and host privacy redaction.
-    private Environment effectiveEnvironment(@Nullable SystemAppearance value, @Nullable InteractionHints hints) {
+    /// Computes the effective environment including host appearance, interaction hints, platform behavior, and e-paper enforcement.
+    private Environment effectiveEnvironment() {
+        return effectiveEnvironment(appearance == null ? null : systemAppearance(),
+                interactionHints == null ? null : interactionHints.currentHints(),
+                platformBehavior == null ? null : platformBehavior.currentBehavior());
+    }
+
+    /// Applies optional OS defaults, platform behavior, e-paper reduced-motion, and host privacy redaction.
+    private Environment effectiveEnvironment(@Nullable SystemAppearance value,
+                                             @Nullable InteractionHints hints,
+                                             @Nullable PlatformBehavior behavior) {
         Environment result = value == null ? environment : withAppearance(value);
         if (hints != null && !environment.containsLocal(Environment.INTERACTION_HINTS)) {
             result = result.with(Environment.INTERACTION_HINTS, hints);
+        }
+        if (behavior != null && !environment.containsLocal(Environment.PLATFORM_BEHAVIOR)) {
+            result = result.with(Environment.PLATFORM_BEHAVIOR, behavior);
         }
         if (activeDisplayMedium == DisplayMedium.E_PAPER) {
             result = result.with(Environment.REDUCED_MOTION, true);

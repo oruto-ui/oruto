@@ -63,8 +63,18 @@ public final class KMSPlatformHost implements PlatformHost {
     @Override public HostEventLoop eventLoop() { return loop; }
     /// Monotonic event clock.
     @Override public long nanoTime() { return System.nanoTime(); }
-    /// Reports the selected output and optional evdev rotary/remote capability.
+    /// Immutable host-OS platform behavior capability.
+    private static final org.glavo.oruto.spi.host.PlatformBehaviorCapability BEHAVIOR =
+            new org.glavo.oruto.spi.host.PlatformBehaviorCapability() {
+                @Override public org.glavo.oruto.spi.host.PlatformBehavior currentBehavior() {
+                    return org.glavo.oruto.spi.host.PlatformBehavior.current();
+                }
+                @Override public void setListener(@Nullable java.util.function.Consumer<org.glavo.oruto.spi.host.PlatformBehavior> listener) {}
+            };
+
+    /// Reports the selected output, platform behavior, and optional evdev rotary/remote capability.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == org.glavo.oruto.spi.host.PlatformBehaviorCapability.class) return type.cast(BEHAVIOR);
         if (type == DisplayTopologyCapability.class) return type.cast(loop.window);
         if (type == org.glavo.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
         return null;
