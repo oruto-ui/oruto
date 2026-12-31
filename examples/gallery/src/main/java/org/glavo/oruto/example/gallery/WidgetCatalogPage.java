@@ -5,8 +5,12 @@ import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.Easing;
+import org.glavo.oruto.core.animation.Edge;
+import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
@@ -113,14 +117,16 @@ final class WidgetCatalogPage {
                 state.catalogCompareMode.get()));
 
         var stageBody = Switch.of(stageKey, key -> {
+            WidgetSpec view;
             if (key.compareMode()) {
-                return buildCompareView(state, m, ctx, key, clearOverlay);
+                view = buildCompareView(state, m, ctx, key, clearOverlay);
+            } else {
+                @Nullable var detailEntry = WidgetCatalogRegistry.findById(key.selectedId());
+                view = detailEntry != null
+                        ? buildDetailView(state, m, ctx, detailEntry, clearOverlay)
+                        : buildCategoryGrid(state, m, ctx, key, clearOverlay);
             }
-            @Nullable var detailEntry = WidgetCatalogRegistry.findById(key.selectedId());
-            if (detailEntry != null) {
-                return buildDetailView(state, m, ctx, detailEntry, clearOverlay);
-            }
-            return buildCategoryGrid(state, m, ctx, key, clearOverlay);
+            return wrapStageTransition(view);
         });
 
         var stageScroll = state.vertical()
@@ -263,6 +269,16 @@ final class WidgetCatalogPage {
                 .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surface())));
     }
 
+    /// Wraps stage content in subtle compositor fade and bottom slide matching {@code GalleryShell}.
+    private static WidgetSpec wrapStageTransition(WidgetSpec view) {
+        var enter = PresenceTransition.fade()
+                .combinedWith(PresenceTransition.slide(Edge.BOTTOM, 8f))
+                .withTransition(new TweenTransition(150_000_000L, Easing.EASE_OUT));
+        var exit = PresenceTransition.fade()
+                .withTransition(new TweenTransition(90_000_000L, Easing.EASE_IN));
+        return Box.of(view).transition(enter, exit);
+    }
+
     /// Builds the wide left category and control directory pane.
     private static WidgetSpec buildWideDirectory(GalleryState state, StudioMessages m, Runnable clearOverlay) {
         var search = SearchField.controlled(state.widgetCatalogSearch, v -> {
@@ -270,39 +286,7 @@ final class WidgetCatalogPage {
             state.widgetCatalogSearch.set(v);
         }).placeholder(m.catSearchPlaceholder()).size(ControlSize.S).testTag("catalog.search");
 
-        var listKey = Signal.computed(() -> new DirKey(
-                state.catalogCategory.get(),
-                state.catalogSelectedId.get(),
-                state.widgetCatalogSearch.get().trim()));
-
-        var list = Switch.of(listKey, key -> {
-            if (!key.query().isEmpty()) {
-                var matches = WidgetCatalogRegistry.search(key.query(), m);
-                if (matches.isEmpty()) {
-                    return Box.of(GalleryComponents.text(state.theme, m.catEmpty(), 12f, 400, true))
-                            .padding(8f, 12f);
-                }
-                var items = new ArrayList<WidgetSpec>(matches.size());
-                for (var entry : matches) {
-                    boolean active = entry.id().equals(key.selectedId());
-                    items.add(entryButton(state, m, entry, active, true, clearOverlay));
-                }
-                return Flex.block(items).gap(3f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-            }
-            var nodes = new ArrayList<WidgetSpec>();
-            for (var cat : CatalogCategory.values()) {
-                var catEntries = WidgetCatalogRegistry.byCategory(cat);
-                boolean selectedCat = cat.id().equals(key.categoryId());
-                nodes.add(categoryButton(state, m, cat, catEntries.size(), selectedCat, clearOverlay));
-                if (selectedCat) {
-                    for (var entry : catEntries) {
-                        nodes.add(Box.of(entryButton(state, m, entry, entry.id().equals(key.selectedId()),
-                                false, clearOverlay)).paddingInline(10f));
-                    }
-                }
-            }
-            return Flex.block(nodes).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        });
+        var list = CatalogDirectoryTree.build(state, m, clearOverlay);
 
         var heading = Flex.block(
                 GalleryComponents.text(state.theme, m.catTitle(), 15f, 700, false).maxLines(1),
@@ -313,38 +297,6 @@ final class WidgetCatalogPage {
                 .width(DIRECTORY_WIDTH)
                 .padding(12f, 12f)
                 .background(Signal.computed(() -> Brush.solid(state.theme.get().palette().surfaceSubtle())));
-    }
-
-    /// Directory switch key grouping category, selection, and search query.
-    @NotNullByDefault
-    private record DirKey(String categoryId, @Nullable String selectedId, String query) {}
-
-    /// Builds a category row button showing localized label and entry count.
-    private static WidgetSpec categoryButton(GalleryState state, StudioMessages m, CatalogCategory cat,
-                                             int count, boolean active, Runnable clearOverlay) {
-        return ActionButton.of(cat.label(m) + " (" + count + ")", () -> {
-            clearOverlay.run();
-            state.catalogCategory.set(cat.id());
-            state.catalogSelectedId.set(null);
-        }).controlStyle(active ? ControlStyle.FILL : ControlStyle.QUIET)
-                .variant(active ? ControlVariant.ACCENT : ControlVariant.PRIMARY)
-                .size(ControlSize.S)
-                .testTag("catalog.cat." + cat.id());
-    }
-
-    /// Builds a control jump row button inside the directory.
-    private static WidgetSpec entryButton(GalleryState state, StudioMessages m, CatalogEntry entry,
-                                          boolean active, boolean showCategory, Runnable clearOverlay) {
-        String label = showCategory
-                ? entry.title().apply(m) + " · " + entry.category().label(m)
-                : entry.title().apply(m);
-        return ActionButton.of(label, () -> {
-            clearOverlay.run();
-            state.catalogCategory.set(entry.category().id());
-            state.catalogSelectedId.set(entry.id());
-        }).controlStyle(active ? ControlStyle.OUTLINE : ControlStyle.QUIET)
-                .size(ControlSize.S)
-                .testTag("catalog.entry." + entry.id());
     }
 
     /// Builds the compact top filter bar used below 900dp or in vertical writing modes.

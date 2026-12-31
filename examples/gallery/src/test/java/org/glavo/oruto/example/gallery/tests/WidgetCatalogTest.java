@@ -10,6 +10,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.example.gallery.DemoFonts;
@@ -55,6 +56,21 @@ final class WidgetCatalogTest {
             if (match != null) return match;
         }
         return null;
+    }
+
+    /// Advances the virtual clock in 16ms increments until all active tickers settle (bounded to 600ms).
+    private static void settleAnimations(AtomicLong clock, VirtualOutputHost host, HeadlessTestPlatform platform) {
+        var runtime = platform.runtime();
+        long stepNanos = 16_000_000L;
+        for (int i = 0; i < 40; i++) {
+            clock.addAndGet(stepNanos);
+            host.drainPending();
+            platform.commit();
+            if (runtime.activeTickers() == 0 && !runtime.hasPendingWork()) {
+                return;
+            }
+        }
+        assertEquals(0, runtime.activeTickers(), "Animations failed to settle within 640ms");
     }
 
     /// Verifies every registered control renders cleanly across all supported theme packs in Light and Dark.
@@ -155,9 +171,9 @@ final class WidgetCatalogTest {
 
                         // Exclusive Material 3 category auto-switches stage ThemeScope to Material 3 tokens.
                         platform.click(platform.requireByTestTag("catalog.cat.material3"));
-                        host.drainPending();
-                        platform.commit();
+                        settleAnimations(clock, host, platform);
                         assertNull(runtime.lastFailure());
+                        assertEquals(0, runtime.activeTickers());
                         var m3Btn = findWidgetByTag(runtime.root(), "catalog.entry.m3-fab");
                         assertNotNull(m3Btn);
 
@@ -170,9 +186,9 @@ final class WidgetCatalogTest {
 
                         // Exclusive Fluent 2 category auto-switches cleanly too.
                         platform.click(platform.requireByTestTag("catalog.cat.fluent2"));
-                        host.drainPending();
-                        platform.commit();
+                        settleAnimations(clock, host, platform);
                         assertNull(runtime.lastFailure());
+                        assertEquals(0, runtime.activeTickers());
                         assertNotNull(findWidgetByTag(runtime.root(), "catalog.entry.fluent2-card"));
 
                         // Scroll back to Actions -> ActionButton detail and confirm disabled toggle preserves mount.
@@ -182,25 +198,24 @@ final class WidgetCatalogTest {
                         host.drainPending();
                         platform.commit();
                         platform.click(platform.requireByTestTag("catalog.cat.actions"));
-                        host.drainPending();
-                        platform.commit();
+                        settleAnimations(clock, host, platform);
+                        assertEquals(0, runtime.activeTickers());
                         var actionEntry = findWidgetByTag(runtime.root(), "catalog.entry.action-button");
                         assertNotNull(actionEntry);
                         actionEntry.bringIntoView(BringIntoViewOptions.MINIMAL_INSTANT);
                         host.drainPending();
                         platform.commit();
                         platform.click(platform.requireByTestTag("catalog.entry.action-button"));
-                        host.drainPending();
-                        platform.commit();
-                        var previewBtn = findWidgetOfType(
-                                findWidgetByTag(runtime.root(), "catalog.entry.action-button"), ActionButtonWidget.class);
-                        assertNotNull(previewBtn);
+                        settleAnimations(clock, host, platform);
+                        var previewBtn = findWidgetOfType(runtime.root(), ActionButtonWidget.class);
+                        assertNotNull(previewBtn, "Expected ActionButtonWidget inside detail stage preview");
                         var disabledToggle = platform.findAll(n -> n.role() == SemanticRole.SWITCH
                                 && n.name().equals("Disabled")).getFirst();
                         platform.click(disabledToggle);
                         host.drainPending();
                         platform.commit();
                         assertNull(runtime.lastFailure());
+                        assertTrue(previewBtn.isMounted(), "Toggling Disabled must preserve detail preview mount");
                     }
                 });
             }
@@ -261,6 +276,74 @@ final class WidgetCatalogTest {
         }
     }
 
+    /// Verifies directory tree indentation, EXPANDED semantics, accordion/chevron animations, and Zero Idle Cost.
+    @Test void directoryAccordionAnimatesPreservesHierarchyAndSettlesIdle() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, PAGE_CATALOG, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+                    assertEquals(0, runtime.activeTickers(), "Initial catalog mount must have zero active tickers");
+
+                    var actionsSem = platform.requireByTestTag("catalog.cat.actions");
+                    var inputsSem = platform.requireByTestTag("catalog.cat.inputs");
+                    assertTrue(actionsSem.hasFlag(SemanticFlag.EXPANDED));
+                    assertFalse(inputsSem.hasFlag(SemanticFlag.EXPANDED));
+
+                    var actionsWidget = findWidgetByTag(runtime.root(), "catalog.cat.actions");
+                    var actionEntry = findWidgetByTag(runtime.root(), "catalog.entry.action-button");
+                    assertNotNull(actionsWidget);
+                    assertNotNull(actionEntry);
+                    assertNotNull(actionsWidget.layoutGeometry());
+                    assertNotNull(actionEntry.layoutGeometry());
+                    assertTrue(actionEntry.layoutGeometry().logicalBounds().x()
+                                    > actionsWidget.layoutGeometry().logicalBounds().x(),
+                            "Child control entry must be horizontally indented relative to category header");
+
+                    // Expanding Inputs starts spring animations and settles cleanly back to zero tickers.
+                    platform.click(inputsSem);
+                    host.drainPending();
+                    platform.commit();
+                    assertTrue(runtime.activeTickers() > 0, "Expected active spring animations after switching category");
+
+                    settleAnimations(clock, host, platform);
+                    assertEquals(0, runtime.activeTickers());
+                    assertTrue(platform.requireByTestTag("catalog.cat.inputs").hasFlag(SemanticFlag.EXPANDED));
+                    assertFalse(platform.requireByTestTag("catalog.cat.actions").hasFlag(SemanticFlag.EXPANDED));
+
+                    var inputsWidget = findWidgetByTag(runtime.root(), "catalog.cat.inputs");
+                    var textFieldEntry = findWidgetByTag(runtime.root(), "catalog.entry.text-field");
+                    assertNotNull(inputsWidget);
+                    assertNotNull(textFieldEntry);
+                    assertNotNull(inputsWidget.layoutGeometry());
+                    assertNotNull(textFieldEntry.layoutGeometry());
+                    assertTrue(textFieldEntry.layoutGeometry().logicalBounds().height() > 0f);
+                    assertTrue(textFieldEntry.layoutGeometry().logicalBounds().x()
+                                    > inputsWidget.layoutGeometry().logicalBounds().x(),
+                            "Expanded Inputs child entry must remain indented relative to its header");
+
+                    // Clicking the already-expanded category header on the overview grid collapses it cleanly.
+                    platform.click(platform.requireByTestTag("catalog.cat.inputs"));
+                    settleAnimations(clock, host, platform);
+                    assertEquals(0, runtime.activeTickers());
+                    assertFalse(platform.requireByTestTag("catalog.cat.inputs").hasFlag(SemanticFlag.EXPANDED));
+
+                    // Under REDUCED_MOTION, switching categories snaps immediately with zero active tickers.
+                    runtime.updateEnvironment(runtime.root().environment().with(Environment.REDUCED_MOTION, true));
+                    host.drainPending();
+                    platform.commit();
+                    platform.click(platform.requireByTestTag("catalog.cat.actions"));
+                    host.drainPending();
+                    platform.commit();
+                    assertEquals(0, runtime.activeTickers(), "REDUCED_MOTION must snap directory transitions");
+                    assertTrue(platform.requireByTestTag("catalog.cat.actions").hasFlag(SemanticFlag.EXPANDED));
+                }
+            });
+        }
+    }
+
     /// Verifies local stage dialog overlay inherits Material 3 theme inside a Light Oruto window.
     @Test void localOverlayInheritsPreviewThemeScope() throws IOException {
         var clock = new AtomicLong();
@@ -271,11 +354,9 @@ final class WidgetCatalogTest {
                     platform.commit();
 
                     platform.click(platform.requireByTestTag("catalog.cat.material3"));
-                    host.drainPending();
-                    platform.commit();
+                    settleAnimations(clock, host, platform);
                     platform.click(platform.requireByTestTag("catalog.entry.m3-dialog"));
-                    host.drainPending();
-                    platform.commit();
+                    settleAnimations(clock, host, platform);
 
                     var openBtn = platform.findAll(n -> n.role() == SemanticRole.BUTTON
                             && n.name().equals("Present M3Dialog")).getFirst();

@@ -380,6 +380,8 @@ final class GalleryState {
 
     /// Active category identifier in the standalone Widget Catalog room.
     final Signal<String> catalogCategory = Signal.of("actions");
+    /// Whether the currently active Widget Catalog category subtree is expanded in the directory tree.
+    final BooleanSignal catalogCategoryExpanded = Signal.ofBoolean(true);
     /// Selected control entry ID for Detail mode, or null for Category Grid mode.
     final Signal<@Nullable String> catalogSelectedId = Signal.of(null);
     /// Search query filtering Widget Catalog categories and entries.
@@ -983,6 +985,7 @@ final class GalleryState {
             case PAGE_CATALOG -> {
                 var categories = WidgetCatalogRegistry.CatalogCategory.values();
                 catalogCategory.set(categories[Math.clamp(targetTab, 0, categories.length - 1)].id());
+                catalogCategoryExpanded.set(true);
                 catalogSelectedId.set(null);
                 catalogCompareMode.set(false);
             }
