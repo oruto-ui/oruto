@@ -2,9 +2,14 @@ plugins {
     id("oruto.java-library")
 }
 
+val mongolianFont = configurations.create("mongolianFont") {
+    isCanBeConsumed = false
+}
+
 dependencies {
     api(project(":oruto-spi"))
     implementation(project(":oruto-shader"))
+    mongolianFont(project(path = ":examples:common", configuration = "mongolianFontAsset"))
     testImplementation(project(":oruto-render-gpu"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-image"))
@@ -24,12 +29,6 @@ tasks.compileTestJava {
     options.compilerArgs.addAll(listOf("--add-exports", metadataTests))
 }
 
-tasks.test {
-    // Load classes and native metadata from the same named module.
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
-    jvmArgs("--add-exports", metadataTests, "--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32")
-}
-
 val dxbcDirectory = layout.buildDirectory.dir("generated/resources/dxbc")
 val precompileDxbc = tasks.register<JavaExec>("precompileDxbc") {
     onlyIf("D3DCompiler is a Windows system library") { System.getProperty("os.name").startsWith("Windows") }
@@ -42,7 +41,10 @@ val precompileDxbc = tasks.register<JavaExec>("precompileDxbc") {
 sourceSets.main { resources.srcDir(precompileDxbc) }
 
 tasks.test {
-    jvmArgumentProviders.add(MongolianFontArgumentProvider(rootProject.layout.projectDirectory.file(
-        "examples/common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf"
-    )))
+    // Load classes and native metadata from the same named module.
+    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
+    jvmArgs("--add-exports", metadataTests, "--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32")
+    jvmArgumentProviders.add(objects.newInstance<MongolianFontArgumentProvider>().apply {
+        font.fileProvider(mongolianFont.elements.map { it.single().asFile })
+    })
 }

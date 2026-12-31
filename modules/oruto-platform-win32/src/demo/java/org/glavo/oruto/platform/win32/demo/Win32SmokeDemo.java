@@ -1,5 +1,17 @@
 package org.glavo.oruto.platform.win32.demo;
 
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.glavo.oruto.app.AppLaunchConfig;
+import org.glavo.oruto.app.AppPresenter;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Point;
@@ -9,18 +21,21 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.host.DirectorySystemFontProvider;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.scene.OutlineAdapter;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
-import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.resource.ResourceKey;
@@ -31,49 +46,36 @@ import org.glavo.oruto.spi.surface.PopupFlipRule;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.Surface;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
-import java.io.IOException;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
-import org.glavo.oruto.example.gallery.DemoFonts;
-import org.glavo.oruto.example.gallery.DemoPresenter;
-import org.glavo.oruto.example.gallery.OrutoGalleryMain;
-import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import org.glavo.oruto.text.FontSlant;
+import org.glavo.oruto.text.FontSynthesis;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Opens the showcase by default. Pass `--smoke` for a hidden self-check or `--preview=file.png`
-/// to save the first interactive frame without showing a window.
+/// Self-contained Win32 desktop and Direct3D 11 smoke check independent of `:examples:gallery`.
 @NotNullByDefault
 public final class Win32SmokeDemo {
     /// Entry point only.
     private Win32SmokeDemo() {}
 
-    /// Aborts on any native callback failure or rendering mismatch.
-    public static void main(String @Unmodifiable [] args) throws IOException, InterruptedException {
+    /// Runs the hidden self-check when `--smoke` is passed, or opens the minimal smoke window interactively.
+    public static void main(String @Unmodifiable [] args) throws InterruptedException {
         long start = System.nanoTime();
         var options = new ArrayList<>(List.of(args));
         boolean d3d11 = options.remove("--backend=d3d11");
         options.remove("--backend=cpu");
-        if (!options.equals(List.of("--smoke"))) {
-            var shared = new ArrayList<>(List.of(args));
-            shared.add("--platform=win32");
-            OrutoGalleryMain.main(shared.toArray(String[]::new));
-            return;
+        boolean smoke = options.remove("--smoke");
+        if (!options.isEmpty()) {
+            throw new IllegalArgumentException("Unsupported Win32 smoke arguments: " + options);
         }
-        smoke(d3d11);
-        System.out.println("Win32 smoke OK in " + (System.nanoTime() - start) / 1_000_000 + " ms");
+        run(d3d11, smoke);
+        if (smoke) {
+            System.out.println("Win32 smoke OK in " + (System.nanoTime() - start) / 1_000_000 + " ms");
+        }
     }
 
-    /// Drives a hidden window through native message dispatch and a final in-flight frame.
-    private static void smoke(boolean d3d11) throws InterruptedException {
+    /// Drives the self-contained Win32 smoke window through native dispatch, popup, DPI, and CPU fallback checks.
+    private static void run(boolean d3d11, boolean smoke) throws InterruptedException {
         var callbacks = new AtomicReference<@Nullable Throwable>();
         var tracker = new ResourceLifecycleTracker();
         var id = new ImageResourceId(1);
@@ -81,21 +83,22 @@ public final class Win32SmokeDemo {
         tracker.registerBorrowed(ResourceKey.of(id), releases::incrementAndGet);
         var image = new SceneImageView(MemorySegment.ofArray(new byte[] {0, 0, 0, -1}), 1, 1, 4,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
-        var fallback = DemoFonts.fallback();
-        if (!fallback.emitOutline(fallback.glyphId('A'), 16, true,
-                new OutlineAdapter(org.glavo.oruto.scene.Path.builder()))) {
-            throw new AssertionError("Missing fallback glyph");
-        }
-        var fonts = new DemoFonts(tracker);
-        var resources = fonts.resources(key -> key.equals(id) ? image : null);
+        var fonts = new FontManager(DirectorySystemFontProvider.systemDefault(), tracker);
+        var chain = fonts.resolveChain(List.of("Segoe UI", "system-ui"), 400f, FontSlant.NORMAL,
+                FontSynthesis.NONE, Locale.getDefault());
+        var resources = new SceneRenderResources(
+                fonts.composeImageResolver(key -> key.equals(id) ? image : null),
+                fonts.outlineResolver(),
+                fonts.colorResolver());
         var completed = new LinkedBlockingQueue<Long>();
         try (var host = new Win32PlatformHost()) {
             host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
-            var window = host.createWindow(new WindowDescriptor("Oruto smoke", new Size(200, 100), false, false));
+            var window = host.createWindow(new WindowDescriptor("Oruto Win32 Smoke", new Size(200, 100), true, !smoke));
             var runtime = new UIRuntime();
             long hwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
             var target = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class));
-            var presenter = new DemoPresenter(window, resources, d3d11 ? new D3D11GPUBackend() : null);
+            var presenter = new AppPresenter(window, resources, null, AppLaunchConfig.MIN_ATLAS_BUDGET_BYTES,
+                    d3d11 ? List.of(new D3D11GPUBackend()) : List.of());
             // DXGI may synchronously send messages to the owner thread during presentation.
             var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
             try (fonts; presenter; var session = new WindowHostSession(host, window, runtime,
@@ -104,6 +107,7 @@ public final class Win32SmokeDemo {
                         if (surface == window) completed.add(scene.commitVersion());
                         return true;
                     }, tracker, mode)) {
+                presenter.attach(session);
                 var clicks = new AtomicInteger();
                 var button = Button.of("Advance", clicks::incrementAndGet);
                 var root = RowWidget.create().children(
@@ -112,7 +116,12 @@ public final class Win32SmokeDemo {
                         button, ImageWidget.of(id, new Size(8, 8)),
                         TextWidget.of("A\u591c\uD83D\uDE03"));
                 session.mount(root, Environment.empty()
-                        .with(Environment.FONT_MANAGER, fonts.manager()).with(TextWidget.FONTS, fonts.chain()));
+                        .with(Environment.FONT_MANAGER, fonts)
+                        .with(TextWidget.FONTS, chain));
+                if (!smoke) {
+                    host.eventLoop().runLoop();
+                    return;
+                }
                 await(completed, runtime.commitVersion());
 
                 // Exercise fractional DPI independently of the monitor hosting the test.
@@ -137,7 +146,7 @@ public final class Win32SmokeDemo {
                 host.eventLoop().post(host.eventLoop()::requestExit);
                 host.eventLoop().runLoop();
                 session.commit();
-                if (d3d11 && !presenter.usingGPU()) throw new AssertionError("DXGI did not present");
+                if (d3d11 && !presenter.isUsingGPU()) throw new AssertionError("DXGI did not present");
                 if (clicks.get() != 1 || runtime.commitVersion() <= version || releases.get() != 0) {
                     throw new AssertionError("Mouse activation or resource lifetime failed");
                 }
@@ -146,10 +155,10 @@ public final class Win32SmokeDemo {
                     long gpuTarget = target.nativeHandle();
                     if (gpuTarget == hwnd) throw new AssertionError("DXGI presented to the top-level HWND");
                     session.runOnPresentBarrier(() -> {
-                        if (!presenter.switchBackend("cpu").switched()) throw new AssertionError("CPU switch failed");
+                        if (!presenter.switchToCPU().switched()) throw new AssertionError("CPU switch failed");
                     });
                     session.commit();
-                    if (target.nativeHandle() == gpuTarget || presenter.usingGPU()) {
+                    if (target.nativeHandle() == gpuTarget || presenter.isUsingGPU()) {
                         throw new AssertionError("CPU retained the flip-model target");
                     }
                     checkPixels(window);

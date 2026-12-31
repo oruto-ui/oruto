@@ -1,11 +1,6 @@
 plugins {
-    java
+    id("oruto.internal-java")
 }
-
-group = "org.glavo.oruto"
-version = "0.1.0-SNAPSHOT"
-
-java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 
 val coreClasses = configurations.create("coreClasses") {
     isCanBeConsumed = false
@@ -32,28 +27,44 @@ val abiClasses = configurations.create("abiClasses") {
     isTransitive = false
 }
 
+val processedResources = configurations.create("processedResources") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 val ffmBackendModules = listOf(
     "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android",
     "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv",
     "media-system", "tui-native", "terminal-pty", "image-system"
 )
 val ffmAbiModules = listOf("win32-abi")
+val coreModules = listOf(
+    "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "shader", "print",
+    "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",
+    "widgets-osk", "widgets-docking", "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d",
+    "3d", "canvas", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
+    "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web"
+)
+val exampleModules = listOf("common", "gallery", "chat", "android-demo", "tui-demo")
 
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
+    processedResources(project(path = ":oruto-platform-swing", configuration = "architectureResources"))
     for (module in ffmAbiModules) {
         abiClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+        processedResources(project(path = ":oruto-$module", configuration = "architectureResources"))
     }
     for (module in ffmBackendModules) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+        processedResources(project(path = ":oruto-$module", configuration = "architectureResources"))
     }
-    for (module in listOf("base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
-            "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "widgets-osk", "widgets-docking", "theme-spectrum2", "theme-material3", "theme-fluent2",
-            "charts", "charts-3d", "3d", "canvas", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui", "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web")) {
+    for (module in coreModules) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
+        processedResources(project(path = ":oruto-$module", configuration = "architectureResources"))
     }
-    for (example in listOf("common", "gallery", "chat", "android-demo", "tui-demo")) {
+    for (example in exampleModules) {
         coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
+        processedResources(project(path = ":examples:$example", configuration = "architectureResources"))
     }
     browserClasses(project(path = ":examples:gallery", configuration = "wasmArchitectureClasses"))
     testCompileOnly(libs.jetbrains.annotations)
@@ -78,8 +89,15 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     @get:Classpath
     abstract val browser: ConfigurableFileCollection
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val resources: ConfigurableFileCollection
+
     @get:Input
     abstract val ffmModules: ListProperty<String>
+
+    @get:Input
+    abstract val backendCount: Property<Int>
 
     @get:Internal
     abstract val rootDir: Property<String>
@@ -89,7 +107,9 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
         "-Doruto.desktopBridges=${desktopBridges.asPath}",
         "-Doruto.backends=${backends.asPath}",
         "-Doruto.abi=${abiHelpers.asPath}",
+        "-Doruto.resources=${resources.asPath}",
         "-Doruto.ffmModules=${ffmModules.get().joinToString(",")}",
+        "-Doruto.backendCount=${backendCount.get()}",
         "-Doruto.browser=${browser.singleFile}",
         "-Doruto.root=${rootDir.get()}"
     )
@@ -100,31 +120,23 @@ classPaths.directories.from(coreClasses)
 classPaths.desktopBridges.from(desktopBridgeClasses)
 classPaths.backends.from(platformClasses)
 classPaths.abiHelpers.from(abiClasses)
+classPaths.resources.from(processedResources)
 classPaths.ffmModules.set((ffmAbiModules + ffmBackendModules).map { "oruto-$it" })
+classPaths.backendCount.set(ffmBackendModules.size)
 classPaths.browser.from(browserClasses)
 classPaths.rootDir.set(rootProject.projectDir.absolutePath)
+
+val ffmSourceGlobs = (ffmAbiModules + ffmBackendModules).map { "modules/oruto-$it/src/main/java/**/*.java" }
 
 tasks.test {
     inputs.files(rootProject.fileTree(".") {
         exclude("**/build/**", ".gradle/**", ".git/**")
         include(
-            "modules/oruto-gpu-*/src/main/java/**/*.java",
-            "modules/oruto-platform-*/src/main/java/**/*.java",
-            "modules/oruto-output-*/src/main/java/**/*.java",
-            "modules/oruto-win32-abi/src/main/java/**/*.java",
-            "modules/oruto-webview-system/src/main/java/**/*.java",
-            "modules/oruto-media-mpv/src/main/java/**/*.java",
-            "modules/oruto-media-system/src/main/java/**/*.java",
-            "modules/oruto-image-system/src/main/java/**/*.java",
-            "modules/oruto-tui-native/src/main/java/**/*.java",
-            "modules/oruto-terminal-pty/src/main/java/**/*.java",
-            "modules/oruto-*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
-            "examples/*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
-            "modules/oruto-*/src/main/resources/META-INF/services/**",
-            "examples/*/src/main/resources/META-INF/services/**"
+            *(ffmSourceGlobs + listOf(
+                "modules/oruto-*/src/main/resources/**",
+                "examples/*/src/main/resources/**"
+            )).toTypedArray()
         )
     })
-    useJUnitPlatform()
-    jvmArgs("--illegal-native-access=deny")
     jvmArgumentProviders.add(classPaths)
 }

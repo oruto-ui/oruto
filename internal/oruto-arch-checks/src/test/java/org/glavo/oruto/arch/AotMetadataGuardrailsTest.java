@@ -105,7 +105,9 @@ class AotMetadataGuardrailsTest {
     void everyNativeBackendDeclaresForeignMetadata() throws IOException {
         Path root = repoRoot();
         String[] dirs = System.getProperty("oruto.backends").split(File.pathSeparator);
-        assertEquals(17, dirs.length, "Expected 17 native backend modules");
+        int expected = Integer.parseInt(System.getProperty("oruto.backendCount", "0"));
+        assertTrue(expected > 0, "Missing -Doruto.backendCount property");
+        assertEquals(expected, dirs.length, "Expected " + expected + " native backend modules");
         for (String dir : dirs) {
             Path classesDir = Path.of(dir);
             String moduleName = readModuleName(classesDir);
@@ -128,7 +130,8 @@ class AotMetadataGuardrailsTest {
         }
     }
 
-    /// Modules invoking getResource/getResourceAsStream must declare resource globs covering every runtime asset.
+    /// Modules invoking getResource/getResourceAsStream must declare resource globs covering every runtime asset,
+    /// including processed resources generated into build/resources/main.
     @Test
     void classpathResourcesAreCoveredByMetadata() throws IOException {
         Path root = repoRoot();
@@ -142,21 +145,24 @@ class AotMetadataGuardrailsTest {
             String moduleName = readModuleName(classesDir);
             String moduleRel = moduleDirForJpms(moduleName);
             String moduleLeaf = Path.of(moduleRel).getFileName().toString();
-            Path resRoot = root.resolve(moduleRel).resolve("src/main/resources");
-            if (!Files.isDirectory(resRoot)) continue;
+            Path srcResRoot = root.resolve(moduleRel).resolve("src/main/resources");
+            Path builtResRoot = root.resolve(moduleRel).resolve("build/resources/main");
 
-            var runtimeFiles = new ArrayList<String>();
-            try (var stream = Files.walk(resRoot)) {
-                for (Path p : stream.filter(Files::isRegularFile).toList()) {
-                    String rel = resRoot.relativize(p).toString().replace('\\', '/');
-                    if (rel.startsWith("META-INF/")) continue;
-                    if (rel.endsWith("OFL.txt") || rel.endsWith("LICENSE.txt") || rel.contains("LICENSE-")) continue;
-                    runtimeFiles.add(rel);
+            var runtimeFiles = new TreeSet<String>();
+            for (Path resRoot : List.of(srcResRoot, builtResRoot)) {
+                if (!Files.isDirectory(resRoot)) continue;
+                try (var stream = Files.walk(resRoot)) {
+                    for (Path p : stream.filter(Files::isRegularFile).toList()) {
+                        String rel = resRoot.relativize(p).toString().replace('\\', '/');
+                        if (rel.startsWith("META-INF/")) continue;
+                        if (rel.endsWith("OFL.txt") || rel.endsWith("LICENSE.txt") || rel.contains("LICENSE-")) continue;
+                        runtimeFiles.add(rel);
+                    }
                 }
             }
             if (runtimeFiles.isEmpty()) continue;
 
-            Path meta = resRoot.resolve("META-INF/native-image/org.glavo.oruto")
+            Path meta = srcResRoot.resolve("META-INF/native-image/org.glavo.oruto")
                     .resolve(moduleLeaf)
                     .resolve("reachability-metadata.json");
             assertTrue(Files.isRegularFile(meta),
@@ -177,6 +183,61 @@ class AotMetadataGuardrailsTest {
         }
     }
 
+    /// Verifies 100% parity between every module-info.class provides entry and META-INF/services/<spi>.
+    @Test
+    void jpmsProvidesMatchServiceFiles() throws IOException {
+        Path root = repoRoot();
+        var violations = new TreeSet<String>();
+        var allDirs = new ArrayList<String>();
+        allDirs.addAll(List.of(System.getProperty("oruto.classes").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.desktopBridges").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
+
+        for (String dir : allDirs) {
+            Path classesDir = Path.of(dir);
+            Path moduleInfo = classesDir.resolve("module-info.class");
+            if (!Files.isRegularFile(moduleInfo)) continue;
+            ModuleDescriptor descriptor;
+            try (var in = Files.newInputStream(moduleInfo)) {
+                descriptor = ModuleDescriptor.read(in);
+            }
+            String moduleRel = moduleDirForJpms(descriptor.name());
+            Path servicesDir = root.resolve(moduleRel).resolve("src/main/resources/META-INF/services");
+
+            var declared = new LinkedHashMap<String, Set<String>>();
+            for (var provides : descriptor.provides()) {
+                declared.put(provides.service(), new TreeSet<>(provides.providers()));
+            }
+            var listed = new LinkedHashMap<String, Set<String>>();
+            if (Files.isDirectory(servicesDir)) {
+                try (var stream = Files.list(servicesDir)) {
+                    for (Path file : stream.filter(Files::isRegularFile).toList()) {
+                        var providers = new TreeSet<String>();
+                        for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                            int comment = raw.indexOf('#');
+                            String p = (comment >= 0 ? raw.substring(0, comment) : raw).trim();
+                            if (!p.isEmpty()) providers.add(p);
+                        }
+                        listed.put(file.getFileName().toString(), providers);
+                    }
+                }
+            }
+            var allServices = new TreeSet<String>(declared.keySet());
+            allServices.addAll(listed.keySet());
+            for (String spi : allServices) {
+                var jpmsSet = declared.getOrDefault(spi, Set.of());
+                var svcSet = listed.getOrDefault(spi, Set.of());
+                if (!jpmsSet.equals(svcSet)) {
+                    violations.add(descriptor.name() + " :: " + spi
+                            + " (module-info=" + jpmsSet + ", META-INF/services=" + svcSet + ")");
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), () -> "JPMS provides / META-INF/services mismatch:\n"
+                + String.join("\n", violations));
+    }
+
     /// Verifies ServiceLoader.load uses constant Class literals and every service provider has a public no-arg constructor.
     @Test
     void serviceLoaderCallsAndProvidersAreAotSafe() throws IOException {
@@ -186,6 +247,7 @@ class AotMetadataGuardrailsTest {
         var allDirs = new ArrayList<String>();
         allDirs.addAll(List.of(System.getProperty("oruto.classes").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.desktopBridges").split(File.pathSeparator)));
 
         for (String dir : allDirs) {
             Path classesDir = Path.of(dir);
@@ -197,19 +259,27 @@ class AotMetadataGuardrailsTest {
                     classBytesByName.put(binaryName, bytes);
                     for (var method : model.methods()) {
                         method.code().ifPresent(code -> {
-                            @Nullable CodeElement prev = null;
+                            var instructions = new ArrayList<Instruction>();
                             for (CodeElement el : code) {
-                                if (el instanceof InvokeInstruction inv
+                                if (el instanceof Instruction inst) {
+                                    instructions.add(inst);
+                                }
+                            }
+                            for (int i = 0; i < instructions.size(); i++) {
+                                if (instructions.get(i) instanceof InvokeInstruction inv
                                         && inv.owner().asInternalName().equals("java/util/ServiceLoader")
                                         && inv.name().equalsString("load")) {
-                                    boolean literal = prev instanceof ConstantInstruction.LoadConstantInstruction ldc
+                                    String desc = inv.type().stringValue();
+                                    int offset = desc.equals("(Ljava/lang/Class;Ljava/lang/ClassLoader;)Ljava/util/ServiceLoader;")
+                                            ? 2 : 1;
+                                    boolean literal = i >= offset
+                                            && instructions.get(i - offset) instanceof ConstantInstruction.LoadConstantInstruction ldc
                                             && ldc.constantValue() instanceof java.lang.constant.ClassDesc;
                                     if (!literal) {
                                         violations.add(binaryName + "." + method.methodName().stringValue()
-                                                + " calls ServiceLoader.load without a constant Class literal");
+                                                + " calls ServiceLoader.load" + desc + " without a constant Class literal");
                                     }
                                 }
-                                if (el instanceof Instruction) prev = el;
                             }
                         });
                     }

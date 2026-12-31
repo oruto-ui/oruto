@@ -6,6 +6,8 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.RedactionReason;
+import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -84,7 +86,7 @@ final class TextInputSkin implements ControlSkin<TextInput> {
         var placeholderColor = Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f);
         var selColor = hc ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.35f)
                 : Color.srgb(0.18f, 0.45f, 0.92f, 0.28f);
-        c.paintTextContent(canvas, box, scale, textColor, placeholderColor, selColor, textColor, accent);
+        paintTextContent(c, canvas, box, scale, textColor, placeholderColor, selColor, textColor, accent);
         if (c.isChromeless()) return;
         float strokeWidth = focus && !disabled ? 2f : 1f;
         Color borderColor = focus && !disabled ? accent
@@ -94,6 +96,94 @@ final class TextInputSkin implements ControlSkin<TextInput> {
         var inset = box.inset(strokeWidth / 2, strokeWidth / 2);
         var borderShape = RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - strokeWidth / 2)));
         canvas.strokeRoundedRect(borderShape, strokeWidth, Brush.solid(borderColor));
+    }
+
+    /// Paints clipped text, placeholder, selection, IME underlines, and caret using the supplied colors.
+    static void paintTextContent(TextInput c, Canvas canvas, Rect box, float scale, Color textColor,
+                                 Color placeholderColor, Color selectionColor, Color caretColor, Color preeditAccent) {
+        if (box.isEmpty()) return;
+        @Nullable TextLayoutResult current = c.lastLayoutResult();
+        if (current == null) return;
+        int mask = c.pseudoStateMask();
+        boolean disabled = (mask & PseudoState.DISABLED.mask()) != 0;
+        boolean focus = (mask & PseudoState.FOCUSED.mask()) != 0;
+        boolean vertical = current.writingMode().isVertical();
+        c.ensureCaretVisible(c.inlineExtent(box));
+        float top = vertical ? INSET - c.inlineScroll() : (box.height() - current.extent().height()) / 2;
+        float textX = vertical ? (box.width() - current.extent().width()) / 2 : INSET - c.inlineScroll();
+        var ink = Brush.solid(textColor);
+        var inner = vertical ? new Rect(box.x() + 2, box.y() + INSET,
+                Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * INSET))
+                : new Rect(box.x() + INSET, box.y() + 2,
+                Math.max(0, box.width() - 2 * INSET), Math.max(0, box.height() - 4));
+        canvas.withClip(inner, clip -> {
+            @Nullable RedactionReason redaction = null;
+            if (!c.isUnredacted()) {
+                RedactionReasons reasons = c.environment().get(Environment.REDACTION_REASONS);
+                if (reasons.contains(RedactionReason.PRIVACY) && c.isSensitive()) {
+                    redaction = RedactionReason.PRIVACY;
+                } else if (reasons.contains(RedactionReason.PLACEHOLDER)) {
+                    redaction = RedactionReason.PLACEHOLDER;
+                }
+            }
+            if (redaction != null) {
+                float alpha = redaction == RedactionReason.PRIVACY ? 0.38f : 0.22f;
+                float barH = Math.max(4f, Math.min(inner.height() * 0.65f, current.extent().height() * 0.7f));
+                float barW = Math.max(0f, inner.width() * 0.8f);
+                var bar = vertical
+                        ? new Rect(inner.centerX() - barH / 2, inner.y() + 2, barH, Math.max(0f, inner.height() * 0.8f))
+                        : new Rect(inner.x(), inner.centerY() - barH / 2, barW, barH);
+                float radius = Math.min(4f, Math.min(bar.width(), bar.height()) * 0.5f);
+                var maskColor = Color.of(textColor.space(), textColor.c0(), textColor.c1(), textColor.c2(),
+                        textColor.alpha() * alpha);
+                if (!bar.isEmpty()) clip.fillRoundedRect(RoundedRect.of(bar, CornerRadii.all(radius)), Brush.solid(maskColor));
+                return;
+            }
+            int start = c.selectionStartUTF16();
+            int end = c.selectionEndUTF16();
+            if (!c.hasPreedit() && start < end) {
+                String doc = c.text();
+                int visA = c.isPassword() ? TextInputEditing.clusters(doc, start) : start;
+                int visB = c.isPassword() ? TextInputEditing.clusters(doc, end) : end;
+                var selBrush = Brush.solid(selectionColor);
+                for (var r : TextInputEditing.clampedSelectionRects(current, visA, visB)) {
+                    clip.fillRect(new Rect(textX + r.x(), top + r.y(), r.width(), r.height()), selBrush);
+                }
+            }
+            @Nullable TextLayoutResult hint = c.hintLayout();
+            if (hint != null) {
+                var extent = hint.extent();
+                clip.drawGlyphRuns(hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : INSET,
+                        vertical ? INSET : (box.height() - extent.height()) / 2,
+                        Brush.solid(placeholderColor));
+            } else {
+                clip.drawGlyphRuns(current.glyphRuns(), textX, top, ink);
+            }
+            if (c.hasPreedit() && !c.isPassword()) {
+                var preBrush = Brush.solid(Color.of(textColor.space(), textColor.c0(), textColor.c1(),
+                        textColor.c2(), textColor.alpha() * 0.7f));
+                int anchor = c.preeditAnchor();
+                for (var r : TextInputEditing.clampedSelectionRects(current, anchor, anchor + c.preeditLength())) {
+                    clip.fillRect(underline(current, r, textX, top, 1), preBrush);
+                }
+                int clauseStart = c.clauseStart();
+                int clauseEnd = c.clauseEnd();
+                if (clauseStart < clauseEnd) {
+                    var clauseBrush = Brush.solid(preeditAccent);
+                    for (var r : TextInputEditing.clampedSelectionRects(current, anchor + clauseStart, anchor + clauseEnd)) {
+                        clip.fillRect(underline(current, r, textX, top, 2), clauseBrush);
+                    }
+                }
+            }
+            if (focus && !disabled) {
+                var caret = c.caretRect(current, textX, top, Math.max(1.5f, 1 / scale));
+                c.setLastCaretRect(caret);
+                // Always emit the same FILL_RECT opcode so diffDamage isolates only the caret rect.
+                clip.fillRect(caret, Brush.solid(c.isCaretVisible() ? caretColor : Color.TRANSPARENT));
+            } else {
+                c.setLastCaretRect(Rect.EMPTY);
+            }
+        });
     }
 
     /// Places composition feedback on the line-under edge.

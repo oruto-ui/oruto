@@ -8,32 +8,13 @@ val demoJar = tasks.register<Jar>("demoJar") {
     from(demo.output)
 }
 
-val galleryApiDeps = listOf(
+val smokeDeps = listOf(
     ":oruto-core",
     ":oruto-widgets",
-    ":oruto-webview",
-    ":oruto-media",
-    ":oruto-terminal",
     ":oruto-app",
-    ":oruto-platform-web",
     ":oruto-render-cpu",
     ":oruto-render-gpu",
     ":oruto-gpu-d3d11"
-)
-val galleryRuntimeDeps = listOf(
-    ":oruto-widgets-svg",
-    ":oruto-widgets-collection",
-    ":oruto-widgets-editor",
-    ":oruto-widgets-osk",
-    ":oruto-i18n",
-    ":oruto-theme-spectrum2",
-    ":oruto-theme-material3",
-    ":oruto-theme-fluent2",
-    ":oruto-charts",
-    ":oruto-charts-3d",
-    ":oruto-3d",
-    ":oruto-print",
-    ":oruto-devtools"
 )
 
 dependencies {
@@ -42,26 +23,19 @@ dependencies {
     implementation(project(":oruto-font"))
     implementation(project(":oruto-image"))
     implementation(project(":oruto-image-png"))
-    for (dep in galleryApiDeps) {
+    for (dep in smokeDeps) {
         testImplementation(project(dep))
-    }
-    for (dep in galleryRuntimeDeps) {
-        testRuntimeOnly(project(dep))
     }
     testImplementation(project(":oruto-test"))
     testImplementation(files(demoJar))
-    testImplementation(project(":examples:gallery")) { isTransitive = false }
 
-    // The desktop application composes the backend and renderer outside the published module.
+    // The self-contained smoke application composes the backend and renderer outside the published module.
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
-    add(demo.implementationConfigurationName, project(":examples:gallery")) { isTransitive = false }
     add(demo.implementationConfigurationName, files(tasks.jar))
     add(demo.implementationConfigurationName, project(":oruto-win32-abi"))
-    for (dep in galleryApiDeps) {
+    add(demo.runtimeOnlyConfigurationName, project(":oruto-image-png"))
+    for (dep in smokeDeps) {
         add(demo.implementationConfigurationName, project(dep))
-    }
-    for (dep in galleryRuntimeDeps) {
-        add(demo.runtimeOnlyConfigurationName, project(dep))
     }
 }
 

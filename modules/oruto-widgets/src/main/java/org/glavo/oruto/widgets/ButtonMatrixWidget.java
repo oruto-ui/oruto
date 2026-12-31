@@ -10,48 +10,28 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.control.ControlBehavior;
-import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.InputMap;
-import org.glavo.oruto.core.control.PartDisplayListCache;
 import org.glavo.oruto.core.control.PartId;
-import org.glavo.oruto.core.control.SubPart;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyPattern;
 import org.glavo.oruto.core.input.ModifierSpec;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.input.PointerCaptureMode;
-import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.input.RoutedEventContext;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
+import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.ControlSize;
-import org.glavo.oruto.theme.ControlVariant;
-import org.glavo.oruto.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -77,11 +57,13 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     /// Immutable row definitions.
     private final @Unmodifiable List<ButtonMatrixRow> rows;
     /// Non-hidden cells in row-major reading order.
-    private final @Unmodifiable List<Entry> entries;
+    final @Unmodifiable List<Entry> entries;
     /// Lookup from {@link PartId} to non-hidden entry.
-    private final Map<PartId, Entry> byPart = new HashMap<>();
+    final Map<PartId, Entry> byPart = new HashMap<>();
     /// Lookup from cell ID to non-hidden entry.
     private final Map<String, Entry> byId = new HashMap<>();
+    /// Cached weighted geometry and spatial navigation helper.
+    final ButtonMatrixLayout layout = new ButtonMatrixLayout();
 
     /// Visual style mode.
     private ButtonMatrixStyle style = ButtonMatrixStyle.SEPARATED;
@@ -114,23 +96,15 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     private Consumer<@Nullable String> onSelect = ignored -> {};
 
     /// Last focused cell ID used to retain a single roving Tab stop.
-    private @Nullable String lastFocusedId;
+    @Nullable String lastFocusedId;
     /// Currently pressed cell entry (for highlight, repeat, and popover preview).
-    private @Nullable Entry activePressed;
+    @Nullable Entry activePressed;
     /// Captured pointer ID while a press is active.
-    private int capturedPointer;
+    int capturedPointer;
     /// Whether a pointer press is currently active.
-    private boolean pointerDown;
+    boolean pointerDown;
     /// One-shot hold-to-repeat deadline handle, non-null only while a repeatable cell is held.
     private @Nullable DeadlineHandle repeatTimer;
-    /// Cached cell rectangles computed for the most recent bounds.
-    private Rect @Unmodifiable [] cachedRects = new Rect[0];
-    /// Bounds matching {@link #cachedRects}.
-    private Rect cachedBounds = Rect.EMPTY;
-    /// RTL flag matching {@link #cachedRects}.
-    private boolean cachedRtl;
-    /// Most recent laid-out widget size captured during skin sub-part projection or painting.
-    private Size lastLayoutSize = Size.ZERO;
 
     /// Shared immutable default keybinding table for {@link ButtonMatrixWidget}.
     public static final InputMap<ButtonMatrixWidget> DEFAULT_INPUT_MAP = buildDefaultInputMap();
@@ -164,7 +138,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
 
     /// Creates a button matrix validating globally unique cell IDs across all rows.
     public ButtonMatrixWidget(List<ButtonMatrixRow> rows) {
-        super(new Behavior(), new Skin());
+        super(new ButtonMatrixBehavior(), new ButtonMatrixSkin());
         this.rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
         if (this.rows.isEmpty()) {
             throw new IllegalArgumentException("ButtonMatrixWidget requires at least one row");
@@ -484,12 +458,27 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
 
     /// Returns the cumulative number of cell recordings performed by the active skin cache.
     public int partRecordCount() {
-        return skin() instanceof Skin s ? s.partCache.recordCount() : 0;
+        return skin() instanceof ButtonMatrixSkin s ? s.partCache.recordCount() : 0;
     }
 
     /// Resets the diagnostic cell recording counter on the active skin cache.
     public void resetPartRecordCount() {
-        if (skin() instanceof Skin s) s.partCache.resetRecordCount();
+        if (skin() instanceof ButtonMatrixSkin s) s.partCache.resetRecordCount();
+    }
+
+    /// Exposes the owning UI runtime to package-private collaborators.
+    UIRuntime ownerRuntime() {
+        return runtime();
+    }
+
+    /// Package-private bridge to {@link #shapeText(String, int, WritingMode, float)}.
+    @Nullable TextLayoutResult shapeMatrixText(String text, int weight, WritingMode mode, float fontSize) {
+        return shapeText(text, weight, mode, fontSize);
+    }
+
+    /// Package-private bridge to {@link #paintFocusRing(Canvas, Rect, float, PartId)}.
+    void paintMatrixFocusRing(Canvas target, Rect rect, float radius, PartId part) {
+        paintFocusRing(target, rect, radius, part);
     }
 
     /// Returns visible enabled entries in reading order.
@@ -501,97 +490,18 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         return list;
     }
 
-    /// Effective horizontal/vertical gaps respecting {@link #style}.
-    private float effColGap() {
+    /// Effective horizontal gap respecting {@link #style}.
+    float effColGap() {
         return style == ButtonMatrixStyle.CONNECTED ? 0f : columnGap;
     }
 
-    private float effRowGap() {
+    /// Effective vertical gap respecting {@link #style}.
+    float effRowGap() {
         return style == ButtonMatrixStyle.CONNECTED ? 0f : rowGap;
     }
 
-    /// Computes exact pixel-aligned cell rectangles for all non-hidden entries.
-    Rect[] computeCellRects(Rect bounds) {
-        boolean rtl = isRtlHorizontal();
-        if (bounds.equals(cachedBounds) && rtl == cachedRtl && cachedRects.length == entries.size()) {
-            return cachedRects;
-        }
-        Rect[] rects = new Rect[entries.size()];
-        int rowCount = rows.size();
-        float rGap = effRowGap();
-        float cGap = effColGap();
-        float totalRowGap = Math.max(0, rowCount - 1) * rGap;
-        float availH = Math.max(0f, bounds.height() - totalRowGap);
-        float rowWeightSum = 0f;
-        for (var row : rows) rowWeightSum += row.heightWeight();
-
-        int entryIdx = 0;
-        float accRowWeight = 0f;
-        float prevY = bounds.y();
-        for (int r = 0; r < rowCount; r++) {
-            var row = rows.get(r);
-            accRowWeight += row.heightWeight();
-            float nextY = r == rowCount - 1
-                    ? bounds.maxY()
-                    : bounds.y() + Math.round(availH * (accRowWeight / rowWeightSum)) + r * rGap;
-            float rowY = r == 0 ? bounds.y() : prevY + rGap;
-            float rowH = Math.max(0f, nextY - rowY);
-            prevY = nextY;
-
-            var cells = row.cells();
-            int cellCount = cells.size();
-            float totalColGap = Math.max(0, cellCount - 1) * cGap;
-            float availW = Math.max(0f, bounds.width() - totalColGap);
-            float colWeightSum = 0f;
-            for (var cell : cells) colWeightSum += cell.widthWeight();
-
-            float accW = 0f;
-            float prevEdge = 0f;
-            for (int c = 0; c < cellCount; c++) {
-                var cell = cells.get(c);
-                accW += cell.widthWeight();
-                float start = c == 0 ? 0f : prevEdge + cGap;
-                float end = c == cellCount - 1
-                        ? bounds.width()
-                        : Math.round(availW * (accW / colWeightSum)) + c * cGap;
-                float w = Math.max(0f, end - start);
-                prevEdge = end;
-                if (!cell.hidden()) {
-                    float x = rtl ? bounds.maxX() - start - w : bounds.x() + start;
-                    rects[entryIdx++] = new Rect(x, rowY, w, rowH);
-                }
-            }
-        }
-        cachedBounds = bounds;
-        cachedRtl = rtl;
-        cachedRects = rects;
-        return rects;
-    }
-
-    /// Returns the enabled non-hidden entry containing widget-local point {@code (lx, ly)}, or null.
-    private @Nullable Entry hitEntryLocal(float lx, float ly) {
-        var bounds = new Rect(0, 0, lastLayoutSize.width(), lastLayoutSize.height());
-        var rects = computeCellRects(bounds);
-        for (int i = 0; i < rects.length; i++) {
-            var r = rects[i];
-            if (lx >= r.x() && lx <= r.maxX() && ly >= r.y() && ly <= r.maxY()) {
-                var entry = entries.get(i);
-                return entry.cell().disabled() ? null : entry;
-            }
-        }
-        return null;
-    }
-
-    /// Maps a viewport pointer position into widget-local space via the published hit-test snapshot.
-    private @Nullable Entry hitEntryWorld(float wx, float wy) {
-        @Nullable var hits = runtime().lastHitTestSnapshot();
-        if (hits == null) return null;
-        @Nullable var local = hits.visualLocalPoint(this, null, wx, wy, runtime().visualPose());
-        return local == null ? null : hitEntryLocal(local.x(), local.y());
-    }
-
     /// Activates one cell: updates checked state per selection mode and emits callbacks.
-    private void activateEntry(Entry entry) {
+    void activateEntry(Entry entry) {
         var cell = entry.cell();
         if (cell.disabled() || isEffectivelyDisabled()) return;
         String id = cell.id();
@@ -626,7 +536,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     }
 
     /// Clears transient press highlight, popover preview, pointer capture flag, and repeat timer.
-    private void cancelPressAndRepeat() {
+    void cancelPressAndRepeat() {
         cancelRepeat();
         if (activePressed != null) {
             setPartPseudoState(activePressed.partId(), PseudoState.PRESSED, false);
@@ -651,7 +561,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     }
 
     /// Transitions the active pressed cell (used on initial press and touch slide-across).
-    private void setActivePressed(@Nullable Entry next, boolean fireImmediateRepeat) {
+    void setActivePressed(@Nullable Entry next, boolean fireImmediateRepeat) {
         if (activePressed == next) return;
         cancelRepeat();
         if (activePressed != null) {
@@ -670,7 +580,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     }
 
     /// Moves focus using RTL-aware horizontal stepping and center-X projection for vertical moves.
-    private boolean navigate(PhysicalKey key, @Nullable PartId part) {
+    boolean navigate(PhysicalKey key, @Nullable PartId part) {
         if (entries.isEmpty()) return false;
         @Nullable Entry current = part == null ? null : byPart.get(part);
         if (current == null && lastFocusedId != null) current = byId.get(lastFocusedId);
@@ -690,10 +600,10 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                 var enabled = enabledEntries();
                 yield enabled.isEmpty() ? null : enabled.getLast();
             }
-            case LEFT -> moveHorizontal(current, rtl ? 1 : -1);
-            case RIGHT -> moveHorizontal(current, rtl ? -1 : 1);
-            case UP -> moveVertical(current, -1);
-            case DOWN -> moveVertical(current, 1);
+            case LEFT -> ButtonMatrixLayout.moveHorizontal(entries, current, rtl ? 1 : -1);
+            case RIGHT -> ButtonMatrixLayout.moveHorizontal(entries, current, rtl ? -1 : 1);
+            case UP -> layout.moveVertical(this, current, -1);
+            case DOWN -> layout.moveVertical(this, current, 1);
             default -> {
                 handled = false;
                 yield null;
@@ -707,340 +617,9 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         return true;
     }
 
-    /// Steps left/right within the same row, skipping hidden and disabled cells.
-    private @Nullable Entry moveHorizontal(Entry current, int step) {
-        var row = current.row();
-        @Nullable Entry candidate = null;
-        int bestColDist = Integer.MAX_VALUE;
-        for (var entry : entries) {
-            if (entry.row() != row || entry.cell().disabled()) continue;
-            int delta = entry.col() - current.col();
-            if (step > 0 && delta > 0 && delta < bestColDist) {
-                bestColDist = delta;
-                candidate = entry;
-            } else if (step < 0 && delta < 0 && -delta < bestColDist) {
-                bestColDist = -delta;
-                candidate = entry;
-            }
-        }
-        return candidate;
-    }
-
-    /// Moves up/down to the nearest enabled cell in an adjacent row using center-X projection.
-    private @Nullable Entry moveVertical(Entry current, int rowStep) {
-        var rects = computeCellRects(new Rect(0, 0, lastLayoutSize.width(), lastLayoutSize.height()));
-        float targetCenterX = rects[current.flatIndex()].centerX();
-        for (int r = current.row() + rowStep; r >= 0 && r < rows.size(); r += rowStep) {
-            @Nullable Entry best = null;
-            float bestDist = Float.POSITIVE_INFINITY;
-            for (var entry : entries) {
-                if (entry.row() != r || entry.cell().disabled()) continue;
-                var rect = rects[entry.flatIndex()];
-                float dist = (targetCenterX >= rect.x() && targetCenterX <= rect.maxX())
-                        ? 0f
-                        : Math.abs(rect.centerX() - targetCenterX);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    best = entry;
-                }
-            }
-            if (best != null) return best;
-        }
-        return null;
-    }
-
     /// Paints an elevated rounded key-preview bubble above the actively pressed cell.
     @Override
     public void paintOverlay(Canvas canvas, Rect localBounds) {
-        if (!popoverPreview || activePressed == null || activePressed.cell().disabled()) return;
-        var rects = computeCellRects(localBounds);
-        var cellRect = rects[activePressed.flatIndex()];
-        var cell = activePressed.cell();
-        float popW = Math.max(cellRect.width() + 10f, 44f);
-        float popH = Math.max(cellRect.height() + 8f, 40f);
-        float popX = Math.clamp(cellRect.centerX() - popW / 2f, localBounds.x(),
-                Math.max(localBounds.x(), localBounds.maxX() - popW));
-        float popY = Math.max(localBounds.y() - popH - 6f, localBounds.y());
-        if (cellRect.y() - popH - 6f >= localBounds.y()) {
-            popY = cellRect.y() - popH - 6f;
-        }
-        var bubble = RoundedRect.of(popX, popY, popW, popH, 8f);
-        var p = theme().palette();
-        canvas.drawShadow(bubble, theme().metrics().elevationMd());
-        canvas.fillRoundedRect(bubble, Brush.solid(p.surfaceElevated()));
-        canvas.strokeRoundedRect(bubble, 1f, Brush.solid(p.border()));
-        var label = shapeText(cell.label(), 600, environment().get(Environment.WRITING_MODE),
-                theme().fontSize(size) * 1.25f);
-        if (label != null) {
-            var ext = label.extent();
-            canvas.drawGlyphRuns(label.glyphRuns(),
-                    bubble.bounds().centerX() - ext.width() / 2f,
-                    bubble.bounds().centerY() - ext.height() / 2f,
-                    Brush.solid(p.textPrimary()));
-        } else if (cell.icon() != null) {
-            float iconSz = Math.min(20f, Math.min(popW, popH) - 12f);
-            VectorIcons.paint(canvas, cell.icon(),
-                    new Rect(bubble.bounds().centerX() - iconSz / 2f, bubble.bounds().centerY() - iconSz / 2f,
-                            iconSz, iconSz), p.textPrimary(), 1.6f);
-        }
-    }
-
-    /// Interaction handler managing capture, slide-across, hold-to-repeat, keyboard, and A11y actions.
-    @NotNullByDefault
-    private static final class Behavior implements ControlBehavior<ButtonMatrixWidget> {
-        /// Initial cell captured on pointer-down when {@code slideSelection == false}.
-        private @Nullable Entry initialPress;
-
-        @Override
-        public void pointer(ButtonMatrixWidget c, RoutedEventContext<PointerEvent> cx) {
-            var e = cx.event();
-            if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) {
-                return;
-            }
-            if (e.action() == PointerAction.DOWN && !c.pointerDown) {
-                @Nullable var hit = c.hitEntryWorld(e.x(), e.y());
-                if (hit == null && cx.targetPartId() != null) {
-                    @Nullable var byPart = c.byPart.get(cx.targetPartId());
-                    if (byPart != null && !byPart.cell().disabled()) hit = byPart;
-                }
-                if (hit == null) return;
-                c.lastFocusedId = hit.cell().id();
-                if (c.focusOnPress) {
-                    c.runtime().focusManager().requestFocus(new FocusTarget(c, hit.partId()), false);
-                }
-                c.capturedPointer = e.pointerId();
-                c.pointerDown = true;
-                initialPress = hit;
-                c.runtime().inputDispatcher().setPointerCapture(
-                        c.capturedPointer, c, hit.partId(), PointerCaptureMode.INTERRUPTIBLE);
-                c.setActivePressed(hit, true);
-            } else if (c.pointerDown && e.pointerId() == c.capturedPointer && e.action() == PointerAction.MOVE) {
-                @Nullable var over = c.hitEntryWorld(e.x(), e.y());
-                if (c.slideSelection) {
-                    c.setActivePressed(over, true);
-                } else {
-                    c.setActivePressed(over == initialPress ? initialPress : null, false);
-                }
-            } else if (c.pointerDown && e.pointerId() == c.capturedPointer
-                    && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
-                @Nullable var releaseTarget = e.action() == PointerAction.UP
-                        ? (c.slideSelection ? c.hitEntryWorld(e.x(), e.y())
-                                : (c.hitEntryWorld(e.x(), e.y()) == initialPress ? initialPress : null))
-                        : null;
-                boolean alreadyFiredOnPress = releaseTarget != null && releaseTarget.cell().repeatable();
-                c.runtime().inputDispatcher().releasePointerCapture(c.capturedPointer);
-                initialPress = null;
-                c.cancelPressAndRepeat();
-                if (releaseTarget != null && !alreadyFiredOnPress) {
-                    c.activateEntry(releaseTarget);
-                }
-            }
-        }
-
-        @Override
-        public InputMap<ButtonMatrixWidget> defaultInputMap() {
-            return DEFAULT_INPUT_MAP;
-        }
-
-        @Override
-        public void key(ButtonMatrixWidget c, RoutedEventContext<KeyEvent> cx) {
-            var event = cx.event();
-            if (event.action() == KeyAction.UP) return;
-            var key = event.physicalKey();
-            if (key == PhysicalKey.SPACE || key == PhysicalKey.ENTER) {
-                if ((event.modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META | KeyEvent.SHIFT)) != 0) {
-                    return;
-                }
-                if (event.action() == KeyAction.DOWN && cx.targetPartId() != null) {
-                    @Nullable var entry = c.byPart.get(cx.targetPartId());
-                    if (entry != null) {
-                        c.lastFocusedId = entry.cell().id();
-                        c.activateEntry(entry);
-                    }
-                }
-            } else if (!c.navigate(key, cx.targetPartId())) {
-                return;
-            }
-            cx.preventDefault();
-        }
-
-        @Override
-        public boolean perform(ButtonMatrixWidget c, @Nullable PartId part, SemanticAction action, @Nullable Object value) {
-            if (action != SemanticAction.CLICK || part == null) return false;
-            @Nullable var entry = c.byPart.get(part);
-            if (entry == null || entry.cell().disabled()) return false;
-            c.lastFocusedId = entry.cell().id();
-            c.activateEntry(entry);
-            return true;
-        }
-    }
-
-    /// Default lookless theme-driven skin rendering both {@code SEPARATED} and {@code CONNECTED} styles.
-    @NotNullByDefault
-    private static final class Skin implements ControlSkin<ButtonMatrixWidget> {
-        /// Cached shaped labels indexed by flat non-hidden entry index.
-        private final List<@Nullable TextLayoutResult> labels = new ArrayList<>();
-        /// Per-cell immutable DisplayList cache enabling O(1) reuse across unchanged cells.
-        private final PartDisplayListCache partCache = new PartDisplayListCache();
-
-        @Override
-        public void uninstall(ButtonMatrixWidget c) {
-            partCache.clear();
-        }
-
-        @Override
-        public LayoutMetrics measure(ButtonMatrixWidget c, LayoutContext cx, BoxConstraints limits) {
-            labels.clear();
-            var mode = c.environment().get(Environment.WRITING_MODE);
-            float fontSize = c.theme().fontSize(c.size);
-            float minUnitW = 36f;
-            for (var entry : c.entries) {
-                var cell = entry.cell();
-                @Nullable var shaped = cell.label().isEmpty() ? null : c.shapeText(cell.label(), 500, mode, fontSize);
-                labels.add(shaped);
-                float textW = shaped == null ? 0f : shaped.extent().width();
-                float iconW = cell.icon() == null ? 0f : (cell.label().isEmpty() ? 16f : 20f);
-                float needed = (textW + iconW + 18f) / Math.max(0.25f, cell.widthWeight());
-                minUnitW = Math.max(minUnitW, needed);
-            }
-            float naturalW = 0f;
-            float cGap = c.effColGap();
-            for (var row : c.rows) {
-                float wSum = 0f;
-                for (var cell : row.cells()) wSum += cell.widthWeight();
-                naturalW = Math.max(naturalW, wSum * minUnitW + Math.max(0, row.cells().size() - 1) * cGap);
-            }
-            float rowH = c.theme().height(c.size);
-            float weightSum = 0f;
-            for (var row : c.rows) weightSum += row.heightWeight();
-            float naturalH = weightSum * rowH + Math.max(0, c.rows.size() - 1) * c.effRowGap();
-            var constrained = limits.constrain(new Size(naturalW, naturalH));
-            return LayoutMetrics.of(constrained.width(), constrained.height());
-        }
-
-        @Override
-        public @Unmodifiable List<SubPart> subParts(ButtonMatrixWidget c, Rect bounds) {
-            c.lastLayoutSize = new Size(bounds.width(), bounds.height());
-            var rects = c.computeCellRects(bounds);
-            var role = switch (c.selectionMode) {
-                case SINGLE -> SemanticRole.RADIO;
-                case MULTIPLE, NONE -> SemanticRole.BUTTON;
-            };
-            var list = new ArrayList<SubPart>(c.entries.size());
-            for (int i = 0; i < c.entries.size(); i++) {
-                var entry = c.entries.get(i);
-                var cell = entry.cell();
-                list.add(new SubPart(entry.partId(), rects[i], !cell.disabled(), true,
-                        role, cell.resolvedAccessibleName(), null, null, null));
-            }
-            return List.copyOf(list);
-        }
-
-        @Override
-        public void paint(ButtonMatrixWidget c, Canvas canvas, Rect box, float scale) {
-            c.lastLayoutSize = new Size(box.width(), box.height());
-            partCache.prepare(c, box, scale);
-            var p = c.theme().palette();
-            boolean contrast = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST;
-            float radius = c.theme().metrics().radiusMd();
-            var rects = c.computeCellRects(box);
-            var checked = c.checkedSource.peek();
-            boolean separated = c.style == ButtonMatrixStyle.SEPARATED;
-
-            if (!separated) {
-                var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-                canvas.fillRoundedRect(outer, Brush.solid(p.surfaceSubtle()));
-                canvas.withClip(outer, clip -> paintCells(c, clip, box, rects, checked, p, contrast, 0f, false, scale));
-                canvas.strokeRoundedRect(outer, 1f, Brush.solid(contrast ? p.border() : p.borderSubtle()));
-            } else {
-                paintCells(c, canvas, box, rects, checked, p, contrast, radius, true, scale);
-            }
-        }
-
-        private void paintCells(ButtonMatrixWidget c, Canvas canvas, Rect box, Rect[] rects, Set<String> checked,
-                                org.glavo.oruto.theme.ThemePalette p, boolean contrast, float radius,
-                                boolean separated, float scale) {
-            var borderColor = contrast ? p.border() : p.borderSubtle();
-            for (int i = 0; i < c.entries.size(); i++) {
-                var entry = c.entries.get(i);
-                var cell = entry.cell();
-                var r = rects[i];
-                var part = entry.partId();
-                @Nullable var shaped = i < labels.size() ? labels.get(i) : null;
-                var cellList = partCache.getOrRecord(c, part, r, scale, target -> {
-                    boolean disabled = c.isEffectivelyDisabled() || cell.disabled();
-                    boolean isChecked = checked.contains(cell.id());
-                    boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
-                    boolean hovered = !disabled && c.hasPartPseudoState(part, PseudoState.HOVERED);
-                    @Nullable var variant = cell.variant();
-
-                    Color fill;
-                    Color ink;
-                    if (disabled) {
-                        fill = p.surfaceSubtle();
-                        ink = p.textDisabled();
-                    } else if (variant == ControlVariant.ACCENT || variant == ControlVariant.PRIMARY) {
-                        fill = pressed ? p.accentActive() : hovered ? p.accentHover() : p.accent();
-                        ink = p.onAccent();
-                    } else if (variant == ControlVariant.NEGATIVE) {
-                        var neg = p.negative();
-                        fill = pressed ? Color.of(neg.space(), neg.c0(), neg.c1(), neg.c2(), 0.85f)
-                                : hovered ? Color.of(neg.space(), neg.c0(), neg.c1(), neg.c2(), 0.92f) : neg;
-                        ink = p.onNegative();
-                    } else if (isChecked) {
-                        fill = pressed ? p.accentActive() : p.accent();
-                        ink = p.onAccent();
-                    } else if (pressed) {
-                        fill = p.surfaceActive();
-                        ink = p.textPrimary();
-                    } else if (hovered) {
-                        fill = p.surfaceHover();
-                        ink = p.textPrimary();
-                    } else {
-                        fill = separated ? p.surfaceElevated() : p.surfaceSubtle();
-                        ink = p.textPrimary();
-                    }
-
-                    if (separated) {
-                        var tile = RoundedRect.of(r.x(), r.y(), r.width(), r.height(), radius);
-                        target.fillRoundedRect(tile, Brush.solid(fill));
-                        boolean isHighlighted = cell.id().equals(c.highlightedId);
-                        target.strokeRoundedRect(tile, isHighlighted ? 2f : 1f,
-                                Brush.solid(isHighlighted ? p.accent() : borderColor));
-                    } else {
-                        target.fillRect(r, Brush.solid(fill));
-                        if (r.x() > box.x() + 0.5f) {
-                            target.fillRect(new Rect(r.x(), r.y(), 1f, r.height()), Brush.solid(borderColor));
-                        }
-                        if (r.y() > box.y() + 0.5f) {
-                            target.fillRect(new Rect(r.x(), r.y(), r.width(), 1f), Brush.solid(borderColor));
-                        }
-                        if (cell.id().equals(c.highlightedId)) {
-                            target.strokeRoundedRect(RoundedRect.of(r.inset(1f, 1f), CornerRadii.all(2f)), 2f, Brush.solid(p.accent()));
-                        }
-                    }
-
-                    float textW = shaped == null ? 0f : shaped.extent().width();
-                    float iconSize = 15f;
-                    float iconGap = (cell.icon() != null && shaped != null) ? 5f : 0f;
-                    float iconTotal = cell.icon() == null ? 0f : iconSize + iconGap;
-                    float contentW = iconTotal + textW;
-                    float startX = r.centerX() - contentW / 2f;
-
-                    target.withClip(r, clip -> {
-                        if (cell.icon() != null) {
-                            VectorIcons.paint(clip, cell.icon(),
-                                    new Rect(startX, r.centerY() - iconSize / 2f, iconSize, iconSize), ink, 1.5f);
-                        }
-                        if (shaped != null) {
-                            clip.drawGlyphRuns(shaped.glyphRuns(), startX + iconTotal,
-                                    r.centerY() - shaped.extent().height() / 2f, Brush.solid(ink));
-                        }
-                    });
-                    c.paintFocusRing(target, r, separated ? radius : 2f, part);
-                });
-                canvas.drawDisplayList(cellList);
-            }
-        }
+        ButtonMatrixSkin.paintPreviewOverlay(this, canvas, localBounds);
     }
 }

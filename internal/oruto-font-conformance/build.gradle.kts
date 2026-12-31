@@ -1,13 +1,5 @@
-plugins { java }
-
-group = "org.glavo.oruto"
-version = "0.1.0-SNAPSHOT"
-
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
-tasks.withType<JavaCompile>().configureEach {
-    options.release.set(25)
-    options.compilerArgs.add("-Xlint:all,-serial,-processing,-exports")
-    options.encoding = "UTF-8"
+plugins {
+    id("oruto.internal-java")
 }
 
 fun lwjglNativesClassifier(): String? {

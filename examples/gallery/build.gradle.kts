@@ -1,5 +1,3 @@
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-
 plugins {
     id("oruto.java-library")
 }
@@ -330,19 +328,12 @@ browserCheck("browserSmoke", "probe.js", "1").configure {
 
 val galleryClass = "org.glavo.oruto.example.gallery.OrutoGalleryMain"
 val galleryPath = files(tasks.jar, configurations.runtimeClasspath)
-val shadowJar = tasks.register<ShadowJar>("shadowJar") {
-    group = "distribution"
-    archiveFileName.set("oruto-gallery-all.jar")
+val shadowJar = registerOrutoShadowJar(
+    archiveFileName = providers.provider { "oruto-gallery-all.jar" },
+    mainClass = providers.provider { galleryClass },
     // A separate output allows verification while Windows has the published JAR open.
-    destinationDirectory.set(layout.buildDirectory.dir(providers.gradleProperty("galleryArchiveDir").orElse("libs")))
-    from(sourceSets.main.get().output)
-    configurations.add(project.configurations.runtimeClasspath)
-    exclude("module-info.class", "META-INF/versions/**/module-info.class")
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
-    mergeServiceFiles()
-    manifest.attributes("Main-Class" to galleryClass, "Enable-Native-Access" to "ALL-UNNAMED")
-}
+    destinationDir = layout.buildDirectory.dir(providers.gradleProperty("galleryArchiveDir").orElse("libs"))
+)
 
 tasks.test {
     // Keep bundled fonts in the same JPMS module as DemoFonts.
@@ -467,22 +458,12 @@ tasks.check { dependsOn(smokeChecks) }
 
 // --- Opt-in GraalVM 25 native-image & fast JDK 25 jlink packaging (never wired into check/build) ---
 
-tasks.register<BuildNativeImageTask>("buildNativeImage") {
-    group = "distribution"
-    description = "Compile oruto-gallery into a standalone native binary using GraalVM 25 (opt-in)."
-    dependsOn(shadowJar)
-    jarFile.set(shadowJar.flatMap { it.archiveFile })
-    outputDir.set(layout.buildDirectory.dir("native"))
-    imageName.set("oruto-gallery")
-    windowsConsole.set(providers.gradleProperty("oruto.native.console").map { it.toBoolean() }.orElse(false))
-    quickBuild.set(providers.gradleProperty("oruto.native.quick").map { it.toBoolean() }.orElse(false))
-    gcMode.set(providers.gradleProperty("oruto.native.gc").orElse("serial"))
-    threadCount.set(providers.gradleProperty("oruto.native.threads"))
-    explicitBinary.set(providers.gradleProperty("oruto.native.binary"))
-    graalHome.set(providers.environmentVariable("GRAALVM_HOME"))
-    javaHome.set(providers.environmentVariable("JAVA_HOME"))
-    pathEnv.set(providers.environmentVariable("PATH"))
-}
+registerOrutoNativeImageTask(
+    shadowJar = shadowJar,
+    imageName = providers.provider { "oruto-gallery" },
+    description = "Compile oruto-gallery into a standalone native binary using GraalVM 25 (opt-in).",
+    windowsConsole = providers.gradleProperty("oruto.native.console").map { it.toBoolean() }.orElse(false)
+)
 
 tasks.register<Exec>("buildJlinkImage") {
     group = "distribution"

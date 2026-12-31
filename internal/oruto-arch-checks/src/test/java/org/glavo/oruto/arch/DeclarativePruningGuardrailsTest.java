@@ -40,7 +40,8 @@ final class DeclarativePruningGuardrailsTest {
             "org/glavo/oruto/devtools/ui",
             "org/glavo/oruto/theme/material3/component",
             "org/glavo/oruto/theme/fluent2/component",
-            "org/glavo/oruto/widgets/osk"
+            "org/glavo/oruto/widgets/osk",
+            "org/glavo/oruto/widgets/icon"
     );
 
     /// Umbrella facade class names forbidden across all published modules.
@@ -49,9 +50,7 @@ final class DeclarativePruningGuardrailsTest {
     );
 
     /// Low-level retained wrapper primitives without declarative counterparts.
-    private static final Set<String> RETAINED_EXCEPTIONS = Set.of(
-            "EnvironmentProvider"
-    );
+    private static final Set<String> RETAINED_EXCEPTIONS = Set.of();
 
     /// Maps compiled internal class names (e.g. {@code org/glavo/oruto/core/widgets/Text}) to class file paths.
     private static Map<String, Path> indexClasses() throws IOException {

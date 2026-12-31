@@ -1,5 +1,3 @@
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
@@ -15,7 +13,7 @@ plugins {
     id("oruto.java-library")
 }
 
-/** Configures the module, entry class, i18n bundle, and shadow JAR name for a runnable Oruto example. */
+/** Configures the module, entry class, i18n bundle, and packaging metadata for a runnable Oruto example. */
 interface ExampleAppExtension {
     /** JPMS module name containing the application entry point. */
     val mainModule: Property<String>
@@ -34,12 +32,16 @@ interface ExampleAppExtension {
 
     /** File name of the executable shadow JAR produced under `build/libs`. */
     val archiveName: Property<String>
+
+    /** Output executable name for the opt-in GraalVM native-image task. */
+    val nativeImageName: Property<String>
 }
 
 val exampleApp = extensions.create<ExampleAppExtension>("exampleApp")
 exampleApp.i18nPackage.convention(exampleApp.mainClass.map { it.substringBeforeLast('.') })
 exampleApp.i18nBaseLocale.convention("en")
 exampleApp.archiveName.convention("oruto-${project.name}-all.jar")
+exampleApp.nativeImageName.convention("oruto-${project.name}")
 
 val i18nCompiler = configurations.create("i18nCompiler") {
     isCanBeConsumed = false
@@ -78,26 +80,17 @@ val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
 val nativeAccessArg = "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.sdl3," +
     "org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl"
 
-val shadowJar = tasks.register<ShadowJar>("shadowJar") {
-    group = "distribution"
-    description = "Package this example and all runtime backends into an executable shadow JAR."
-    archiveFileName.set(exampleApp.archiveName)
-    destinationDirectory.set(layout.buildDirectory.dir(providers.gradleProperty("exampleArchiveDir").orElse("libs")))
-    from(sourceSets.main.get().output)
-    configurations.add(project.configurations.runtimeClasspath)
-    exclude("module-info.class", "META-INF/versions/**/module-info.class")
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
-    mergeServiceFiles()
-    val entryClass = exampleApp.mainClass
-    inputs.property("mainClass", entryClass)
-    doFirst {
-        manifest.attributes(
-            "Main-Class" to entryClass.get(),
-            "Enable-Native-Access" to "ALL-UNNAMED"
-        )
-    }
-}
+val shadowJar = registerOrutoShadowJar(
+    archiveFileName = exampleApp.archiveName,
+    mainClass = exampleApp.mainClass,
+    destinationDir = layout.buildDirectory.dir(providers.gradleProperty("exampleArchiveDir").orElse("libs"))
+)
+
+registerOrutoNativeImageTask(
+    shadowJar = shadowJar,
+    imageName = exampleApp.nativeImageName,
+    description = "Compile oruto-${project.name} into a standalone native binary using GraalVM 25 (opt-in)."
+)
 
 tasks.register<JavaExec>("run") {
     group = "application"

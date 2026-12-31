@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,9 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// Enforces classic JDK uppercase-acronym naming across compiled production classes.
 @NotNullByDefault
 final class AcronymCasingGuardrailsTest {
-    /// Classpath system properties covering all published, backend, desktop-bridge, and ABI modules.
+    /// Classpath system properties covering all published, backend, desktop-bridge, ABI, and browser modules.
     private static final String @Unmodifiable [] CLASS_PROPERTIES = {
-            "oruto.classes", "oruto.backends", "oruto.desktopBridges", "oruto.abi"
+            "oruto.classes", "oruto.backends", "oruto.desktopBridges", "oruto.abi", "oruto.browser"
     };
 
     /// Forbidden title-cased or inconsistent acronym tokens (excludes Wasm, Id, A11y, and I18n).
@@ -91,7 +92,7 @@ final class AcronymCasingGuardrailsTest {
         if (GENERATED_I18N_BUNDLES.contains(internalName)) return;
         for (MethodModel method : model.methods()) {
             int flags = method.flags().flagsMask();
-            if ((flags & ClassFile.ACC_PUBLIC) == 0) continue;
+            if ((flags & (ClassFile.ACC_PUBLIC | ClassFile.ACC_PROTECTED)) == 0) continue;
             if ((flags & (ClassFile.ACC_SYNTHETIC | ClassFile.ACC_BRIDGE)) != 0) continue;
             String name = method.methodName().stringValue();
             if (name.equals("<init>") || name.equals("<clinit>")) continue;
@@ -99,6 +100,19 @@ final class AcronymCasingGuardrailsTest {
             var bad = forbiddenTokens(name, 1);
             if (!bad.isEmpty()) {
                 violations.add(internalName + "#" + name + ": " + bad);
+            }
+        }
+        for (FieldModel field : model.fields()) {
+            int flags = field.flags().flagsMask();
+            if ((flags & ClassFile.ACC_PUBLIC) == 0) continue;
+            if ((flags & ClassFile.ACC_SYNTHETIC) != 0) continue;
+            if ((flags & (ClassFile.ACC_STATIC | ClassFile.ACC_FINAL)) == (ClassFile.ACC_STATIC | ClassFile.ACC_FINAL)) {
+                continue;
+            }
+            String name = field.fieldName().stringValue();
+            var bad = forbiddenTokens(name, 1);
+            if (!bad.isEmpty()) {
+                violations.add(internalName + "." + name + ": " + bad);
             }
         }
     }

@@ -110,6 +110,30 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         hint = result;
     }
 
+    @Nullable TextLayoutResult hintLayout() {
+        return hint;
+    }
+
+    int preeditAnchor() {
+        return anchor;
+    }
+
+    int preeditLength() {
+        return preedit.length();
+    }
+
+    int clauseStart() {
+        return clauseStart;
+    }
+
+    int clauseEnd() {
+        return clauseEnd;
+    }
+
+    void setLastCaretRect(Rect rect) {
+        lastCaretRect = rect;
+    }
+
     void cancelPreedit() {
         commit(document, start, end, anchor, "");
     }
@@ -118,69 +142,19 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         replace(anchor, overlayEnd, preedit);
     }
 
-    void moveCharLeft() {
-        int p = start < end ? start : GraphemeBreaker.previousBoundary(document, start);
-        select(p, p);
-    }
-
-    void selectCharLeft() {
-        int focus = selectionAnchor == start ? end : start;
-        selectDirectional(selectionAnchor, GraphemeBreaker.previousBoundary(document, focus));
-    }
-
-    void moveCharRight() {
-        int p = start < end ? end : GraphemeBreaker.nextBoundary(document, end);
-        select(p, p);
-    }
-
-    void selectCharRight() {
-        int focus = selectionAnchor == start ? end : start;
-        selectDirectional(selectionAnchor, GraphemeBreaker.nextBoundary(document, focus));
-    }
-
-    void moveWordLeft() {
-        int focus = selectionAnchor == start ? end : start;
-        int next = wordLeft(focus);
-        select(next, next);
-    }
-
-    void selectWordLeft() {
-        int focus = selectionAnchor == start ? end : start;
-        selectDirectional(selectionAnchor, wordLeft(focus));
-    }
-
-    void moveWordRight() {
-        int focus = selectionAnchor == start ? end : start;
-        int next = wordRight(focus);
-        select(next, next);
-    }
-
-    void selectWordRight() {
-        int focus = selectionAnchor == start ? end : start;
-        selectDirectional(selectionAnchor, wordRight(focus));
-    }
-
-    void deleteCharLeft() {
-        if (start < end || start > 0) replace(start < end ? start : GraphemeBreaker.previousBoundary(document, start), end, "");
-    }
-
-    void deleteCharRight() {
-        if (start < end || end < document.length()) replace(start, start < end ? end : GraphemeBreaker.nextBoundary(document, end), "");
-    }
-
-    void deleteWordLeft() {
-        if (start < end) replace(start, end, "");
-        else if (start > 0) replace(wordLeft(start), start, "");
-    }
-
-    void deleteWordRight() {
-        if (start < end) replace(start, end, "");
-        else if (end < document.length()) replace(end, wordRight(end), "");
-    }
-
-    void killToEnd() {
-        if (start < document.length()) replace(start, document.length(), "");
-    }
+    void moveCharLeft() { TextInputEditing.moveCharLeft(this); }
+    void selectCharLeft() { TextInputEditing.selectCharLeft(this); }
+    void moveCharRight() { TextInputEditing.moveCharRight(this); }
+    void selectCharRight() { TextInputEditing.selectCharRight(this); }
+    void moveWordLeft() { TextInputEditing.moveWordLeft(this); }
+    void selectWordLeft() { TextInputEditing.selectWordLeft(this); }
+    void moveWordRight() { TextInputEditing.moveWordRight(this); }
+    void selectWordRight() { TextInputEditing.selectWordRight(this); }
+    void deleteCharLeft() { TextInputEditing.deleteCharLeft(this); }
+    void deleteCharRight() { TextInputEditing.deleteCharRight(this); }
+    void deleteWordLeft() { TextInputEditing.deleteWordLeft(this); }
+    void deleteWordRight() { TextInputEditing.deleteWordRight(this); }
+    void killToEnd() { TextInputEditing.killToEnd(this); }
 
     /// Bypasses layered input-map dispatch during active IME preedit or vertical writing mode.
     @Override
@@ -576,7 +550,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Shared projection for native candidate placement and local drawing.
-    private Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
+    Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
         if (password) caret = clusters(composedText(), caret);
         int maxOffset = result.lines().isEmpty() ? 0 : result.lines().getLast().endUTF16();
@@ -670,121 +644,29 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
     }
 
+    /// Removes ISO control characters other than CR/LF line breaks normalized separately by singleLine.
+    static String stripControls(String value) {
+        return TextInputEditing.stripControls(value);
+    }
+
     /// Collapses line breaks so single-line inputs never expand vertically on multi-line paste.
     private static String singleLine(String value) {
-        if (value.indexOf('\n') < 0 && value.indexOf('\r') < 0) return value;
-        return value.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ');
+        return TextInputEditing.singleLine(value);
     }
 
     /// Maps a UTF-16 offset in raw text into the normalized single-line text after CRLF collapses.
     private static int mapCollapsedOffset(String raw, int offset, int maxLength) {
-        int clamped = Math.clamp(offset, 0, raw.length());
-        int mapped = clamped;
-        for (int i = 0; i + 1 < clamped; i++) {
-            if (raw.charAt(i) == '\r' && raw.charAt(i + 1) == '\n') {
-                mapped--;
-                i++;
-            }
-        }
-        return Math.clamp(mapped, 0, maxLength);
+        return TextInputEditing.mapCollapsedOffset(raw, offset, maxLength);
     }
 
     /// Returns selection rectangles safely clamped to the active layout's UTF-16 span.
     private static List<Rect> clampedSelectionRects(TextLayoutResult layout, int lo, int hi) {
-        int maxOffset = layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUTF16();
-        int a = Math.clamp(lo, 0, maxOffset);
-        int b = Math.clamp(hi, 0, maxOffset);
-        return a < b ? layout.selectionRects(a, b) : List.of();
-    }
-
-    /// Removes ISO control characters other than CR/LF line breaks normalized separately by singleLine.
-    static String stripControls(String value) {
-        boolean clean = true;
-        for (int i = 0; i < value.length();) {
-            int cp = value.codePointAt(i);
-            if (cp != '\r' && cp != '\n' && Character.isISOControl(cp)) {
-                clean = false;
-                break;
-            }
-            i += Character.charCount(cp);
-        }
-        if (clean) return value;
-        var out = new StringBuilder(value.length());
-        for (int i = 0; i < value.length();) {
-            int cp = value.codePointAt(i);
-            if (cp == '\r' || cp == '\n' || !Character.isISOControl(cp)) out.appendCodePoint(cp);
-            i += Character.charCount(cp);
-        }
-        return out.toString();
-    }
-
-    /// Classifies code points for contiguous double-click word selection.
-    private static int wordClass(int cp) {
-        if (Character.isWhitespace(cp)) return 0;
-        if (Character.isLetterOrDigit(cp) || cp == '_') return 1;
-        return 2;
+        return TextInputEditing.clampedSelectionRects(layout, lo, hi);
     }
 
     /// Selects the contiguous same-class token at the caret without crossing whitespace boundaries.
     void selectWordAt(int caret) {
-        int len = document.length();
-        if (len == 0) {
-            select(0, 0);
-            return;
-        }
-        int probe = caret >= len ? GraphemeBreaker.previousBoundary(document, len) : caret;
-        int cls = wordClass(document.codePointAt(probe));
-        int a = probe;
-        while (a > 0) {
-            int prev = GraphemeBreaker.previousBoundary(document, a);
-            if (wordClass(document.codePointAt(prev)) != cls) break;
-            a = prev;
-        }
-        int b = GraphemeBreaker.nextBoundary(document, probe);
-        while (b < len) {
-            if (wordClass(document.codePointAt(b)) != cls) break;
-            b = GraphemeBreaker.nextBoundary(document, b);
-        }
-        select(a, b);
-    }
-
-    /// Finds the preceding word boundary offset in committed text.
-    private int wordLeft(int offset) {
-        if (password) return 0;
-        int p = offset;
-        while (p > 0) {
-            int prev = GraphemeBreaker.previousBoundary(document, p);
-            if (!Character.isWhitespace(document.codePointAt(prev))) break;
-            p = prev;
-        }
-        while (p > 0) {
-            int prev = GraphemeBreaker.previousBoundary(document, p);
-            int cp = document.codePointAt(prev);
-            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
-                if (p == offset) return prev;
-                break;
-            }
-            p = prev;
-        }
-        return p;
-    }
-
-    /// Finds the following word boundary offset in committed text.
-    private int wordRight(int offset) {
-        if (password) return document.length();
-        int p = offset, len = document.length();
-        while (p < len) {
-            int cp = document.codePointAt(p);
-            if (Character.isWhitespace(cp) || !Character.isLetterOrDigit(cp)) {
-                if (p == offset) p = GraphemeBreaker.nextBoundary(document, p);
-                break;
-            }
-            p = GraphemeBreaker.nextBoundary(document, p);
-        }
-        while (p < len && Character.isWhitespace(document.codePointAt(p))) {
-            p = GraphemeBreaker.nextBoundary(document, p);
-        }
-        return p;
+        TextInputEditing.selectWordAt(this, caret);
     }
 
     /// Keeps the active caret within the visible inline viewport.
@@ -917,80 +799,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         commit(value, selStart, selEnd, first + committed.length(), overlay);
     }
 
-    /// Coalescing undo command capturing one minimal committed replacement and both selections.
-    @NotNullByDefault
-    private final class TextEditCommand implements UndoCommand {
-        /// Merge category (`1` = contiguous typing, `2` = contiguous backspace, `-1` = atomic).
-        private final int mergeId;
-        /// UTF-16 offset where the replacement starts.
-        private int offset;
-        /// Text removed from the prior committed document.
-        private String removed;
-        /// Text inserted into the next committed document.
-        private String inserted;
-        /// Selection prior to the edit.
-        private final int prevStart, prevEnd;
-        /// Selection after the edit (updated on coalesce).
-        private int nextStart, nextEnd;
-
-        TextEditCommand(int mergeId, int offset, String removed, String inserted,
-                        int prevStart, int prevEnd, int nextStart, int nextEnd) {
-            this.mergeId = mergeId;
-            this.offset = offset;
-            this.removed = removed;
-            this.inserted = inserted;
-            this.prevStart = prevStart;
-            this.prevEnd = prevEnd;
-            this.nextStart = nextStart;
-            this.nextEnd = nextEnd;
-        }
-
-        @Override public String label() { return mergeId == 2 ? "Delete" : "Typing"; }
-        @Override public int mergeId() { return mergeId; }
-
-        @Override public void undo() {
-            if (password) return;
-            if (offset < 0 || offset + inserted.length() > document.length()
-                    || !document.startsWith(inserted, offset)) {
-                return;
-            }
-            String target = document.substring(0, offset) + removed + document.substring(offset + inserted.length());
-            applyUndoState(target, prevStart, prevEnd);
-        }
-
-        @Override public void redo() {
-            if (password) return;
-            if (offset < 0 || offset + removed.length() > document.length()
-                    || !document.startsWith(removed, offset)) {
-                return;
-            }
-            String target = document.substring(0, offset) + inserted + document.substring(offset + removed.length());
-            applyUndoState(target, nextStart, nextEnd);
-        }
-
-        @Override public boolean mergeWith(UndoCommand next) {
-            if (!(next instanceof TextEditCommand other) || mergeId < 0 || mergeId != other.mergeId) {
-                return false;
-            }
-            if (mergeId == 1 && other.offset == offset + inserted.length()) {
-                inserted += other.inserted;
-                nextStart = other.nextStart;
-                nextEnd = other.nextEnd;
-                return true;
-            }
-            if (mergeId == 2 && other.offset + other.removed.length() == offset) {
-                removed = other.removed + removed;
-                offset = other.offset;
-                nextStart = other.nextStart;
-                nextEnd = other.nextEnd;
-                return true;
-            }
-            return false;
-        }
-    }
-
     /// Applies an undo or redo target snapshot without recording a new history entry.
-    private void applyUndoState(String target, int selStart, int selEnd) {
+    void applyUndoState(String target, int selStart, int selEnd) {
         replayingUndo = true;
         try {
             commit(target, selStart, selEnd, selEnd, "");
@@ -1060,7 +870,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     && start == prefix && end == prefix) {
                 mergeId = 2;
             }
-            undoStack.pushApplied(new TextEditCommand(mergeId, prefix, removed, inserted,
+            undoStack.pushApplied(new TextInputEditCommand(this, mergeId, prefix, removed, inserted,
                     prevStart, prevEnd, start, end));
         }
         markDirty(DirtyDomain.LAYOUT);
@@ -1105,9 +915,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Counts whole graphemes in the given prefix.
     private static int clusters(String value, int limit) {
-        int count = 0;
-        for (int i = 0; i < limit; i = GraphemeBreaker.nextBoundary(value, i)) count++;
-        return count;
+        return TextInputEditing.clusters(value, limit);
     }
 
     /// Maps an offset in the displayed mask to its source.
@@ -1143,83 +951,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Paints clipped text, placeholder, selection, IME underlines, and caret using the supplied colors.
     public void paintTextContent(Canvas canvas, Rect box, float scale, Color textColor, Color placeholderColor,
                                  Color selectionColor, Color caretColor, Color preeditAccent) {
-        if (box.isEmpty()) return;
-        @Nullable TextLayoutResult current = layout;
-        if (current == null) return;
-        int mask = pseudoStateMask();
-        boolean disabled = (mask & PseudoState.DISABLED.mask()) != 0;
-        boolean focus = (mask & PseudoState.FOCUSED.mask()) != 0;
-        boolean vertical = current.writingMode().isVertical();
-        ensureCaretVisible(inlineExtent(box));
-        float top = vertical ? TextInputSkin.INSET - inlineScroll : (box.height() - current.extent().height()) / 2;
-        float textX = vertical ? (box.width() - current.extent().width()) / 2 : TextInputSkin.INSET - inlineScroll;
-        var ink = Brush.solid(textColor);
-        var inner = vertical ? new Rect(box.x() + 2, box.y() + TextInputSkin.INSET,
-                Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * TextInputSkin.INSET))
-                : new Rect(box.x() + TextInputSkin.INSET, box.y() + 2,
-                Math.max(0, box.width() - 2 * TextInputSkin.INSET), Math.max(0, box.height() - 4));
-        canvas.withClip(inner, clip -> {
-            @Nullable RedactionReason redaction = null;
-            if (!isUnredacted()) {
-                RedactionReasons reasons = environment().get(Environment.REDACTION_REASONS);
-                if (reasons.contains(RedactionReason.PRIVACY) && isSensitive()) {
-                    redaction = RedactionReason.PRIVACY;
-                } else if (reasons.contains(RedactionReason.PLACEHOLDER)) {
-                    redaction = RedactionReason.PLACEHOLDER;
-                }
-            }
-            if (redaction != null) {
-                float alpha = redaction == RedactionReason.PRIVACY ? 0.38f : 0.22f;
-                float barH = Math.max(4f, Math.min(inner.height() * 0.65f, current.extent().height() * 0.7f));
-                float barW = Math.max(0f, inner.width() * 0.8f);
-                var bar = vertical
-                        ? new Rect(inner.centerX() - barH / 2, inner.y() + 2, barH, Math.max(0f, inner.height() * 0.8f))
-                        : new Rect(inner.x(), inner.centerY() - barH / 2, barW, barH);
-                float radius = Math.min(4f, Math.min(bar.width(), bar.height()) * 0.5f);
-                var maskColor = Color.of(textColor.space(), textColor.c0(), textColor.c1(), textColor.c2(),
-                        textColor.alpha() * alpha);
-                if (!bar.isEmpty()) clip.fillRoundedRect(RoundedRect.of(bar,
-                        org.glavo.oruto.base.geometry.CornerRadii.all(radius)), Brush.solid(maskColor));
-                return;
-            }
-            if (!hasPreedit() && start < end) {
-                int visA = password ? clusters(document, start) : start;
-                int visB = password ? clusters(document, end) : end;
-                var selBrush = Brush.solid(selectionColor);
-                for (var r : clampedSelectionRects(current, visA, visB)) {
-                    clip.fillRect(new Rect(textX + r.x(), top + r.y(), r.width(), r.height()), selBrush);
-                }
-            }
-            if (hint != null) {
-                var extent = hint.extent();
-                clip.drawGlyphRuns(hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : TextInputSkin.INSET,
-                        vertical ? TextInputSkin.INSET : (box.height() - extent.height()) / 2,
-                        Brush.solid(placeholderColor));
-            } else {
-                clip.drawGlyphRuns(current.glyphRuns(), textX, top, ink);
-            }
-            if (hasPreedit() && !password) {
-                var preBrush = Brush.solid(Color.of(textColor.space(), textColor.c0(), textColor.c1(),
-                        textColor.c2(), textColor.alpha() * 0.7f));
-                for (var r : clampedSelectionRects(current, anchor, anchor + preedit.length())) {
-                    clip.fillRect(TextInputSkin.underline(current, r, textX, top, 1), preBrush);
-                }
-                if (clauseStart < clauseEnd) {
-                    var clauseBrush = Brush.solid(preeditAccent);
-                    for (var r : clampedSelectionRects(current, anchor + clauseStart, anchor + clauseEnd)) {
-                        clip.fillRect(TextInputSkin.underline(current, r, textX, top, 2), clauseBrush);
-                    }
-                }
-            }
-            if (focus && !disabled) {
-                var caret = caretRect(current, textX, top, Math.max(1.5f, 1 / scale));
-                lastCaretRect = caret;
-                // Always emit the same FILL_RECT opcode so diffDamage isolates only the caret rect.
-                clip.fillRect(caret, Brush.solid(caretVisible ? caretColor : Color.TRANSPARENT));
-            } else {
-                lastCaretRect = Rect.EMPTY;
-            }
-        });
+        TextInputSkin.paintTextContent(this, canvas, box, scale, textColor, placeholderColor,
+                selectionColor, caretColor, preeditAccent);
     }
 
     /// Updates the active platform connection on the next commit.

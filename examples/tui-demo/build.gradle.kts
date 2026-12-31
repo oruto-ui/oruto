@@ -1,4 +1,3 @@
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import java.io.OutputStream
 
 plugins {
@@ -32,19 +31,13 @@ tasks.register<JavaExec>("runTuiDemo") {
     standardInput = System.`in`
 }
 
-val shadowJar = tasks.register<ShadowJar>("shadowJar") {
-    group = "distribution"
+val shadowJar = registerOrutoShadowJar(
+    archiveFileName = providers.provider { "oruto-tui-all.jar" },
+    mainClass = providers.provider { demoClass },
+    destinationDir = layout.buildDirectory.dir("libs"),
+    extraConfigurations = listOf(demoNative),
     description = "Package the interactive terminal showcase and native terminal provider."
-    archiveFileName.set("oruto-tui-all.jar")
-    from(sourceSets.main.get().output)
-    configurations.add(project.configurations.runtimeClasspath)
-    configurations.add(demoNative)
-    exclude("module-info.class", "META-INF/versions/**/module-info.class")
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
-    mergeServiceFiles()
-    manifest.attributes("Main-Class" to demoClass, "Enable-Native-Access" to "ALL-UNNAMED")
-}
+)
 
 val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
     group = "verification"

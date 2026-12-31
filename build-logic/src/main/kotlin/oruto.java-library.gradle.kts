@@ -39,3 +39,9 @@ tasks.withType<Jar>().configureEach {
 configurations.consumable("architectureClasses") {
     outgoing.artifact(tasks.compileJava.flatMap { it.destinationDirectory })
 }
+
+configurations.consumable("architectureResources") {
+    outgoing.artifact(tasks.processResources.map { it.destinationDir }) {
+        builtBy(tasks.processResources)
+    }
+}

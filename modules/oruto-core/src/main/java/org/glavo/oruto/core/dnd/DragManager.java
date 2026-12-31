@@ -1,12 +1,8 @@
 package org.glavo.oruto.core.dnd;
 
-import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.BooleanSignal;
-import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -14,48 +10,23 @@ import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.MountId;
-import org.glavo.oruto.core.SubtreeSnapshotOptions;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.WidgetSnapshot;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.input.GestureArenaEntry;
 import org.glavo.oruto.core.input.GestureArenaState;
 import org.glavo.oruto.core.input.GestureDisposition;
 import org.glavo.oruto.core.input.GestureRecognizer;
-import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.scroll.ScrollPosition;
-import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.scene.Path;
-import org.glavo.oruto.scene.Shadow;
-import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.tree.SceneNode;
-import org.glavo.oruto.spi.host.ColorScheme;
-import org.glavo.oruto.text.FontFallbackChain;
-import org.glavo.oruto.text.FontSlant;
-import org.glavo.oruto.text.FontSynthesis;
-import org.glavo.oruto.text.TextAlign;
-import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.text.TextLayoutConstraints;
-import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.text.TextParagraph;
-import org.glavo.oruto.text.TextStyle;
-import org.glavo.oruto.text.WritingMode;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -68,14 +39,6 @@ public final class DragManager {
     public static final float DEFAULT_MOUSE_THRESHOLD_DP = 5f;
     /// Default drag activation distance for direct touch pointers.
     public static final float DEFAULT_TOUCH_THRESHOLD_DP = 8f;
-    /// Logical width of the scrollable edge hot-zone used during active drags.
-    private static final float EDGE_ZONE_DP = 28f;
-    /// Peak auto-scroll speed at the very edge of a scrollable viewport.
-    private static final float MAX_SCROLL_DP_PER_SEC = 420f;
-    /// Maximum time step clamped per auto-scroll frame tick.
-    private static final float MAX_TICK_DT_SEC = 0.05f;
-    /// Nanoseconds per second.
-    private static final float NANOS_PER_SEC = 1_000_000_000f;
 
     /// Time within slop required by stationary drag sources.
     private static final Duration HOLD_DURATION = Duration.ofMillis(500);
@@ -140,12 +103,8 @@ public final class DragManager {
         @Nullable WidgetDropHandler targetHandler;
         /// Effect returned by the latest enter/over call on {@link #target}.
         DragEffect effect = DragEffect.NONE;
-        /// Frozen vector subtree node when previewing {@link DragPreview.Kind#SNAPSHOT}.
-        @Nullable SceneNode snapshotNode;
-        /// Logical dimensions of {@link #snapshotNode}.
-        float snapshotWidth;
-        /// Visual top-left offset of {@link #snapshotNode} relative to the pointer.
-        @Nullable Point snapshotOffset;
+        /// Frozen snapshot preview captured once at drag start.
+        DragPreviewOverlay.Snapshot previewSnapshot = DragPreviewOverlay.Snapshot.EMPTY;
 
         /// Initializes an active drag session.
         Active(GestureArenaEntry entry, DragSourceHandler handler, DragStartRequest request, PointerEvent trigger) {
@@ -177,44 +136,43 @@ public final class DragManager {
     private final GestureRecognizer recognizer = new DragRecognizer();
     /// Active drag operation, or {@code null} when idle.
     private @Nullable Active active;
-    /// Currently tracked scrollable container for edge auto-scrolling.
-    private @Nullable Widget autoScrollTarget;
-    /// Mount identity of {@link #autoScrollTarget}.
-    private @Nullable MountId autoScrollMount;
-    /// Horizontal auto-scroll velocity in logical dp per second.
-    private float autoScrollVx;
-    /// Vertical auto-scroll velocity in logical dp per second.
-    private float autoScrollVy;
-    /// Previous frame timestamp for auto-scroll delta integration.
-    private long lastScrollNanos;
-    /// Child scope holding the auto-scroll ticker strictly while edge-scrolling.
-    private @Nullable EffectScope autoScrollScope;
-    /// Cached label layout for {@link DragPreview.Kind#LABEL} previews.
-    private @Nullable String cachedLabelText;
-    /// Cached font chain used for {@link #cachedLabelLayout}.
-    private @Nullable FontFallbackChain cachedLabelFonts;
-    /// Cached shaped text layout for the active pill preview.
-    private @Nullable TextLayoutResult cachedLabelLayout;
+    /// Edge hot-zone auto-scroller helper.
+    private final DragAutoScroller autoScroller;
+    /// Floating preview and badge overlay helper.
+    private final DragPreviewOverlay previewOverlay;
     /// Reusable overlay painter avoiding per-frame lambda allocations when dragging.
     private final Consumer<Canvas> overlayPainter = this::paintOverlay;
-    /// Reused auto-scroll ticker attached only while inside a scrollable edge hot-zone.
-    private final FrameTicker autoScrollTicker = new FrameTicker() {
-        /// Active strictly while velocity is non-zero during a live drag.
-        @Override
-        public boolean isActive() {
-            return active != null && autoScrollTarget != null && (autoScrollVx != 0f || autoScrollVy != 0f);
-        }
-
-        /// Advances the hovered scroll container and re-evaluates drop target geometry after commit.
-        @Override
-        public void tick(long nanos) {
-            stepAutoScroll(nanos);
-        }
-    };
 
     /// Creates a drag manager bound to the given UI runtime.
     public DragManager(UIRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.autoScroller = new DragAutoScroller(runtime, this);
+        this.previewOverlay = new DragPreviewOverlay(runtime);
+    }
+
+    /// Package-private active-drag probe for {@link DragAutoScroller}.
+    boolean hasActiveDrag() {
+        return active != null;
+    }
+
+    /// Package-private active session token for {@link DragAutoScroller}.
+    Object activeToken() {
+        return Objects.requireNonNull(active);
+    }
+
+    /// Package-private identity check for {@link DragAutoScroller}.
+    boolean isSameSession(Object token) {
+        return active == token;
+    }
+
+    /// Refreshes hovered drop target and auto-scroll state after an auto-scroll frame commit.
+    void refreshAfterAutoScroll(Object token) {
+        @Nullable Active current = active;
+        @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
+        if (current == token && frame != null) {
+            updateHoverTarget(frame, current.x, current.y, current.pointerKind, current.modifiers);
+            autoScroller.update(frame, current.x, current.y, current.pointerKind);
+        }
     }
 
     /// Whether an in-app drag operation is currently active.
@@ -300,16 +258,17 @@ public final class DragManager {
     /// Returns the frozen vector subtree overlay node while dragging a snapshot preview, or `null`.
     public @Nullable SceneNode overlayNode() {
         @Nullable Active session = active;
-        return session == null ? null : session.snapshotNode;
+        return session == null ? null : session.previewSnapshot.node();
     }
 
     /// Returns the logical translation applied to {@link #overlayNode()}, or `null` when absent.
     public @Nullable Point overlayOffset() {
         @Nullable Active session = active;
-        if (session == null || session.snapshotNode == null || session.snapshotOffset == null) {
+        if (session == null || session.previewSnapshot.node() == null || session.previewSnapshot.offset() == null) {
             return null;
         }
-        return new Point(session.x - session.snapshotOffset.x(), session.y - session.snapshotOffset.y());
+        return new Point(session.x - session.previewSnapshot.offset().x(),
+                session.y - session.previewSnapshot.offset().y());
     }
 
     /// Cancels any active drag operation and notifies both target and source handlers cleanly.
@@ -412,13 +371,13 @@ public final class DragManager {
             remove(pending);
             var session = new Active(entry, Objects.requireNonNull(pending.handler),
                     Objects.requireNonNull(pending.request), pending.last);
-            captureSnapshotPreview(session);
+            session.previewSnapshot = previewOverlay.captureSnapshot(session.request.preview());
             var frame = Objects.requireNonNull(runtime.lastHitTestSnapshot());
             active = session;
-            clearCachedLabel();
+            previewOverlay.clearLabel();
             publishSignals(true, session.source, null, DragEffect.NONE);
             updateHoverTarget(frame, session.x, session.y, session.pointerKind, session.modifiers);
-            updateAutoScroll(frame, session.x, session.y, session.pointerKind);
+            autoScroller.update(frame, session.x, session.y, session.pointerKind);
             runtime.requestCommit(DirtyDomain.PAINT);
         }
 
@@ -448,7 +407,7 @@ public final class DragManager {
                 session.y = event.y();
                 session.modifiers = event.modifiersMask();
                 updateHoverTarget(frame, event.x(), event.y(), event.kind(), event.modifiersMask());
-                updateAutoScroll(frame, event.x(), event.y(), event.kind());
+                autoScroller.update(frame, event.x(), event.y(), event.kind());
                 runtime.requestCommit(DirtyDomain.PAINT);
                 yield true;
             }
@@ -479,9 +438,7 @@ public final class DragManager {
     /// Cleans up drag state when a participating widget unmounts, preventing dangling references and callbacks.
     public void onUnmount(Widget widget) {
         runtime.checkThread();
-        if (autoScrollTarget == widget) {
-            stopAutoScroll();
-        }
+        autoScroller.onUnmount(widget);
         @Nullable Active session = active;
         if (session == null) return;
         if (session.target == widget) {
@@ -541,8 +498,8 @@ public final class DragManager {
     /// Clears all live state, detaches auto-scrolling, updates signals, and notifies the source handler.
     private void clearSession(Active session, DragResult result) {
         active = null;
-        clearCachedLabel();
-        stopAutoScroll();
+        previewOverlay.clearLabel();
+        autoScroller.stop();
         publishSignals(false, null, null, DragEffect.NONE);
         if (interactivePhase()) {
             runtime.requestCommit(DirtyDomain.PAINT);
@@ -664,296 +621,11 @@ public final class DragManager {
         return false;
     }
 
-    /// Computes edge hot-zone scroll velocity for the nearest enclosing scrollable container.
-    private void updateAutoScroll(HitTestSnapshot frame, float x, float y, PointerKind kind) {
-        @Nullable Active session = active;
-        if (session == null) {
-            stopAutoScroll();
-            return;
-        }
-        var pose = runtime.visualPose();
-        int index = frame.hitIndex(x, y, kind, frame.entries().size(), pose);
-        @Nullable Widget start = index < 0 ? null : frame.entries().get(index).widget();
-        @Nullable Widget found = null;
-        float vx = 0f, vy = 0f;
-        for (@Nullable Widget w = start; w != null; w = w.parent()) {
-            if (w instanceof ScrollableViewport viewport) {
-                @Nullable HitTestEntry entry = frame.entry(w, null);
-                float lx = frame.logicalX(w, null, x, y, pose);
-                float ly = frame.logicalY(w, null, x, y, pose);
-                if (entry != null && entry.worldBounds().contains(lx, ly)) {
-                    Rect b = entry.worldBounds();
-                    vx = edgeVelocity(lx - b.x(), b.width(), viewport.horizontalScrollPosition());
-                    vy = edgeVelocity(ly - b.y(), b.height(), viewport.verticalScrollPosition());
-                    if (vx != 0f || vy != 0f) {
-                        found = w;
-                        break;
-                    }
-                }
-            }
-            if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) break;
-        }
-        if (found == null) {
-            stopAutoScroll();
-            return;
-        }
-        autoScrollTarget = found;
-        autoScrollMount = found.mountId();
-        autoScrollVx = vx;
-        autoScrollVy = vy;
-        if (autoScrollScope == null) {
-            lastScrollNanos = 0L;
-            autoScrollScope = new EffectScope();
-            runtime.addTicker(autoScrollScope, autoScrollTicker);
-        }
-    }
-
-    /// Returns signed velocity in dp/sec when {@code offset} lies inside the start or end edge hot-zone.
-    private static float edgeVelocity(float offset, float extent, @Nullable ScrollPosition position) {
-        if (position == null) return 0;
-        double current = position.offset() - position.minScrollExtent();
-        double max = position.maxScrollExtent() - position.minScrollExtent();
-        if (max <= 0.5d || extent <= 0f) return 0f;
-        float zone = Math.min(EDGE_ZONE_DP, extent * 0.25f);
-        if (zone <= 0f) return 0f;
-        if (offset < zone && current > 0d) {
-            float factor = 1f - Math.clamp(offset / zone, 0f, 1f);
-            return -factor * MAX_SCROLL_DP_PER_SEC;
-        }
-        float fromEnd = extent - offset;
-        if (fromEnd < zone && current < max) {
-            float factor = 1f - Math.clamp(fromEnd / zone, 0f, 1f);
-            return factor * MAX_SCROLL_DP_PER_SEC;
-        }
-        return 0f;
-    }
-
-    /// Whether the next tick has remaining travel in this direction.
-    private static boolean canTravel(@Nullable ScrollPosition position, float velocity) {
-        return position != null && (velocity < 0 && position.offset() > position.minScrollExtent()
-                || velocity > 0 && position.offset() < position.maxScrollExtent());
-    }
-
-    /// Advances the active scroll container for one frame tick and refreshes drop-target geometry after commit.
-    private void stepAutoScroll(long nanos) {
-        @Nullable Active session = active;
-        @Nullable Widget target = autoScrollTarget;
-        @Nullable MountId mount = autoScrollMount;
-        if (session == null || target == null || mount == null
-                || !target.isMounted() || !mount.equals(target.mountId())) {
-            stopAutoScroll();
-            return;
-        }
-        if (lastScrollNanos == 0L) {
-            lastScrollNanos = nanos;
-            return;
-        }
-        float dt = Math.clamp((nanos - lastScrollNanos) / NANOS_PER_SEC, 0f, MAX_TICK_DT_SEC);
-        lastScrollNanos = nanos;
-        if (dt <= 0f) return;
-        float vx = autoScrollVx;
-        float vy = autoScrollVy;
-        runtime.scheduleAfterCommit(() -> {
-            @Nullable Active live = active;
-            if (live != session || target != autoScrollTarget || !target.isMounted() || !mount.equals(target.mountId())) {
-                return;
-            }
-            if (!(target instanceof ScrollableViewport viewport)) return;
-            boolean moved = viewport.scrollByClamped(vx * dt, vy * dt);
-            boolean canContinue = canTravel(viewport.horizontalScrollPosition(), vx)
-                    || canTravel(viewport.verticalScrollPosition(), vy);
-            if (!canContinue) {
-                stopAutoScroll();
-            }
-            if (moved) {
-                runtime.scheduleAfterCommit(() -> {
-                    @Nullable Active current = active;
-                    @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
-                    if (current == session && frame != null) {
-                        updateHoverTarget(frame, current.x, current.y, current.pointerKind, current.modifiers);
-                        updateAutoScroll(frame, current.x, current.y, current.pointerKind);
-                    }
-                });
-            }
-        });
-    }
-
-    /// Detaches the auto-scroll ticker scope immediately so zero idle wakeups remain.
-    private void stopAutoScroll() {
-        autoScrollTarget = null;
-        autoScrollMount = null;
-        autoScrollVx = 0f;
-        autoScrollVy = 0f;
-        lastScrollNanos = 0L;
-        if (autoScrollScope != null) {
-            EffectScope scope = autoScrollScope;
-            autoScrollScope = null;
-            scope.close();
-        }
-    }
-
-    /// Attempts to freeze a live widget subtree for {@link DragPreview.Kind#SNAPSHOT}, falling back silently.
-    private void captureSnapshotPreview(Active session) {
-        @Nullable DragPreview preview = session.request.preview();
-        if (preview == null || preview.kind() != DragPreview.Kind.SNAPSHOT) {
-            return;
-        }
-        @Nullable Widget target = preview.previewWidget();
-        if (target == null || !target.isMounted()) {
-            return;
-        }
-        try {
-            WidgetSnapshot snapshot = runtime.captureSubtreeScene(target, SubtreeSnapshotOptions.visualOverflow());
-            if (!snapshot.isEmpty()) {
-                session.snapshotNode = snapshot.scene().root();
-                session.snapshotWidth = snapshot.captureBounds().width();
-                float dx = snapshot.sourceBounds().x() - snapshot.captureBounds().x();
-                float dy = snapshot.sourceBounds().y() - snapshot.captureBounds().y();
-                session.snapshotOffset = new Point(preview.hotspot().x() + dx, preview.hotspot().y() + dy);
-            }
-        } catch (IllegalArgumentException | IllegalStateException ignored) {
-            // Fall back cleanly to the compact pill label badge.
-        }
-    }
-
-    /// Discards cached label shaping state.
-    private void clearCachedLabel() {
-        cachedLabelText = null;
-        cachedLabelFonts = null;
-        cachedLabelLayout = null;
-    }
-
     /// Renders the floating preview and effect badge above every widget, overlay, and modal barrier.
     private void paintOverlay(Canvas canvas) {
         @Nullable Active session = active;
         if (session == null) return;
-        @Nullable DragPreview preview = session.request.preview();
-        if (preview == null) return;
-        float ox = session.x - preview.hotspot().x();
-        float oy = session.y - preview.hotspot().y();
-        boolean dark = isDarkTheme();
-        switch (preview.kind()) {
-            case SNAPSHOT -> {
-                if (session.snapshotNode != null && session.snapshotOffset != null) {
-                    float sx = session.x - session.snapshotOffset.x();
-                    float sy = session.y - session.snapshotOffset.y();
-                    canvas.withTransform(Affine.translate(sx, sy), t ->
-                            paintEffectBadge(t, session.snapshotWidth, 0f, session.effect));
-                    return;
-                }
-                paintLabelPreview(canvas, preview, session, ox, oy, dark);
-            }
-            case CUSTOM -> {
-                var size = preview.size();
-                var painter = Objects.requireNonNull(preview.painter());
-                canvas.withOpacity(0.92f, c -> c.withTransform(Affine.translate(ox, oy), t -> {
-                    painter.accept(t, new Rect(0, 0, size.width(), size.height()));
-                    paintEffectBadge(t, size.width(), 0f, session.effect);
-                }));
-            }
-            case LABEL, WIDGET -> paintLabelPreview(canvas, preview, session, ox, oy, dark);
-        }
-    }
-
-    /// Draws the elevated pill badge preview for label, widget, or snapshot-fallback drags.
-    private void paintLabelPreview(Canvas canvas, DragPreview preview, Active session,
-                                   float ox, float oy, boolean dark) {
-        String text = preview.labelText() == null ? "Item" : preview.labelText();
-        @Nullable TextLayoutResult layout = shapePreviewLabel(text);
-        float padX = 12f, padY = 6f;
-        float textW = layout == null ? Math.max(48f, Math.min(200f, text.length() * 7.5f)) : layout.extent().width();
-        float textH = layout == null ? 16f : Math.max(16f, layout.extent().height());
-        float w = textW + padX * 2f;
-        float h = textH + padY * 2f;
-        var pill = RoundedRect.of(0, 0, w, h, 8f);
-        Color bg = dark ? Color.argb8(0xEB222733) : Color.argb8(0xEBFFFFFF);
-        Color border = dark ? Color.argb8(0x55FFFFFF) : Color.argb8(0x28101828);
-        Color fg = dark ? Color.argb8(0xFFF3F6FC) : Color.argb8(0xFF182030);
-        var shadow = new Shadow(0f, 6f, 16f, 0f, Color.argb8(dark ? 0x66000000 : 0x260F172A), false);
-        canvas.withOpacity(0.92f, c -> c.withTransform(Affine.translate(ox, oy), t -> {
-            t.drawShadow(pill, shadow);
-            t.fillRoundedRect(pill, Brush.solid(bg));
-            t.strokeRoundedRect(pill, 1f, Brush.solid(border));
-            if (layout != null) {
-                var brush = Brush.solid(fg);
-                for (var span : layout.positionedGlyphRuns()) {
-                    t.drawGlyphRun(span.glyphRun(), padX, padY, brush);
-                }
-            }
-            paintEffectBadge(t, w, 0f, session.effect);
-        }));
-    }
-
-    /// Draws a pure-vector transfer effect indicator at the top-right corner of the preview.
-    private static void paintEffectBadge(Canvas canvas, float rightX, float topY, DragEffect effect) {
-        if (effect == DragEffect.MOVE) return;
-        float r = 7f;
-        float cx = rightX - 2f;
-        float cy = topY + 2f;
-        Color fill = switch (effect) {
-            case COPY -> Color.argb8(0xFF16A34A);
-            case LINK -> Color.argb8(0xFF2563EB);
-            case NONE -> Color.argb8(0xFFDC2626);
-            case MOVE -> Color.TRANSPARENT;
-        };
-        canvas.fillCircle(cx, cy, r, Brush.solid(fill));
-        canvas.strokeCircle(cx, cy, r, 1f, Brush.solid(Color.WHITE));
-        var p = Path.builder();
-        switch (effect) {
-            case COPY -> {
-                p.moveTo(cx - 3f, cy);
-                p.lineTo(cx + 3f, cy);
-                p.moveTo(cx, cy - 3f);
-                p.lineTo(cx, cy + 3f);
-            }
-            case NONE -> {
-                p.moveTo(cx - 2.8f, cy - 2.8f);
-                p.lineTo(cx + 2.8f, cy + 2.8f);
-            }
-            case LINK -> {
-                p.moveTo(cx - 2.5f, cy + 2.5f);
-                p.lineTo(cx + 2.5f, cy - 2.5f);
-                p.moveTo(cx - 0.5f, cy - 2.5f);
-                p.lineTo(cx + 2.5f, cy - 2.5f);
-                p.lineTo(cx + 2.5f, cy + 0.5f);
-            }
-            case MOVE -> {}
-        }
-        canvas.strokePath(p.build(), Stroke.width(1.4f), Brush.solid(Color.WHITE));
-    }
-
-    /// Detects dark appearance from the root environment without requiring widget theme dependencies.
-    private boolean isDarkTheme() {
-        @Nullable Widget root = runtime.root();
-        return root != null && root.environment().get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK;
-    }
-
-    /// Shapes the label text using the root environment's font chain when available.
-    private @Nullable TextLayoutResult shapePreviewLabel(String text) {
-        @Nullable Widget root = runtime.root();
-        if (root == null) return null;
-        var env = root.environment();
-        @Nullable FontFallbackChain chain = null;
-        if (env.containsLocal(TextWidget.FONTS)) {
-            chain = env.get(TextWidget.FONTS);
-        } else {
-            @Nullable FontManager fm = env.get(Environment.FONT_MANAGER);
-            if (fm != null) {
-                chain = fm.resolveChain(List.of("system-ui"), 500f, FontSlant.NORMAL,
-                        FontSynthesis.ALL, env.get(Environment.LOCALE));
-            }
-        }
-        if (chain == null) return null;
-        if (text.equals(cachedLabelText) && chain == cachedLabelFonts && cachedLabelLayout != null) {
-            return cachedLabelLayout;
-        }
-        var style = TextStyle.builder(chain, 12.5f).build();
-        var limits = new TextLayoutConstraints(280f, WritingMode.HORIZONTAL_TB,
-                TextDirection.AUTO, TextAlign.START, 1L, 1);
-        var result = runtime.textLayoutEngine().layout(TextParagraph.of(text, style), limits);
-        cachedLabelText = text;
-        cachedLabelFonts = chain;
-        cachedLabelLayout = result;
-        return result;
+        previewOverlay.paint(canvas, session.request.preview(), session.previewSnapshot,
+                session.x, session.y, session.effect);
     }
 }
