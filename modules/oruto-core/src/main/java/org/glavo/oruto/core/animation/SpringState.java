@@ -1,17 +1,21 @@
 package org.glavo.oruto.core.animation;
 
 import java.util.Objects;
+import org.glavo.oruto.scene.composition.CompositionSpring;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Mutable spring in local units and seconds. Retargeting preserves position and velocity.
+///
+/// Damped springs delegate closed-form evaluation directly to {@link CompositionSpring}.
 @NotNullByDefault
 public final class SpringState {
     /// Convergence threshold for displacement and speed.
     private final float threshold;
-    /// Squared natural frequency.
-    private final double omegaSquared;
-    /// Exponential decay coefficient.
-    private final double decay;
+    /// Canonical damped oscillator math when {@code damping > 0}.
+    private final @Nullable CompositionSpring damped;
+    /// Natural angular frequency for undamped harmonic oscillation fallback.
+    private final double omega;
     /// Current position.
     private float position;
     /// Current velocity per second.
@@ -31,8 +35,8 @@ public final class SpringState {
             throw new IllegalArgumentException("Invalid spring state");
         }
         threshold = spec.restThreshold();
-        omegaSquared = (double) spec.stiffness() / spec.mass();
-        decay = spec.damping() / (2.0 * spec.mass());
+        damped = spec.toCompositionSpring();
+        omega = Math.sqrt((double) spec.stiffness() / spec.mass());
         position = initial;
         this.velocity = velocity;
         setTarget(target);
@@ -71,33 +75,26 @@ public final class SpringState {
         }
         if (seconds == 0 || isAtRest()) return position;
 
-        // Exact transition matrix for x'' + 2 * decay * x' + omegaSquared * x = 0.
-        double d = decay * decay - omegaSquared;
-        double cosine, sine;
-        if (d > 0) {
-            // Two real roots avoid overflow from evaluating cosh on a long interval.
-            double root = Math.sqrt(d);
-            double fast = -decay - root;
-            double slow = omegaSquared / fast;
-            double a = Math.exp(slow * seconds);
-            double b = Math.exp(fast * seconds);
-            cosine = (a + b) * 0.5;
-            sine = -a * Math.expm1(-2 * root * seconds) / (2 * root);
+        float nextPos;
+        float nextVel;
+        if (damped != null) {
+            nextPos = damped.evaluatePosition(position, target, velocity, seconds);
+            nextVel = damped.evaluateVelocity(position, target, velocity, seconds);
         } else {
-            double envelope = Math.exp(-decay * seconds);
-            double frequency = Math.sqrt(-d);
-            cosine = envelope * Math.cos(frequency * seconds);
-            sine = envelope * (d == 0 ? seconds : Math.sin(frequency * seconds) / frequency);
+            double x = (double) position - target;
+            double cos = Math.cos(omega * seconds);
+            double sin = Math.sin(omega * seconds);
+            nextPos = (float) (target + x * cos + (velocity / omega) * sin);
+            nextVel = (float) (velocity * cos - omega * x * sin);
         }
-        double x = (double) position - target;
-        double displacement = (cosine + decay * sine) * x + sine * velocity;
-        double speed = (cosine - decay * sine) * velocity - omegaSquared * sine * x;
-        if (Math.abs(displacement) <= threshold && Math.abs(speed) <= threshold) {
+
+        double displacement = (double) nextPos - target;
+        if (Math.abs(displacement) <= threshold && Math.abs(nextVel) <= threshold) {
             position = target;
             velocity = 0;
         } else {
-            position = (float) (target + displacement);
-            velocity = (float) speed;
+            position = nextPos;
+            velocity = nextVel;
         }
         return position;
     }

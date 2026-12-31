@@ -11,7 +11,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -22,7 +22,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 @NotNullByDefault
 final class M3TextEditorSkin implements ControlSkin<Control<?, ?>> {
     /// Animated outline stroke thickness (`1dp` resting, `3dp` focused).
-    private final M3SpringValue stroke = new M3SpringValue();
+    private final SpringDriver stroke = Material3MotionScheme.springDriver();
 
     /// Releases the stroke spring on skin replacement.
     @Override

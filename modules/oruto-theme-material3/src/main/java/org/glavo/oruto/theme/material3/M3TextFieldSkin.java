@@ -16,7 +16,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.SolidBrush;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
@@ -25,7 +25,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 @NotNullByDefault
 final class M3TextFieldSkin extends M3InteractiveSkin<TextInput> {
     /// Dedicated hover state-layer fade used only by the Filled variant (MD3 text fields never ripple).
-    private final M3SpringValue hoverAlpha = new M3SpringValue();
+    private final SpringDriver hoverAlpha = Material3MotionScheme.springDriver();
 
     /// Suppresses press ripples on text fields per MD3 specification.
     @Override

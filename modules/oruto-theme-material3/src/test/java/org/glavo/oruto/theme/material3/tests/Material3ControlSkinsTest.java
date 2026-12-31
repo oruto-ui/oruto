@@ -113,7 +113,7 @@ final class Material3ControlSkinsTest {
         var spinner = SpinnerWidget.create();
         var input = TextInput.of("Hello");
         var editor = TextEditorWidget.of("Line 1\nLine 2");
-        var tabs = TabsWidget.controlled(List.of(TabItem.of(0, "Tab A", ColumnWidget::create), TabItem.of(1, "Tab B", ColumnWidget::create)),
+        var tabs = TabsWidget.controlled(List.of(TabItem.of(0, "Tab A", () -> ColumnWidget.create()), TabItem.of(1, "Tab B", () -> ColumnWidget.create())),
                 Signal.of(0), ignored -> {});
         var badge = BadgeWidget.of("New", Tone.POSITIVE);
         var chip = TagWidget.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
@@ -169,7 +169,7 @@ final class Material3ControlSkinsTest {
                 IconButtonWidget.of(StandardIcon.CHECK, "Done", () -> {}), CheckboxWidget.of("Pin"),
                 SegmentedControlWidget.of(List.of(SegmentOption.of(0, "One"), SegmentOption.of(1, "Two")), 0),
                 TagWidget.of("Filter").selectable(false, ignored -> {}), ComboBoxWidget.of(List.of("One", "Two"), "One"),
-                TabsWidget.of(List.of(TabItem.of(0, "One", ColumnWidget::create), TabItem.of(1, "Two", ColumnWidget::create)), 0),
+                TabsWidget.of(List.of(TabItem.of(0, "One", () -> ColumnWidget.create()), TabItem.of(1, "Two", () -> ColumnWidget.create())), 0),
                 RadioGroupWidget.of(List.of(new RadioOption<>(0, "One"), new RadioOption<>(1, "Two")), 0),
                 ToggleSwitchWidget.of("Sync", false), Button.of("Apply"))) {
             try (var platform = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {

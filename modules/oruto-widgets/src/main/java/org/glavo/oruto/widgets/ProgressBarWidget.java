@@ -111,10 +111,15 @@ public final class ProgressBarWidget extends Indicator<ProgressBarWidget> {
                 new ScalarMotion.Constant(trackInParent.maxX()),
                 new ScalarMotion.Constant(trackInParent.maxY()),
                 new ScalarMotion.Constant(Math.max(0f, cornerRadius)));
-        var slide = new TranslationTrack(indicatorSlot, 0f, 0f, travelX, travelY,
-                motionStartNanos, 500_000_000L,
-                new CompositionCurve.CubicBezier(0.42f, 0f, 0.58f, 1f),
-                CompositionRepeat.PING_PONG);
+        var xMotion = travelX == 0f
+                ? new ScalarMotion.Constant(0f)
+                : new ScalarMotion.Tween(0f, travelX, motionStartNanos, 500_000_000L,
+                        CompositionCurve.CubicBezier.EASE_IN_OUT, CompositionRepeat.PING_PONG);
+        var yMotion = travelY == 0f
+                ? new ScalarMotion.Constant(0f)
+                : new ScalarMotion.Tween(0f, travelY, motionStartNanos, 500_000_000L,
+                        CompositionCurve.CubicBezier.EASE_IN_OUT, CompositionRepeat.PING_PONG);
+        var slide = MotionTransformTrack.translation(indicatorSlot, xMotion, yMotion);
         return new CompositionBinding(slide, null, clip);
     }
 

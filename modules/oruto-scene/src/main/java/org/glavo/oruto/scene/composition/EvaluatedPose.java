@@ -204,27 +204,6 @@ public final class EvaluatedPose {
                     matrix(i, a00, a01, tx + px - (a00 * px + a01 * py),
                             a10, a11, ty + py - (a10 * px + a11 * py));
                 }
-                case OpacityTrack o -> {
-                    float t = progress(o, now, endpoints);
-                    kind[i] = KIND_OPACITY;
-                    opacity[i] = Math.clamp(mix(o.fromOpacity(), o.toOpacity(), t), 0f, 1f);
-                }
-                case TranslationTrack v -> {
-                    float t = progress(v, now, endpoints);
-                    matrix(i, 1, 0, mix(v.fromX(), v.toX(), t), 0, 1, mix(v.fromY(), v.toY(), t));
-                }
-                case ScaleTrack s -> {
-                    float t = progress(s, now, endpoints);
-                    float x = mix(s.fromScaleX(), s.toScaleX(), t);
-                    float y = mix(s.fromScaleY(), s.toScaleY(), t);
-                    matrix(i, x, 0, s.pivotX() - x * s.pivotX(), 0, y, s.pivotY() - y * s.pivotY());
-                }
-                case RotationTrack r -> {
-                    float angle = mix(r.fromRadians(), r.toRadians(), progress(r, now, endpoints));
-                    float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
-                    float x = r.pivotX(), y = r.pivotY();
-                    matrix(i, c, -s, x - (c * x - s * y), s, c, y - (s * x + c * y));
-                }
             }
         }
         return this;
@@ -233,17 +212,6 @@ public final class EvaluatedPose {
     /// Reads the requested pose of one independent channel.
     private static float value(ScalarMotion motion, long now, boolean endpoints) {
         return endpoints ? motion.endpointValue() : motion.sample(now);
-    }
-
-    /// Resolves a single-timeline track without adding its duration to its clock origin.
-    private static float progress(CompositionTrack track, long now, boolean endpoints) {
-        if (!endpoints) return track.progressAt(now);
-        return track.repeat() == CompositionRepeat.ONCE ? 1f : track.curve().sample(0f);
-    }
-
-    /// Interpolates with exact endpoints.
-    private static float mix(float a, float b, float t) {
-        return t == 1 ? b : (float) (a + ((double) b - a) * t);
     }
 
     /// Stores a pivot-adjusted matrix.

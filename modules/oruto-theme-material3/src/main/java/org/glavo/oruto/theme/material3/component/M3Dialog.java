@@ -34,7 +34,8 @@ import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -211,7 +212,7 @@ public final class M3Dialog extends Component {
         public SemanticRole semanticRole() { return SemanticRole.DIALOG; }
 
         /// Entrance progress shared by opacity and centered scale.
-        private final M3SpringValue entrance = new M3SpringValue();
+        private final SpringDriver entrance = Material3MotionScheme.springDriver();
 
         /// Opens from a slightly reduced scale.
         private float progress() {

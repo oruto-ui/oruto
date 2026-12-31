@@ -35,7 +35,8 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,9 +44,9 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class M3ExtendedFab extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
     /// Fractional hover elevation in logical dp.
-    private final M3SpringValue lift = new M3SpringValue();
+    private final SpringDriver lift = Material3MotionScheme.springDriver();
     /// Shared width and opacity progress.
-    private final M3SpringValue extension = new M3SpringValue(DirtyDomain.LAYOUT);
+    private final SpringDriver extension = Material3MotionScheme.springDriver(DirtyDomain.LAYOUT);
 
     /// Reads a clamped sample for label opacity and layout subscription.
     private float expansion() {
@@ -73,7 +74,7 @@ public final class M3ExtendedFab extends Component implements OverlayPainter, Un
     /// Bounded ripple state.
     private final M3Ripple ripple = new M3Ripple();
     /// Fade of the hover and focus state layer.
-    private final M3SpringValue stateAlpha = new M3SpringValue();
+    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
     /// Whether hovered.
     private final BooleanSignal hovered = Signal.ofBoolean(false);
     /// Whether pressed.

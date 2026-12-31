@@ -100,16 +100,16 @@ final class RenderExecutorTest {
             long finalVersion;
             try (session) {
                 var box = BoxWidget.create().style(style -> style.bg(Color.BLACK));
-                box.animateOpacity(new OpacityTrack(1, 0, 1, 0, 200_000_000,
-                        new CompositionCurve.Linear(), CompositionRepeat.ONCE));
+                box.animateOpacity(new MotionOpacityTrack(1,
+                        new ScalarMotion.Tween(0, 1, 0, 200_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE)));
                 session.mount(box);
                 session.runOnPresentBarrier(() -> {});
                 now.set(210_000_000);
                 assertTrue(presented.await(5, TimeUnit.SECONDS));
                 session.runOnPresentBarrier(() -> {});
                 assertIdle(reads);
-                box.animateOpacity(new OpacityTrack(2, 0, 1, now.get(), 500_000_000,
-                        new CompositionCurve.Linear(), CompositionRepeat.ONCE));
+                box.animateOpacity(new MotionOpacityTrack(2,
+                        new ScalarMotion.Tween(0, 1, now.get(), 500_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE)));
                 session.commit();
                 session.runOnPresentBarrier(() -> {});
                 surface.setLifecycleState(SurfaceLifecycleState.OCCLUDED);

@@ -74,7 +74,7 @@ final class IndependentCompositionTest {
                 var a = buffers.get();
                 var b = latest.get();
                 for (var track : tracks) {
-                    var spin = assertInstanceOf(RotationTrack.class, track);
+                    var spin = assertInstanceOf(MotionTransformTrack.class, track);
                     int x = (int) spin.pivotX();
                     int y = (int) spin.pivotY();
                     boolean changed = false;
@@ -122,9 +122,10 @@ final class IndependentCompositionTest {
                 value.set("B");
                 time.set(250_000_000);
                 session.commit();
-                var current = Objects.requireNonNull(ui.lastScene()).compositionTracks().tracks().getFirst();
+                var current = assertInstanceOf(MotionTransformTrack.class,
+                        Objects.requireNonNull(ui.lastScene()).compositionTracks().tracks().getFirst());
                 assertEquals(initial.slotId(), current.slotId());
-                assertEquals(.25f, current.progressAt(time.get()));
+                assertEquals((float) (Math.TAU * 0.25), current.rotationRadians().sample(time.get()), 1e-4f);
                 assertNotEquals(prior, pixels(surface));
                 row.children(BoxWidget.create());
                 session.commit();
@@ -156,8 +157,10 @@ final class IndependentCompositionTest {
                 spinner.disabled(false);
                 clock.set(500_000_000);
                 session.commit();
-                var track = Objects.requireNonNull(ui.lastScene()).compositionTracks().tracks().getFirst();
-                assertEquals(clock.get(), track.startTimeNanos());
+                var track = assertInstanceOf(MotionTransformTrack.class,
+                        Objects.requireNonNull(ui.lastScene()).compositionTracks().tracks().getFirst());
+                var tween = assertInstanceOf(ScalarMotion.Tween.class, track.rotationRadians());
+                assertEquals(clock.get(), tween.startTimeNanos());
                 ui.updateEnvironment(Environment.empty().with(Environment.REDUCED_MOTION, true));
                 session.commit();
                 assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());

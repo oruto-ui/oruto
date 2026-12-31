@@ -36,7 +36,8 @@ import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
@@ -63,11 +64,11 @@ public final class M3TextField extends ContainerWidget implements UnderlayPainte
     /// Native editing, selection, accessibility and IME host.
     private final TextInput input;
     /// Label position and type scale.
-    private final M3SpringValue floating = new M3SpringValue();
+    private final SpringDriver floating = Material3MotionScheme.springDriver();
     /// Focus stroke thickness.
-    private final M3SpringValue stroke = new M3SpringValue();
+    private final SpringDriver stroke = Material3MotionScheme.springDriver();
     /// Hover state-layer opacity used only by the Filled variant.
-    private final M3SpringValue hoverAlpha = new M3SpringValue();
+    private final SpringDriver hoverAlpha = Material3MotionScheme.springDriver();
     /// Whether the pointer is hovering over the field or its children.
     private boolean hovered;
     /// Last clear-button visibility applied during layout so disabled transitions re-layout cleanly.

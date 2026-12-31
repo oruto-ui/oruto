@@ -9,8 +9,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.animation.SpringState;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -46,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
 /// Gesture-driven Material Design 3 bottom sheet supporting `MODAL`/`STANDARD` modes, `HIDDEN`/`PARTIAL`/`EXPANDED`
 /// detents, spring snapping with zero idle wakeups, Escape, and Android Back dismissal.
 @NotNullByDefault
-public final class M3BottomSheet extends ContainerWidget implements FrameTicker {
+public final class M3BottomSheet extends ContainerWidget {
     /// Presentation mode.
     @NotNullByDefault
     public enum Mode {
@@ -93,8 +92,9 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     private final DragHandle dragHandle;
     /// Whether the drag handle is displayed and focusable.
     private boolean showDragHandle = true;
-    /// Analytical spring animating vertical open fraction (`0..1`).
-    private @Nullable SpringState spring;
+    /// Zero-idle spring driver animating vertical open fraction (`0..1`).
+    private final SpringDriver fractionSpring = Material3MotionScheme.springDriver(DirtyDomain.LAYOUT)
+            .onStep(this::syncFromSpring);
     /// Current animated sheet visibility fraction (`0` hidden, `1` fully expanded).
     private float currentFraction;
     /// Last viewport width seen during layout.
@@ -103,10 +103,8 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     private float viewportHeight = 800f;
     /// Whether the user is actively dragging the sheet.
     private boolean dragging;
-    /// Whether the spring ticker needs another frame.
+    /// Whether the spring is actively advancing.
     private boolean animating;
-    /// Last frame timestamp in nanoseconds.
-    private long lastTimeNanos = Long.MIN_VALUE;
 
     /// Constructs a bottom sheet with controlled [detent] state.
     public M3BottomSheet(Mode mode, Widget content, ReadableSignal<Detent> detent,
@@ -143,6 +141,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
                 .onStart(ignored -> {
                     dragging = true;
                     animating = false;
+                    fractionSpring.stop();
                 })
                 .onUpdate(update -> {
                     float deltaFraction = -update.deltaY() / Math.max(120f, viewportHeight);
@@ -254,10 +253,9 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     /// Starts or snaps the spring toward `targetFraction`.
     private void startSpring(float targetFraction) {
         if (!isMounted() || Material3Tokens.from(environment()).motion() == Material3MotionScheme.REDUCED) {
+            fractionSpring.snap(targetFraction);
             currentFraction = targetFraction;
             animating = false;
-            spring = null;
-            lastTimeNanos = Long.MIN_VALUE;
             if (isMounted()) {
                 var guard = mountGuard();
                 runtime().scheduleAfterCommit(() -> {
@@ -270,59 +268,41 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
             return;
         }
         var spec = Material3Tokens.from(environment()).motion().defaultSpatial();
-        spring = new SpringState(spec, currentFraction, 0f, targetFraction);
-        animating = true;
-        lastTimeNanos = Long.MIN_VALUE;
-        runtime().notifyTickerActive();
+        fractionSpring.snap(currentFraction);
+        fractionSpring.animateTo(this, targetFraction, spec);
+        animating = fractionSpring.isRunning();
     }
 
-    /// Registers reactive detent tracking and the zero-idle spring ticker.
+    /// Synchronizes fraction and modal stage visibility after each spring step.
+    private void syncFromSpring() {
+        currentFraction = Math.max(0f, fractionSpring.value());
+        animating = fractionSpring.isRunning();
+        if (mode == Mode.MODAL) presenting.set(currentFraction > 0f);
+        invalidatePosition();
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Registers reactive detent tracking using the zero-idle {@link SpringDriver}.
     @Override
     protected void onMount() {
         super.onMount();
         currentFraction = fractionFor(detent.peek());
+        fractionSpring.snap(currentFraction);
         animating = dragging = false;
-        spring = null;
-        runtime().addTicker(mountScope(), this);
         mountScope().effect(() -> {
             float target = fractionFor(detent.get());
-            if (!dragging && (spring != null ? Math.abs(spring.target() - target) > 0.001f
-                    : Math.abs(currentFraction - target) > 0.001f)) {
+            if (!dragging && Math.abs(currentFraction - target) > 0.001f) {
                 startSpring(target);
             }
         });
     }
 
-    /// Stops ticking once spring settles.
+    /// Releases active spring ticker state on unmount.
     @Override
-    public boolean isActive() { return animating && spring != null && isMounted(); }
-
-    /// Advances the detent spring and defers layout invalidation safely past `REACTIVE_PROPAGATION`.
-    @Override
-    public void tick(long frameTimeNanos) {
-        @Nullable var activeSpring = spring;
-        if (!animating || activeSpring == null || !isMounted()) {
-            animating = false;
-            return;
-        }
-        long dtNanos = lastTimeNanos == Long.MIN_VALUE ? 16_666_667L : Math.max(0L, frameTimeNanos - lastTimeNanos);
-        lastTimeNanos = frameTimeNanos;
-        float seconds = Math.min(0.05f, dtNanos / 1_000_000_000f);
-        currentFraction = Math.max(0f, activeSpring.advance(seconds));
-        if (activeSpring.isAtRest() || Material3Tokens.from(environment()).motion() == Material3MotionScheme.REDUCED) {
-            currentFraction = activeSpring.target();
-            animating = false;
-            spring = null;
-            lastTimeNanos = Long.MIN_VALUE;
-        }
-        var guard = mountGuard();
-        runtime().scheduleAfterCommit(() -> {
-            if (guard.isAlive()) {
-                if (mode == Mode.MODAL) presenting.set(currentFraction > 0f);
-                invalidatePosition();
-                markDirty(DirtyDomain.PAINT);
-            }
-        });
+    protected void onUnmount() {
+        fractionSpring.detach();
+        animating = false;
+        super.onUnmount();
     }
 
     /// Exposes `DIALOG` role in `MODAL` mode and `REGION` in `STANDARD` mode.

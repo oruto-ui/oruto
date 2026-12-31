@@ -9,7 +9,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -19,7 +19,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 @NotNullByDefault
 final class M3ScrollBarSkin implements ControlSkin<ScrollBarWidget> {
     /// Animated thumb thickness (`4dp` resting, `6dp` engaged).
-    private final M3SpringValue widthSpring = new M3SpringValue();
+    private final SpringDriver widthSpring = Material3MotionScheme.springDriver();
 
     /// Releases the thickness spring on skin replacement.
     @Override

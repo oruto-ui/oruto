@@ -31,7 +31,8 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,7 +40,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class M3Card extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
     /// Fractional hover elevation in logical dp.
-    private final M3SpringValue lift = new M3SpringValue();
+    private final SpringDriver lift = Material3MotionScheme.springDriver();
     /// Visual emphasis variants defined by Material Design 3.
     @NotNullByDefault
     public enum Variant {
@@ -60,7 +61,7 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
     /// Bounded ripple state used when the card is interactive.
     private final M3Ripple ripple = new M3Ripple();
     /// Fade of the hover and focus state layer.
-    private final M3SpringValue stateAlpha = new M3SpringValue();
+    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
     /// Horizontal inner padding in logical units.
     private float paddingX = 16f;
     /// Vertical inner padding in logical units.

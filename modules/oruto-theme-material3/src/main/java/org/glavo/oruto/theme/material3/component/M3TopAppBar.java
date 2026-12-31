@@ -26,7 +26,8 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,7 +58,7 @@ public final class M3TopAppBar extends Component {
     /// Optional subtitle text displayed beneath the title.
     private @Nullable String subtitle;
     /// Scroll-triggered surface tint.
-    private final M3SpringValue tint = new M3SpringValue();
+    private final SpringDriver tint = Material3MotionScheme.springDriver();
     /// Layout style.
     private Style style = Style.SMALL;
     /// Optional leading navigation icon widget.

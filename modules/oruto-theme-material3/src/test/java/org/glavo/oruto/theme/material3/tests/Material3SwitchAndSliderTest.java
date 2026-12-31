@@ -108,7 +108,7 @@ final class Material3SwitchAndSliderTest {
                     ui.surfaceGeneration(), ui.commitVersion()));
             platform.commit();
             assertFalse(sw.checked());
-            // Step frame-by-frame so M3Ripple and M3SpringValue (which cap their first tick dt to ~16ms) fully settle.
+            // Step frame-by-frame so M3Ripple and SpringDriver (which cap their first tick dt to ~16ms) fully settle.
             for (int i = 0; i < 40; i++) platform.advanceTime(Duration.ofMillis(16));
             platform.commit();
             assertEquals(0f, sw.thumbPosition(), 0.002f);

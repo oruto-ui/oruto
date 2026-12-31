@@ -13,7 +13,7 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,17 +25,17 @@ final class M3Feedback {
     /// Part that received the last press, retained through release.
     private @Nullable PartId origin;
     /// Springs keyed by visual property or part identity.
-    private final Map<Object, M3SpringValue> values = new HashMap<>();
+    private final Map<Object, SpringDriver> values = new HashMap<>();
 
     /// Returns the transition for one independent visual property.
-    M3SpringValue spring(Object key) {
-        return values.computeIfAbsent(key, ignored -> new M3SpringValue());
+    SpringDriver spring(Object key) {
+        return values.computeIfAbsent(key, _ -> Material3MotionScheme.springDriver());
     }
 
     /// Releases every registration on replacement.
     void detach() {
         ripple.detach();
-        values.values().forEach(M3SpringValue::detach);
+        values.values().forEach(SpringDriver::detach);
         values.clear();
         origin = null;
     }

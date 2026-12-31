@@ -55,7 +55,8 @@ import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -348,7 +349,7 @@ public final class M3NavigationDrawer extends Component {
         /// Bounded ripple state.
         private final M3Ripple ripple = new M3Ripple();
         /// Fade of the hover and focus state layer.
-        private final M3SpringValue stateAlpha = new M3SpringValue();
+        private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
         /// Reactive hover flag updated via [HoverBoundary].
         private final BooleanSignal hovered = Signal.ofBoolean(false);
         /// Reactive press flag.

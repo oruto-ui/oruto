@@ -40,7 +40,8 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -198,7 +199,7 @@ final class M3Destination extends Component implements HoverBoundary {
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
         if (behavior != M3NavigationRail.LabelBehavior.NONE) {
             var label = TextWidget.of(item.label()).maxLines(1);
-            var weight = new M3SpringValue();
+            var weight = Material3MotionScheme.springDriver();
             M3Typography.apply(label, Material3TypeScale::labelMedium);
             label.style(s -> s
                     .bind(StyleKey.FONT_WEIGHT, () -> 500f + 200f * weight.bind(this, selected.get() ? 1f : 0f,
@@ -257,9 +258,9 @@ final class M3Destination extends Component implements HoverBoundary {
     @NotNullByDefault
     private final class PillHost extends ContainerWidget implements UnderlayPainter {
         /// Center-out selection transition.
-        private final M3SpringValue indicator = new M3SpringValue();
+        private final SpringDriver indicator = Material3MotionScheme.springDriver();
         /// Hover and keyboard state opacity.
-        private final M3SpringValue layer = new M3SpringValue();
+        private final SpringDriver layer = Material3MotionScheme.springDriver();
 
         /// Observes selection even when no icon or text changes.
         @Override protected void onMount() {

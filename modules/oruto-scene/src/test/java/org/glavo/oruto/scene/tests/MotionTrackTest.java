@@ -68,8 +68,10 @@ final class MotionTrackTest {
         var table = new CompositionTrackTable.Builder()
                 .add(MotionTransformTrack.translation(1, x, y))
                 .add(new MotionOpacityTrack(2, alpha))
-                .add(new OpacityTrack(3, 0, .25f, Long.MAX_VALUE, 50, LINEAR, CompositionRepeat.ONCE))
-                .add(new TranslationTrack(4, 8, 9, 3, 4, 0, 5, LINEAR, CompositionRepeat.PING_PONG)).build();
+                .add(new MotionOpacityTrack(3, new Tween(0, .25f, Long.MAX_VALUE, 50, LINEAR, CompositionRepeat.ONCE)))
+                .add(MotionTransformTrack.translation(4,
+                        new Tween(8, 3, 0, 5, LINEAR, CompositionRepeat.PING_PONG),
+                        new Tween(9, 4, 0, 5, LINEAR, CompositionRepeat.PING_PONG))).build();
         var pose = EvaluatedPose.sampleEndpoints(table);
         assertEquals(2, pose.m02(0));
         assertEquals(7, pose.m12(0));

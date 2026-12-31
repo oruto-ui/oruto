@@ -32,14 +32,15 @@ import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3ColorScheme;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Material Design 3 Floating Action Button (`SMALL` 40dp, `REGULAR` 56dp, `MEDIUM` 80dp, `LARGE` 96dp).
 @NotNullByDefault
 public final class M3Fab extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
     /// Fractional hover elevation in logical dp.
-    private final M3SpringValue lift = new M3SpringValue();
+    private final SpringDriver lift = Material3MotionScheme.springDriver();
     /// Canonical MD3 FAB dimension tiers.
     @NotNullByDefault
     public enum FabSize {
@@ -107,7 +108,7 @@ public final class M3Fab extends Component implements OverlayPainter, UnderlayPa
     /// Bounded ripple state.
     private final M3Ripple ripple = new M3Ripple();
     /// Fade of the hover and focus state layer.
-    private final M3SpringValue stateAlpha = new M3SpringValue();
+    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
     /// Whether hovered.
     private final BooleanSignal hovered = Signal.ofBoolean(false);
     /// Whether pressed.
@@ -255,7 +256,7 @@ public final class M3Fab extends Component implements OverlayPainter, UnderlayPa
     }
 
     /// Paints MD3 two-layer elevation shadows matching [mode], dropping back to rest level while pressed.
-    static void paintElevation(Widget owner, M3SpringValue lift, ElevationMode mode,
+    static void paintElevation(Widget owner, SpringDriver lift, ElevationMode mode,
                                boolean hovered, boolean pressed, Canvas canvas,
                                RoundedRect shape, Material3Tokens tokens) {
         if (mode == ElevationMode.FLAT) return;
@@ -270,7 +271,7 @@ public final class M3Fab extends Component implements OverlayPainter, UnderlayPa
     /// Paints a single-layer MD3 state overlay cross-faded with any active ripple splash.
     static void paintStateAndRipple(Widget owner, Canvas canvas, Rect bounds, RoundedRect shape,
                                     Color ink, boolean hovered, boolean focused, boolean pressed,
-                                    M3SpringValue stateAlpha, M3Ripple ripple, Material3Tokens tokens) {
+                                    SpringDriver stateAlpha, M3Ripple ripple, Material3Tokens tokens) {
         boolean splashVisible = ripple.isVisible();
         boolean splashActive = splashVisible && ripple.isPressed();
         float target = splashActive ? 0f : M3StateLayer.alpha(hovered, focused, pressed && !splashVisible, false);

@@ -21,7 +21,8 @@ import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionRepeat;
 import org.glavo.oruto.scene.composition.CompositionSlot;
-import org.glavo.oruto.scene.composition.TranslationTrack;
+import org.glavo.oruto.scene.composition.MotionTransformTrack;
+import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.spi.surface.CursorCapability;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.spi.surface.HostPointerAction;
@@ -139,8 +140,9 @@ final class HostCapabilitiesIntegrationTest {
         var field = TextInput.of("abc");
         field.fixedSize(80, 30);
         var root = ColumnWidget.create().children(field);
-        root.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 60, 20,
-                0, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
+        root.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(0, 60, 0, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(0, 20, 0, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.ONCE)));
         try (var session = host.open()) {
             session.mount(root);
             var bridge = Objects.requireNonNull(host.bridge);

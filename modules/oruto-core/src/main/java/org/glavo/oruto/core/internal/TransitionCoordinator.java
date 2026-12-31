@@ -64,8 +64,6 @@ public final class TransitionCoordinator {
     private final ArrayList<SceneNode> elevated = new ArrayList<>();
     /// Shared sample for all captures in one commit.
     private @Nullable EvaluatedPose sample;
-    /// Prior sample for legacy tracks or movement inherited from a transformed ancestor.
-    private @Nullable EvaluatedPose priorSample;
     /// Earliest candidate expiry.
     private long earliest = Long.MAX_VALUE;
     /// Sole pending cleanup alarm.
@@ -94,17 +92,6 @@ public final class TransitionCoordinator {
         @Nullable Velocity velocity = null;
         if (moving || spec != null) {
             velocity = velocity(projector.lastMotion(widget), projector.lastBounds(widget), now);
-            if (velocity == null && scene.compositionTracks().hasActiveTracks(now)) {
-                // A legacy transform or enclosing motion has no local scalar channels to query.
-                long interval = 100_000L;
-                if (priorSample == null) priorSample = EvaluatedPose.sample(scene.compositionTracks(), now - interval);
-                @Nullable var prior = hits.visualBounds(widget, null, priorSample);
-                if (prior != null && !prior.equals(bounds)) {
-                    float rate = 1_000_000_000f / interval;
-                    velocity = new Velocity((bounds.x() - prior.x()) * rate, (bounds.y() - prior.y()) * rate,
-                            (bounds.width() - prior.width()) * rate, (bounds.height() - prior.height()) * rate);
-                }
-            }
         }
         if (moving) {
             moves.putIfAbsent(widget.mountId(), new Departure(bounds, velocity, spec, timing, null, null));
@@ -278,7 +265,7 @@ public final class TransitionCoordinator {
 
     /// Abandons tentative captures without modifying any previously accepted snapshot.
     public void reject() {
-        sample = priorSample = null;
+        sample = null;
         moves.clear();
         exits.clear();
         departures.clear();

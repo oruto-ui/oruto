@@ -14,9 +14,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.core.animation.SpringSpec;
-import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
@@ -46,7 +45,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// undimmed background pass-through, dismissal veto with rubber-band snap-back,
 /// spring snapping, Escape, and LIFO system Back integration.
 @NotNullByDefault
-public final class SheetWidget extends ContainerWidget implements FrameTicker {
+public final class SheetWidget extends ContainerWidget {
     /// Local detent storage for uncontrolled sheets.
     private final Signal<@Nullable PresentationDetent> localDetent = Signal.of(null);
     /// Authoritative active detent source (`null` means dismissed).
@@ -73,8 +72,8 @@ public final class SheetWidget extends ContainerWidget implements FrameTicker {
     private boolean dragHandleTogglesDetents = true;
     /// Spring specification driving height transitions.
     private SpringSpec springSpec = new SpringSpec(360f, 34f, 1f, 0.5f);
-    /// Active spring state while animating height.
-    private @Nullable SpringState spring;
+    /// Reusable zero-idle spring driver animating sheet height.
+    private final SpringDriver heightSpring = new SpringDriver(DirtyDomain.LAYOUT).onStep(this::syncFromSpring);
     /// Current animated sheet height in logical units.
     private float currentHeight;
     /// Last measured viewport height.
@@ -85,10 +84,6 @@ public final class SheetWidget extends ContainerWidget implements FrameTicker {
     private float contentHeight = 240f;
     /// Whether the user is actively dragging the sheet.
     private boolean dragging;
-    /// Whether the spring ticker is actively advancing.
-    private boolean animating;
-    /// Last frame timestamp in nanoseconds.
-    private long lastTimeNanos = Long.MIN_VALUE;
     /// Removal handle for the active LIFO Back handler registration.
     private @Nullable Runnable unregisterBack;
 
@@ -143,8 +138,7 @@ public final class SheetWidget extends ContainerWidget implements FrameTicker {
         panel.addGestureRecognizer(DirectionalDragGestureRecognizer.vertical()
                 .onStart(ignored -> {
                     dragging = true;
-                    animating = false;
-                    spring = null;
+                    heightSpring.stop();
                 })
                 .onUpdate(update -> {
                     float minH = minResolvedHeight();
@@ -371,38 +365,41 @@ public final class SheetWidget extends ContainerWidget implements FrameTicker {
         }
     }
 
-    /// Starts or snaps the spring toward `targetHeight`.
+    /// Starts or snaps the spring toward {@code targetHeight}.
     private void startSpring(float targetHeight) {
+        float clamped = Math.max(0f, targetHeight);
         if (!isMounted() || environment().get(Environment.REDUCED_MOTION)) {
-            currentHeight = Math.max(0f, targetHeight);
-            animating = false;
-            spring = null;
-            lastTimeNanos = Long.MIN_VALUE;
+            heightSpring.snap(clamped);
+            currentHeight = clamped;
             if (isMounted()) {
                 markDirty(DirtyDomain.LAYOUT);
                 markDirty(DirtyDomain.PAINT);
             }
             return;
         }
-        spring = new SpringState(springSpec, currentHeight, 0f, Math.max(0f, targetHeight));
-        animating = true;
-        lastTimeNanos = Long.MIN_VALUE;
-        runtime().notifyTickerActive();
+        heightSpring.snap(currentHeight);
+        heightSpring.animateTo(this, clamped, springSpec);
     }
 
-    /// Subscribes to detent updates and registers the zero-idle spring ticker.
+    /// Synchronizes local height and barrier policy after each {@link SpringDriver} step.
+    private void syncFromSpring() {
+        currentHeight = Math.max(0f, heightSpring.value());
+        updateBarrierPolicy();
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Subscribes to detent updates using the zero-idle {@link SpringDriver}.
     @Override
     protected void onMount() {
         super.onMount();
         currentHeight = resolveHeight(activeDetent.peek());
+        heightSpring.snap(currentHeight);
         updateBarrierPolicy();
         syncBackRegistration();
-        runtime().addTicker(mountScope(), this);
         mountScope().effect(() -> {
             @Nullable var next = activeDetent.get();
             float target = resolveHeight(next);
-            boolean shouldStart = !dragging && (spring != null ? Math.abs(spring.target() - target) > 0.5f
-                    : Math.abs(currentHeight - target) > 0.5f);
+            boolean shouldStart = !dragging && Math.abs(currentHeight - target) > 0.5f;
             var guard = mountGuard();
             Runnable apply = () -> {
                 if (!guard.isAlive()) return;
@@ -415,50 +412,20 @@ public final class SheetWidget extends ContainerWidget implements FrameTicker {
         });
     }
 
-    /// Releases any registered Back handler on unmount.
+    /// Releases any registered Back handler and stops spring animation on unmount.
     @Override
     protected void onUnmount() {
         if (unregisterBack != null) {
             unregisterBack.run();
             unregisterBack = null;
         }
-        animating = false;
-        spring = null;
+        heightSpring.detach();
         super.onUnmount();
     }
 
-    /// Stops ticking completely once settled.
-    @Override
+    /// Reports whether the detent spring is currently animating.
     public boolean isActive() {
-        return animating && spring != null && isMounted();
-    }
-
-    /// Advances the detent spring and snaps immediately under {@link Environment#REDUCED_MOTION}.
-    @Override
-    public void tick(long frameTimeNanos) {
-        @Nullable var activeSpring = spring;
-        if (!animating || activeSpring == null || !isMounted()) {
-            animating = false;
-            return;
-        }
-        long dtNanos = lastTimeNanos == Long.MIN_VALUE ? 16_666_667L : Math.max(0L, frameTimeNanos - lastTimeNanos);
-        lastTimeNanos = frameTimeNanos;
-        float seconds = Math.min(0.05f, dtNanos / 1_000_000_000f);
-        currentHeight = Math.max(0f, activeSpring.advance(seconds));
-        if (activeSpring.isAtRest() || environment().get(Environment.REDUCED_MOTION)) {
-            currentHeight = Math.max(0f, activeSpring.target());
-            animating = false;
-            spring = null;
-            lastTimeNanos = Long.MIN_VALUE;
-        }
-        var guard = mountGuard();
-        runtime().scheduleAfterCommit(() -> {
-            if (guard.isAlive()) {
-                updateBarrierPolicy();
-                markDirty(DirtyDomain.LAYOUT);
-                markDirty(DirtyDomain.PAINT);
-            }
-        });
+        return heightSpring.isRunning();
     }
 
     /// Reports overlay membership while open or animating closed.
@@ -509,7 +476,7 @@ public final class SheetWidget extends ContainerWidget implements FrameTicker {
         float sheetW = w > 720f ? Math.min(640f, w) : w;
         float naturalContent = cx.intrinsic(panel, org.glavo.oruto.core.layout.IntrinsicKind.MAX_BLOCK, sheetW);
         contentHeight = naturalContent;
-        if (!dragging && !animating && isOpen()) {
+        if (!dragging && !heightSpring.isRunning() && isOpen()) {
             currentHeight = resolveHeight(activeDetent.peek());
         }
         float sheetH = Math.max(0f, Math.min(h, currentHeight));

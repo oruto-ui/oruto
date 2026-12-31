@@ -42,18 +42,24 @@ final class CompositionCPURenderTest {
 
     /// Compares every transform variant combined with opacity to explicit static geometry.
     @Test void staticParity() {
-        check(new TranslationTrack(1, 0, 0, 30, 10, 0, 10, LINEAR, CompositionRepeat.ONCE),
+        check(MotionTransformTrack.translation(1,
+                new ScalarMotion.Tween(0, 30, 0, 10, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(0, 10, 0, 10, LINEAR, CompositionRepeat.ONCE)),
                 Affine.translate(15, 5));
-        check(new ScaleTrack(1, 32, 36, 1, 1, 2, 3, 0, 10, LINEAR, CompositionRepeat.ONCE),
+        check(MotionTransformTrack.scale(1,
+                new ScalarMotion.Tween(1, 2, 0, 10, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(1, 3, 0, 10, LINEAR, CompositionRepeat.ONCE), 32, 36),
                 new Affine(1.5f, 0, -16, 0, 2, -36));
-        check(new RotationTrack(1, 64, 64, 0, 1, 0, 10, LINEAR, CompositionRepeat.ONCE),
+        check(MotionTransformTrack.rotation(1,
+                new ScalarMotion.Tween(0, 1, 0, 10, LINEAR, CompositionRepeat.ONCE), 64, 64),
                 Affine.translate(64, 64).multiply(Affine.rotate(.5f)).multiply(Affine.translate(-64, -64)));
     }
 
     /// A following static draw must not inherit the borrowed sample.
     private void check(CompositionTrack track, Affine matrix) {
         var table = new CompositionTrackTable.Builder().add(track)
-                .add(new OpacityTrack(2, 0, 1, 0, 10, LINEAR, CompositionRepeat.ONCE)).build();
+                .add(new MotionOpacityTrack(2,
+                        new ScalarMotion.Tween(0, 1, 0, 10, LINEAR, CompositionRepeat.ONCE))).build();
         var actual = new byte[256 * 128 * 4];
         var expected = new byte[actual.length];
         draw(scene(new LayerNode(1, LayerSpec.opacity(1), new TransformNode(1, Affine.IDENTITY, ink(), 1), 2),
@@ -65,8 +71,9 @@ final class CompositionCPURenderTest {
 
     /// A moving source crosses both the halo and interior of two different backdrop filters.
     @Test void partialGlassParity() {
-        var table = new CompositionTrackTable.Builder().add(new TranslationTrack(1, 0, 0, 144, 0,
-                0, 12, LINEAR, CompositionRepeat.ONCE)).build();
+        var table = new CompositionTrackTable.Builder().add(MotionTransformTrack.translation(1,
+                new ScalarMotion.Tween(0, 144, 0, 12, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Constant(0))).build();
         var glass = new DisplayListNode(2, new Point(0, 0), DisplayList.record(c -> c.drawOpticalGlass(
                 RoundedRect.of(72, 20, 50, 70, 8), OpticalGlassSpec.liquid(6, 3, 1, .2f, Color.TRANSPARENT))));
         var blur = new LayerNode(3, new LayerSpec(1, BlendMode.SRC_OVER, new Rect(140, 20, 56, 70), 8),

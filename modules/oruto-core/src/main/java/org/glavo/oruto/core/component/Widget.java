@@ -16,7 +16,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.scene.composition.CompositionTrack;
-import org.glavo.oruto.scene.composition.OpacityTrack;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
@@ -485,12 +484,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         markDirty(DirtyDomain.PAINT);
     }
 
-    /// Replaces the outer alpha multiplier. Null removes it.
-    public final void animateOpacity(@Nullable OpacityTrack opacity) {
-        animateOpacity((CompositionTrack) opacity);
-    }
-
-    /// Accepts either a timed opacity tween or an independent scalar motion.
+    /// Replaces the outer alpha multiplier with an independent opacity or scroll-opacity track. Null removes it.
     public final void animateOpacity(@Nullable CompositionTrack opacity) {
         checkMutation();
         @Nullable var animation = property(ANIMATION);

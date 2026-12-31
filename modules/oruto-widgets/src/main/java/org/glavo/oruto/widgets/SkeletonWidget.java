@@ -30,8 +30,8 @@ import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionRepeat;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
+import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
-import org.glavo.oruto.scene.composition.TranslationTrack;
 import org.glavo.oruto.theme.ThemeMotion;
 import org.glavo.oruto.base.geometry.Point;
 import java.util.List;
@@ -213,8 +213,10 @@ public final class SkeletonWidget extends ThemedControl<SkeletonWidget> implemen
                 new ScalarMotion.Constant(bounds.maxX()),
                 new ScalarMotion.Constant(bounds.maxY()),
                 new ScalarMotion.Constant(cornerRadius));
-        var slide = new TranslationTrack(shimmerSlot, -band, 0f, bounds.width() + band, 0f,
-                shimmerStartNanos, CYCLE_NANOS, new CompositionCurve.Linear(), CompositionRepeat.LOOP);
+        var slide = MotionTransformTrack.translation(shimmerSlot,
+                new ScalarMotion.Tween(-band, bounds.width() + band, shimmerStartNanos, CYCLE_NANOS,
+                        new CompositionCurve.Linear(), CompositionRepeat.LOOP),
+                new ScalarMotion.Constant(0f));
         return new CompositionBinding(slide, null, clip);
     }
 

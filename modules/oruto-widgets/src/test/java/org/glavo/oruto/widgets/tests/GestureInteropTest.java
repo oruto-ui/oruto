@@ -72,8 +72,9 @@ final class GestureInteropTest {
             var clicks = new AtomicInteger();
             var button = ActionButtonWidget.of("Send", clicks::incrementAndGet);
             button.fixedSize(80, 40);
-            button.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 200, 0,
-                    0, 1_000_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
+            button.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                    new ScalarMotion.Tween(0, 200, 0, 1_000_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE),
+                    new ScalarMotion.Constant(0)));
             host.mount(StackWidget.create().children(button));
             var ui = host.runtime();
             var pose = EvaluatedPose.sample(Objects.requireNonNull(ui.lastScene()).compositionTracks(), 500_000_000);

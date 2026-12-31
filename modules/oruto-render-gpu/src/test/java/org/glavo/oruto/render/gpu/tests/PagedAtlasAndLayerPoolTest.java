@@ -105,8 +105,11 @@ class PagedAtlasAndLayerPoolTest {
         var layer = new LayerNode(1, LayerSpec.opacity(.8f), moving, 2);
         var linear = new CompositionCurve.Linear();
         var tracks = new CompositionTrackTable.Builder()
-                .add(new TranslationTrack(1, 0, 0, 200, 0, 0, 10, linear, CompositionRepeat.ONCE))
-                .add(new OpacityTrack(2, 0, 1, 0, 10, linear, CompositionRepeat.ONCE)).build();
+                .add(MotionTransformTrack.translation(1,
+                        new ScalarMotion.Tween(0, 200, 0, 10, linear, CompositionRepeat.ONCE),
+                        new ScalarMotion.Constant(0)))
+                .add(new MotionOpacityTrack(2,
+                        new ScalarMotion.Tween(0, 1, 0, 10, linear, CompositionRepeat.ONCE))).build();
         var scene = Scene.of(1, new Size(256, 128), 1, Color.BLACK, layer, tracks);
         try (var device = new RecordingGPUDevice(); var renderer = new GPURenderer(device)) {
             var target = device.target(256, 128);

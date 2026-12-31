@@ -39,7 +39,8 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.theme.material3.internal.M3SpringValue;
+import org.glavo.oruto.core.animation.SpringDriver;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,7 +68,7 @@ public final class M3ListItem extends Component implements OverlayPainter, Under
     /// Bounded ripple state.
     private final M3Ripple ripple = new M3Ripple();
     /// Fade of the hover and focus state layer.
-    private final M3SpringValue stateAlpha = new M3SpringValue();
+    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
     /// Whether the pointer is hovering over the row.
     private boolean hovered;
     /// Whether the pointer is currently pressed down.

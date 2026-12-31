@@ -1,7 +1,9 @@
 package org.glavo.oruto.theme.material3;
 
 import java.util.Objects;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.animation.Easing;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.scene.composition.CompositionSpring;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -75,8 +77,18 @@ public record Material3MotionScheme(
         return new SpringSpec(stiffness, damping, 1f, 0.001f);
     }
 
-    /// Converts a UI `SpringSpec` into a compositor-compatible `CompositionSpring`.
+    /// Creates a paint-only {@link SpringDriver} honoring Material 3 reduced-motion schemes.
+    public static SpringDriver springDriver() {
+        return springDriver(DirtyDomain.PAINT);
+    }
+
+    /// Creates a {@link SpringDriver} invalidating {@code domain} and honoring Material 3 reduced-motion schemes.
+    public static SpringDriver springDriver(DirtyDomain domain) {
+        return new SpringDriver(domain, env -> Material3Tokens.from(env).motion() == REDUCED);
+    }
+
+    /// Converts a UI {@link SpringSpec} into a compositor-compatible {@link CompositionSpring}.
     public static CompositionSpring toCompositionSpring(SpringSpec spec) {
-        return new CompositionSpring(spec.stiffness(), spec.damping(), spec.mass(), spec.restThreshold());
+        return Objects.requireNonNull(spec.toCompositionSpring(), "Undamped spring cannot run on compositor");
     }
 }

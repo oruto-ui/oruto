@@ -39,10 +39,11 @@ final class IndependentCompositionTest {
     private static BoxWidget animated() {
         var box = box();
         var linear = new CompositionCurve.Linear();
-        box.animateOpacity(new OpacityTrack(CompositionSlot.allocate().id(), .3f, 1,
-                0, 200_000_000, linear, CompositionRepeat.ONCE));
-        box.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 80, 0, 0, 0,
-                0, 200_000_000, linear, CompositionRepeat.ONCE));
+        box.animateOpacity(new MotionOpacityTrack(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(.3f, 1, 0, 200_000_000, linear, CompositionRepeat.ONCE)));
+        box.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(80, 0, 0, 200_000_000, linear, CompositionRepeat.ONCE),
+                new ScalarMotion.Constant(0)));
         return box;
     }
 
@@ -99,8 +100,9 @@ final class IndependentCompositionTest {
             try (var session = new WindowHostSession(host, surface, ui,
                     SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var box = box();
-                box.animateOpacity(new OpacityTrack(1, 0, 1, 0, 200_000_000, new CompositionCurve.Step(2, false),
-                        CompositionRepeat.ONCE));
+                box.animateOpacity(new MotionOpacityTrack(1,
+                        new ScalarMotion.Tween(0, 1, 0, 200_000_000, new CompositionCurve.Step(2, false),
+                                CompositionRepeat.ONCE)));
                 session.mount(RowWidget.create().children(box));
                 clock.set(50_000_000);
                 host.drainPending();

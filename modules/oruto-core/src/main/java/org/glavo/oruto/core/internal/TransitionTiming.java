@@ -22,10 +22,7 @@ public record TransitionTiming(long now, @Nullable CompositionSpring spring, lon
     public static TransitionTiming of(@Nullable TransitionSpec spec, long now) {
         if (spec == null) return new TransitionTiming(now, CompositionSpring.SMOOTH, 0, null);
         if (spec instanceof SpringTransition transition) {
-            var physics = transition.spec();
-            @Nullable var spring = physics.damping() == 0 ? null : new CompositionSpring(
-                    physics.stiffness(), physics.damping(), physics.mass(), physics.restThreshold());
-            return new TransitionTiming(now, spring, 0, null);
+            return new TransitionTiming(now, transition.spec().toCompositionSpring(), 0, null);
         }
         var tween = (TweenTransition) spec;
         return new TransitionTiming(now, null, tween.durationNanos(), tween.easing().toCompositionCurve());
@@ -149,7 +146,8 @@ public record TransitionTiming(long now, @Nullable CompositionSpring spring, lon
             case MotionClipTrack m -> Math.max(duration(m.cornerRadius()),
                     Math.max(Math.max(duration(m.left()), duration(m.right())),
                             Math.max(duration(m.top()), duration(m.bottom()))));
-            default -> track.repeat() == CompositionRepeat.ONCE ? track.durationNanos() : Long.MAX_VALUE;
+            case ScrollOpacityTrack ignored -> 0;
+            case ScrollTransformTrack ignored -> 0;
         };
     }
 

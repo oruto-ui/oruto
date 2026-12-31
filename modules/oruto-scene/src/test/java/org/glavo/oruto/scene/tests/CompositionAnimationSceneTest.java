@@ -19,8 +19,10 @@ final class CompositionAnimationSceneTest {
     private static final CompositionCurve LINEAR = new CompositionCurve.Linear();
 
     /// Moves ten pixels over ten clock units.
-    private static TranslationTrack move(long slot, CompositionRepeat repeat) {
-        return new TranslationTrack(slot, 0, 0, 10, 0, 5, 10, LINEAR, repeat);
+    private static MotionTransformTrack move(long slot, CompositionRepeat repeat) {
+        return MotionTransformTrack.translation(slot,
+                new ScalarMotion.Tween(0, 10, 5, 10, LINEAR, repeat),
+                new ScalarMotion.Constant(0));
     }
 
     /// Validates curve domains, time boundaries and final delivery.
@@ -35,18 +37,19 @@ final class CompositionAnimationSceneTest {
         assertThrows(IllegalArgumentException.class, () -> new CompositionCurve.Step(0, true));
         assertThrows(IllegalArgumentException.class, () -> new CompositionSlot(0));
         var once = move(1, CompositionRepeat.ONCE);
-        assertEquals(0, once.progressAt(1));
-        assertEquals(1, once.progressAt(15));
+        assertEquals(0f, once.translateX().sample(1));
+        assertEquals(10f, once.translateX().sample(15));
         assertFalse(once.isActiveAt(15));
-        assertEquals(0, move(1, CompositionRepeat.LOOP).progressAt(15));
-        assertEquals(.7f, move(1, CompositionRepeat.PING_PONG).progressAt(18));
-        assertEquals(.3f, move(1, CompositionRepeat.PING_PONG).progressAt(28));
+        assertEquals(0f, move(1, CompositionRepeat.LOOP).translateX().sample(15));
+        assertEquals(7f, move(1, CompositionRepeat.PING_PONG).translateX().sample(18), .0001f);
+        assertEquals(3f, move(1, CompositionRepeat.PING_PONG).translateX().sample(28), .0001f);
     }
 
     /// Same-ID decorators retain independent slots, including through coalesced updates.
     @Test void samplesAndPatches() {
         var builder = new CompositionTrackTable.Builder();
-        var table = builder.add(new OpacityTrack(2, 0, 2, 5, 10, LINEAR, CompositionRepeat.ONCE))
+        var table = builder.add(new MotionOpacityTrack(2,
+                        new ScalarMotion.Tween(0, 2, 5, 10, LINEAR, CompositionRepeat.ONCE)))
                 .add(move(1, CompositionRepeat.ONCE)).build();
         assertThrows(IllegalArgumentException.class, () -> builder.add(move(1, CompositionRepeat.LOOP)).build());
         var first = EvaluatedPose.sample(table, 8);

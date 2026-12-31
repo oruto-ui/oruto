@@ -47,8 +47,12 @@ public final class SpinnerWidget extends Indicator<SpinnerWidget> {
     private CompositionBinding rotation(Rect bounds, long nowNanos) {
         if (!rotating) rotationStartNanos = nowNanos;
         rotating = true;
-        return new CompositionBinding(new RotationTrack(slot, bounds.centerX(), bounds.centerY(), 0, (float) Math.TAU,
-                rotationStartNanos, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.LOOP), null);
+        return new CompositionBinding(
+                MotionTransformTrack.rotation(slot,
+                        new ScalarMotion.Tween(0f, (float) Math.TAU, rotationStartNanos, 1_000_000_000L,
+                                new CompositionCurve.Linear(), CompositionRepeat.LOOP),
+                        bounds.centerX(), bounds.centerY()),
+                null);
     }
 
     /// Creates a spinner driven by the mount's frame clock.

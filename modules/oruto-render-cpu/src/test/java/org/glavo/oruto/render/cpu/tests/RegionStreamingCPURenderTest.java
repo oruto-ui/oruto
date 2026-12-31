@@ -29,8 +29,11 @@ final class RegionStreamingCPURenderTest {
     private static Scene scene(int width, int height) {
         var curve = new CompositionCurve.Linear();
         var table = new CompositionTrackTable.Builder()
-                .add(new TranslationTrack(1, 0, 0, 16, 8, 0, 10, curve, CompositionRepeat.ONCE))
-                .add(new OpacityTrack(2, .3f, 1, 0, 10, curve, CompositionRepeat.ONCE)).build();
+                .add(MotionTransformTrack.translation(1,
+                        new ScalarMotion.Tween(0, 16, 0, 10, curve, CompositionRepeat.ONCE),
+                        new ScalarMotion.Tween(0, 8, 0, 10, curve, CompositionRepeat.ONCE)))
+                .add(new MotionOpacityTrack(2,
+                        new ScalarMotion.Tween(.3f, 1, 0, 10, curve, CompositionRepeat.ONCE))).build();
         var ink = new DisplayListNode(1, Point.ZERO, DisplayList.record(c -> {
             c.fillRect(new Rect(0, 0, width, height), Gradient.linear(0, 0, width, height,
                     Color.srgb(.9f, .1f, .2f), Color.srgb(.1f, .45f, .91f)));

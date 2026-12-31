@@ -45,9 +45,10 @@ final class VisualPoseHitTestSyncTest {
     private static final CompositionCurve LINEAR = new CompositionCurve.Linear();
 
     /// Creates a visual displacement without changing layout.
-    private static TranslationTrack move(float x, float y) {
-        return new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, x, y, 0, DURATION,
-                LINEAR, CompositionRepeat.ONCE);
+    private static MotionTransformTrack move(float x, float y) {
+        return MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(0, x, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(0, y, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
     }
 
     /// A fixed target whose press and captured release both depend on visual geometry.
@@ -88,8 +89,8 @@ final class VisualPoseHitTestSyncTest {
     @Test void clearCompositionChannels() {
         var target = BoxWidget.create();
         var bounds = new Rect(0, 0, 80, 40);
-        var opacity = new OpacityTrack(CompositionSlot.allocate().id(), 0, 1, 0, DURATION,
-                LINEAR, CompositionRepeat.ONCE);
+        var opacity = new MotionOpacityTrack(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(1, 0, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
         var zero = new ScalarMotion.Constant(0);
         var clip = new MotionClipTrack(CompositionSlot.allocate().id(), zero, zero,
                 new ScalarMotion.Constant(80), new ScalarMotion.Constant(40), zero);
@@ -191,8 +192,9 @@ final class VisualPoseHitTestSyncTest {
         target.animateClip(new MotionClipTrack(CompositionSlot.allocate().id(), new ScalarMotion.Constant(50),
                 new ScalarMotion.Constant(60), new ScalarMotion.Tween(60, 80, 0, DURATION, LINEAR,
                 CompositionRepeat.ONCE), new ScalarMotion.Constant(80), constant));
-        target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 30, 60,
-                1, 1, 2, 1, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        target.animateTransform(MotionTransformTrack.scale(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Constant(1), 30, 60));
         var document = StackWidget.create().children(BoxWidget.create().size(240, 400), StackWidget.offset(target, 30, 60));
         var scroll = ScrollViewWidget.of(document).scrollTo(0, 40);
         scroll.fixedSize(160, 100);
@@ -317,8 +319,9 @@ final class VisualPoseHitTestSyncTest {
     /// The parent's clip moves with it but does not expand with its scaled child.
     @Test void clipInsideTransform() {
         var child = BoxWidget.create().hitTestPolicy(HitTestPolicy.OPAQUE);
-        child.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 50, 20,
-                1, 1, 2, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        child.animateTransform(MotionTransformTrack.scale(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 50, 20));
         var moving = BoxWidget.create().size(100, 40).clipContent(true).child(child);
         moving.animateTransform(move(100, 0));
         try (var ui = mount(moving)) {
@@ -336,11 +339,12 @@ final class VisualPoseHitTestSyncTest {
     /// The rotated clip's bounding box contains corners where its oversized child must be rejected.
     @Test void rotatedClip() {
         var child = BoxWidget.create().hitTestPolicy(HitTestPolicy.OPAQUE);
-        child.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 50, 20,
-                1, 1, 4, 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        child.animateTransform(MotionTransformTrack.scale(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(1, 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(1, 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 50, 20));
         var outer = BoxWidget.create().size(100, 40).clipContent(true).child(child);
-        outer.animateTransform(new RotationTrack(CompositionSlot.allocate().id(), 50, 20,
-                0, (float) Math.PI / 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        outer.animateTransform(MotionTransformTrack.rotation(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(0, (float) Math.PI / 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 50, 20));
         try (var ui = mount(outer)) {
             var frame = hits(ui);
             var pose = sample(ui, DURATION);
@@ -353,8 +357,9 @@ final class VisualPoseHitTestSyncTest {
     /// Scaling in scrolled document coordinates must not double the viewport's own offset.
     @Test void scrollOrigin() {
         var target = BoxWidget.create().size(50, 20).hitTestPolicy(HitTestPolicy.OPAQUE);
-        target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 0, 0,
-                1, 1, 2, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        target.animateTransform(MotionTransformTrack.scale(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 0, 0));
         var document = StackWidget.create().children(BoxWidget.create().size(240, 400), StackWidget.offset(target, 30, 60));
         var scroll = ScrollViewWidget.of(document).scrollTo(0, 40);
         scroll.fixedSize(160, 100);
@@ -374,15 +379,17 @@ final class VisualPoseHitTestSyncTest {
     @Test void scaleAndRotation() {
         var button = button(new AtomicInteger());
         long slot = CompositionSlot.allocate().id();
-        button.animateTransform(new ScaleTrack(slot, 50, 20, 2, 2, 0, 0, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        button.animateTransform(MotionTransformTrack.scale(slot,
+                new ScalarMotion.Tween(2, 0, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(2, 0, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 50, 20));
         try (var ui = mount(button)) {
             var frame = hits(ui);
             assertTrue(hit(frame, sample(ui, 0), button, 125, 20));
             var collapsed = sample(ui, DURATION);
             assertFalse(hit(frame, collapsed, button, 50, 20));
             assertNull(frame.visualLocalPoint(button, null, 50, 20, collapsed));
-            button.animateTransform(new RotationTrack(slot, 50, 20, 0, (float) Math.PI / 4,
-                    0, DURATION, LINEAR, CompositionRepeat.ONCE));
+            button.animateTransform(MotionTransformTrack.rotation(slot,
+                    new ScalarMotion.Tween(0, (float) Math.PI / 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 50, 20));
             ui.commitFrame(0);
             var rotated = sample(ui, DURATION);
             var bounds = Objects.requireNonNull(hits(ui).visualBounds(button, null, rotated));
@@ -503,8 +510,9 @@ final class VisualPoseHitTestSyncTest {
         var target = BoxWidget.create().onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.localX() == 50 && cx.localY() == 20) events.incrementAndGet();
         });
-        target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 50, 20,
-                1, 1, 2, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        target.animateTransform(MotionTransformTrack.scale(CompositionSlot.allocate().id(),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
+                new ScalarMotion.Tween(1, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE), 50, 20));
         var parent = BoxWidget.create().size(100, 40).clipContent(true).child(target);
         parent.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
                 new ScalarMotion.Tween(0, 200, 0, DURATION, LINEAR, CompositionRepeat.ONCE),

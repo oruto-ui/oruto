@@ -1,16 +1,19 @@
 package org.glavo.oruto.core.animation;
 
+import java.util.Objects;
+import org.glavo.oruto.scene.composition.CompositionSpring;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Damped oscillator parameters. Rest requires both distance and speed below the threshold.
 @NotNullByDefault
 public record SpringSpec(float stiffness, float damping, float mass, float restThreshold) {
     /// Fast, critically damped response.
-    public static final SpringSpec SNAPPY = new SpringSpec(625, 50, 1, 0.001f);
+    public static final SpringSpec SNAPPY = fromCompositionSpring(CompositionSpring.SNAPPY);
     /// Gentle, critically damped response.
-    public static final SpringSpec SMOOTH = new SpringSpec(144, 24, 1, 0.001f);
+    public static final SpringSpec SMOOTH = fromCompositionSpring(CompositionSpring.SMOOTH);
     /// Underdamped response with visible overshoot.
-    public static final SpringSpec BOUNCY = new SpringSpec(225, 12, 1, 0.001f);
+    public static final SpringSpec BOUNCY = fromCompositionSpring(CompositionSpring.BOUNCY);
 
     /// Allows zero damping for a freely oscillating spring.
     public SpringSpec {
@@ -19,5 +22,16 @@ public record SpringSpec(float stiffness, float damping, float mass, float restT
                 || !Float.isFinite(mass) || !Float.isFinite(restThreshold)) {
             throw new IllegalArgumentException("Invalid spring parameters");
         }
+    }
+
+    /// Converts canonical compositor spring parameters into a UI {@link SpringSpec}.
+    public static SpringSpec fromCompositionSpring(CompositionSpring spring) {
+        Objects.requireNonNull(spring, "spring");
+        return new SpringSpec(spring.stiffness(), spring.damping(), spring.mass(), spring.restThreshold());
+    }
+
+    /// Converts this spec into a compositor {@link CompositionSpring}, or {@code null} when undamped.
+    public @Nullable CompositionSpring toCompositionSpring() {
+        return damping == 0f ? null : new CompositionSpring(stiffness, damping, mass, restThreshold);
     }
 }
