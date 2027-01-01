@@ -594,41 +594,8 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
 
     /// Handles arrow-key orbit, +/- zoom, and R/Home reset when focused.
     private void handleKey(RoutedEventContext<KeyEvent> cx) {
-        if (orbitController == null) return;
-        var ev = cx.event();
-        if (ev.action() != KeyAction.DOWN && ev.action() != KeyAction.REPEAT) return;
-        boolean handled = false;
-        switch (ev.physicalKey()) {
-            case LEFT -> {
-                if (orbitEnabled) { orbitController.orbit(-14f, 0f, 0.008f); handled = true; }
-            }
-            case RIGHT -> {
-                if (orbitEnabled) { orbitController.orbit(14f, 0f, 0.008f); handled = true; }
-            }
-            case UP -> {
-                if (orbitEnabled) { orbitController.orbit(0f, -14f, 0.008f); handled = true; }
-            }
-            case DOWN -> {
-                if (orbitEnabled) { orbitController.orbit(0f, 14f, 0.008f); handled = true; }
-            }
-            case R, HOME -> {
-                orbitController.reset();
-                handled = true;
-            }
-            default -> {
-                if (zoomEnabled && "+".equals(ev.text())) {
-                    orbitController.zoom(1f / 1.15f);
-                    handled = true;
-                } else if (zoomEnabled && "-".equals(ev.text())) {
-                    orbitController.zoom(1.15f);
-                    handled = true;
-                }
-            }
-        }
-        if (handled) {
+        if (Viewport3DInputHandler.handleKey(cx, orbitController, orbitEnabled, zoomEnabled)) {
             cameraChanged();
-            cx.preventDefault();
-            cx.stopPropagation();
         }
     }
 

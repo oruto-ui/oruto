@@ -57,6 +57,8 @@ public final class DevToolsSession implements AutoCloseable {
     private @Nullable SceneNode previous;
     /// Host lifecycle test.
     private @Nullable Runnable hibernate;
+    /// Hardware and display-medium simulation override state.
+    private final DevToolsHardwareSimulator hardware = new DevToolsHardwareSimulator();
     /// Simulator direction.
     private @Nullable TextDirection direction;
     /// Simulator block axis.
@@ -336,19 +338,18 @@ public final class DevToolsSession implements AutoCloseable {
             return;
         }
         setOpen(true);
-        preset = nextPreset;
-        viewportOverride = nextPreset.viewportSize();
-        rotationOverride = nextPreset.rotation();
-        safeInsetsOverride = nextPreset.safeInsets();
-        renderScaleOverride = nextPreset.renderScale();
-        displayMediumOverride = nextPreset.displayMedium();
-        inputModalityOverride = nextPreset.inputModality();
-        glyphStyleOverride = nextPreset.glyphStyle();
-        virtualControllerKind = nextPreset.controllerKind() != null
-                ? nextPreset.controllerKind()
-                : ControllerKind.ROTARY;
-        reduced = nextPreset.reducedMotion();
-        contrast = nextPreset.highContrast();
+        hardware.applyPreset(nextPreset);
+        preset = hardware.preset;
+        viewportOverride = hardware.viewportOverride;
+        rotationOverride = hardware.rotationOverride;
+        safeInsetsOverride = hardware.safeInsetsOverride;
+        renderScaleOverride = hardware.renderScaleOverride;
+        displayMediumOverride = hardware.displayMediumOverride;
+        inputModalityOverride = hardware.inputModalityOverride;
+        glyphStyleOverride = hardware.glyphStyleOverride;
+        virtualControllerKind = hardware.virtualControllerKind;
+        reduced = hardware.reduced;
+        contrast = hardware.contrast;
         setSimulatedDelayMillis(nextPreset.simulatedDelayMillis());
         syncHardwareState();
         apply();
@@ -357,6 +358,7 @@ public final class DevToolsSession implements AutoCloseable {
 
     /// Clears all hardware simulation overrides and restores unconstrained full-stage layout.
     public void clearHardwareSimulation() {
+        hardware.clear();
         preset = null;
         viewportOverride = null;
         rotationOverride = SurfaceRotation.DEGREES_0;

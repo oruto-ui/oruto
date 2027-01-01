@@ -370,42 +370,13 @@ public final class WASAPIAudioBackend {
 
     /// Reads an endpoint's wide-character device id.
     private static @Nullable String readDeviceId(MemorySegment device, Arena arena) {
-        MemorySegment strPtrOut = arena.allocate(ADDRESS);
-        if (callIPP(vtableSlot(device, 5), device, strPtrOut) < 0) {
-            return null;
-        }
-        MemorySegment widePtr = strPtrOut.get(ADDRESS, 0);
-        if (widePtr.equals(NULL)) {
-            return null;
-        }
-        try {
-            return readWideString(widePtr);
-        } finally {
-            callVP(CO_TASK_MEM_FREE, widePtr);
-        }
+        return WASAPIDeviceEnumerator.readDeviceId(device, arena, CO_TASK_MEM_FREE);
     }
 
     /// Reads `PKEY_Device_FriendlyName` from an endpoint's property store.
     private static String readFriendlyName(MemorySegment device, Arena arena, String fallback) {
-        MemorySegment storeOut = arena.allocate(ADDRESS);
-        if (callIPIP(vtableSlot(device, 4), device, STGM_READ, storeOut) < 0) {
-            return fallback;
-        }
-        MemorySegment store = storeOut.get(ADDRESS, 0);
-        MemorySegment variant = arena.allocate(PROPVARIANT_SIZE, 8);
-        try {
-            if (callIPPP(vtableSlot(store, 5), store, PKEY_DEVICE_FRIENDLY_NAME, variant) < 0) {
-                return fallback;
-            }
-            if (variant.get(JAVA_SHORT, 0) != VT_LPWSTR) {
-                return fallback;
-            }
-            MemorySegment strPtr = variant.get(ADDRESS, 8);
-            return strPtr.equals(NULL) ? fallback : readWideString(strPtr);
-        } finally {
-            callIP(PROP_VARIANT_CLEAR, variant);
-            release(store);
-        }
+        return WASAPIDeviceEnumerator.readFriendlyName(device, arena, fallback,
+                PKEY_DEVICE_FRIENDLY_NAME, PROP_VARIANT_CLEAR);
     }
 
     /// Queries an endpoint's mix format without initializing a stream.
@@ -434,84 +405,22 @@ public final class WASAPIAudioBackend {
 
     /// Parses a `WAVEFORMATEX` or `WAVEFORMATEXTENSIBLE` pointer returned by WASAPI.
     private static AudioFormat parseWaveFormat(MemorySegment ptr) throws IOException {
-        MemorySegment seg = ptr.reinterpret(40);
-        int tag = Short.toUnsignedInt(seg.get(JAVA_SHORT_UNALIGNED, 0));
-        int channels = Short.toUnsignedInt(seg.get(JAVA_SHORT_UNALIGNED, 2));
-        int sampleRate = seg.get(JAVA_INT_UNALIGNED, 4);
-        int bitsPerSample = Short.toUnsignedInt(seg.get(JAVA_SHORT_UNALIGNED, 14));
-        int effectiveTag = tag;
-        if (tag == WAVE_FORMAT_EXTENSIBLE) {
-            int subTag = seg.get(JAVA_INT_UNALIGNED, 24);
-            effectiveTag = subTag;
-        }
-        AudioSampleFormat sampleFormat = switch (effectiveTag) {
-            case WAVE_FORMAT_IEEE_FLOAT -> {
-                if (bitsPerSample != 32) {
-                    throw new IOException("Unsupported WASAPI float bit depth: " + bitsPerSample);
-                }
-                yield AudioSampleFormat.FLOAT32;
-            }
-            case WAVE_FORMAT_PCM -> switch (bitsPerSample) {
-                case 16 -> AudioSampleFormat.INT16;
-                case 24 -> AudioSampleFormat.INT24_PACKED;
-                case 32 -> AudioSampleFormat.INT32;
-                default -> throw new IOException("Unsupported WASAPI PCM bit depth: " + bitsPerSample);
-            };
-            default -> throw new IOException("Unsupported WASAPI wave format tag: 0x" + Integer.toHexString(effectiveTag));
-        };
-        if (channels < AudioFormat.MIN_CHANNELS || channels > AudioFormat.MAX_CHANNELS
-                || sampleRate < AudioFormat.MIN_SAMPLE_RATE || sampleRate > AudioFormat.MAX_SAMPLE_RATE) {
-            throw new IOException("Unsupported WASAPI mix format: " + sampleRate + " Hz, " + channels + " ch");
-        }
-        return new AudioFormat(sampleRate, channels, sampleFormat);
+        return WASAPIFormatNegotiator.parseWaveFormat(ptr);
     }
 
     /// Builds a 40-byte `WAVEFORMATEXTENSIBLE` descriptor for exclusive hardware requests.
     private static MemorySegment buildWaveFormatExtensible(AudioFormat format, Arena arena) {
-        MemorySegment seg = arena.allocate(40, 4);
-        int bits = format.sampleFormat().bytesPerSample() * 8;
-        int blockAlign = format.bytesPerFrame();
-        int channelMask = switch (format.channels()) {
-            case 1 -> 0x4;
-            case 2 -> 0x3;
-            case 4 -> 0x33;
-            case 6 -> 0x3F;
-            case 8 -> 0x63F;
-            default -> (1 << format.channels()) - 1;
-        };
-        seg.set(JAVA_SHORT, 0, (short) WAVE_FORMAT_EXTENSIBLE);
-        seg.set(JAVA_SHORT, 2, (short) format.channels());
-        seg.set(JAVA_INT, 4, format.sampleRate());
-        seg.set(JAVA_INT, 8, format.sampleRate() * blockAlign);
-        seg.set(JAVA_SHORT, 12, (short) blockAlign);
-        seg.set(JAVA_SHORT, 14, (short) bits);
-        seg.set(JAVA_SHORT, 16, (short) 22);
-        seg.set(JAVA_SHORT, 18, (short) bits);
-        seg.set(JAVA_INT, 20, channelMask);
-        MemorySegment sub = format.sampleFormat().isFloatingPoint() ? SUBTYPE_IEEE_FLOAT : SUBTYPE_PCM;
-        MemorySegment.copy(sub, 0L, seg, 24L, 16L);
-        return seg;
+        return WASAPIFormatNegotiator.buildWaveFormatExtensible(format, arena);
     }
 
     /// Reads a null-terminated UTF-16LE string from native memory.
     private static String readWideString(MemorySegment ptr) {
-        MemorySegment view = ptr.reinterpret(4096L);
-        int len = 0;
-        while (len < 2047 && view.get(JAVA_SHORT_UNALIGNED, len * 2L) != 0) {
-            len++;
-        }
-        byte[] bytes = new byte[len * 2];
-        MemorySegment.copy(view, JAVA_BYTE, 0L, bytes, 0, bytes.length);
-        return new String(bytes, StandardCharsets.UTF_16LE);
+        return WASAPIDeviceEnumerator.readWideString(ptr);
     }
 
     /// Encodes a null-terminated UTF-16LE string into `arena`.
     private static MemorySegment utf16(String text, Arena arena) {
-        byte[] raw = text.getBytes(StandardCharsets.UTF_16LE);
-        MemorySegment seg = arena.allocate(raw.length + 2L, 2);
-        MemorySegment.copy(raw, 0, seg, JAVA_BYTE, 0L, raw.length);
-        seg.set(JAVA_SHORT, raw.length, (short) 0);
-        return seg;
+        return WASAPIDeviceEnumerator.utf16(text, arena);
     }
 
     /// Allocates a 16-byte Windows GUID in the global arena via {@link org.glavo.oruto.win32.abi.Win32GUID}.
@@ -539,7 +448,7 @@ public final class WASAPIAudioBackend {
     }
 
     /// Releases a non-null COM object via `IUnknown::Release`.
-    private static void release(MemorySegment obj) {
+    static void release(MemorySegment obj) {
         if (!obj.equals(NULL)) {
             callIP(vtableSlot(obj, 2), obj);
         }

@@ -226,30 +226,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Restores the focused editor after a pointer-driven handoff.
     private WidgetSpec buildBackendCombo(@Unmodifiable List<BackendOption> choices) {
-        return () -> {
-            var selected = Signal.computed(() -> {
-                @Nullable var active = resolveActiveBackend(
-                        choices, state.backendId.get(), state.backendAdapterIndex.get());
-                return active != null ? active : choices.getLast();
-            });
-            var previous = new AtomicReference<@Nullable FocusTarget>();
-            var control = ComboBoxWidget.controlled(choices, state::backendLabel, selected, option -> {
-                var focus = session.runtime().focusManager();
-                var trigger = focus.currentFocus();
-                var restore = previous.getAndSet(null);
-                selectRenderer(option, () -> {
-                    if (restore != null && restore.widget().isMounted() && Objects.equals(trigger, focus.currentFocus())) {
-                        focus.requestFocus(restore, FocusOrigin.PROGRAMMATIC);
-                    }
-                });
-            });
-            control.testTag("gallery.renderer");
-            control.onFocus(event -> {
-                if (event.origin() == FocusOrigin.POINTER) previous.set(event.relatedTarget());
-            });
-            control.onBlur(event -> previous.set(null));
-            return control;
-        };
+        return GalleryChrome.buildBackendCombo(state, session, choices, renderers.select());
     }
 
     /// Applies OS appearance changes when following the system color scheme.
