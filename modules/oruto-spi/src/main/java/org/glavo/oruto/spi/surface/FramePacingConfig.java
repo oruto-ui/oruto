@@ -19,4 +19,9 @@ public record FramePacingConfig(FramePacingMode mode, int maxFps, int maxInFligh
             throw new IllegalArgumentException("Capped pacing requires a positive rate");
         }
     }
+
+    /// Returns the cap in whole nanoseconds (at least one), or the host interval for other modes.
+    public long compositionIntervalNanos(long defaultIntervalNanos) {
+        return mode == FramePacingMode.CAPPED ? Math.max(1L, 1_000_000_000L / maxFps) : defaultIntervalNanos;
+    }
 }

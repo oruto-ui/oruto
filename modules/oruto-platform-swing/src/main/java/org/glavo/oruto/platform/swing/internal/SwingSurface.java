@@ -123,8 +123,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
 
     /// Default refresh cadence for independent composition.
     @Override public final long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
-                : displayIntervalNanos;
+        return pacing.compositionIntervalNanos(displayIntervalNanos);
     }
 
     /// Updates [displayIntervalNanos] from the panel's current graphics device display mode.

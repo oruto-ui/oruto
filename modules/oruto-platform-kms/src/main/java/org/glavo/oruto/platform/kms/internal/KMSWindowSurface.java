@@ -19,8 +19,7 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
 
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
-                : 1_000_000_000L / Math.max(1, scanout.display.selection.mode().refresh());
+        return pacing.compositionIntervalNanos(1_000_000_000L / Math.max(1, scanout.display.selection.mode().refresh()));
     }
 
     /// No callbacks before the client attaches.

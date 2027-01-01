@@ -239,8 +239,7 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
     @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.MACOS_METAL_LAYER; }
     /// Returns the preferred composition interval derived from pacing or the active screen refresh rate.
     @Override public long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1L, 1_000_000_000L / pacing.maxFps())
-                : displayIntervalNanos;
+        return pacing.compositionIntervalNanos(displayIntervalNanos);
     }
 
     /// Applies the next frame policy.

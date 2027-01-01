@@ -19,8 +19,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
 
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
-                : 16_666_667L;
+        return pacing.compositionIntervalNanos(16_666_667L);
     }
 
     /// Host owning the event thread.

@@ -167,10 +167,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     /// Returns the preferred composition interval derived from pacing or display refresh rate.
     @Override
     public long compositionIntervalNanos() {
-        if (pacing.mode() == FramePacingMode.CAPPED) {
-            return Math.max(1L, 1_000_000_000L / pacing.maxFps());
-        }
-        return 1_000_000_000L / Math.max(1, bridge.currentRefreshRateHz());
+        return pacing.compositionIntervalNanos(1_000_000_000L / Math.max(1, bridge.currentRefreshRateHz()));
     }
 
     /// Android manages window titles at the Activity level.

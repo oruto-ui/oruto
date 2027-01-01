@@ -30,8 +30,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
 
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
-                : monitorIntervalNanos;
+        return pacing.compositionIntervalNanos(monitorIntervalNanos);
     }
 
     /// Updates [monitorIntervalNanos] from the monitor hosting this HWND.

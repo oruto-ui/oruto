@@ -128,8 +128,7 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
 
     /// Returns the preferred composition interval derived from pacing or the active output refresh rate.
     @Override public long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1L, 1_000_000_000L / pacing.maxFps())
-                : displayIntervalNanos;
+        return pacing.compositionIntervalNanos(displayIntervalNanos);
     }
 
     /// Schedules one coalesced paint opportunity.
