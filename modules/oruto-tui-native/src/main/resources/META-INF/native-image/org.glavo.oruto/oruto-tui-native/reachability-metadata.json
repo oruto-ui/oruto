@@ -11,8 +11,9 @@
       {"returnType": "int", "parameterTypes": ["int"]},
       {"returnType": "int", "parameterTypes": ["int", "void*"]},
       {"returnType": "int", "parameterTypes": ["int", "int", "void*"]},
-      {"returnType": "int", "parameterTypes": ["int", "long long", "void*"]},
+      {"returnType": "int", "parameterTypes": ["int", "long long", "void*"], "options": {"firstVariadicArg": 2}},
       {"returnType": "int", "parameterTypes": ["void*", "long long", "int"]},
+      {"returnType": "int", "parameterTypes": ["void*", "int", "int"]},
       {"returnType": "long long", "parameterTypes": ["int", "void*", "long long"]}
     ]
   }

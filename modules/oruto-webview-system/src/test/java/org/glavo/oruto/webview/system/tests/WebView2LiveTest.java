@@ -73,7 +73,7 @@ class WebView2LiveTest {
                 var handle = Objects.requireNonNull(child.queryCapability(NativeHandleCapability.class));
                 assertNotEquals(0, handle.nativeHandle());
                 assertNotEquals(factory.parentNativeHandle(), handle.nativeHandle());
-                if (host.name().equals("Win32")) assertEquals(NativeSurfaceKind.WIN32_HWND, handle.nativeSurfaceKind());
+                if (host.name().equals("win32")) assertEquals(NativeSurfaceKind.WIN32_HWND, handle.nativeSurfaceKind());
                 var area = new IntRect(4, 8, 120, 96);
                 for (boolean modal : new boolean[]{false, true, false}) {
                     child.updatePlacement(new NativeViewPlacement(area, area, 1, true, modal));
@@ -87,7 +87,10 @@ class WebView2LiveTest {
     /// Windows child window creation, clipping and disposal.
     @Test void windowsSlot() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
-        try (var host = new Win32PlatformHost()) { slot(host); }
+        try (var host = new Win32PlatformHost()) {
+            assertEquals("win32", host.name());
+            slot(host);
+        }
     }
     /// XDG slots require a display connection.
     @Test void xdgSlot() {

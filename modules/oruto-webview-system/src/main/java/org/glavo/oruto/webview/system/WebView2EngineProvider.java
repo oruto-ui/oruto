@@ -19,7 +19,7 @@ public final class WebView2EngineProvider implements WebViewEngineProvider {
     @Override public int priority() { return 200; }
     /// Checks the platform before loading optional libraries.
     @Override public boolean isAvailable(PlatformHost host) {
-        return java.lang.foreign.ValueLayout.ADDRESS.byteSize() == 8 && host.name().equals("Win32") && WebView2Locator.locateRuntime() != null;
+        return java.lang.foreign.ValueLayout.ADDRESS.byteSize() == 8 && host.name().equals("win32") && WebView2Locator.locateRuntime() != null;
     }
     /// Creates a detached engine.
     @Override public NativeHostWebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {

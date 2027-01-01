@@ -34,8 +34,6 @@ final class Win32Controllers implements ControllerCapability {
     private @Nullable Win32XInput api;
     /// Active listener.
     private @Nullable ControllerListener listener;
-    /// System GameInput availability for diagnostics.
-    final boolean gameInputPresent = Win32GameInputProbe.isRuntimePresent();
 
     /// Allocates packet storage for the mailbox lifetime.
     Win32Controllers(Win32EventLoop loop, MemorySegment mailbox, Arena arena) {

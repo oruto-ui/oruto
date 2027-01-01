@@ -84,13 +84,6 @@ public final class FFprobeJSONParser {
                 if (stream != null) streams.add(stream);
             }
         }
-        if (duration.isZero()) {
-            for (var stream : streams) {
-                if (stream.bitrateBps() > 0 && sizeBytes > 0 && duration.isZero()) {
-                    break;
-                }
-            }
-        }
         return new MediaInfo(container, duration, sizeBytes, overallBitrate, streams, metadata);
     }
 

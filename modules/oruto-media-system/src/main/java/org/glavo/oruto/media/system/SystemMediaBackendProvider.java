@@ -23,8 +23,12 @@ public final class SystemMediaBackendProvider implements MediaBackendProvider {
     private static final boolean WINDOWS = OS.startsWith("windows");
     /// AVFoundation supports shared IOSurfaces.
     private static final boolean MAC = OS.startsWith("mac") || OS.startsWith("darwin");
+    /// True on Android runtimes where desktop GStreamer is not supported.
+    private static final boolean ANDROID = System.getProperty("java.vendor", "").toLowerCase(Locale.ROOT).contains("android")
+            || System.getProperty("java.runtime.name", "").toLowerCase(Locale.ROOT).contains("android")
+            || System.getProperty("java.vm.name", "").toLowerCase(Locale.ROOT).contains("dalvik");
     /// GStreamer platforms.
-    private static final boolean GST = OS.startsWith("linux") || OS.startsWith("freebsd");
+    private static final boolean GST = !ANDROID && (OS.startsWith("linux") || OS.startsWith("freebsd"));
 
     /// Creates a lazy service provider.
     public SystemMediaBackendProvider() {}

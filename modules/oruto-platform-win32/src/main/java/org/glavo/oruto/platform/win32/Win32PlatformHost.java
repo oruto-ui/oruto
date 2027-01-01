@@ -97,7 +97,7 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Stable backend name.
     @Override
     public String name() {
-        return "Win32";
+        return "win32";
     }
 
     /// The host's UI-thread dispatcher.

@@ -1,7 +1,6 @@
 package org.glavo.oruto.image.system.internal;
 
-import java.lang.foreign.*;
-import java.lang.invoke.MethodHandle;
+import java.lang.foreign.MemorySegment;
 import java.util.List;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.ImageDecodeSession;
@@ -9,33 +8,17 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-import static java.lang.foreign.ValueLayout.*;
-
-/// Optional Linux {@code libgdk_pixbuf-2.0.so.0} FFM probe that degrades cleanly when absent.
+/// Placeholder for optional Linux {@code libgdk_pixbuf-2.0.so.0} decoding (not yet implemented).
 @NotNullByDefault
 final class LinuxSystemImageBackend implements SystemImageBackend {
-    private static final Linker LINKER = Linker.nativeLinker();
-    private static final @Unmodifiable List<ImageFormat> FORMATS = List.of(
-            ImageFormat.BMP, ImageFormat.ICO, ImageFormat.GIF, ImageFormat.WEBP, ImageFormat.JPEG, ImageFormat.PNG);
+    private static final @Unmodifiable List<ImageFormat> FORMATS = List.of();
 
-    private final MethodHandle loaderNew;
+    private LinuxSystemImageBackend() {}
 
-    private LinuxSystemImageBackend(MethodHandle loaderNew) {
-        this.loaderNew = loaderNew;
-    }
-
-    /// Probes optional {@code libgdk_pixbuf-2.0.so.0}, returning null on minimal or headless hosts.
+    /// Always returns {@code null} because GdkPixbuf decoding is not yet implemented, so Linux hosts
+    /// fall through cleanly to pure-Java decoders instead of failing with {@link UnsupportedImageFormatException}.
     static @Nullable LinuxSystemImageBackend tryCreate() {
-        try {
-            var arena = Arena.global();
-            var lib = SymbolLookup.libraryLookup("libgdk_pixbuf-2.0.so.0", arena);
-            if (lib.find("gdk_pixbuf_loader_new").isEmpty()) return null;
-            return new LinuxSystemImageBackend(
-                    LINKER.downcallHandle(lib.findOrThrow("gdk_pixbuf_loader_new"),
-                            FunctionDescriptor.of(ADDRESS)));
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return null;
     }
 
     @Override
@@ -45,13 +28,11 @@ final class LinuxSystemImageBackend implements SystemImageBackend {
 
     @Override
     public ImageHeader readHeader(ImageFormat format, MemorySegment source) {
-        throw new UnsupportedImageFormatException("Linux system image decode requires installed GdkPixbuf loader");
+        throw new UnsupportedImageFormatException("Linux system image decode is not yet implemented");
     }
 
     @Override
     public ImageDecodeSession open(ImageFormat format, MemorySegment source, DecodeOptions options) {
-        @SuppressWarnings("unused")
-        var ignored = loaderNew;
         throw new UnsupportedImageFormatException("Linux system image decode unavailable for " + format.id());
     }
 }

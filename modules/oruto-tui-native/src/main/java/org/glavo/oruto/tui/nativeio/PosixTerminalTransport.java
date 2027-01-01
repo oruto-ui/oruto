@@ -11,6 +11,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -28,6 +29,9 @@ final class PosixTerminalTransport implements TerminalTransport {
     /// `tcsetattr()` immediate apply flag.
     private static final int TCSANOW = 0;
 
+    /// True on Linux hosts where `nfds_t` is 64-bit `unsigned long`.
+    private static final boolean LINUX = System.getProperty("os.name", "")
+            .toLowerCase(Locale.ROOT).startsWith("linux");
     /// Downcall handles bound once against the default C library lookup.
     private static final Linker LINKER = Linker.nativeLinker();
     private static final SymbolLookup LIBC = LINKER.defaultLookup();
@@ -40,12 +44,13 @@ final class PosixTerminalTransport implements TerminalTransport {
                     ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     private static final MethodHandle IOCTL = bind("ioctl",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
-                    ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+                    ValueLayout.JAVA_LONG, ValueLayout.ADDRESS),
+            Linker.Option.firstVariadicArg(2));
     private static final MethodHandle PIPE = bind("pipe",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     private static final MethodHandle POLL = bind("poll",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
-                    ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
+                    LINUX ? ValueLayout.JAVA_LONG : ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
     private static final MethodHandle READ = bind("read",
             FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
                     ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
@@ -224,7 +229,9 @@ final class PosixTerminalTransport implements TerminalTransport {
         try {
             pollFds.set(ValueLayout.JAVA_SHORT_UNALIGNED, 6, (short) 0);
             pollFds.set(ValueLayout.JAVA_SHORT_UNALIGNED, 14, (short) 0);
-            int ready = (int) POLL.invokeExact(pollFds, 2L, timeoutMillis);
+            int ready = LINUX
+                    ? (int) POLL.invokeExact(pollFds, 2L, timeoutMillis)
+                    : (int) POLL.invokeExact(pollFds, 2, timeoutMillis);
             checkResize();
             if (ready <= 0) {
                 return 0;
@@ -338,9 +345,9 @@ final class PosixTerminalTransport implements TerminalTransport {
     }
 
     /// Resolves and binds one libc entry point once.
-    private static MethodHandle bind(String name, FunctionDescriptor descriptor) {
+    private static MethodHandle bind(String name, FunctionDescriptor descriptor, Linker.Option... options) {
         MemorySegment addr = LIBC.find(name)
                 .orElseThrow(() -> new UnsatisfiedLinkError("Missing libc symbol: " + name));
-        return LINKER.downcallHandle(addr, descriptor);
+        return LINKER.downcallHandle(addr, descriptor, options);
     }
 }
