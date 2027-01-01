@@ -10,6 +10,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusedValueKey;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
@@ -41,6 +42,25 @@ final class KeySequenceAndStandardShortcutTest {
     /// Helper creating a key event with optional printable text.
     private static KeyEvent key(KeyAction action, PhysicalKey pk, int mods, @Nullable String text, long nanos) {
         return new KeyEvent(action, pk, null, null, false, text, mods, nanos);
+    }
+
+    /// Callers cannot change a widget's accelerator registrations or focused values through accessors.
+    @Test
+    void widgetBindingsAreReadOnly() {
+        var widget = BoxWidget.create();
+        var key = FocusedValueKey.<String>of("document");
+        widget.focusedValue(key, "first");
+        widget.accelerator(KeyboardAccelerator.primary(PhysicalKey.C), () -> {});
+        var values = widget.localFocusedValuesMap();
+        var bindings = widget.acceleratorBindings();
+        assertThrows(UnsupportedOperationException.class, values::clear);
+        assertThrows(UnsupportedOperationException.class, bindings::clear);
+
+        widget.focusedValue(key, "second");
+        widget.accelerator(KeyboardAccelerator.primary(PhysicalKey.X), () -> {});
+        assertEquals("second", values.get(key));
+        assertEquals(1, bindings.size());
+        assertEquals(2, widget.acceleratorBindings().size());
     }
 
     /// Verifies `PARTIAL_MATCH` / `EXACT_MATCH` progression, formatting, and modifier-only tolerance.

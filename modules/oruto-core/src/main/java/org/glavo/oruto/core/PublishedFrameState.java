@@ -32,6 +32,10 @@ final class PublishedFrameState {
     @Nullable Scene scene;
     /// Geometry accepted atomically with the latest scene.
     @Nullable HitTestSnapshot hits;
+    /// Scene awaiting atomic publication.
+    private @Nullable Scene stagedScene;
+    /// Hit geometry awaiting publication alongside the staged scene.
+    private @Nullable HitTestSnapshot stagedHits;
     /// Counters for the last successful publication.
     CommitMetrics lastMetrics = CommitMetrics.EMPTY;
     /// Most recent failed recovery, cleared on a later successful publish.
@@ -65,7 +69,7 @@ final class PublishedFrameState {
     boolean projectAndStage(UIRuntime runtime, Size size, float scale, Color background, long compositionTimeNanos,
                             int pending, boolean hitGeometryDirty, LayoutEngine engine,
                             FocusManager focus, AccessKeyManager accessKeys, DragManager drag,
-                            SemanticsBus semantics, @Nullable Scene[] sceneOut, @Nullable HitTestSnapshot[] hitOut) {
+                            SemanticsBus semantics) {
         boolean rebuiltHits;
         while (true) {
             @Nullable Widget activeRoot = runtime.root();
@@ -90,8 +94,8 @@ final class PublishedFrameState {
                         : CoreInternalAccess.createHitTestSnapshot(commitVersion() + 1, surfaceGeneration,
                                 size, scale, activeRoot, hits, order,
                                 CoreInternalAccess.projectedTransforms(projector), compositionTimeNanos);
-                sceneOut[0] = candidate;
-                hitOut[0] = geometry;
+                stagedScene = candidate;
+                stagedHits = geometry;
                 break;
             } catch (HitTestSnapshot.PartFailure failure) {
                 projector.rejectProjection();
@@ -103,27 +107,33 @@ final class PublishedFrameState {
                 runtime.handleFault(owner, failure);
             }
         }
-        if (semantics.isSubscribed()) semantics.stage(hitOut[0]);
+        if (semantics.isSubscribed()) semantics.stage(stagedHits);
         return rebuiltHits;
     }
 
     /// Atomically publishes staged scene, hit-test history, metrics, and commit snapshot.
-    void accept(@Nullable Scene candidate, @Nullable HitTestSnapshot geometry, long frameTime, int pending,
+    void accept(long frameTime, int pending,
                 int styleResolvedNodes, @Nullable Size size, LayoutEngine engine, boolean rebuiltHits,
                 SemanticsBus semantics) {
         lastMetrics = new CommitMetrics(styleResolvedNodes, engine.lastVisitedNodes(), engine.lastMeasuredNodes(),
                 engine.lastPlacedNodes(), size == null ? 0 : projector.lastProjectedNodes(),
                 size == null ? 0 : projector.lastRecordedDisplayLists(), rebuiltHits);
         projector.acceptProjection();
-        scene = candidate;
+        scene = stagedScene;
         if (hits != null) {
             hitHistory.addFirst(hits);
             while (hitHistory.size() > 4) hitHistory.removeLast();
         }
-        hits = geometry;
+        hits = stagedHits;
         semantics.acceptProjection();
         snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
         failure = null;
+    }
+
+    /// Releases temporary references after publication or rollback.
+    void clearStaged() {
+        stagedScene = null;
+        stagedHits = null;
     }
 
     /// Releases cached scene and hit-test state on shutdown.

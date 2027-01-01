@@ -262,17 +262,20 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
 
     /// Attempts to dispatch an unhandled key-down event against registered widget accelerators.
     public boolean tryDispatchAccelerator(KeyEvent event, @Nullable FocusTarget focus, @Nullable HitTestSnapshot frame) {
+        checkThread();
         return acceleratorRouter.tryDispatch(event, focus, frame, visualPose());
     }
 
     /// Reports whether an incomplete multi-step key sequence is currently awaiting follow-up keys.
     public boolean hasPendingKeySequence() {
+        checkThread();
         return acceleratorRouter.hasPendingSequence();
     }
 
     /// Attempts to advance or abort an active multi-step key sequence before normal key routing.
     public boolean tryContinuePendingKeySequence(KeyEvent event, @Nullable FocusTarget focus,
                                                  @Nullable HitTestSnapshot frame) {
+        checkThread();
         return acceleratorRouter.tryContinuePendingSequence(event, focus, frame, visualPose());
     }
 
@@ -296,6 +299,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
 
     /// Returns the reactive signal exposing the active multi-step chord prefix and eligible continuations.
     public org.glavo.oruto.base.reactive.ReadableSignal<org.glavo.oruto.core.input.@Nullable ActiveKeySequence> activeKeySequenceSignal() {
+        checkThread();
         return acceleratorRouter.activeKeySequenceSignal();
     }
 
@@ -660,20 +664,19 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
             boolean rebuiltHits = false;
             enter(SCENE_PROJECTION);
             walk();
-            @Nullable Scene[] sceneOut = new Scene[1];
-            @Nullable HitTestSnapshot[] hitOut = new HitTestSnapshot[1];
             if (size != null) {
                 rebuiltHits = frames.projectAndStage(this, size, scale, background, compositionTimeNanos,
-                        pending, isHitGeometryDirty(), engine, focus, accessKeys, drag, semantics, sceneOut, hitOut);
+                        pending, isHitGeometryDirty(), engine, focus, accessKeys, drag, semantics);
             }
             enter(ATOMIC_PUBLISH);
             publishTree();
-            frames.accept(sceneOut[0], hitOut[0], frameTime, pending, lastStyleResolvedNodes(),
-                    size, engine, rebuiltHits, semantics);
+            frames.accept(frameTime, pending, lastStyleResolvedNodes(), size, engine, rebuiltHits, semantics);
             clearHitGeometryDirty();
             pending = 0;
             transitions.accept();
             resumeViewports();
+        } finally {
+            frames.clearStaged();
         }
     }
 

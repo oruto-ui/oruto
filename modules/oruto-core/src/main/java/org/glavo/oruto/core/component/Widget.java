@@ -12,9 +12,11 @@ import org.glavo.oruto.core.animation.LayoutAnimationSpec;
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.style.SpringTransition;
 import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.geometry.Insets;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.internal.CompositionAttachment;
+import org.glavo.oruto.scene.RasterCachePolicy;
 import org.glavo.oruto.scene.composition.CompositionTrack;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
@@ -30,6 +32,7 @@ import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.input.GamepadAxisEvent;
 import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.UINavigationEvent;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -80,7 +83,9 @@ import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,9 +93,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Thin retained node. A mount owns its effects, while extension slots are paid for on demand.
@@ -119,7 +126,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Optional non-rectangular hit mask evaluated in local bounds coordinates.
     private static final PropertyKey<HitShape> HIT_SHAPE = new PropertyKey<>();
     /// Optional device-agnostic outward logical hit expansion.
-    private static final PropertyKey<org.glavo.oruto.base.geometry.Insets> HIT_INSETS = new PropertyKey<>();
+    private static final PropertyKey<Insets> HIT_INSETS = new PropertyKey<>();
     /// Optional focusable registration.
     private static final PropertyKey<Boolean> FOCUSABLE = new PropertyKey<>();
     /// Optional focus scope registration.
@@ -445,7 +452,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final boolean animationsEnabled() {
         Environment env = environment();
         if (env.get(Environment.REDUCED_MOTION)
-                || env.get(Environment.DISPLAY_MEDIUM) == org.glavo.oruto.spi.host.DisplayMedium.E_PAPER) {
+                || env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER) {
             return false;
         }
         for (@Nullable Widget current = this; current != null; current = current.parent) {
@@ -557,7 +564,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Attaches a zero-layout scroll-driven opacity track driven by {@code source}'s vertical scroll offset.
     public final Widget scrollDrivenOpacity(ScrollableViewport source,
-                                            @Nullable java.util.function.Function<ScrollExpression, ScrollExpression> opacityExpr) {
+                                            @Nullable Function<ScrollExpression, ScrollExpression> opacityExpr) {
         checkMutation();
         WidgetAnimationSupport.scrollDrivenOpacity(this, source, opacityExpr);
         return this;
@@ -726,6 +733,11 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return WidgetStyleSupport.cursorShape(this, disabled, captured);
     }
 
+    /// Returns the local declarations without defaults or inherited values.
+    public final StyleSheet localStyle() {
+        return Objects.requireNonNullElse(property(SHEET), StyleSheet.EMPTY);
+    }
+
     /// Builds an immutable local sheet.
     public Widget style(Consumer<StyleBuilder> configurer) {
         checkMutation();
@@ -814,17 +826,17 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     }
 
     /// Sets device-agnostic outward logical hit expansion (null or zero clears expansion).
-    public final Widget hitInsets(@Nullable org.glavo.oruto.base.geometry.Insets expansion) {
+    public final Widget hitInsets(@Nullable Insets expansion) {
         return setProperty(HIT_INSETS, expansion == null || expansion.isZero() ? null : expansion);
     }
 
     /// Sets uniform device-agnostic outward logical hit expansion on all four edges.
     public final Widget hitInsets(float all) {
-        return hitInsets(org.glavo.oruto.base.geometry.Insets.all(all));
+        return hitInsets(Insets.all(all));
     }
 
-    /// Returns the optional outward logical {@link org.glavo.oruto.base.geometry.Insets}, or {@code null}.
-    public final @Nullable org.glavo.oruto.base.geometry.Insets hitInsets() {
+    /// Returns the optional outward logical {@link Insets}, or {@code null}.
+    public final @Nullable Insets hitInsets() {
         return property(HIT_INSETS);
     }
 
@@ -859,12 +871,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     }
 
     /// Assigns or clears the declarative device-navigation group on this widget's {@link FocusScopeConfig}.
-    public final Widget navigationGroup(@Nullable org.glavo.oruto.core.focus.NavigationGroupId group) {
+    public final Widget navigationGroup(@Nullable NavigationGroupId group) {
         return focusScope(focusScope().withNavigationGroup(group));
     }
 
     /// Returns the local navigation group assigned directly to this widget, or {@code null}.
-    public final @Nullable org.glavo.oruto.core.focus.NavigationGroupId navigationGroup() {
+    public final @Nullable NavigationGroupId navigationGroup() {
         return focusScope().navigationGroup();
     }
 
@@ -878,9 +890,9 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return property(TAG);
     }
 
-    /// Overrides the default accessible name.
-    public final Widget semanticName(String name) {
-        return setProperty(NAME, Objects.requireNonNull(name));
+    /// Overrides the default accessible name, or clears the override when given null.
+    public final Widget semanticName(@Nullable String name) {
+        return setProperty(NAME, name);
     }
 
     /// Optional explicit accessible name.
@@ -925,7 +937,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
             if (map.isEmpty()) store(FOCUSED_VALUES, null);
         } else {
             if (map == null) {
-                map = new java.util.IdentityHashMap<>();
+                map = new IdentityHashMap<>();
                 store(FOCUSED_VALUES, map);
             }
             if (Objects.equals(map.get(key), value)) return this;
@@ -945,10 +957,10 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return map == null ? null : (T) map.get(key);
     }
 
-    /// Exposes this widget's local focused-value bindings to {@link FocusManager}.
-    public final Map<FocusedValueKey<?>, Object> localFocusedValuesMap() {
+    /// Returns a read-only view of this widget's local focused-value bindings.
+    public final @UnmodifiableView Map<FocusedValueKey<?>, Object> localFocusedValuesMap() {
         @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
-        return map == null ? Map.of() : map;
+        return map == null ? Map.of() : Collections.unmodifiableMap(map);
     }
 
     /// Installs or clears a handler invoked during bubbling {@link #bringIntoView} traversal.
@@ -1133,7 +1145,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final @Unmodifiable List<AcceleratorBinding> acceleratorBindings() {
         @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
         @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
-        if (std == null || std.isEmpty()) return list == null ? List.of() : list;
+        if (std == null || std.isEmpty()) return list == null ? List.of() : List.copyOf(list);
         var platform = environment().get(Environment.SHORTCUT_PLATFORM);
         var combined = new ArrayList<AcceleratorBinding>((list == null ? 0 : list.size()) + std.size() * 2);
         if (list != null) combined.addAll(list);
@@ -1442,6 +1454,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         }
     }
 
+    /// Rejects mounted widget mutations from the wrong thread or a read-only commit phase.
     protected final void checkMutation() {
         if (mountScope != null) host().checkExternalMutation();
     }
@@ -1658,17 +1671,17 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     }
 
     /// Returns the opt-in raster cache policy for this widget.
-    public final org.glavo.oruto.scene.RasterCachePolicy rasterCachePolicy() {
+    public final RasterCachePolicy rasterCachePolicy() {
         return WidgetPaintHintSupport.rasterCachePolicy(this);
     }
 
     /// Configures the opt-in raster cache hint for this widget's subtree.
-    public final Widget rasterCachePolicy(org.glavo.oruto.scene.RasterCachePolicy policy) {
+    public final Widget rasterCachePolicy(RasterCachePolicy policy) {
         checkMutation();
         Objects.requireNonNull(policy, "policy");
         var previous = rasterCachePolicy();
         if (previous != policy) {
-            setProperty(WidgetPaintHintSupport.RASTER_CACHE, policy == org.glavo.oruto.scene.RasterCachePolicy.NONE ? null : policy);
+            setProperty(WidgetPaintHintSupport.RASTER_CACHE, policy == RasterCachePolicy.NONE ? null : policy);
             markDirty(DirtyDomain.PAINT);
         }
         return this;
@@ -1677,8 +1690,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Enables or disables static subtree raster caching for this widget.
     public final Widget cacheStaticRaster(boolean enabled) {
         return rasterCachePolicy(enabled
-                ? org.glavo.oruto.scene.RasterCachePolicy.STATIC_SUBTREE
-                : org.glavo.oruto.scene.RasterCachePolicy.NONE);
+                ? RasterCachePolicy.STATIC_SUBTREE
+                : RasterCachePolicy.NONE);
     }
 
     /// Enables reuse of this immutable scene fragment.
