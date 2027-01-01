@@ -31,10 +31,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class Box extends AbstractWidgetSpec<Box> {
     /// Empty default box spec singleton.
-    public static final Box EMPTY = new Box(
-            WidgetModifiers.EMPTY, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, false, null
-    );
+    public static final Box EMPTY = new Builder().build();
 
     /// Returns an empty box spec (alias of {@link #EMPTY}).
     public static Box create() {
@@ -74,43 +71,92 @@ public final class Box extends AbstractWidgetSpec<Box> {
     /// Optional raw style builder escape hatch.
     private final @Nullable Consumer<StyleBuilder> styleConfigurer;
 
-    /// Full immutable constructor.
-    private Box(
-            WidgetModifiers modifiers,
-            @Nullable WidgetSpec child,
-            @Nullable FloatProp width,
-            @Nullable FloatProp height,
-            @Nullable Prop<Brush> background,
-            @Nullable Prop<CornerRadii> cornerRadii,
-            @Nullable BooleanProp concentricCorners,
-            @Nullable FloatProp paddingInline,
-            @Nullable FloatProp paddingBlock,
-            @Nullable Prop<BorderWidth> borderWidth,
-            @Nullable Prop<Color> borderColor,
-            @Nullable Prop<Shadow> shadow,
-            @Nullable Prop<@Nullable OpticalGlassSpec> opticalGlass,
-            @Nullable Prop<@Nullable NinePatch> ninePatchBackground,
-            @Nullable Prop<@Nullable MeshGradient> meshGradientBackground,
-            boolean clipContent,
-            @Nullable Consumer<StyleBuilder> styleConfigurer
-    ) {
-        super(modifiers);
-        this.child = child;
-        this.width = width;
-        this.height = height;
-        this.background = background;
-        this.cornerRadii = cornerRadii;
-        this.concentricCorners = concentricCorners;
-        this.paddingInline = paddingInline;
-        this.paddingBlock = paddingBlock;
-        this.borderWidth = borderWidth;
-        this.borderColor = borderColor;
-        this.shadow = shadow;
-        this.opticalGlass = opticalGlass;
-        this.ninePatchBackground = ninePatchBackground;
-        this.meshGradientBackground = meshGradientBackground;
-        this.clipContent = clipContent;
-        this.styleConfigurer = styleConfigurer;
+    /// Collects the settings for a single specification.
+    @NotNullByDefault
+    private static final class Builder {
+        /// Common widget modifiers.
+        WidgetModifiers modifiers = WidgetModifiers.EMPTY;
+        /// Optional single child spec.
+        @Nullable WidgetSpec child;
+        /// Optional explicit width slot.
+        @Nullable FloatProp width;
+        /// Optional explicit height slot.
+        @Nullable FloatProp height;
+        /// Optional background brush slot.
+        @Nullable Prop<Brush> background;
+        /// Optional corner radii slot.
+        @Nullable Prop<CornerRadii> cornerRadii;
+        /// Optional concentric corner inheritance flag.
+        @Nullable BooleanProp concentricCorners;
+        /// Optional inline padding slot.
+        @Nullable FloatProp paddingInline;
+        /// Optional block padding slot.
+        @Nullable FloatProp paddingBlock;
+        /// Optional border width slot.
+        @Nullable Prop<BorderWidth> borderWidth;
+        /// Optional border color slot.
+        @Nullable Prop<Color> borderColor;
+        /// Optional exterior shadow slot.
+        @Nullable Prop<Shadow> shadow;
+        /// Optional optical glass backdrop slot.
+        @Nullable Prop<@Nullable OpticalGlassSpec> opticalGlass;
+        /// Optional 9-patch background slot.
+        @Nullable Prop<@Nullable NinePatch> ninePatchBackground;
+        /// Optional mesh gradient background slot.
+        @Nullable Prop<@Nullable MeshGradient> meshGradientBackground;
+        /// Whether child painting is clipped to the box outline.
+        boolean clipContent;
+        /// Optional raw style builder escape hatch.
+        @Nullable Consumer<StyleBuilder> styleConfigurer;
+
+        /// Returns an immutable snapshot.
+        Box build() {
+            return new Box(this);
+        }
+    }
+
+    /// Captures the settings for this specification.
+    private Box(Builder b) {
+        super(b.modifiers);
+        this.child = b.child;
+        this.width = b.width;
+        this.height = b.height;
+        this.background = b.background;
+        this.cornerRadii = b.cornerRadii;
+        this.concentricCorners = b.concentricCorners;
+        this.paddingInline = b.paddingInline;
+        this.paddingBlock = b.paddingBlock;
+        this.borderWidth = b.borderWidth;
+        this.borderColor = b.borderColor;
+        this.shadow = b.shadow;
+        this.opticalGlass = b.opticalGlass;
+        this.ninePatchBackground = b.ninePatchBackground;
+        this.meshGradientBackground = b.meshGradientBackground;
+        this.clipContent = b.clipContent;
+        this.styleConfigurer = b.styleConfigurer;
+    }
+
+    /// Returns a mutable copy of this specification.
+    private Builder toBuilder() {
+        var b = new Builder();
+        b.modifiers = modifiers;
+        b.child = child;
+        b.width = width;
+        b.height = height;
+        b.background = background;
+        b.cornerRadii = cornerRadii;
+        b.concentricCorners = concentricCorners;
+        b.paddingInline = paddingInline;
+        b.paddingBlock = paddingBlock;
+        b.borderWidth = borderWidth;
+        b.borderColor = borderColor;
+        b.shadow = shadow;
+        b.opticalGlass = opticalGlass;
+        b.ninePatchBackground = ninePatchBackground;
+        b.meshGradientBackground = meshGradientBackground;
+        b.clipContent = clipContent;
+        b.styleConfigurer = styleConfigurer;
+        return b;
     }
 
     /// Returns an empty box specification.
@@ -119,51 +165,55 @@ public final class Box extends AbstractWidgetSpec<Box> {
     /// Returns a box specification wrapping {@code child}.
     public static Box of(WidgetSpec child) { return EMPTY.child(child); }
 
+    /// Returns a copy with updated widget modifiers.
     @Override
     protected Box withModifiers(WidgetModifiers next) {
-        return new Box(next, child, width, height, background, cornerRadii, concentricCorners,
-                paddingInline, paddingBlock, borderWidth, borderColor, shadow, opticalGlass,
-                ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.modifiers = next;
+        return b.build();
     }
 
     /// Returns a copy containing {@code child}.
     public Box child(@Nullable WidgetSpec child) {
-        return new Box(modifiers, child, width, height, background, cornerRadii, concentricCorners,
-                paddingInline, paddingBlock, borderWidth, borderColor, shadow, opticalGlass,
-                ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.child = child;
+        return b.build();
     }
 
     /// Returns a copy with explicit logical width.
     public Box width(float value) {
-        return new Box(modifiers, child, FloatProp.of(value), height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.width = FloatProp.of(value);
+        return b.build();
     }
 
     /// Returns a copy binding reactive width.
     public Box width(ReadableFloatSignal signal) {
-        return new Box(modifiers, child, FloatProp.bind(signal), height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.width = FloatProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with explicit logical height.
     public Box height(float value) {
-        return new Box(modifiers, child, width, FloatProp.of(value), background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.height = FloatProp.of(value);
+        return b.build();
     }
 
     /// Returns a copy binding reactive height.
     public Box height(ReadableFloatSignal signal) {
-        return new Box(modifiers, child, width, FloatProp.bind(signal), background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.height = FloatProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with explicit width and height.
     public Box size(float width, float height) {
-        return width(width).height(height);
+        var b = toBuilder();
+        b.width = FloatProp.of(width);
+        b.height = FloatProp.of(height);
+        return b.build();
     }
 
     /// Returns a copy with solid background color.
@@ -174,16 +224,16 @@ public final class Box extends AbstractWidgetSpec<Box> {
     /// Returns a copy with background brush.
     public Box background(Brush brush) {
         Objects.requireNonNull(brush, "brush");
-        return new Box(modifiers, child, width, height, Prop.of(brush), cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.background = Prop.of(brush);
+        return b.build();
     }
 
     /// Returns a copy binding a reactive background brush.
     public Box background(ReadableSignal<Brush> signal) {
-        return new Box(modifiers, child, width, height, Prop.bind(signal), cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.background = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with uniform corner radius.
@@ -194,30 +244,30 @@ public final class Box extends AbstractWidgetSpec<Box> {
     /// Returns a copy with explicit corner radii.
     public Box cornerRadii(CornerRadii radii) {
         Objects.requireNonNull(radii, "radii");
-        return new Box(modifiers, child, width, height, background, Prop.of(radii),
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.cornerRadii = Prop.of(radii);
+        return b.build();
     }
 
     /// Returns a copy binding reactive corner radii.
     public Box cornerRadii(ReadableSignal<CornerRadii> signal) {
-        return new Box(modifiers, child, width, height, background, Prop.bind(signal),
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.cornerRadii = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy toggling concentric corner radius inheritance.
     public Box concentricCorners(boolean enabled) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                BooleanProp.of(enabled), paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.concentricCorners = BooleanProp.of(enabled);
+        return b.build();
     }
 
     /// Returns a copy binding concentric corner radius inheritance.
     public Box concentricCorners(ReadableBooleanSignal signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                BooleanProp.bind(signal), paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.concentricCorners = BooleanProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with uniform padding on both axes.
@@ -227,128 +277,130 @@ public final class Box extends AbstractWidgetSpec<Box> {
 
     /// Returns a copy with inline and block padding.
     public Box padding(float inline, float block) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, FloatProp.of(inline), FloatProp.of(block), borderWidth, borderColor,
-                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.paddingInline = FloatProp.of(inline);
+        b.paddingBlock = FloatProp.of(block);
+        return b.build();
     }
 
     /// Returns a copy with inline padding.
     public Box paddingInline(float value) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, FloatProp.of(value), paddingBlock, borderWidth, borderColor,
-                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.paddingInline = FloatProp.of(value);
+        return b.build();
     }
 
     /// Returns a copy binding inline padding.
     public Box paddingInline(ReadableFloatSignal signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, FloatProp.bind(signal), paddingBlock, borderWidth, borderColor,
-                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.paddingInline = FloatProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with block padding.
     public Box paddingBlock(float value) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, FloatProp.of(value), borderWidth, borderColor,
-                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.paddingBlock = FloatProp.of(value);
+        return b.build();
     }
 
     /// Returns a copy binding block padding.
     public Box paddingBlock(ReadableFloatSignal signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, FloatProp.bind(signal), borderWidth, borderColor,
-                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.paddingBlock = FloatProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with explicit border width.
     public Box borderWidth(BorderWidth width) {
         Objects.requireNonNull(width, "width");
-        return new Box(modifiers, child, this.width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, Prop.of(width), borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.borderWidth = Prop.of(width);
+        return b.build();
     }
 
     /// Returns a copy binding reactive border width.
     public Box borderWidth(ReadableSignal<BorderWidth> signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, Prop.bind(signal), borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.borderWidth = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with border color.
     public Box borderColor(Color color) {
         Objects.requireNonNull(color, "color");
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, Prop.of(color), shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.borderColor = Prop.of(color);
+        return b.build();
     }
 
     /// Returns a copy binding reactive border color.
     public Box borderColor(ReadableSignal<Color> signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, Prop.bind(signal), shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.borderColor = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with exterior shadow.
     public Box shadow(Shadow shadow) {
         Objects.requireNonNull(shadow, "shadow");
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, Prop.of(shadow),
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.shadow = Prop.of(shadow);
+        return b.build();
     }
 
     /// Returns a copy binding reactive exterior shadow.
     public Box shadow(ReadableSignal<Shadow> signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, Prop.bind(signal),
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.shadow = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with optional optical glass backdrop.
     public Box opticalGlass(@Nullable OpticalGlassSpec spec) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                Prop.of(spec), ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.opticalGlass = Prop.of(spec);
+        return b.build();
     }
 
     /// Returns a copy binding optional optical glass backdrop.
     public Box opticalGlass(ReadableSignal<@Nullable OpticalGlassSpec> signal) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                Prop.bind(signal), ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.opticalGlass = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with optional 9-patch background.
     public Box ninePatchBackground(@Nullable NinePatch patch) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, Prop.of(patch), meshGradientBackground, clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.ninePatchBackground = Prop.of(patch);
+        return b.build();
     }
 
     /// Returns a copy with optional mesh gradient background.
     public Box meshGradientBackground(@Nullable MeshGradient gradient) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, Prop.of(gradient), clipContent, styleConfigurer);
+        var b = toBuilder();
+        b.meshGradientBackground = Prop.of(gradient);
+        return b.build();
     }
 
     /// Returns a copy enabling or disabling child content clipping.
     public Box clipContent(boolean enabled) {
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, enabled, styleConfigurer);
+        var b = toBuilder();
+        b.clipContent = enabled;
+        return b.build();
     }
 
     /// Returns a copy with an additional style builder escape hatch.
     public Box styleConfigurer(Consumer<StyleBuilder> configurer) {
         Objects.requireNonNull(configurer, "configurer");
         Consumer<StyleBuilder> combined = styleConfigurer == null ? configurer : styleConfigurer.andThen(configurer);
-        return new Box(modifiers, child, width, height, background, cornerRadii,
-                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
-                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, combined);
+        var b = toBuilder();
+        b.styleConfigurer = combined;
+        return b.build();
     }
 
+    /// Creates a new widget with the configured settings.
     @Override
     protected Widget createWidget() {
         var box = BoxWidget.create();

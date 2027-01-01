@@ -78,116 +78,145 @@ public final class Text extends AbstractWidgetSpec<Text> {
     /// Optional compositor-driven single-line marquee configuration.
     private final @Nullable TextMarqueeConfig marquee;
 
-    /// Full immutable constructor.
-    private Text(
-            WidgetModifiers modifiers,
-            String text,
-            @Nullable ReadableSignal<String> textSignal,
-            @Nullable FloatProp fontSize,
-            @Nullable FloatProp fontWeight,
-            @Nullable Prop<Color> color,
-            @Nullable @Unmodifiable List<String> fontFamilies,
-            @Nullable FontSlant fontSlant,
-            @Nullable TextAlign textAlign,
-            @Nullable Integer maxLines,
-            @Nullable TextOverflow overflow,
-            @Nullable Float lineHeightMultiplier,
-            @Nullable Boolean selectable,
-            @Nullable Boolean textScaleAware,
-            @Nullable Float wordSpacing,
-            @Nullable Float letterSpacing,
-            @Nullable TextDecoration decoration,
-            @Nullable Hyphens hyphens,
-            @Nullable FontSynthesis fontSynthesis,
-            @Nullable @Unmodifiable List<FontFeature> fontFeatures,
-            @Nullable FontFallbackChain fonts,
-            @Nullable ParagraphFormat paragraphFormat,
-            @Nullable TextMarqueeConfig marquee
-    ) {
-        super(modifiers);
-        this.text = text;
-        this.textSignal = textSignal;
-        this.fontSize = fontSize;
-        this.fontWeight = fontWeight;
-        this.color = color;
-        this.fontFamilies = fontFamilies;
-        this.fontSlant = fontSlant;
-        this.textAlign = textAlign;
-        this.maxLines = maxLines;
-        this.overflow = overflow;
-        this.lineHeightMultiplier = lineHeightMultiplier;
-        this.selectable = selectable;
-        this.textScaleAware = textScaleAware;
-        this.wordSpacing = wordSpacing;
-        this.letterSpacing = letterSpacing;
-        this.decoration = decoration;
-        this.hyphens = hyphens;
-        this.fontSynthesis = fontSynthesis;
-        this.fontFeatures = fontFeatures;
-        this.fonts = fonts;
-        this.paragraphFormat = paragraphFormat;
-        this.marquee = marquee;
+    /// Collects the settings for a single specification.
+    @NotNullByDefault
+    private static final class Builder {
+        /// Common widget modifiers.
+        WidgetModifiers modifiers = WidgetModifiers.EMPTY;
+        /// Static text value when {@link #textSignal} is null.
+        final String text;
+        /// Optional reactive text source.
+        final @Nullable ReadableSignal<String> textSignal;
+        /// Optional font size slot.
+        @Nullable FloatProp fontSize;
+        /// Optional font weight slot.
+        @Nullable FloatProp fontWeight;
+        /// Optional text color slot.
+        @Nullable Prop<Color> color;
+        /// Optional font family list.
+        @Nullable @Unmodifiable List<String> fontFamilies;
+        /// Optional font slant.
+        @Nullable FontSlant fontSlant;
+        /// Optional paragraph alignment.
+        @Nullable TextAlign textAlign;
+        /// Optional maximum line count.
+        @Nullable Integer maxLines;
+        /// Optional overflow policy.
+        @Nullable TextOverflow overflow;
+        /// Optional line height multiplier.
+        @Nullable Float lineHeightMultiplier;
+        /// Whether text participates in selection regions.
+        @Nullable Boolean selectable;
+        /// Whether text scales with {@code Environment.TEXT_SCALE}.
+        @Nullable Boolean textScaleAware;
+        /// Optional word spacing override.
+        @Nullable Float wordSpacing;
+        /// Optional letter spacing override.
+        @Nullable Float letterSpacing;
+        /// Optional text decoration override.
+        @Nullable TextDecoration decoration;
+        /// Optional hyphenation override.
+        @Nullable Hyphens hyphens;
+        /// Optional font synthesis override.
+        @Nullable FontSynthesis fontSynthesis;
+        /// Optional OpenType font features.
+        @Nullable @Unmodifiable List<FontFeature> fontFeatures;
+        /// Optional explicit font fallback chain.
+        @Nullable FontFallbackChain fonts;
+        /// Optional paragraph formatting and CJK micro-typography.
+        @Nullable ParagraphFormat paragraphFormat;
+        /// Optional compositor-driven single-line marquee configuration.
+        @Nullable TextMarqueeConfig marquee;
+
+        /// Sets the content shared by all copies.
+        Builder(String text, @Nullable ReadableSignal<String> textSignal) {
+            this.text = Objects.requireNonNull(text, "text");
+            this.textSignal = textSignal;
+        }
+
+        /// Returns an immutable snapshot.
+        Text build() {
+            return new Text(this);
+        }
     }
 
-    /// Backwards-compatible internal constructor keeping {@code marquee = null}.
-    private Text(
-            WidgetModifiers modifiers,
-            String text,
-            @Nullable ReadableSignal<String> textSignal,
-            @Nullable FloatProp fontSize,
-            @Nullable FloatProp fontWeight,
-            @Nullable Prop<Color> color,
-            @Nullable @Unmodifiable List<String> fontFamilies,
-            @Nullable FontSlant fontSlant,
-            @Nullable TextAlign textAlign,
-            @Nullable Integer maxLines,
-            @Nullable TextOverflow overflow,
-            @Nullable Float lineHeightMultiplier,
-            @Nullable Boolean selectable,
-            @Nullable Boolean textScaleAware,
-            @Nullable Float wordSpacing,
-            @Nullable Float letterSpacing,
-            @Nullable TextDecoration decoration,
-            @Nullable Hyphens hyphens,
-            @Nullable FontSynthesis fontSynthesis,
-            @Nullable @Unmodifiable List<FontFeature> fontFeatures,
-            @Nullable FontFallbackChain fonts,
-            @Nullable ParagraphFormat paragraphFormat
-    ) {
-        this(modifiers, text, textSignal, fontSize, fontWeight, color, fontFamilies, fontSlant,
-                textAlign, maxLines, overflow, lineHeightMultiplier, selectable, textScaleAware,
-                wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis, fontFeatures,
-                fonts, paragraphFormat, null);
+    /// Captures the settings for this specification.
+    private Text(Builder b) {
+        super(b.modifiers);
+        this.text = b.text;
+        this.textSignal = b.textSignal;
+        this.fontSize = b.fontSize;
+        this.fontWeight = b.fontWeight;
+        this.color = b.color;
+        this.fontFamilies = b.fontFamilies;
+        this.fontSlant = b.fontSlant;
+        this.textAlign = b.textAlign;
+        this.maxLines = b.maxLines;
+        this.overflow = b.overflow;
+        this.lineHeightMultiplier = b.lineHeightMultiplier;
+        this.selectable = b.selectable;
+        this.textScaleAware = b.textScaleAware;
+        this.wordSpacing = b.wordSpacing;
+        this.letterSpacing = b.letterSpacing;
+        this.decoration = b.decoration;
+        this.hyphens = b.hyphens;
+        this.fontSynthesis = b.fontSynthesis;
+        this.fontFeatures = b.fontFeatures;
+        this.fonts = b.fonts;
+        this.paragraphFormat = b.paragraphFormat;
+        this.marquee = b.marquee;
+    }
+
+    /// Returns a mutable copy of this specification.
+    private Builder toBuilder() {
+        var b = new Builder(text, textSignal);
+        b.modifiers = modifiers;
+        b.fontSize = fontSize;
+        b.fontWeight = fontWeight;
+        b.color = color;
+        b.fontFamilies = fontFamilies;
+        b.fontSlant = fontSlant;
+        b.textAlign = textAlign;
+        b.maxLines = maxLines;
+        b.overflow = overflow;
+        b.lineHeightMultiplier = lineHeightMultiplier;
+        b.selectable = selectable;
+        b.textScaleAware = textScaleAware;
+        b.wordSpacing = wordSpacing;
+        b.letterSpacing = letterSpacing;
+        b.decoration = decoration;
+        b.hyphens = hyphens;
+        b.fontSynthesis = fontSynthesis;
+        b.fontFeatures = fontFeatures;
+        b.fonts = fonts;
+        b.paragraphFormat = paragraphFormat;
+        b.marquee = marquee;
+        return b;
     }
 
     /// Creates a static text specification (zero reactive subscriptions).
     public static Text of(String text) {
-        return new Text(WidgetModifiers.EMPTY, Objects.requireNonNull(text, "text"),
-                null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+        return new Builder(text, null).build();
     }
 
     /// Creates a reactive text specification bound directly to {@code signal}.
     public static Text of(ReadableSignal<String> signal) {
-        return new Text(WidgetModifiers.EMPTY, "", Objects.requireNonNull(signal, "signal"),
-                null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+        return new Builder("", Objects.requireNonNull(signal, "signal")).build();
     }
 
+    /// Returns a copy with updated widget modifiers.
     @Override
     protected Text withModifiers(WidgetModifiers next) {
-        return new Text(next, text, textSignal, fontSize, fontWeight, color, fontFamilies,
-                fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier, selectable,
-                textScaleAware, wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis,
-                fontFeatures, fonts, paragraphFormat, marquee);
+        var b = toBuilder();
+        b.modifiers = next;
+        return b.build();
     }
 
     /// Returns a copy configuring compositor-driven single-line marquee scrolling.
     public Text marquee(TextMarqueeConfig config) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color, fontFamilies,
-                fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier, selectable,
-                textScaleAware, wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis,
-                fontFeatures, fonts, paragraphFormat, Objects.requireNonNull(config, "config"));
+        var b = toBuilder();
+        b.marquee = Objects.requireNonNull(config, "config");
+        return b.build();
     }
 
     /// Returns a copy enabling a marquee mode with standard trigger, speed, dwell, and gap defaults.
@@ -197,58 +226,51 @@ public final class Text extends AbstractWidgetSpec<Text> {
 
     /// Returns a copy with constant font size.
     public Text fontSize(float value) {
-        return new Text(modifiers, text, textSignal, FloatProp.of(value), fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontSize = FloatProp.of(value);
+        return b.build();
     }
 
     /// Returns a copy binding reactive font size.
     public Text fontSize(ReadableFloatSignal signal) {
-        return new Text(modifiers, text, textSignal, FloatProp.bind(signal), fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontSize = FloatProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with constant font weight.
     public Text fontWeight(float value) {
-        return new Text(modifiers, text, textSignal, fontSize, FloatProp.of(value), color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontWeight = FloatProp.of(value);
+        return b.build();
     }
 
     /// Returns a copy binding reactive font weight.
     public Text fontWeight(ReadableFloatSignal signal) {
-        return new Text(modifiers, text, textSignal, fontSize, FloatProp.bind(signal), color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontWeight = FloatProp.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy with constant foreground color.
     public Text color(Color color) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight,
-                Prop.of(Objects.requireNonNull(color, "color")), fontFamilies, fontSlant, textAlign,
-                maxLines, overflow, lineHeightMultiplier, selectable, textScaleAware, wordSpacing,
-                letterSpacing, decoration, hyphens, fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.color = Prop.of(Objects.requireNonNull(color, "color"));
+        return b.build();
     }
 
     /// Returns a copy binding reactive foreground color.
     public Text color(ReadableSignal<Color> signal) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, Prop.bind(signal),
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.color = Prop.bind(signal);
+        return b.build();
     }
 
     /// Returns a copy setting the preferred font family fallback list.
     public Text fontFamily(String... families) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                List.of(families), fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontFamilies = List.of(families);
+        return b.build();
     }
 
     /// Returns a copy requesting italic styling.
@@ -258,107 +280,93 @@ public final class Text extends AbstractWidgetSpec<Text> {
 
     /// Returns a copy setting the preferred font slant.
     public Text slant(FontSlant slant) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, Objects.requireNonNull(slant, "slant"), textAlign, maxLines, overflow,
-                lineHeightMultiplier, selectable, textScaleAware, wordSpacing, letterSpacing,
-                decoration, hyphens, fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontSlant = Objects.requireNonNull(slant, "slant");
+        return b.build();
     }
 
     /// Returns a copy with paragraph alignment.
     public Text textAlign(TextAlign align) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, Objects.requireNonNull(align, "align"), maxLines, overflow,
-                lineHeightMultiplier, selectable, textScaleAware, wordSpacing, letterSpacing,
-                decoration, hyphens, fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.textAlign = Objects.requireNonNull(align, "align");
+        return b.build();
     }
 
     /// Returns a copy capping visible lines.
     public Text maxLines(int maxLines) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.maxLines = maxLines;
+        return b.build();
     }
 
     /// Returns a copy with overflow policy.
     public Text overflow(TextOverflow overflow) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, Objects.requireNonNull(overflow, "overflow"),
-                lineHeightMultiplier, selectable, textScaleAware, wordSpacing, letterSpacing,
-                decoration, hyphens, fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.overflow = Objects.requireNonNull(overflow, "overflow");
+        return b.build();
     }
 
     /// Returns a copy with line height multiplier.
     public Text lineHeightMultiplier(float multiplier) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, multiplier, selectable,
-                textScaleAware, wordSpacing, letterSpacing, decoration, hyphens, fontSynthesis,
-                fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.lineHeightMultiplier = multiplier;
+        return b.build();
     }
 
     /// Returns a copy toggling selection participation.
     public Text selectable(boolean enabled) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                enabled, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.selectable = enabled;
+        return b.build();
     }
 
     /// Returns a copy toggling {@code Environment.TEXT_SCALE} responsiveness.
     public Text textScaleAware(boolean enabled) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, enabled, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.textScaleAware = enabled;
+        return b.build();
     }
 
     /// Returns a copy setting extra word spacing in logical units.
     public Text wordSpacing(float value) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, value, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.wordSpacing = value;
+        return b.build();
     }
 
     /// Returns a copy setting letter spacing in logical units.
     public Text letterSpacing(float value) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, value, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.letterSpacing = value;
+        return b.build();
     }
 
     /// Returns a copy applying metric-based text decorations.
     public Text decoration(TextDecoration decoration) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing,
-                Objects.requireNonNull(decoration, "decoration"), hyphens, fontSynthesis,
-                fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.decoration = Objects.requireNonNull(decoration, "decoration");
+        return b.build();
     }
 
     /// Returns a copy overriding inherited hyphenation.
     public Text hyphens(Hyphens hyphens) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration,
-                Objects.requireNonNull(hyphens, "hyphens"), fontSynthesis, fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.hyphens = Objects.requireNonNull(hyphens, "hyphens");
+        return b.build();
     }
 
     /// Returns a copy configuring synthetic bold/italic policy.
     public Text fontSynthesis(FontSynthesis synthesis) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                Objects.requireNonNull(synthesis, "synthesis"), fontFeatures, fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontSynthesis = Objects.requireNonNull(synthesis, "synthesis");
+        return b.build();
     }
 
     /// Returns a copy setting explicit OpenType feature switches.
     public Text fontFeatures(List<FontFeature> features) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, List.copyOf(Objects.requireNonNull(features, "features")), fonts, paragraphFormat);
+        var b = toBuilder();
+        b.fontFeatures = List.copyOf(Objects.requireNonNull(features, "features"));
+        return b.build();
     }
 
     /// Returns a copy setting explicit OpenType feature switches.
@@ -368,10 +376,9 @@ public final class Text extends AbstractWidgetSpec<Text> {
 
     /// Returns a copy overriding the inherited font fallback chain.
     public Text fonts(FontFallbackChain fonts) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, Objects.requireNonNull(fonts, "fonts"), paragraphFormat);
+        var b = toBuilder();
+        b.fonts = Objects.requireNonNull(fonts, "fonts");
+        return b.build();
     }
 
     /// Returns a copy selecting the soft line-wrapping strategy.
@@ -418,12 +425,12 @@ public final class Text extends AbstractWidgetSpec<Text> {
 
     /// Returns a copy replacing {@link ParagraphFormat}.
     private Text withParagraphFormat(ParagraphFormat fmt) {
-        return new Text(modifiers, text, textSignal, fontSize, fontWeight, color,
-                fontFamilies, fontSlant, textAlign, maxLines, overflow, lineHeightMultiplier,
-                selectable, textScaleAware, wordSpacing, letterSpacing, decoration, hyphens,
-                fontSynthesis, fontFeatures, fonts, fmt);
+        var b = toBuilder();
+        b.paragraphFormat = fmt;
+        return b.build();
     }
 
+    /// Creates a new widget with the configured settings.
     @Override
     protected Widget createWidget() {
         TextWidget widget = textSignal != null ? TextWidget.bind(textSignal::get) : TextWidget.of(text);

@@ -11,6 +11,7 @@ import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextMarqueeConfig;
 import org.glavo.oruto.core.widgets.TextMarqueeMode;
 import org.glavo.oruto.core.widgets.TextMarqueeTrigger;
@@ -67,6 +68,18 @@ final class TextMarqueeTest {
             case TransformNode t -> findMarqueeDisplayList(t.child());
             default -> null;
         };
+    }
+
+    /// Typography and common modifiers preserve the complete marquee configuration.
+    @Test void specRetainsMarqueeAcrossModifiers() {
+        var config = TextMarqueeConfig.of(TextMarqueeMode.CIRCULAR, TextMarqueeTrigger.ALWAYS,
+                32f, Duration.ZERO, 20f);
+        var base = Text.of("Long");
+        var label = base.marquee(config).fontSize(14f).color(Color.WHITE).maxLines(1)
+                .firstLineIndent(2f).testTag("ticker");
+
+        assertEquals(config, ((TextWidget) label.materialize()).marqueeConfig());
+        assertEquals(TextMarqueeConfig.NONE, ((TextWidget) base.materialize()).marqueeConfig());
     }
 
     /// Non-overflowing text installs zero tracks even when configured for continuous circular marquee.

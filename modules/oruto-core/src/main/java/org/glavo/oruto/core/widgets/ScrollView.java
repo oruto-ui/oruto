@@ -25,6 +25,7 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
     /// Scroll geometry listener entry applied on materialization.
     @NotNullByDefault
     private record GeometryObserver<T>(Function<ScrollGeometry, T> transform, BiConsumer<T, T> onChange) {
+        /// Registers the observer on the materialized widget.
         void attach(ScrollViewWidget view) {
             view.onScrollGeometryChange(transform, onChange);
         }
@@ -73,60 +74,124 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
     /// Registered deduplicated geometry observers.
     private final @Unmodifiable List<GeometryObserver<?>> geometryObservers;
 
-    /// Full immutable constructor.
-    private ScrollView(
-            WidgetModifiers modifiers,
-            WidgetSpec child,
-            @Nullable ScrollController horizontalController,
-            @Nullable ScrollController verticalController,
-            @Nullable Boolean fitWidth,
-            @Nullable Boolean fitHeight,
-            @Nullable ScrollBehavior behavior,
-            @Nullable ScrollPhysics physics,
-            @Nullable ScrollBarPolicy scrollBarPolicy,
-            @Nullable Boolean scrollChaining,
-            @Nullable Boolean touchDragEnabled,
-            @Nullable Boolean pointerDragEnabled,
-            @Nullable Boolean scrollOne,
-            @Nullable ScrollSnapAlign snapAlignX,
-            @Nullable ScrollSnapAlign snapAlignY,
-            @Nullable Float snapIntervalX,
-            @Nullable Float snapIntervalY,
-            @Nullable ScrollSnapPolicy snapPolicyX,
-            @Nullable ScrollSnapPolicy snapPolicyY,
-            @Nullable InertiaModifier inertiaModifierX,
-            @Nullable InertiaModifier inertiaModifierY,
-            @Unmodifiable List<GeometryObserver<?>> geometryObservers
-    ) {
-        super(modifiers);
-        this.child = Objects.requireNonNull(child, "child");
-        this.horizontalController = horizontalController;
-        this.verticalController = verticalController;
-        this.fitWidth = fitWidth;
-        this.fitHeight = fitHeight;
-        this.behavior = behavior;
-        this.physics = physics;
-        this.scrollBarPolicy = scrollBarPolicy;
-        this.scrollChaining = scrollChaining;
-        this.touchDragEnabled = touchDragEnabled;
-        this.pointerDragEnabled = pointerDragEnabled;
-        this.scrollOne = scrollOne;
-        this.snapAlignX = snapAlignX;
-        this.snapAlignY = snapAlignY;
-        this.snapIntervalX = snapIntervalX;
-        this.snapIntervalY = snapIntervalY;
-        this.snapPolicyX = snapPolicyX;
-        this.snapPolicyY = snapPolicyY;
-        this.inertiaModifierX = inertiaModifierX;
-        this.inertiaModifierY = inertiaModifierY;
-        this.geometryObservers = geometryObservers;
+    /// Collects the settings for a single specification.
+    @NotNullByDefault
+    private static final class Builder {
+        /// Common widget modifiers.
+        WidgetModifiers modifiers = WidgetModifiers.EMPTY;
+        /// Child content specification.
+        final WidgetSpec child;
+        /// Optional horizontal scroll controller.
+        @Nullable ScrollController horizontalController;
+        /// Optional vertical scroll controller.
+        @Nullable ScrollController verticalController;
+        /// Optional fit-width constraint flag.
+        @Nullable Boolean fitWidth;
+        /// Optional fit-height constraint flag.
+        @Nullable Boolean fitHeight;
+        /// Optional scroll behavior override.
+        @Nullable ScrollBehavior behavior;
+        /// Optional scroll physics override (applied after {@link #behavior} when set).
+        @Nullable ScrollPhysics physics;
+        /// Optional scrollbar visibility policy.
+        @Nullable ScrollBarPolicy scrollBarPolicy;
+        /// Optional scroll chaining toggle.
+        @Nullable Boolean scrollChaining;
+        /// Optional touch drag toggle.
+        @Nullable Boolean touchDragEnabled;
+        /// Optional pointer drag toggle.
+        @Nullable Boolean pointerDragEnabled;
+        /// Optional single-item scroll snap flag.
+        @Nullable Boolean scrollOne;
+        /// Optional horizontal snap alignment.
+        @Nullable ScrollSnapAlign snapAlignX;
+        /// Optional vertical snap alignment.
+        @Nullable ScrollSnapAlign snapAlignY;
+        /// Optional horizontal snap interval.
+        @Nullable Float snapIntervalX;
+        /// Optional vertical snap interval.
+        @Nullable Float snapIntervalY;
+        /// Optional horizontal snap policy.
+        @Nullable ScrollSnapPolicy snapPolicyX;
+        /// Optional vertical snap policy.
+        @Nullable ScrollSnapPolicy snapPolicyY;
+        /// Optional horizontal inertia modifier.
+        @Nullable InertiaModifier inertiaModifierX;
+        /// Optional vertical inertia modifier.
+        @Nullable InertiaModifier inertiaModifierY;
+        /// Registered deduplicated geometry observers.
+        @Unmodifiable List<GeometryObserver<?>> geometryObservers = List.of();
+
+        /// Sets the content shared by all copies.
+        Builder(WidgetSpec child) {
+            this.child = Objects.requireNonNull(child, "child");
+        }
+
+        /// Returns an immutable snapshot.
+        ScrollView build() {
+            return new ScrollView(this);
+        }
+    }
+
+    /// Captures the settings for this specification.
+    private ScrollView(Builder b) {
+        super(b.modifiers);
+        this.child = b.child;
+        this.horizontalController = b.horizontalController;
+        this.verticalController = b.verticalController;
+        this.fitWidth = b.fitWidth;
+        this.fitHeight = b.fitHeight;
+        this.behavior = b.behavior;
+        this.physics = b.physics;
+        this.scrollBarPolicy = b.scrollBarPolicy;
+        this.scrollChaining = b.scrollChaining;
+        this.touchDragEnabled = b.touchDragEnabled;
+        this.pointerDragEnabled = b.pointerDragEnabled;
+        this.scrollOne = b.scrollOne;
+        this.snapAlignX = b.snapAlignX;
+        this.snapAlignY = b.snapAlignY;
+        this.snapIntervalX = b.snapIntervalX;
+        this.snapIntervalY = b.snapIntervalY;
+        this.snapPolicyX = b.snapPolicyX;
+        this.snapPolicyY = b.snapPolicyY;
+        this.inertiaModifierX = b.inertiaModifierX;
+        this.inertiaModifierY = b.inertiaModifierY;
+        this.geometryObservers = b.geometryObservers;
+    }
+
+    /// Returns a mutable copy of this specification.
+    private Builder toBuilder() {
+        var b = new Builder(child);
+        b.modifiers = modifiers;
+        b.horizontalController = horizontalController;
+        b.verticalController = verticalController;
+        b.fitWidth = fitWidth;
+        b.fitHeight = fitHeight;
+        b.behavior = behavior;
+        b.physics = physics;
+        b.scrollBarPolicy = scrollBarPolicy;
+        b.scrollChaining = scrollChaining;
+        b.touchDragEnabled = touchDragEnabled;
+        b.pointerDragEnabled = pointerDragEnabled;
+        b.scrollOne = scrollOne;
+        b.snapAlignX = snapAlignX;
+        b.snapAlignY = snapAlignY;
+        b.snapIntervalX = snapIntervalX;
+        b.snapIntervalY = snapIntervalY;
+        b.snapPolicyX = snapPolicyX;
+        b.snapPolicyY = snapPolicyY;
+        b.inertiaModifierX = inertiaModifierX;
+        b.inertiaModifierY = inertiaModifierY;
+        b.geometryObservers = geometryObservers;
+        return b;
     }
 
     /// Creates a vertical scroll view fitting its child to the viewport width.
     public static ScrollView vertical(WidgetSpec child) {
-        return new ScrollView(WidgetModifiers.EMPTY, child, null, null, true, false,
-                null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, List.of());
+        var b = new Builder(child);
+        b.fitWidth = true;
+        b.fitHeight = false;
+        return b.build();
     }
 
     /// Creates a vertical scroll view attached to {@code controller}.
@@ -136,9 +201,10 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
 
     /// Creates a horizontal scroll view fitting its child to the viewport height.
     public static ScrollView horizontal(WidgetSpec child) {
-        return new ScrollView(WidgetModifiers.EMPTY, child, null, null, false, true,
-                null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, List.of());
+        var b = new Builder(child);
+        b.fitWidth = false;
+        b.fitHeight = true;
+        return b.build();
     }
 
     /// Creates a horizontal scroll view attached to {@code controller}.
@@ -148,9 +214,10 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
 
     /// Creates a two-axis scroll view without axis fitting.
     public static ScrollView both(WidgetSpec child) {
-        return new ScrollView(WidgetModifiers.EMPTY, child, null, null, false, false,
-                null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, List.of());
+        var b = new Builder(child);
+        b.fitWidth = false;
+        b.fitHeight = false;
+        return b.build();
     }
 
     /// Creates a two-axis scroll view attached to horizontal and vertical controllers.
@@ -160,164 +227,145 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
                 .verticalController(Objects.requireNonNull(vertical, "vertical"));
     }
 
+    /// Returns a copy with updated widget modifiers.
     @Override
     protected ScrollView withModifiers(WidgetModifiers next) {
-        return new ScrollView(next, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.modifiers = next;
+        return b.build();
     }
 
     /// Returns a copy binding a horizontal {@link ScrollController}.
     public ScrollView horizontalController(@Nullable ScrollController controller) {
-        return new ScrollView(modifiers, child, controller, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.horizontalController = controller;
+        return b.build();
     }
 
     /// Returns a copy binding a vertical {@link ScrollController}.
     public ScrollView verticalController(@Nullable ScrollController controller) {
-        return new ScrollView(modifiers, child, horizontalController, controller, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.verticalController = controller;
+        return b.build();
     }
 
     /// Returns a copy controlling fit-width behavior.
     public ScrollView fitWidth(boolean enabled) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, enabled, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.fitWidth = enabled;
+        return b.build();
     }
 
     /// Returns a copy controlling fit-height behavior.
     public ScrollView fitHeight(boolean enabled) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, enabled,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.fitHeight = enabled;
+        return b.build();
     }
 
     /// Returns a copy setting {@link ScrollBehavior}.
     public ScrollView behavior(ScrollBehavior value) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                Objects.requireNonNull(value, "behavior"), physics, scrollBarPolicy, scrollChaining,
-                touchDragEnabled, pointerDragEnabled, scrollOne, snapAlignX, snapAlignY, snapIntervalX,
-                snapIntervalY, snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.behavior = Objects.requireNonNull(value, "behavior");
+        return b.build();
     }
 
     /// Returns a copy setting {@link ScrollPhysics}.
     public ScrollView physics(ScrollPhysics value) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, Objects.requireNonNull(value, "physics"), scrollBarPolicy, scrollChaining,
-                touchDragEnabled, pointerDragEnabled, scrollOne, snapAlignX, snapAlignY, snapIntervalX,
-                snapIntervalY, snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.physics = Objects.requireNonNull(value, "physics");
+        return b.build();
     }
 
     /// Returns a copy setting {@link ScrollBarPolicy}.
     public ScrollView scrollBarPolicy(ScrollBarPolicy policy) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, Objects.requireNonNull(policy, "policy"), scrollChaining,
-                touchDragEnabled, pointerDragEnabled, scrollOne, snapAlignX, snapAlignY, snapIntervalX,
-                snapIntervalY, snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.scrollBarPolicy = Objects.requireNonNull(policy, "policy");
+        return b.build();
     }
 
     /// Returns a copy toggling scroll chaining to parent viewports.
     public ScrollView scrollChaining(boolean enabled) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, enabled, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.scrollChaining = enabled;
+        return b.build();
     }
 
     /// Returns a copy toggling touch drag scrolling.
     public ScrollView touchDragEnabled(boolean enabled) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, enabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.touchDragEnabled = enabled;
+        return b.build();
     }
 
     /// Returns a copy toggling mouse/pointer drag scrolling.
     public ScrollView pointerDragEnabled(boolean enabled) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, enabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.pointerDragEnabled = enabled;
+        return b.build();
     }
 
     /// Returns a copy controlling single-step snapping.
     public ScrollView scrollOne(boolean enabled) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                enabled, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.scrollOne = enabled;
+        return b.build();
     }
 
     /// Returns a copy setting horizontal snap alignment.
     public ScrollView snapAlignX(ScrollSnapAlign align) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, Objects.requireNonNull(align, "align"), snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.snapAlignX = Objects.requireNonNull(align, "align");
+        return b.build();
     }
 
     /// Returns a copy setting vertical snap alignment.
     public ScrollView snapAlignY(ScrollSnapAlign align) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, Objects.requireNonNull(align, "align"), snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.snapAlignY = Objects.requireNonNull(align, "align");
+        return b.build();
     }
 
     /// Returns a copy setting horizontal snap interval.
     public ScrollView snapIntervalX(float interval) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, interval, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.snapIntervalX = interval;
+        return b.build();
     }
 
     /// Returns a copy setting vertical snap interval.
     public ScrollView snapIntervalY(float interval) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, interval,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.snapIntervalY = interval;
+        return b.build();
     }
 
     /// Returns a copy setting the horizontal snap policy.
     public ScrollView snapPolicyX(@Nullable ScrollSnapPolicy policy) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                policy, snapPolicyY, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.snapPolicyX = policy;
+        return b.build();
     }
 
     /// Returns a copy setting the vertical snap policy.
     public ScrollView snapPolicyY(@Nullable ScrollSnapPolicy policy) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, policy, inertiaModifierX, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.snapPolicyY = policy;
+        return b.build();
     }
 
     /// Returns a copy setting the horizontal inertia modifier.
     public ScrollView inertiaModifierX(@Nullable InertiaModifier modifier) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, modifier, inertiaModifierY, geometryObservers);
+        var b = toBuilder();
+        b.inertiaModifierX = modifier;
+        return b.build();
     }
 
     /// Returns a copy setting the vertical inertia modifier.
     public ScrollView inertiaModifierY(@Nullable InertiaModifier modifier) {
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, modifier, geometryObservers);
+        var b = toBuilder();
+        b.inertiaModifierY = modifier;
+        return b.build();
     }
 
     /// Returns a copy registering a deduplicated scroll-geometry observer.
@@ -325,12 +373,12 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
                                                  BiConsumer<T, T> onChange) {
         var next = new ArrayList<GeometryObserver<?>>(geometryObservers);
         next.add(new GeometryObserver<>(Objects.requireNonNull(transform), Objects.requireNonNull(onChange)));
-        return new ScrollView(modifiers, child, horizontalController, verticalController, fitWidth, fitHeight,
-                behavior, physics, scrollBarPolicy, scrollChaining, touchDragEnabled, pointerDragEnabled,
-                scrollOne, snapAlignX, snapAlignY, snapIntervalX, snapIntervalY,
-                snapPolicyX, snapPolicyY, inertiaModifierX, inertiaModifierY, List.copyOf(next));
+        var b = toBuilder();
+        b.geometryObservers = List.copyOf(next);
+        return b.build();
     }
 
+    /// Creates a new widget with the configured settings.
     @Override
     protected Widget createWidget() {
         var view = ScrollViewWidget.of(child.materialize());
