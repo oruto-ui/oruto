@@ -13,6 +13,8 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.PopoverPlacement;
+import org.glavo.oruto.widgets.TeachingTip;
+import org.glavo.oruto.widgets.TeachingTipController;
 import org.glavo.oruto.widgets.TeachingTipWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,29 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Tests {@link TeachingTipWidget} edge flipping, light-dismiss modes, and platform action ordering.
 @NotNullByDefault
 final class TeachingTipTest {
+    /// Visibility follows the controller before mount and across post-commit changes until detachment.
+    @Test void tracksMountedController() {
+        var controller = new TeachingTipController();
+        controller.open();
+        var tip = (TeachingTipWidget) TeachingTip.of(controller, "Help", "Details").materialize();
+        assertTrue(tip.isOpen());
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(400, 300), 1f, Color.WHITE);
+            ui.mount(tip, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
+            ui.commitFrame(0);
+            assertTrue(controller.isAttached());
+            controller.close();
+            ui.commitFrame(1);
+            assertFalse(tip.isOpen());
+            controller.toggle();
+            ui.commitFrame(2);
+            assertTrue(tip.isOpen());
+        }
+        assertFalse(controller.isAttached());
+        controller.close();
+        assertTrue(tip.isOpen());
+    }
+
     /// Bottom-edge target flips to TOP placement; lightDismiss=false keeps tip open on outside press.
     @Test void flipsPlacementAndRespectsLightDismiss() {
         var anchor = BoxWidget.create().fixedSize(80f, 30f);

@@ -144,6 +144,19 @@ public final class TeachingTipWidget extends ContainerWidget {
         return buttonBar == null ? List.of() : buttonBar.orderedButtons();
     }
 
+    /// Applies pre-mount visibility immediately and observes subsequent changes after commit.
+    void bindController(TeachingTipController controller) {
+        if (controller.isOpen()) open();
+        attachMountEffect(scope -> {
+            var generation = controller.attach(this);
+            scope.onDispose(() -> controller.detach(this, generation));
+            postEffect(() -> {
+                if (controller.isOpenSignal().get()) open();
+                else close();
+            });
+        });
+    }
+
     /// Displays the tip.
     public void open() {
         checkMutation();

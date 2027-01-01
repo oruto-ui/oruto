@@ -3,7 +3,6 @@ package org.glavo.oruto.widgets;
 import java.util.Objects;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
-import org.glavo.oruto.core.spec.BooleanProp;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -106,26 +105,7 @@ public final class TeachingTip extends AbstractWidgetSpec<TeachingTip> {
         if (lightDismiss != null) tip.lightDismiss(lightDismiss);
         if (actionLabel != null && actionCallback != null) tip.actionButton(actionLabel, actionCallback);
         if (closeLabel != null) tip.closeButton(closeLabel);
-        if (controller != null) {
-            var ctrl = controller;
-            BooleanProp.bind(ctrl.isOpenSignal()).apply(tip, want -> {
-                if (!tip.isMounted()) {
-                    if (want && !tip.isOpen()) tip.open();
-                    else if (!want && tip.isOpen()) tip.close();
-                    return;
-                }
-                var guard = tip.mountGuard();
-                tip.runtime().scheduleAfterCommit(() -> {
-                    if (!guard.isAlive()) return;
-                    if (want && !tip.isOpen()) tip.open();
-                    else if (!want && tip.isOpen()) tip.close();
-                });
-            });
-            tip.attachMountEffect(scope -> {
-                var mountId = ctrl.attach(tip);
-                scope.onDispose(() -> ctrl.detach(tip, mountId));
-            });
-        }
+        if (controller != null) tip.bindController(controller);
         return tip;
     }
 }
