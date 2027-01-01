@@ -178,6 +178,7 @@ public final class ListDetailPaneWidget extends ContainerWidget {
 
     /// Registers before nested panes attach so the innermost handler runs first.
     @Override protected void onMount() {
+    super.onMount();
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session != null && handleBack) unsubscribe = session.pushBackHandler(() -> {
             if (dual.peek() || !showingDetail.peek()) return false;

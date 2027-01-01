@@ -89,6 +89,7 @@ public final class ScrollViewWidget extends ContainerWidget implements Scrollabl
 
     /// Attaches both axes before layout.
     @Override protected void onMount() {
+    super.onMount();
         horizontalPosition.mount(runtime(), v -> scrollX = v);
         verticalPosition.mount(runtime(), v -> scrollY = v);
         if (saveableKey != null) {

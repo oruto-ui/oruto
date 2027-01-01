@@ -121,8 +121,11 @@ public final class DialogWidget extends Component {
 
     /// Overrides the dialog card corner radius, or passes a negative value to use the theme default.
     public DialogWidget surfaceCornerRadius(float radius) {
-        checkBeforeMount();
-        surfaceCornerRadius = radius;
+        checkMutation();
+        if (Float.compare(surfaceCornerRadius, radius) != 0) {
+            surfaceCornerRadius = radius;
+            markDirty(org.glavo.oruto.core.DirtyDomain.PAINT);
+        }
         return this;
     }
 

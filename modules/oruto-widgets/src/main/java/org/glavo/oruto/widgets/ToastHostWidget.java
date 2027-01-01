@@ -86,7 +86,8 @@ public final class ToastHostWidget extends ContainerWidget {
 
         @Override public boolean isOverlay() { return true; }
         @Override public int overlayPriority() { return 1; }
-        @Override protected void onMount() { watchLayout(index::get); }
+        @Override protected void onMount() {
+    super.onMount(); watchLayout(index::get); }
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = limits.maxWidth(), h = limits.maxHeight();
             boolean vertical = environment().get(Environment.WRITING_MODE).isVertical();
@@ -175,6 +176,7 @@ public final class ToastHostWidget extends ContainerWidget {
         }
 
         @Override protected void onMount() {
+    super.onMount();
             remainingNanos = entry.request().durationMillis() * 1_000_000L;
             if (remainingNanos > 0) arm();
         }

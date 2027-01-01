@@ -162,6 +162,7 @@ public final class VirtualTreeTableWidget<T> extends Component {
 
         /// Refreshes the prefix when a row moves or the theme changes.
         @Override protected void onMount() {
+    super.onMount();
             watchLayout(row::get);
             if (showTreeGuides) watchPaint(() -> Theme.from(environment()));
         }

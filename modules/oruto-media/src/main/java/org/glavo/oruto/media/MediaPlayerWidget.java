@@ -109,7 +109,8 @@ public final class MediaPlayerWidget extends ContainerWidget {
     }
 
     /// Updates the preferred size when stream metadata becomes available.
-    @Override protected void onMount() { watchLayout(player().videoSize()::get); }
+    @Override protected void onMount() {
+    super.onMount(); watchLayout(player().videoSize()::get); }
 
     /// Status is painted above software frames without intercepting user input.
     @NotNullByDefault
@@ -125,6 +126,7 @@ public final class MediaPlayerWidget extends ContainerWidget {
 
         /// Redraws only for state and diagnostic changes.
         @Override protected void onMount() {
+    super.onMount();
             watchPaint(controls.player().state()::get);
             watchPaint(controls.player().error()::get);
         }

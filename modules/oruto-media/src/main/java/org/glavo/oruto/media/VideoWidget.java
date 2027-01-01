@@ -160,6 +160,7 @@ public final class VideoWidget extends Widget implements OverlayPainter {
 
     /// Coalesces frame notifications and watches metadata separately from playback state.
     @Override protected void onMount() {
+    super.onMount();
         var ui = environment().get(Environment.UI_EXECUTOR);
         var mount = mountId();
         var pending = new AtomicBoolean();

@@ -127,6 +127,7 @@ public final class BreakpointSwitchWidget<K> extends ContainerWidget {
 
     /// Selects the first branch before child attachment.
     @Override protected void onMount() {
+    super.onMount();
         scheduled = false;
         if (contextual) {
             observe(fallbackWidth(), fallbackHeight());

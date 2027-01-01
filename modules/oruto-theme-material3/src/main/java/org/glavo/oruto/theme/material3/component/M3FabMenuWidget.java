@@ -152,17 +152,75 @@ public final class M3FabMenuWidget extends ContainerWidget {
         return toggleFab;
     }
 
+    /// Restores focus when the menu collapses.
+    private final org.glavo.oruto.widgets.OverlayFocusRestorer focusRestorer =
+            new org.glavo.oruto.widgets.OverlayFocusRestorer();
+    /// Active LIFO Back handler registration while expanded.
+    private @Nullable Runnable backUnsubscribe;
+
+    /// Registers a Back handler while expanded and keeps it synchronized with {@link #expanded}.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        postEffect(() -> {
+            boolean open = expanded.get();
+            if (showScrim) {
+                focusScope(open
+                        ? new org.glavo.oruto.core.focus.FocusScopeConfig(true, 0)
+                        : org.glavo.oruto.core.focus.FocusScopeConfig.DEFAULT);
+            }
+            if (open) {
+                registerBack();
+            } else {
+                unregisterBack();
+            }
+        });
+    }
+
+    /// Cleans up any registered Back handler and focus snapshot on unmount.
+    @Override
+    protected void onUnmount() {
+        unregisterBack();
+        focusRestorer.clear();
+        super.onUnmount();
+    }
+
+    /// Registers a LIFO Back dismissal handler with the enclosing window host session.
+    private void registerBack() {
+        if (backUnsubscribe != null || !isMounted()) return;
+        @Nullable var session = environment().get(org.glavo.oruto.core.host.WindowHostSession.CURRENT);
+        if (session != null) {
+            backUnsubscribe = session.pushBackHandler(() -> {
+                if (!isExpanded()) return false;
+                collapse(true);
+                return true;
+            });
+        }
+    }
+
+    /// Unregisters the active Back handler, if any.
+    private void unregisterBack() {
+        if (backUnsubscribe != null) {
+            backUnsubscribe.run();
+            backUnsubscribe = null;
+        }
+    }
+
     /// Expands the menu and moves keyboard focus onto the first enabled item when triggered via keyboard.
     public void expand(boolean focusFirstItem) {
         if (isExpanded()) return;
+        if (isMounted()) focusRestorer.capture(this);
         focusFirstOnOpen = focusFirstItem;
         onExpandedChange.accept(true);
-        if (!isExpanded()) focusFirstOnOpen = false;
+        if (!isExpanded()) {
+            focusFirstOnOpen = false;
+            focusRestorer.clear();
+        }
         toggleFab.markDirty(DirtyDomain.PAINT);
         toggleFab.markDirty(DirtyDomain.SEMANTICS);
     }
 
-    /// Collapses the menu and optionally restores focus to the toggle FAB.
+    /// Collapses the menu and optionally restores focus to the previously focused widget or toggle FAB.
     public void collapse(boolean restoreFocus) {
         if (!isExpanded()) return;
         focusFirstOnOpen = false;
@@ -170,8 +228,14 @@ public final class M3FabMenuWidget extends ContainerWidget {
         activeButtons.clear();
         toggleFab.markDirty(DirtyDomain.PAINT);
         toggleFab.markDirty(DirtyDomain.SEMANTICS);
-        if (restoreFocus && toggleFab.isMounted()) {
-            focusManager().requestFocus(new FocusTarget(toggleFab), FocusOrigin.KEYBOARD);
+        if (restoreFocus && isMounted()) {
+            if (focusRestorer.hasSavedFocus()) {
+                focusRestorer.restoreAfterCommit(this, () -> !isExpanded());
+            } else if (toggleFab.isMounted()) {
+                focusManager().requestFocus(new FocusTarget(toggleFab), FocusOrigin.KEYBOARD);
+            }
+        } else {
+            focusRestorer.clear();
         }
     }
 

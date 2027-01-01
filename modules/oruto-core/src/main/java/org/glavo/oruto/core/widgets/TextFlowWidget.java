@@ -246,6 +246,7 @@ public final class TextFlowWidget extends ContainerWidget {
 
     @Override
     protected void onMount() {
+    super.onMount();
         if (itemsSignal != null) {
             watchLayoutChange(() -> {
                 var next = itemsSignal.get();

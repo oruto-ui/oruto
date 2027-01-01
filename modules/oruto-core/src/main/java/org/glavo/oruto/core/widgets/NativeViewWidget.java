@@ -44,6 +44,7 @@ public final class NativeViewWidget extends Widget {
 
     /// Attaches only when a compatible container exists.
     @Override protected void onMount() {
+    super.onMount();
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session == null) return;
         @Nullable var provider = session.nativeViews();

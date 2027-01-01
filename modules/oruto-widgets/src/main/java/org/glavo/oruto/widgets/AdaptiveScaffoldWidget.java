@@ -263,6 +263,7 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
 
     /// Nested detail and inspector handlers register after the shell.
     @Override protected void onMount() {
+    super.onMount();
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session != null) unsubscribe = session.pushBackHandler(() ->
                 drawer != null && drawer.isMounted() && drawer.close());

@@ -155,6 +155,13 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
         interactions.hover(this, inside);
     }
 
+    /// Invalidates semantic flags when the reactive selection signal updates.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        watchSemantics(mountScope(), () -> selected.get().get());
+    }
+
     /// Exposes `LIST_ITEM` semantic role.
     @Override
     public SemanticRole semanticRole() { return SemanticRole.LIST_ITEM; }

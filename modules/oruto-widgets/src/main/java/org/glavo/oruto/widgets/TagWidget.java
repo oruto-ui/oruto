@@ -91,8 +91,11 @@ public final class TagWidget extends FormControl<TagWidget> {
 
     @Override protected void onMount() {
         super.onMount();
-        // Selection can add a leading checkmark to the skin's preferred size.
-        if (selected != null) watchLayout(selected::get);
+        // Selection can add a leading checkmark to the skin's preferred size and toggles CHECKED semantics.
+        if (selected != null) {
+            watchLayout(selected::get);
+            watchSemantics(mountScope(), selected::get);
+        }
     }
     @Override public boolean hasDynamicHitGeometry() { return false; }
     @Override public SemanticRole semanticRole() {

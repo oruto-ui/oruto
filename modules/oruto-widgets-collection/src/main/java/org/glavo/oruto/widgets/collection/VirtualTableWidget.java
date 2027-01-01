@@ -551,6 +551,7 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
 
     /// Tracks input changes and active theme updates without reordering during scrolling.
     @Override protected void onMount() {
+    super.onMount();
         horizontalPosition.mount(runtime(), v -> x = Math.max(0, v));
         verticalPosition.mount(runtime(), v -> y = Math.max(0, v));
         watchLayout(() -> {
@@ -697,6 +698,7 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
 
         /// Tracks selection membership changes to update semantics without forcing layout.
         @Override protected void onMount() {
+    super.onMount();
             boolean[] last = {selected.peek()};
             watchPaintChange(() -> {
                 boolean next = selected.get();

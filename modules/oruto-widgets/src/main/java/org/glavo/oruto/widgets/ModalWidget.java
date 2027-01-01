@@ -187,6 +187,7 @@ public final class ModalWidget extends Component {
     @Override protected void onUnmount() {
         active = null;
         focusRestorer.clear();
+        super.onUnmount();
     }
 
     /// Keeps the content hit area separate from the backdrop.

@@ -311,6 +311,7 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
     @Override public @Nullable SemanticRole semanticRole() { return isOpen() ? SemanticRole.TOOLTIP : null; }
 
     @Override protected void onMount() {
+    super.onMount();
         runtime().inputDispatcher().onTransientDismiss(mountScope(), () -> {
             if (!isRich() && !persistent) dismiss();
         });

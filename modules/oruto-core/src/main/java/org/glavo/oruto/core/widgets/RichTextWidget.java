@@ -109,6 +109,7 @@ public final class RichTextWidget extends TextBlock {
     }
 
     @Override protected void onMount() {
+    super.onMount();
         if (binding != null) watchLayoutChange(() -> update(binding.get()));
     }
 

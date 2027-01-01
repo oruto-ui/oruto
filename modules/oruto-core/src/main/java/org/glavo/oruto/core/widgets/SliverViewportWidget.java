@@ -694,6 +694,7 @@ public final class SliverViewportWidget extends ContainerWidget
     }
 
     @Override protected void onMount() {
+    super.onMount();
         direction = SliverScrollDirection.IDLE;
         if (saveableKey != null) {
             @Nullable var registry = environment().get(Environment.SAVEABLE_STATE_REGISTRY);

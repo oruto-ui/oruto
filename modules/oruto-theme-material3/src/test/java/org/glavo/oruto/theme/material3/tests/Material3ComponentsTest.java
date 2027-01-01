@@ -266,12 +266,20 @@ final class Material3ComponentsTest {
         assertEquals(SemanticRole.BUTTON, fab.semanticRole());
         assertEquals(SemanticRole.BUTTON, extFab.semanticRole());
         assertEquals(SemanticRole.STATUS, snackbar.semanticRole());
-        assertEquals(SemanticRole.DIALOG, dialog.semanticRole());
-        assertEquals(SemanticFlag.MODAL.mask(), dialog.semanticFlags(null));
+        assertNotEquals(SemanticRole.DIALOG, dialog.semanticRole(),
+                "Outer M3DialogWidget must not duplicate the inner ModalWidget DIALOG role");
 
         var root = ColumnWidget.create().gap(8f).children(card, item, fab, extFab, snackbar, dialog);
         try (var platform = HeadlessTestPlatform.create(new Size(640, 720), 1f, Color.WHITE)) {
             platform.mount(root, env().with(Environment.REDUCED_MOTION, true));
+            try (var ignored = platform.runtime().semanticsBus().subscribe(_ -> {})) {
+                platform.runtime().requestCommit(org.glavo.oruto.core.DirtyDomain.SEMANTICS);
+                platform.commit();
+                var dialogNodes = platform.runtime().semanticsBus().nodes().stream()
+                        .filter(n -> n.role() == SemanticRole.DIALOG).toList();
+                assertEquals(1, dialogNodes.size(), "Exactly one DIALOG semantic node must exist when open");
+                assertTrue(dialogNodes.getFirst().hasFlag(SemanticFlag.MODAL));
+            }
             assertEquals(0, platform.runtime().activeTickers());
             platform.advanceTime(Duration.ofMillis(200));
             assertTrue(dismissed.peek());

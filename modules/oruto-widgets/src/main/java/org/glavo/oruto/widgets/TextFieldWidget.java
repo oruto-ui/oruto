@@ -202,6 +202,7 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     }
 
     @Override protected void onMount() {
+    super.onMount();
         watchLayout(this::theme);
     }
 

@@ -641,6 +641,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
             {
                 children(pane);
                 hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+                focusScope(new FocusScopeConfig(true, 0));
                 style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Color.TRANSPARENT)));
             }
             @Override

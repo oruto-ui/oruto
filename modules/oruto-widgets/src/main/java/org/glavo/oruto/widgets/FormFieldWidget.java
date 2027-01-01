@@ -67,7 +67,8 @@ public final class FormFieldWidget extends Component {
         private final Supplier<String> text;
 
         AccessibleCaption(Supplier<String> text) { this.text = text; }
-        @Override protected void onMount() { watchLayout(text::get); }
+        @Override protected void onMount() {
+    super.onMount(); watchLayout(text::get); }
         @Override public SemanticRole semanticRole() { return SemanticRole.TEXT; }
         @Override public String semanticName() { return text.get(); }
     }

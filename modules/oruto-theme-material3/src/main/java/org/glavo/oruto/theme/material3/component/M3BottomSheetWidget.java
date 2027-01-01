@@ -115,30 +115,20 @@ public final class M3BottomSheetWidget extends ContainerWidget {
         return lastViewportHeight <= 0f ? 0f : sheet.currentHeight() / lastViewportHeight;
     }
 
-    /// Exposes `DIALOG` role when modal and open.
-    @Override
-    public SemanticRole semanticRole() {
-        return mode == Mode.MODAL ? SemanticRole.DIALOG : SemanticRole.REGION;
-    }
-
-    /// Marks modal sheets with `MODAL` semantics while visible.
-    @Override
-    public int semanticFlags(@Nullable PartId part) {
-        return mode == Mode.MODAL && sheet.isOpen() ? SemanticFlag.MODAL.mask() : 0;
-    }
-
-    /// Elevates open modal sheets above standard content.
+    /// Elevates open modal sheets above standard content (inner SheetWidget provides DIALOG/MODAL semantics).
     @Override
     public boolean isOverlay() {
         return mode == Mode.MODAL && sheet.isOverlay();
     }
 
-    /// Applies the active MD3 extraLarge surface corner token once mounted outside layout.
+    /// Tracks the active MD3 extraLarge surface corner token reactively while mounted.
     @Override
     protected void onMount() {
         super.onMount();
-        float radius = Material3Tokens.from(environment()).shapes().extraLarge();
-        sheet.surfaceCornerRadius(radius);
+        postEffect(() -> {
+            float radius = Material3Tokens.from(environment()).shapes().extraLarge();
+            sheet.surfaceCornerRadius(radius);
+        });
     }
 
     @Override

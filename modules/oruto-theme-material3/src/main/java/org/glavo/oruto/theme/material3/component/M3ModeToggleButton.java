@@ -64,6 +64,7 @@ final class M3ModeToggleButton extends Widget implements OverlayPainter {
 
     /// Updates the glyph whenever the picker mode changes.
     @Override protected void onMount() {
+    super.onMount();
         watchPaint(showKeyboard::getAsBoolean);
     }
 

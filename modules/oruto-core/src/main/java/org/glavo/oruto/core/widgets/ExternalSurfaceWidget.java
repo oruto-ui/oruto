@@ -35,6 +35,7 @@ public class ExternalSurfaceWidget extends Widget implements PrimaryPainter {
 
     /// Coalesces notifications into one pending UI invalidation.
     @Override protected void onMount() {
+    super.onMount();
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session != null) remove = session.registerExternalSurface(channel);
         var ui = environment().get(Environment.UI_EXECUTOR);

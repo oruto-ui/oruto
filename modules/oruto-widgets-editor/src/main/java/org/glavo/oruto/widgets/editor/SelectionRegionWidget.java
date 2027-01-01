@@ -87,6 +87,7 @@ public final class SelectionRegionWidget extends ContainerWidget implements Over
     /// Observes palette switches while selected without forcing relayout.
     @Override
     protected void onMount() {
+    super.onMount();
         watchPaint(() -> Theme.from(environment()));
     }
 

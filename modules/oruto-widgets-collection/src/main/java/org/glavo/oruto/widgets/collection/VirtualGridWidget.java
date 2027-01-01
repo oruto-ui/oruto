@@ -118,6 +118,13 @@ public final class VirtualGridWidget<T> extends VirtualCells<T, VirtualGridWidge
         /// Creates a slot for a single key.
         Cell(Object id) { this.id = id; }
 
+        /// Tracks selection membership so assistive clients observe SELECTED updates.
+        @Override
+        protected void onMount() {
+            super.onMount();
+            watchSemantics(mountScope(), () -> selection.selectedKeys().get().contains(id));
+        }
+
         /// Exposes grid membership.
         @Override
         public SemanticRole semanticRole() { return SemanticRole.GRID_CELL; }

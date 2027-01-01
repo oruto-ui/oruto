@@ -492,6 +492,7 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
 
     @Override
     protected void onMount() {
+    super.onMount();
         verticalPosition.mount(runtime(), this::setOffset);
         if (saveableKey != null) {
             @Nullable var registry = environment().get(Environment.SAVEABLE_STATE_REGISTRY);

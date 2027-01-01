@@ -111,6 +111,7 @@ public final class PopoverWidget extends ContainerWidget {
     }
 
     @Override protected void onMount() {
+    super.onMount();
         watchLayout(visible::get);
         var mount = mountGuard();
         mountScope().effect(() -> {

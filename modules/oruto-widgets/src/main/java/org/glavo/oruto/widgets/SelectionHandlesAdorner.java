@@ -157,6 +157,7 @@ public final class SelectionHandlesAdorner {
 
         @Override
         protected void onMount() {
+    super.onMount();
             watchLayout(geometry::get);
         }
 

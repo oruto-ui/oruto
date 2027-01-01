@@ -126,6 +126,7 @@ public final class SVGWidget extends Widget implements PrimaryPainter {
     /// Subscribes to document, color, and theme changes cleanly without idle wakeups.
     @Override
     protected void onMount() {
+    super.onMount();
         watchLayout(documentSignal::get);
         watchPaint(() -> {
             colorRevision.get();

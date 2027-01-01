@@ -105,17 +105,7 @@ public final class M3DialogWidget extends Component {
         return delegate != null && delegate.close();
     }
 
-    /// Exposes `DIALOG` overlay semantics.
-    @Override
-    public SemanticRole semanticRole() { return SemanticRole.DIALOG; }
-
-    /// Marks the dialog modal while open.
-    @Override
-    public int semanticFlags(@Nullable PartId part) {
-        return open.peek() ? SemanticFlag.MODAL.mask() : 0;
-    }
-
-    /// Identifies this widget as a modal overlay when open.
+    /// Identifies this widget as a modal overlay when open (inner ModalWidget exposes DIALOG/MODAL semantics).
     @Override
     public boolean isOverlay() { return open.peek(); }
 
@@ -139,11 +129,12 @@ public final class M3DialogWidget extends Component {
             if (!next) onDismiss.run();
         }, title, content);
         dialog.actions(confirmLabel, cancelLabel);
-        dialog.surfaceCornerRadius(Material3Tokens.from(environment()).shapes().extraLarge());
         dialog.confirmRole(confirmRole);
         dialog.onCloseRequest(allowClose);
         if (onConfirm != null) dialog.onConfirm(onConfirm);
         delegate = dialog;
+        postEffect(() -> dialog.surfaceCornerRadius(
+                Material3Tokens.from(environment()).shapes().extraLarge()));
         return dialog;
     }
 }

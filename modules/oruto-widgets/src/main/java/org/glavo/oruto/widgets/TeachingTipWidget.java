@@ -58,6 +58,10 @@ public final class TeachingTipWidget extends ContainerWidget {
     private @Nullable BoxWidget card;
     /// Optional platform-ordered button bar backing primary/cancel actions.
     private @Nullable ButtonBarWidget buttonBar;
+    /// Restores focus to the triggering element when closed.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
+    /// Active LIFO Back dismissal handler while open.
+    private @Nullable Runnable backUnsubscribe;
 
     /// Creates a closed teaching tip.
     public TeachingTipWidget() {
@@ -126,6 +130,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Configures an optional primary action button.
     public TeachingTipWidget actionButton(String label, Runnable action) {
+        checkMutation();
         actionLabel = Objects.requireNonNull(label, "label");
         actionCallback = Objects.requireNonNull(action, "action");
         rebuildCard();
@@ -134,6 +139,7 @@ public final class TeachingTipWidget extends ContainerWidget {
 
     /// Configures an optional close/cancel button.
     public TeachingTipWidget closeButton(String label) {
+        checkMutation();
         closeLabel = Objects.requireNonNull(label, "label");
         rebuildCard();
         return this;
@@ -157,24 +163,78 @@ public final class TeachingTipWidget extends ContainerWidget {
         });
     }
 
-    /// Displays the tip.
+    /// Displays the tip, captures focus for restoration, and registers a Back dismissal handler.
     public void open() {
         checkMutation();
         if (!open.peek()) {
+            if (isMounted()) focusRestorer.capture(this);
             rebuildCard();
             open.set(true);
+            registerBack();
             markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.SEMANTICS);
             markDirty(DirtyDomain.PAINT);
         }
     }
 
-    /// Dismisses the tip.
+    /// Dismisses the tip, unregisters Back dismissal, and restores focus if it was open.
     public void close() {
         checkMutation();
         if (open.peek()) {
+            unregisterBack();
             open.set(false);
+            if (isMounted()) focusRestorer.restoreAfterCommit(this, () -> !open.peek());
             markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.SEMANTICS);
             markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Exposes dialog semantics with the tip title as accessible name.
+    @Override
+    public org.glavo.oruto.core.semantics.SemanticRole semanticRole() {
+        return org.glavo.oruto.core.semantics.SemanticRole.DIALOG;
+    }
+
+    /// Exposes the tip title as its accessible name.
+    @Override
+    public String semanticName() {
+        return title.isEmpty() ? super.semanticName() : title;
+    }
+
+    /// Registers Back handler if already open when mounted.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        if (open.peek()) registerBack();
+    }
+
+    /// Releases Back handler and focus snapshot on unmount.
+    @Override
+    protected void onUnmount() {
+        unregisterBack();
+        focusRestorer.clear();
+        super.onUnmount();
+    }
+
+    /// Registers a LIFO Back dismissal handler with the enclosing window host session.
+    private void registerBack() {
+        if (backUnsubscribe != null || !isMounted()) return;
+        @Nullable var session = environment().get(org.glavo.oruto.core.host.WindowHostSession.CURRENT);
+        if (session != null) {
+            backUnsubscribe = session.pushBackHandler(() -> {
+                if (!open.peek()) return false;
+                close();
+                return true;
+            });
+        }
+    }
+
+    /// Removes the previously registered Back handler, if any.
+    private void unregisterBack() {
+        if (backUnsubscribe != null) {
+            backUnsubscribe.run();
+            backUnsubscribe = null;
         }
     }
 

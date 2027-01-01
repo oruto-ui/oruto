@@ -394,6 +394,7 @@ public final class SheetWidget extends ContainerWidget {
                 if (!guard.isAlive()) return;
                 updateBarrierPolicy();
                 syncBackRegistration();
+                markDirty(DirtyDomain.SEMANTICS);
                 if (shouldAnimate) {
                     rebuildAnchors();
                     dragState.animateTo(nextStop);

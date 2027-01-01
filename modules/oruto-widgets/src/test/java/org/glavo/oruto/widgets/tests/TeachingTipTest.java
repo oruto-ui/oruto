@@ -110,4 +110,27 @@ final class TeachingTipTest {
             assertEquals(ActionRole.PRIMARY, tip.orderedButtons().getLast().role());
         }
     }
+
+    /// Opening and closing TeachingTip exposes DIALOG semantics and restores prior focus.
+    @Test void focusRestoresOnCloseAndExposesDialogSemantics() {
+        var trigger = org.glavo.oruto.core.control.Button.of("Trigger", () -> {});
+        var tip = new TeachingTipWidget().title("Onboarding").closeButton("Got it");
+        var root = org.glavo.oruto.core.widgets.StackWidget.create().children(trigger, tip);
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(400f, 300f), 1f, Color.WHITE);
+            ui.mount(new EnvironmentProvider(
+                    Environment.empty().with(TextWidget.FONTS, TestFonts.chain()),
+                    root));
+            ui.commitFrame(0L);
+            ui.focusManager().requestFocus(new org.glavo.oruto.core.focus.FocusTarget(trigger),
+                    org.glavo.oruto.core.focus.FocusOrigin.KEYBOARD);
+            tip.open();
+            ui.commitFrame(16_000_000L);
+            assertEquals(org.glavo.oruto.core.semantics.SemanticRole.DIALOG, tip.semanticRole());
+            assertEquals("Onboarding", tip.semanticName());
+            tip.close();
+            ui.commitFrame(32_000_000L);
+            assertSame(trigger, ui.focusManager().currentFocus().widget());
+        }
+    }
 }

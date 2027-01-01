@@ -130,6 +130,7 @@ public final class TextWidget extends TextBlock {
     /// Attaches exactly one tracked expression per live binding.
     @Override
     protected void onMount() {
+    super.onMount();
         if (supplier != null) watchLayoutChange(() -> {
             String next = Objects.requireNonNull(supplier.get());
             if (text.equals(next)) return false;

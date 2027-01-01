@@ -84,6 +84,11 @@ final class M3Destination extends Component implements HoverBoundary {
         this.moveFocus = moveFocus;
         semanticName(item.label());
         focusable(true);
+        onSemanticAction(org.glavo.oruto.core.semantics.SemanticAction.CLICK, (part, arg) -> {
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return false;
+            activate.run();
+            return true;
+        });
         onPointer(EventPhase.AT_TARGET, cx -> {
             if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
@@ -288,6 +293,7 @@ final class M3Destination extends Component implements HoverBoundary {
             super.onMount();
             indication = M3Indication.INSTANCE.attach(this, interactionSource);
             watchPaint(selected::get);
+            M3Destination.this.watchSemantics(mountScope(), selected::get);
         }
 
         @Override protected void onUnmount() {

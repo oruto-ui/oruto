@@ -280,6 +280,7 @@ public final class TransitionSwitchWidget<K, D extends @Nullable Object> extends
     /// Binds controller and task dispatchers and observes selector and task signals.
     @Override
     protected void onMount() {
+    super.onMount();
         activeController.attach(this);
         var dispatchers = environment().get(TaskDispatchers.KEY);
         if (dispatchers == null) {

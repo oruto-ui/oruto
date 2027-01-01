@@ -605,7 +605,8 @@ public final class DevToolsSession implements AutoCloseable {
         }
 
         /// Captures the UI dispatch service.
-        @Override protected void onMount() { reload.bindExecutor(environment().get(Environment.UI_EXECUTOR)); }
+        @Override protected void onMount() {
+    super.onMount(); reload.bindExecutor(environment().get(Environment.UI_EXECUTOR)); }
 
         /// The app and its non-interactive overlay share the stage, letterboxing simulated viewports.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
@@ -651,7 +652,8 @@ public final class DevToolsSession implements AutoCloseable {
         /// Leaves application hit testing unchanged.
         Layer() { hitTestPolicy(HitTestPolicy.PASSTHROUGH); }
         /// The ticker is removed automatically on collapse.
-        @Override protected void onMount() { runtime().addTicker(mountScope(), this); }
+        @Override protected void onMount() {
+    super.onMount(); runtime().addTicker(mountScope(), this); }
         /// Idle inspectors never request animation frames.
         @Override public boolean isActive() { return isDirtyFlashEnabled() && telemetry.flashing(); }
         /// Clear expired damage, including the last visible trace.

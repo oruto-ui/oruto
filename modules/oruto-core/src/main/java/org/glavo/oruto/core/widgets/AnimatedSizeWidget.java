@@ -120,6 +120,7 @@ public final class AnimatedSizeWidget extends ContainerWidget implements FrameTi
 
     /// Binds the UI ticker to this mount.
     @Override protected void onMount() {
+    super.onMount();
         runtime().addTicker(mountScope(), this);
     }
 

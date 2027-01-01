@@ -207,14 +207,10 @@ public final class M3SideSheetWidget extends Component {
         return mode;
     }
 
+    /// Elevates open modal side sheets (inner ModalWidget exposes DIALOG/MODAL semantics).
     @Override
     public SemanticRole semanticRole() {
-        return mode == Mode.MODAL ? SemanticRole.DIALOG : SemanticRole.REGION;
-    }
-
-    @Override
-    public int semanticFlags(@Nullable PartId part) {
-        return mode == Mode.MODAL && isOpen() ? SemanticFlag.MODAL.mask() : 0;
+        return mode == Mode.MODAL ? super.semanticRole() : SemanticRole.REGION;
     }
 
     @Override

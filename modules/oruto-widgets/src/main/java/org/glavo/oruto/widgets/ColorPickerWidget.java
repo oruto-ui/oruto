@@ -264,6 +264,7 @@ public final class ColorPickerWidget extends Component {
 
     /// Keeps HSV state and formatted text synchronized with external signal changes while mounted.
     @Override protected void onMount() {
+    super.onMount();
         mountScope().effect(() -> {
             Color incoming = source.get();
             if (!sameQuantized(incoming, lastCommitted)) {

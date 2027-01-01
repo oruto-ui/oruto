@@ -301,4 +301,24 @@ final class Material3ExpressiveComponentsTest {
             }
         }
     }
+
+    /// Expanding and collapsing M3FabMenuWidget restores focus to the prior target.
+    @Test void fabMenuRestoresFocusOnCollapse() {
+        var menu = (M3FabMenuWidget) M3FabMenu.of(
+                Text.of("+"), "Create",
+                List.of(M3FabMenuItem.of(StandardIcon.INFO, "Edit", () -> {}))).materialize();
+        var trigger = org.glavo.oruto.core.control.Button.of("Other", () -> {});
+        var root = FlexWidget.create(FlexDirection.ROW).children(trigger, menu);
+        try (var p = HeadlessTestPlatform.create(new Size(320f, 320f), 1f, Color.WHITE)) {
+            p.mount(root, env(Material3Theme.light()));
+            p.runtime().focusManager().requestFocus(
+                    new org.glavo.oruto.core.focus.FocusTarget(trigger),
+                    org.glavo.oruto.core.focus.FocusOrigin.KEYBOARD);
+            menu.expand(true);
+            p.commit();
+            menu.collapse(true);
+            p.commit();
+            assertSame(trigger, p.runtime().focusManager().currentFocus().widget());
+        }
+    }
 }

@@ -423,6 +423,9 @@ public final class RichDocumentEditorWidget
             if (readOnlySignal != null) readOnlySignal.get();
             return doc.revision() >= 0L;
         });
+        if (readOnlySignal != null) {
+            watchSemantics(mountScope(), readOnlySignal::get);
+        }
         watchPaintChange(() -> {
             controller.selection().get();
             controller.activeSearchMatchIndex().get();

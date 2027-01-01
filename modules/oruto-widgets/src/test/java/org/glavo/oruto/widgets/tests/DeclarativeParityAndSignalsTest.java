@@ -121,4 +121,25 @@ final class DeclarativeParityAndSignalsTest {
         invalid.set(true);
         assertTrue(invalid.get());
     }
+
+    @Test
+    void tagWidgetPublishesCheckedSemanticsUpdates() {
+        var selected = Signal.ofBoolean(false);
+        var tag = TagWidget.of("Filter").selectable(selected, selected::set);
+        try (var host = org.glavo.oruto.test.HeadlessTestPlatform.create(
+                new org.glavo.oruto.base.geometry.Size(200f, 80f), 1f, org.glavo.oruto.base.color.Color.WHITE)) {
+            host.mount(tag, org.glavo.oruto.core.environment.Environment.empty()
+                    .with(org.glavo.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain()));
+            var bus = host.runtime().semanticsBus();
+            try (var sub = bus.subscribe(_ -> {})) {
+                host.commit();
+                var before = java.util.Objects.requireNonNull(bus.node(tag, null));
+                assertEquals(0, before.flags() & org.glavo.oruto.core.semantics.SemanticFlag.CHECKED.mask());
+                selected.set(true);
+                host.commit();
+                var after = java.util.Objects.requireNonNull(bus.node(tag, null));
+                assertNotEquals(0, after.flags() & org.glavo.oruto.core.semantics.SemanticFlag.CHECKED.mask());
+            }
+        }
+    }
 }

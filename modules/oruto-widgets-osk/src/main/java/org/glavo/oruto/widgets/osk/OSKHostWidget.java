@@ -38,6 +38,8 @@ public final class OSKHostWidget extends ContainerWidget {
     private final OSKKeyboardWidget keyboard;
     /// Optional safe-area wrapper applied to the keyboard tray.
     private final SafeAreaWidget safeTray;
+    /// Hibernates the keyboard tray subtree when hidden.
+    private final org.glavo.oruto.core.widgets.ActivityWidget trayActivity;
     /// Whether the bottom keyboard tray is currently displayed.
     private final BooleanSignal visible = Signal.ofBoolean(false);
     /// Active trigger policy controlling automatic opening.
@@ -68,7 +70,12 @@ public final class OSKHostWidget extends ContainerWidget {
         this.content = Objects.requireNonNull(content);
         this.keyboard = new OSKKeyboardWidget(this::activeClient).onDismiss(this::hide);
         this.safeTray = SafeAreaWidget.of(keyboard).left(false).top(false).right(false).bottom(true);
-        children(content, safeTray);
+        this.trayActivity = org.glavo.oruto.core.widgets.ActivityWidget.of(
+                org.glavo.oruto.base.reactive.Signal.computed(() -> visible.get()
+                        ? org.glavo.oruto.core.widgets.ActivityMode.VISIBLE
+                        : org.glavo.oruto.core.widgets.ActivityMode.HIDDEN),
+                safeTray);
+        children(content, trayActivity);
         onFocusIn(this::handleFocusIn);
         onFocusOut(this::handleFocusOut);
         onNavigation(EventPhase.CAPTURING, this::handleNavigation);
@@ -81,6 +88,7 @@ public final class OSKHostWidget extends ContainerWidget {
 
     /// Sets the automatic display policy.
     public OSKHostWidget triggerPolicy(OSKTriggerPolicy policy) {
+        checkMutation();
         this.triggerPolicy = Objects.requireNonNull(policy);
         return this;
     }
@@ -99,12 +107,14 @@ public final class OSKHostWidget extends ContainerWidget {
 
     /// Installs pluggable pure-Java input method engines (first engine is active initially).
     public OSKHostWidget inputMethods(List<OSKInputMethodEngine> engines) {
+        checkMutation();
         keyboard.inputMethods(engines);
         return this;
     }
 
     /// Overrides the mapping from {@link IMEInputMode} to {@link OSKLayout}.
     public OSKHostWidget layoutResolver(Function<IMEInputMode, OSKLayout> resolver) {
+        checkMutation();
         this.layoutResolver = Objects.requireNonNull(resolver);
         return this;
     }
@@ -156,6 +166,7 @@ public final class OSKHostWidget extends ContainerWidget {
 
     /// Tracks visibility changes for layout invalidation.
     @Override protected void onMount() {
+        super.onMount();
         watchLayout(visible::get);
         if (visible.peek()) {
             registerBackHandler();
@@ -294,8 +305,8 @@ public final class OSKHostWidget extends ContainerWidget {
         if (!visible.peek()) {
             var contentMetrics = cx.layout(content, limits);
             cx.place(content, 0f, 0f);
-            cx.layout(safeTray, BoxConstraints.tightFor(0f, 0f));
-            cx.place(safeTray, 0f, contentMetrics.height());
+            cx.layout(trayActivity, BoxConstraints.tightFor(0f, 0f));
+            cx.place(trayActivity, 0f, contentMetrics.height());
             var size = limits.constrain(new Size(contentMetrics.width(), contentMetrics.height()));
             return LayoutMetrics.of(size.width(), size.height());
         }
@@ -303,7 +314,7 @@ public final class OSKHostWidget extends ContainerWidget {
         var trayConstraints = boundedWidth
                 ? new BoxConstraints(width, width, 0f, maxTrayHeight)
                 : BoxConstraints.loose(new Size(Float.POSITIVE_INFINITY, maxTrayHeight));
-        var trayMetrics = cx.layout(safeTray, trayConstraints);
+        var trayMetrics = cx.layout(trayActivity, trayConstraints);
         float contentMaxHeight = boundedHeight
                 ? Math.max(0f, height - trayMetrics.height())
                 : Float.POSITIVE_INFINITY;
@@ -313,7 +324,7 @@ public final class OSKHostWidget extends ContainerWidget {
         float finalWidth = boundedWidth ? width : Math.max(contentMetrics.width(), trayMetrics.width());
         float finalHeight = boundedHeight ? height : contentMetrics.height() + trayMetrics.height();
         cx.place(content, 0f, 0f);
-        cx.place(safeTray, 0f, Math.max(0f, finalHeight - trayMetrics.height()));
+        cx.place(trayActivity, 0f, Math.max(0f, finalHeight - trayMetrics.height()));
         return LayoutMetrics.of(finalWidth, finalHeight);
     }
 }

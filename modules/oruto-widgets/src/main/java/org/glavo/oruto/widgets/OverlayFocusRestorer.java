@@ -37,6 +37,11 @@ public final class OverlayFocusRestorer {
                 focus.isFocusVisible());
     }
 
+    /// Returns whether a prior focus target is currently captured.
+    public boolean hasSavedFocus() {
+        return saved != null;
+    }
+
     /// Returns the saved generation for a contextual popup handoff.
     @Nullable SavedFocus snapshot() {
         return saved;

@@ -199,17 +199,27 @@ public final class M3SearchViewWidget<T> extends ContainerWidget {
         return editor;
     }
 
-    /// Dismisses the search view and restores focus to {@code anchorBar}.
+    /// Restores prior focus when the search view dismisses.
+    private final org.glavo.oruto.widgets.OverlayFocusRestorer focusRestorer =
+            new org.glavo.oruto.widgets.OverlayFocusRestorer();
+    /// Active LIFO Back handler registration while active.
+    private @Nullable Runnable backUnsubscribe;
+
+    /// Dismisses the search view and restores prior focus (falling back to {@code anchorBar}).
     public void dismiss() {
         if (!isActive()) return;
         highlightedIndex.set(-1);
         onActiveChange.accept(false);
-        if (anchorBar.isMounted()) {
-            runtime().scheduleAfterCommit(() -> {
-                if (anchorBar.isMounted()) {
-                    focusManager().requestFocus(new FocusTarget(anchorBar), FocusOrigin.KEYBOARD);
-                }
-            });
+        if (isMounted()) {
+            if (focusRestorer.hasSavedFocus()) {
+                focusRestorer.restoreAfterCommit(this, () -> !isActive());
+            } else if (anchorBar.isMounted()) {
+                runtime().scheduleAfterCommit(() -> {
+                    if (anchorBar.isMounted()) {
+                        focusManager().requestFocus(new FocusTarget(anchorBar), FocusOrigin.KEYBOARD);
+                    }
+                });
+            }
         }
     }
 
@@ -234,10 +244,46 @@ public final class M3SearchViewWidget<T> extends ContainerWidget {
         return 3;
     }
 
-    /// Clears the highlighted suggestion when the query changes.
+    /// Clears the highlighted suggestion when the query changes and manages focus/Back while active.
     @Override protected void onMount() {
         super.onMount();
         postWatch(query, (_, _) -> highlightedIndex.set(-1));
+        mountScope().effect(() -> {
+            if (active.get()) {
+                if (!focusRestorer.hasSavedFocus()) focusRestorer.capture(this);
+                registerBack();
+            } else {
+                unregisterBack();
+            }
+        });
+    }
+
+    /// Releases Back handler and focus snapshot on unmount.
+    @Override protected void onUnmount() {
+        unregisterBack();
+        focusRestorer.clear();
+        super.onUnmount();
+    }
+
+    /// Registers a LIFO Back handler with the enclosing window host session.
+    private void registerBack() {
+        if (backUnsubscribe != null || !isMounted()) return;
+        @Nullable var session = environment().get(org.glavo.oruto.core.host.WindowHostSession.CURRENT);
+        if (session != null) {
+            backUnsubscribe = session.pushBackHandler(() -> {
+                if (!isActive()) return false;
+                dismiss();
+                return true;
+            });
+        }
+    }
+
+    /// Unregisters the active Back handler, if any.
+    private void unregisterBack() {
+        if (backUnsubscribe != null) {
+            backUnsubscribe.run();
+            backUnsubscribe = null;
+        }
     }
 
     /// Builds the active search view overlay (docked card or full-screen modal).

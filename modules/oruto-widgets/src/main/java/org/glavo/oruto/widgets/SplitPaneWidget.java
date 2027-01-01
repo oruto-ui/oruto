@@ -98,6 +98,7 @@ public final class SplitPaneWidget extends ContainerWidget {
     }
 
     @Override protected void onMount() {
+    super.onMount();
         var ratio = controlled;
         if (ratio == null) return;
         watchLayout(() -> {

@@ -239,6 +239,7 @@ public final class InspectorPaneWidget extends ContainerWidget {
 
     /// A docked inspector never intercepts Back.
     @Override protected void onMount() {
+    super.onMount();
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session != null && handleBack) unsubscribe = session.pushBackHandler(() -> {
             if (docked.peek() || !open.peek()) return false;

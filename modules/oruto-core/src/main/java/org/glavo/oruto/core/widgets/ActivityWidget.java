@@ -190,6 +190,7 @@ public final class ActivityWidget extends ContainerWidget implements ActivityMod
     /// Subscribes to the reactive mode or visibility source on this activity's unpaused mount scope.
     @Override
     protected void onMount() {
+    super.onMount();
         if (modeSignal != null) {
             mountScope().effect(() -> applyMode(Objects.requireNonNull(modeSignal.get(), "mode")));
         } else if (visibleSignal != null) {
