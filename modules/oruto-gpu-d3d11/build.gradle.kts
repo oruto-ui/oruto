@@ -21,7 +21,7 @@ exportInternalsToTests("org.glavo.oruto.gpu.d3d11/org.glavo.oruto.gpu.d3d11.inte
 useModularMainJarInTests()
 
 tasks.test {
-    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi")
+    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi,org.glavo.oruto.gpu.d3d11.tests")
     jvmArgumentProviders.add(objects.newInstance<MongolianFontArgumentProvider>().apply {
         font.fileProvider(mongolianFont.elements.map { it.single().asFile })
     })
