@@ -155,7 +155,7 @@ public final class ThemeScope extends AbstractWidgetSpec<ThemeScope> {
         @Override
         protected void onMount() {
             super.onMount();
-            mountScope().effect(() -> {
+            postEffect(() -> {
                 @Nullable Theme bound = cachedBoundTheme;
                 if (bound == null) return;
                 // Read through Theme.from on the overlaid env to track dynamic theme updates.
@@ -168,12 +168,7 @@ public final class ThemeScope extends AbstractWidgetSpec<ThemeScope> {
                 var nextPrimary = active.palette().focusRing();
                 var nextSecondary = active.palette().canvas();
                 if (!nextPrimary.equals(lastFocusPrimary) || !nextSecondary.equals(lastFocusSecondary)) {
-                    var guard = mountGuard();
-                    runtime().scheduleAfterCommit(() -> {
-                        if (guard.isAlive()) {
-                            refreshChildEnvironment();
-                        }
-                    });
+                    refreshChildEnvironment();
                 }
             });
         }
