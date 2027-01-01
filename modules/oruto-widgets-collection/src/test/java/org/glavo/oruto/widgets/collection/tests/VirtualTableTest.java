@@ -584,4 +584,23 @@ final class VirtualTableTest {
             }
         }
     }
+
+    /// Disabling an enclosing ancestor prevents inline editing and keyboard/pointer interaction on VirtualTableWidget.
+    @Test void ancestorDisabledBlocksEditing() {
+        var rows = Signal.of(List.of(new Item("r0", "G0", 1, "Note")));
+        var columns = List.of(
+                new TableColumn<Item>("id", "ID", 120, 80, 200, true, null,
+                        (item, idx) -> TextWidget.bind(() -> item.get().id()).fonts(TestFonts.chain())),
+                new TableColumn<Item>("note", "Note", 180, 80, 260, true, null,
+                        (item, idx) -> TextWidget.bind(() -> item.get().note()).fonts(TestFonts.chain()))
+                        .withEditor(ctx -> TextFieldWidget.of(ctx.rowValue().note())));
+        var table = new VirtualTableWidget<>(rows, Item::id, columns);
+        var wrapper = org.glavo.oruto.core.widgets.BoxWidget.create().child(table);
+        wrapper.disabled(true);
+        try (var host = HeadlessTestPlatform.create(new Size(320, 160), 1f, Color.WHITE)) {
+            host.mount(wrapper);
+            assertFalse(table.startEditing("r0", "note"));
+            assertNull(table.editingCell());
+        }
+    }
 }

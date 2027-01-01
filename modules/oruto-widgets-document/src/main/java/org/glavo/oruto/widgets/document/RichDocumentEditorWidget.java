@@ -92,7 +92,9 @@ public final class RichDocumentEditorWidget
                 control.requestFocus();
                 return true;
             }
-            if (action == SemanticAction.SET_TEXT && argument instanceof String s && !control.isReadOnly()) {
+            if (action == SemanticAction.SET_TEXT && argument instanceof String s
+                    && !control.isReadOnly()
+                    && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(control)) {
                 control.controller.session().replaceDocument(RichDocument.ofPlainText(s));
                 return true;
             }
@@ -460,7 +462,7 @@ public final class RichDocumentEditorWidget
     }
 
     @Override public boolean acceptsEdits() {
-        return isMounted() && !isReadOnly() && !isDisabled();
+        return isMounted() && !isReadOnly() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
     }
 
     @Override public boolean hasPreedit() {
@@ -593,7 +595,7 @@ public final class RichDocumentEditorWidget
         if (hasPreedit()) return;
         if (hasEditorFocus()) resetCaretBlink();
         if (ev.modifiersMask() == 0 || (ev.modifiersMask() & ~KeyEvent.SHIFT) == 0) {
-            if (ev.text() != null && !ev.text().isEmpty() && !isReadOnly()) {
+            if (ev.text() != null && !ev.text().isEmpty() && !isEditingBlocked()) {
                 char ch = ev.text().charAt(0);
                 if (ch >= 0x20 && ch != 0x7F) {
                     navigator.resetPreferredInline();
@@ -755,7 +757,7 @@ public final class RichDocumentEditorWidget
                 requestFocus();
                 resetCaretBlink();
                 @Nullable var divider = hits.hitTestTableDivider(lx, ly);
-                if (divider != null && !isReadOnly()) {
+                if (divider != null && !isEditingBlocked()) {
                     activeColumnResize = divider;
                     cx.preventDefault();
                     return;
@@ -795,7 +797,7 @@ public final class RichDocumentEditorWidget
                 if (activeColumnResize != null) {
                     var resize = activeColumnResize;
                     activeColumnResize = null;
-                    if (!isReadOnly() && !resize.liveWeights.equals(resize.initialWeights)) {
+                    if (!isEditingBlocked() && !resize.liveWeights.equals(resize.initialWeights)) {
                         controller.session().apply(tx -> tx.setColumnWeights(resize.tablePath, resize.liveWeights));
                     }
                     cx.preventDefault();
@@ -888,9 +890,14 @@ public final class RichDocumentEditorWidget
         schedulePartialPaint();
     }
 
+    /// Returns true when user mutations are blocked by read-only mode or a disabled state/ancestor.
+    private boolean isEditingBlocked() {
+        return isReadOnly() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
+    }
+
     /// Toggles a task list item's checkbox when clicked directly on its marker box.
     private boolean tryToggleTaskCheckbox(float lx, float ly) {
-        if (isReadOnly()) return false;
+        if (isEditingBlocked()) return false;
         @Nullable var task = hits.hitTaskCheckbox(lx, ly);
         if (task == null) return false;
         controller.session().apply(tx -> tx.toggleTaskChecked(task.blockPath()));
@@ -909,25 +916,26 @@ public final class RichDocumentEditorWidget
     /// Dispatches formatting, clipboard, find, and undo/redo shortcuts.
     boolean handleShortcut(PhysicalKey key, boolean shift) {
         var session = controller.session();
+        boolean blocked = isEditingBlocked();
         return switch (key) {
-            case B -> !isReadOnly() && applyAndReturn(() -> session.toggleBold());
-            case I -> !isReadOnly() && applyAndReturn(() -> session.toggleItalic());
-            case U -> !isReadOnly() && applyAndReturn(() -> session.toggleUnderline());
-            case E -> !isReadOnly() && applyAndReturn(() -> session.toggleCode());
-            case BACKSLASH -> !isReadOnly() && applyAndReturn(() -> session.apply(DocumentTransaction::clearMarks));
+            case B -> !blocked && applyAndReturn(() -> session.toggleBold());
+            case I -> !blocked && applyAndReturn(() -> session.toggleItalic());
+            case U -> !blocked && applyAndReturn(() -> session.toggleUnderline());
+            case E -> !blocked && applyAndReturn(() -> session.toggleCode());
+            case BACKSLASH -> !blocked && applyAndReturn(() -> session.apply(DocumentTransaction::clearMarks));
             case X -> {
-                if (isReadOnly()) yield false;
+                if (blocked) yield false;
                 if (shift) yield applyAndReturn(() -> session.toggleStrikethrough());
                 yield cutToClipboard();
             }
-            case Z -> !isReadOnly() && (shift ? session.undoStack().redo() : session.undoStack().undo());
-            case Y -> !isReadOnly() && session.undoStack().redo();
+            case Z -> !blocked && (shift ? session.undoStack().redo() : session.undoStack().undo());
+            case Y -> !blocked && session.undoStack().redo();
             case A -> {
                 session.selectAll();
                 yield true;
             }
             case C -> copyToClipboard();
-            case V -> !isReadOnly() && pasteFromClipboard(shift);
+            case V -> !blocked && pasteFromClipboard(shift);
             case F -> {
                 controller.openFind();
                 yield true;
@@ -944,7 +952,7 @@ public final class RichDocumentEditorWidget
 
     /// Handles Enter / Shift+Enter.
     void handleEnter(boolean softBreak) {
-        if (isReadOnly()) return;
+        if (isEditingBlocked()) return;
         navigator.resetPreferredInline();
         if (softBreak) controller.session().insertSoftBreak();
         else controller.session().splitBlock();
@@ -953,7 +961,7 @@ public final class RichDocumentEditorWidget
 
     /// Handles Backspace/Delete with requested granularity.
     void handleDelete(boolean forward, EditGranularity granularity) {
-        if (isReadOnly()) return;
+        if (isEditingBlocked()) return;
         navigator.resetPreferredInline();
         if (forward) controller.session().deleteForward(granularity);
         else controller.session().deleteBackward(granularity);
@@ -992,7 +1000,7 @@ public final class RichDocumentEditorWidget
 
     /// Cuts the active selection to the host clipboard and removes it from the document.
     boolean cutToClipboard() {
-        if (isReadOnly()) return false;
+        if (isEditingBlocked()) return false;
         boolean copied = copyToClipboard();
         if (copied) {
             controller.session().deleteSelection();
@@ -1002,14 +1010,14 @@ public final class RichDocumentEditorWidget
 
     /// Pastes rich HTML, optional PNG image, or plain text from the host clipboard.
     boolean pasteFromClipboard(boolean plainTextOnly) {
-        if (isReadOnly() || !environment().containsLocal(Environment.CLIPBOARD)) return false;
+        if (isEditingBlocked() || !environment().containsLocal(Environment.CLIPBOARD)) return false;
         var future = environment().get(Environment.CLIPBOARD).readAsync();
         if (future.isDone()) {
             return applyClipboardData(future.getNow(DataTransfer.empty()), plainTextOnly);
         }
         var guard = mountGuard();
         future.thenAcceptAsync(data -> {
-            if (guard.isAlive() && !isReadOnly()) {
+            if (guard.isAlive() && !isEditingBlocked()) {
                 applyClipboardData(data, plainTextOnly);
             }
         }, environment().get(Environment.UI_EXECUTOR));

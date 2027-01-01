@@ -166,7 +166,7 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
 
     /// Reports whether pull gestures are currently enabled.
     private boolean isEffectivelyEnabled() {
-        return !isDisabled() && (enabledSignal == null || enabledSignal.peek());
+        return !SkinDrawing.isEffectivelyDisabled(this) && (enabledSignal == null || enabledSignal.peek());
     }
 
     /// Resting indicator offset in dp while refreshing.

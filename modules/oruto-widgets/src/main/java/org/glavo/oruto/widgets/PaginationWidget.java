@@ -212,7 +212,7 @@ public final class PaginationWidget extends ContainerWidget {
 
     /// Navigates to {@code page}, clamped to {@code [1, totalPages()]}.
     public void goToPage(int page) {
-        if (isDisabled()) return;
+        if (SkinDrawing.isEffectivelyDisabled(this)) return;
         int target = Math.clamp(page, 1, totalPages());
         if (target == currentPage()) return;
         if (localPage != null) localPage.set(target);
@@ -353,7 +353,8 @@ public final class PaginationWidget extends ContainerWidget {
 
     /// Handles Left/Right (mirrored in RTL), Home, and End keyboard paging.
     private void handleArrowNavigation(RoutedEventContext<KeyEvent> cx) {
-        if (cx.isDefaultPrevented() || cx.event().action() != KeyAction.DOWN || isDisabled()) return;
+        if (cx.isDefaultPrevented() || cx.event().action() != KeyAction.DOWN
+                || SkinDrawing.isEffectivelyDisabled(this)) return;
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         PhysicalKey key = cx.event().physicalKey();
         if (key == PhysicalKey.HOME) {
@@ -386,7 +387,7 @@ public final class PaginationWidget extends ContainerWidget {
     /// Focuses the first enabled button inside this pagination bar (for testing and keyboard access).
     void focusFirstButton() {
         for (var btn : navButtons) {
-            if (!btn.isDisabled() && btn.isMounted()) {
+            if (!SkinDrawing.isEffectivelyDisabled(btn) && btn.isMounted()) {
                 focusManager().requestFocus(new FocusTarget(btn), FocusOrigin.KEYBOARD);
                 return;
             }

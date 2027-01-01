@@ -52,9 +52,11 @@ public final class TextAreaWidget extends Component implements FormInputContaine
         editor.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
         style(s -> s.borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().fieldRadius()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get()
+                        || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)
                         ? palette().surfaceSubtle() : palette().surface()))
-                .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
+                .bind(StyleKey.FOREGROUND, () -> org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)
+                        ? palette().textDisabled() : palette().textPrimary())
                 .bind(StyleKey.BORDER_COLOR, () -> invalid.get() ? palette().negative() : palette().border())
                 .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BORDER_COLOR,
                         () -> invalid.get() ? palette().negative() : palette().borderStrong()))
@@ -63,7 +65,9 @@ public final class TextAreaWidget extends Component implements FormInputContaine
                 .pseudo(PseudoState.DISABLED, d -> d.borderWidth(1).bind(StyleKey.BORDER_COLOR,
                         () -> palette().borderSubtle())));
         onPointer(EventPhase.AT_TARGET, cx -> {
-            if (cx.event().action() == PointerAction.DOWN && !isDisabled() && cx.event().button() <= 1) {
+            if (cx.event().action() == PointerAction.DOWN
+                    && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)
+                    && cx.event().button() <= 1) {
                 focusManager().requestFocus(new FocusTarget(editor), FocusOrigin.POINTER);
                 cx.preventDefault();
             }

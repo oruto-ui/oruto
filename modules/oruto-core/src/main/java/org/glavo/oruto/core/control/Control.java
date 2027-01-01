@@ -197,7 +197,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         if (interactionSource != null && interactionTracker != null) {
             boolean partDisabled = part != null && (isPartDisabled(part)
                     || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
-            interactionTracker.onHover(interactionSource, part, entered, !isDisabled() && !partDisabled);
+            interactionTracker.onHover(interactionSource, part, entered, !disabledForParts() && !partDisabled);
         }
         super.notifyHoverInteraction(part, entered);
     }
@@ -241,7 +241,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Reports whether the active layered {@link InputMap} claims {@code ShortcutOverrideEvent} for {@code event}.
     public final boolean claimsInputMapOverride(KeyEvent event) {
-        if (isDisabled() || !shouldConsultInputMap(event)) return false;
+        if (disabledForParts() || !shouldConsultInputMap(event)) return false;
         int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
         var preset = effectiveKeymapPreset();
         return InputMap.claimsShortcutOverride(
@@ -623,9 +623,10 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         @Nullable PartId part = cx.targetPartId();
         boolean partDisabled = part != null && (isPartDisabled(part)
                 || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
-        if ((!isDisabled() && !partDisabled) || cx.event().action() == PointerAction.CANCEL) {
+        boolean effectivelyDisabled = disabledForParts();
+        if ((!effectivelyDisabled && !partDisabled) || cx.event().action() == PointerAction.CANCEL) {
             if (interactionSource != null && interactionTracker != null) {
-                interactionTracker.onPointer(self(), interactionSource, cx, !isDisabled() && !partDisabled);
+                interactionTracker.onPointer(self(), interactionSource, cx, !effectivelyDisabled && !partDisabled);
             }
             skin().onPointer(self(), cx);
             behavior.pointer(self(), cx);
@@ -640,7 +641,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         @Nullable PartId part = cx.targetPartId();
         boolean partDisabled = part != null && (isPartDisabled(part)
                 || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
-        if (isDisabled() || partDisabled) return;
+        if (disabledForParts() || partDisabled) return;
         if (shouldConsultInputMap(cx.event())) {
             int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
             var preset = effectiveKeymapPreset();
@@ -657,7 +658,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         checkMutation();
         boolean partDisabled = part != null && (isPartDisabled(part)
                 || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
-        return isMounted() && !isDisabled() && !partDisabled && behavior.perform(self(), part, action, argument);
+        return isMounted() && !disabledForParts() && !partDisabled && behavior.perform(self(), part, action, argument);
     }
 
     /// Cancels open interactions owned by this control when the whole control becomes disabled.

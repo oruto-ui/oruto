@@ -126,7 +126,7 @@ public final class ModalWidget extends Component {
     /// Requests presentation.
     public void open() {
         checkMutation();
-        if (!isDisabled() && !isOpen()) change.accept(true);
+        if (!SkinDrawing.isEffectivelyDisabled(this) && !isOpen()) change.accept(true);
     }
 
     /// Requests dismissal unless vetoed.

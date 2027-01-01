@@ -385,7 +385,7 @@ public final class M3ToolbarWidget extends ContainerWidget {
     /// Collects mounted, enabled, focusable descendants in active visual order.
     private static void collectFocusable(Widget node, List<Widget> out) {
         for (var child : node.activeChildren()) {
-            if (!child.isMounted() || child.isDisabled()) continue;
+            if (!child.isMounted() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(child)) continue;
             if (child.isFocusable() && child.isTabStop(null)) {
                 out.add(child);
             } else {

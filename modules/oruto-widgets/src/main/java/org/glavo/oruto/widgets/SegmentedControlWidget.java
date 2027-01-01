@@ -22,7 +22,7 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class SegmentedControlWidget<T> extends FormControl<SegmentedControlWidget<T>>
         implements org.glavo.oruto.core.focus.FocusEditable {
     @Override public boolean supportsEditMode(@Nullable PartId part) {
-        if (isDisabled()) return false;
+        if (SkinDrawing.isEffectivelyDisabled(this)) return false;
         int enabled = 0;
         for (var option : options) {
             if (!option.disabled() && ++enabled > 1) return true;

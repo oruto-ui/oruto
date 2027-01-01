@@ -178,7 +178,7 @@ public final class DialogWidget extends Component {
     /// Requests presentation.
     public void open() {
         checkMutation();
-        if (!isDisabled() && !isOpen()) change.accept(true);
+        if (!SkinDrawing.isEffectivelyDisabled(this) && !isOpen()) change.accept(true);
     }
 
     /// Requests dismissal after consulting the veto callback.

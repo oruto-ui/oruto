@@ -228,7 +228,7 @@ public final class TagInputWidget extends Component {
 
     /// Returns whether edits are currently permitted.
     private boolean canEdit() {
-        return !readOnly && !isDisabled();
+        return !readOnly && !SkinDrawing.isEffectivelyDisabled(this);
     }
 
     /// Updates the inline editor placeholder when empty.
@@ -460,7 +460,8 @@ public final class TagInputWidget extends Component {
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(fieldFrame.environment()).metrics().fieldRadius()))
                 .bind(StyleKey.BACKGROUND, () -> {
                     var p = Theme.from(fieldFrame.environment()).palette();
-                    return Brush.solid(readOnly || isDisabled() ? p.surfaceSubtle() : p.surface());
+                    return Brush.solid(readOnly || SkinDrawing.isEffectivelyDisabled(this)
+                            ? p.surfaceSubtle() : p.surface());
                 })
                 .bind(StyleKey.BORDER_COLOR, () -> {
                     var p = Theme.from(fieldFrame.environment()).palette();

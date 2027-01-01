@@ -201,10 +201,7 @@ public final class DocumentRulerWidget
 
     /// Returns true when this ruler or any ancestor widget is disabled.
     private boolean isEffectivelyDisabled() {
-        for (@Nullable Widget w = this; w != null; w = w.parent()) {
-            if (w.isDisabled()) return true;
-        }
-        return false;
+        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
     }
 
     /// Handles clicking to add tab stops and dragging indent/tab handles.

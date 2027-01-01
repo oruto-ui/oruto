@@ -206,7 +206,7 @@ public final class Fluent2ContentDialogWidget extends Component {
     /// Opens the dialog if closed.
     public void open() {
         checkMutation();
-        if (!isDisabled() && !isOpen()) onOpenChange.accept(true);
+        if (!org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this) && !isOpen()) onOpenChange.accept(true);
     }
 
     /// Attempts to close the dialog respecting {@link #allowClose}.

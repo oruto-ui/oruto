@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class ComboBoxWidget<T> extends PopupChoice<ComboBoxWidget<T>>
         implements org.glavo.oruto.core.focus.FocusEditable {
     @Override public boolean supportsEditMode(@Nullable org.glavo.oruto.core.control.PartId part) {
-        return part == null && !isDisabled() && !options.isEmpty();
+        return part == null && !SkinDrawing.isEffectivelyDisabled(this) && !options.isEmpty();
     }
 
     @Override public EditModeTrigger editModeTrigger(@Nullable org.glavo.oruto.core.control.PartId part) {

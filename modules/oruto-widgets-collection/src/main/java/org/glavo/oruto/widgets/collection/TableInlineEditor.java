@@ -127,7 +127,7 @@ final class TableInlineEditor<T> {
                          Map<Object, T> data, Consumer<Integer> scrollIntoView,
                          Consumer<Object> invalidateRow) {
         cellClicks.reset();
-        if (table.isDisabled()) return false;
+        if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(table)) return false;
         @Nullable Integer colIdx = layout.findIndex(columnId);
         if (colIdx == null || !layout.isVisibleAt(colIdx) || layout.column(colIdx).editor() == null) return false;
         int rowIdx = rowPositions.getOrDefault(rowKey, -1);

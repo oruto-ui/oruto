@@ -301,7 +301,7 @@ public final class ReorderableListWidget<T> extends ContainerWidget {
     private RowSlot<T> createRowSlot(Object key, T value, int index, int count, BooleanSignal dragging) {
         var slot = new RowSlot<>(this, key, value, index, dragging);
         WidgetDirective trigger = widget -> widget.onPointer(EventPhase.AT_TARGET, cx -> {
-            if (isDisabled()) return;
+            if (SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             if (e.action() == PointerAction.DOWN && e.button() <= 1 && dragFromIndex < 0) {
                 beginDrag(slot, widget, e);
@@ -510,7 +510,7 @@ public final class ReorderableListWidget<T> extends ContainerWidget {
             cx.stopPropagation();
             return;
         }
-        if ((e.modifiersMask() & KeyEvent.ALT) == 0 || isDisabled()) return;
+        if ((e.modifiersMask() & KeyEvent.ALT) == 0 || SkinDrawing.isEffectivelyDisabled(this)) return;
         boolean vertical = axis == ScrollAxis.VERTICAL;
         int delta = switch (e.physicalKey()) {
             case UP -> vertical ? -1 : 0;
@@ -533,7 +533,7 @@ public final class ReorderableListWidget<T> extends ContainerWidget {
 
     /// Requests a keyboard reorder from semantic custom actions.
     private void requestMove(RowSlot<T> slot, int delta) {
-        if (isDisabled()) return;
+        if (SkinDrawing.isEffectivelyDisabled(this)) return;
         int target = slot.index + delta;
         if (target < 0 || target >= slots.size()) return;
         pendingFocusKey = slot.key;
@@ -705,13 +705,13 @@ public final class ReorderableListWidget<T> extends ContainerWidget {
             boolean vertical = owner.axis == ScrollAxis.VERTICAL;
             if (index > 0) {
                 customSemanticAction(ACTION_MOVE_UP, vertical ? "Move up" : "Move left",
-                        () -> !owner.isDisabled(), () -> owner.requestMove(this, -1));
+                        () -> !SkinDrawing.isEffectivelyDisabled(owner), () -> owner.requestMove(this, -1));
             } else {
                 removeCustomSemanticAction(ACTION_MOVE_UP);
             }
             if (index < count - 1) {
                 customSemanticAction(ACTION_MOVE_DOWN, vertical ? "Move down" : "Move right",
-                        () -> !owner.isDisabled(), () -> owner.requestMove(this, 1));
+                        () -> !SkinDrawing.isEffectivelyDisabled(owner), () -> owner.requestMove(this, 1));
             } else {
                 removeCustomSemanticAction(ACTION_MOVE_DOWN);
             }

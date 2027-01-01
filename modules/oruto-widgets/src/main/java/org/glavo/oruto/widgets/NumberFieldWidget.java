@@ -23,7 +23,7 @@ import java.text.NumberFormat;
 @NotNullByDefault
 public final class NumberFieldWidget extends Component implements org.glavo.oruto.core.focus.FocusEditable {
     @Override public boolean supportsEditMode(@Nullable PartId part) {
-        return part == null && !isDisabled() && !locked.peek();
+        return part == null && !SkinDrawing.isEffectivelyDisabled(this) && !locked.peek();
     }
 
     @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
@@ -197,7 +197,7 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private void wheel(RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
         if (event.action() != PointerAction.SCROLL || event.scrollDeltaY() == 0f) return;
-        if (locked.peek() || isDisabled()) return;
+        if (locked.peek() || SkinDrawing.isEffectivelyDisabled(this)) return;
         if (wheelFocusPolicy == WheelFocusPolicy.STRONG_FOCUS
                 && (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) == 0) {
             return;
@@ -235,7 +235,7 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
 
     private void commit(int steps) {
         var editing = draft.peek();
-        if (editing == null && steps == 0 || locked.peek() || isDisabled()) return;
+        if (editing == null && steps == 0 || locked.peek() || SkinDrawing.isEffectivelyDisabled(this)) return;
         var number = BigDecimal.valueOf(value());
         if (editing != null) {
             var symbols = DecimalFormatSymbols.getInstance(environment().get(Environment.LOCALE));

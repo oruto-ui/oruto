@@ -258,7 +258,7 @@ public final class SplitPaneWidget extends ContainerWidget {
     private static final class Divider extends ThemedControl<Divider>
             implements org.glavo.oruto.core.focus.FocusEditable {
         @Override public boolean supportsEditMode(@Nullable PartId id) {
-            return !pane.isDisabled() && (id == null || id == part);
+            return !SkinDrawing.isEffectivelyDisabled(pane) && (id == null || id == part);
         }
 
         @Override public boolean handleEditStep(@Nullable PartId id, int delta) {

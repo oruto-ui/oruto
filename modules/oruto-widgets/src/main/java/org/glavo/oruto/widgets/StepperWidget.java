@@ -188,7 +188,8 @@ public final class StepperWidget extends ContainerWidget {
 
     /// Requests selecting {@code index}, ignoring disabled steps and out-of-range values.
     public void selectStep(int index) {
-        if (steps.isEmpty() || index < 0 || index >= steps.size() || isDisabled()) return;
+        if (steps.isEmpty() || index < 0 || index >= steps.size()
+                || SkinDrawing.isEffectivelyDisabled(this)) return;
         if (steps.get(index).state() == StepState.DISABLED) return;
         if (localStep != null) {
             localStep.set(index);
@@ -684,7 +685,8 @@ public final class StepperWidget extends ContainerWidget {
 
         /// Selects this step when jumping is permitted and the step is enabled.
         private void activate(FocusOrigin origin) {
-            if (item.state() == StepState.DISABLED || !owner.allowStepJump || owner.isDisabled()) return;
+            if (item.state() == StepState.DISABLED || !owner.allowStepJump
+                    || SkinDrawing.isEffectivelyDisabled(owner)) return;
             if (origin == FocusOrigin.KEYBOARD) owner.pendingFocusIndex = index;
             owner.selectStep(index);
         }

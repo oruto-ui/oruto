@@ -270,10 +270,7 @@ public final class DatePickerWidget extends Component implements org.glavo.oruto
 
     /// Whether this picker or any ancestor is disabled.
     boolean isEffectivelyDisabled() {
-        for (@Nullable Widget w = this; w != null; w = w.parent()) {
-            if (w.isDisabled()) return true;
-        }
-        return false;
+        return SkinDrawing.isEffectivelyDisabled(this);
     }
 
     /// Formats the active selection for display inside the trigger.

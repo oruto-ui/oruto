@@ -49,13 +49,14 @@ final class VirtualTableInteraction {
             var down = Objects.requireNonNull(rowModel.touchBodyDown());
             table.runtime().inputDispatcher().releasePointerCapture(id);
             rowModel.releaseBody(id, table);
-            if (!table.isDisabled() && Math.hypot(e.x() - down.x(), e.y() - down.y()) <= 8
+            if (!org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(table)
+                    && Math.hypot(e.x() - down.x(), e.y() - down.y()) <= 8
                     && bodyClick(table, rowKey, column, down, columnLayout, rowModel, inlineEditor)) {
                 cx.preventDefault();
             }
             return;
         }
-        if (table.isDisabled()) return;
+        if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(table)) return;
         var frame = Objects.requireNonNull(table.runtime().lastHitTestSnapshot());
         var bounds = Objects.requireNonNull(frame.entry(table, null)).worldBounds();
         float logicalX = cx.logicalX(), vx = logicalX - bounds.x(), vy = cx.logicalY() - bounds.y();
@@ -124,7 +125,7 @@ final class VirtualTableInteraction {
                              TableColumnLayout<T> columnLayout, TableSelectionModel<T> rowModel,
                              TableHeaderSection<T> headerSection, TableInlineEditor<T> inlineEditor) {
         var e = cx.event();
-        if (e.action() == KeyAction.UP || table.isDisabled()) return;
+        if (e.action() == KeyAction.UP || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(table)) return;
         if (e.physicalKey() == PhysicalKey.ESCAPE && headerSection.isReordering()) {
             headerSection.cancelReorder();
             cx.preventDefault();

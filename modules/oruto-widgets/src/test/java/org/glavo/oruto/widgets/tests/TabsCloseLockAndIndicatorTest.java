@@ -85,4 +85,20 @@ final class TabsCloseLockAndIndicatorTest {
             assertEquals(0, ui.activeTickers());
         }
     }
+
+    /// Disabling an enclosing ancestor suppresses edit-mode support on TabsWidget.
+    @Test void ancestorDisabledSuppressesEditMode() {
+        var selected = Signal.of("a");
+        var tabs = TabsWidget.controlled(List.of(
+                TabItem.of("a", "First", () -> BoxWidget.create()),
+                TabItem.of("b", "Second", () -> BoxWidget.create())), selected, selected::set);
+        var wrapper = BoxWidget.create().child(tabs);
+        wrapper.disabled(true);
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(300f, 100f), 1f, Color.WHITE);
+            ui.mount(wrapper);
+            ui.commitFrame(0L);
+            assertFalse(tabs.supportsEditMode(null));
+        }
+    }
 }

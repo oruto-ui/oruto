@@ -192,4 +192,20 @@ final class ButtonMatrixInteractionTest {
         assertEquals(ButtonMatrixSelectionMode.SINGLE, w2.selectionMode());
         assertTrue(w1.popoverPreview());
     }
+
+    /// Disabling an enclosing ancestor blocks programmatic/semantic activation in ButtonMatrixWidget.
+    @Test
+    void ancestorDisabledBlocksMatrixActions() {
+        var hits = new ArrayList<String>();
+        var matrix = ButtonMatrixWidget.of(
+                ButtonMatrixRow.of(ButtonMatrixCell.of("a", "A"))).onActivate(hits::add);
+        var wrapper = org.glavo.oruto.core.widgets.BoxWidget.create().child(matrix);
+        wrapper.disabled(true);
+        try (var h = HeadlessTestPlatform.create(new Size(240f, 120f), 1f, Color.WHITE)) {
+            h.mount(wrapper, env());
+            assertFalse(matrix.performAction(matrix.partIdOf("a"),
+                    org.glavo.oruto.core.semantics.SemanticAction.CLICK, null));
+            assertTrue(hits.isEmpty());
+        }
+    }
 }

@@ -48,7 +48,7 @@ public final class ContextMenuWidget extends Component {
         focusedValue(FocusedValues.GAMEPAD_HINTS, List.of(
                 GamepadHint.of(UINavigationAction.SECONDARY, "Options")));
         stack.onPointer(EventPhase.CAPTURING, event -> {
-            if (isDisabled() || event.target() == menu) return;
+            if (SkinDrawing.isEffectivelyDisabled(this) || event.target() == menu) return;
             var trigger = environment().get(Environment.PLATFORM_BEHAVIOR).contextMenuTrigger();
             var sample = event.event();
             var action = sample.action();
@@ -94,7 +94,8 @@ public final class ContextMenuWidget extends Component {
             }
         });
         stack.onKey(EventPhase.BUBBLING, cx -> {
-            if (isDisabled() || menu.isExpanded() || cx.isDefaultPrevented() || cx.event().action() != KeyAction.DOWN) {
+            if (SkinDrawing.isEffectivelyDisabled(this) || menu.isExpanded() || cx.isDefaultPrevented()
+                    || cx.event().action() != KeyAction.DOWN) {
                 return;
             }
             var event = cx.event();
@@ -109,7 +110,8 @@ public final class ContextMenuWidget extends Component {
             }
         });
         stack.onNavigation(EventPhase.BUBBLING, cx -> {
-            if (isDisabled() || menu.isExpanded() || cx.isDefaultPrevented() || !cx.event().isPressedOrRepeat()
+            if (SkinDrawing.isEffectivelyDisabled(this) || menu.isExpanded() || cx.isDefaultPrevented()
+                    || !cx.event().isPressedOrRepeat()
                     || cx.event().action() != UINavigationAction.SECONDARY) return;
             if (openAtWidgetBottom(cx.target(), cx.targetPartId())) {
                 cx.preventDefault();

@@ -151,4 +151,23 @@ final class RichDocumentEditorInteractionTest {
             assertEquals(0, platform.runtime().activeTickers());
         }
     }
+
+    /// Disabling an enclosing ancestor blocks edits and semantic SET_TEXT without mutating isReadOnly().
+    @Test void ancestorDisabledBlocksEditsAndSetText() {
+        var controller = new RichDocumentEditorController(RichDocument.ofPlainText("Original"));
+        try (var platform = HeadlessTestPlatform.create(new Size(800f, 600f), 1f, Color.WHITE)) {
+            var widget = (RichDocumentEditorWidget) RichDocumentEditor.of(controller).materialize();
+            var wrapper = org.glavo.oruto.core.widgets.BoxWidget.create().child(widget);
+            wrapper.disabled(true);
+            platform.mount(wrapper, testEnv(platform));
+            platform.commit();
+
+            assertFalse(widget.isReadOnly());
+            assertFalse(widget.acceptsEdits());
+            var node = platform.runtime().semanticsBus().node(widget, null);
+            assertNotNull(node);
+            platform.performAction(node, org.glavo.oruto.core.semantics.SemanticAction.SET_TEXT, "Injected");
+            assertEquals("Original", controller.document().peek().toPlainText());
+        }
+    }
 }

@@ -85,6 +85,7 @@ final class M3Destination extends Component implements HoverBoundary {
         semanticName(item.label());
         focusable(true);
         onPointer(EventPhase.AT_TARGET, cx -> {
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             switch (e.action()) {
                 case ENTER -> { hovered.set(true); pill.markDirty(DirtyDomain.PAINT); }
@@ -124,6 +125,7 @@ final class M3Destination extends Component implements HoverBoundary {
             }
         });
         onKey(EventPhase.AT_TARGET, cx -> {
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             if (e.action() != KeyAction.DOWN) return;
             switch (e.physicalKey()) {

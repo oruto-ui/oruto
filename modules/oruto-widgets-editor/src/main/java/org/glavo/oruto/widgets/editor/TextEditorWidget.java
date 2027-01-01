@@ -444,10 +444,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
 
     /// Returns true when this editor or any enclosing ancestor is disabled.
     boolean effectivelyDisabled() {
-        for (@Nullable org.glavo.oruto.core.component.Widget w = this; w != null; w = w.parent()) {
-            if (w.isDisabled()) return true;
-        }
-        return false;
+        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
     }
 
     /// Whether native edits are accepted.

@@ -62,7 +62,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 public final class TabsWidget<K> extends Component implements FocusEditable {
     @Override public boolean supportsEditMode(@Nullable PartId part) {
-        if (part != null || isDisabled()) return false;
+        if (part != null || SkinDrawing.isEffectivelyDisabled(this)) return false;
         int enabled = 0;
         for (var item : items) {
             if (!item.disabled() && ++enabled > 1) return true;

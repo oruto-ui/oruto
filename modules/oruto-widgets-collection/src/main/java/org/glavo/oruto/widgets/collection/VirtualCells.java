@@ -536,7 +536,8 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends VirtualView
     /// Moves the active key and keeps the entire row visible when possible.
     private void key(RoutedEventContext<KeyEvent> cx) {
         var event = cx.event();
-        if (event.action() == KeyAction.UP || keys.isEmpty() || isDisabled()) return;
+        if (event.action() == KeyAction.UP || keys.isEmpty()
+                || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
         int current = active();
         int index = Math.max(0, current);
         if (event.physicalKey() == PhysicalKey.SPACE) {
@@ -572,7 +573,9 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends VirtualView
             sample(event, 0, 0);
             return;
         }
-        if (event.action() == PointerAction.SCROLL || isDisabled() || cx.isDefaultPrevented()) return;
+        if (event.action() == PointerAction.SCROLL
+                || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)
+                || cx.isDefaultPrevented()) return;
         if ((event.action() == PointerAction.DOWN || event.action() == PointerAction.UP) && event.button() > 1) return;
         float x = cx.localX(), y = cx.localY();
         if (event.kind() == PointerKind.TOUCH) {

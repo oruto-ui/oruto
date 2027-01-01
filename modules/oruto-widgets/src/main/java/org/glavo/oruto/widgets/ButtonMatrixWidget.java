@@ -166,7 +166,8 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
                 org.glavo.oruto.core.focus.GamepadHint.of(
                         org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Activate")));
         onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, cx -> {
-            if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM || isDisabled()) return;
+            if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM
+                    || SkinDrawing.isEffectivelyDisabled(this)) return;
             @Nullable PartId part = cx.targetPartId();
             if (part == null) return;
             boolean down = cx.event().isPressedOrRepeat();
@@ -433,7 +434,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     /// Enables rotary edit mode whenever at least one enabled visible cell exists.
     @Override
     public boolean supportsEditMode(@Nullable PartId part) {
-        if (isDisabled()) return false;
+        if (SkinDrawing.isEffectivelyDisabled(this)) return false;
         for (var entry : entries) {
             if (!entry.cell().disabled()) return true;
         }

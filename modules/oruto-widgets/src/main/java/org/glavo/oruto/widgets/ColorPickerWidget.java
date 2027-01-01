@@ -203,10 +203,7 @@ public final class ColorPickerWidget extends Component {
 
     /// Whether this picker or any ancestor is currently disabled.
     boolean isEffectivelyDisabled() {
-        for (@Nullable Widget w = this; w != null; w = w.parent()) {
-            if (w.isDisabled()) return true;
-        }
-        return false;
+        return SkinDrawing.isEffectivelyDisabled(this);
     }
 
     /// Synchronizes internal HSV channels with external signal updates while preserving hue on achromatic colors.

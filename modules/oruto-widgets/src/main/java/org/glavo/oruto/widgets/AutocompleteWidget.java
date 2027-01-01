@@ -172,7 +172,7 @@ public final class AutocompleteWidget<T> extends Component {
     public AutocompleteWidget<T> onQueryChange(Consumer<String> value) { checkMutation(); queryListener = value; return this; }
 
     /// Whether user changes are blocked.
-    private boolean locked() { return isDisabled() || input().isReadOnly(); }
+    private boolean locked() { return SkinDrawing.isEffectivelyDisabled(this) || input().isReadOnly(); }
 
     /// Resolves display labels against the current catalog.
     private String label(T value) {
