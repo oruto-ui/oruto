@@ -137,31 +137,15 @@ final class PulseAudioBackend {
 
     /// Blocking push PulseAudio/PipeWire session.
     @NotNullByDefault
-    private static final class PulseSession implements AudioOutputSession {
-        /// Shared arena holding the reusable block buffer and error slot.
+    private static final class PulseSession extends org.glavo.oruto.audio.system.internal.PushAudioSession {
+        /// Shared arena holding the error slot.
         private final Arena arena;
         /// Native `pa_simple*` handle.
         private final MemorySegment handle;
-        /// Reusable block buffer.
-        private final MemorySegment blockBuffer;
         /// Reusable error code slot.
         private final MemorySegment errBuf;
-        /// Negotiated format.
-        private final AudioFormat format;
-        /// Negotiated period frames.
-        private final int bufferFrames;
         /// Byte size of one period.
         private final long blockBytes;
-        /// Estimated latency in nanoseconds.
-        private final long latencyNanos;
-        /// Render callback.
-        private final AudioRenderCallback callback;
-        /// Running state flag.
-        private final AtomicBoolean running = new AtomicBoolean();
-        /// Closed state flag.
-        private final AtomicBoolean closed = new AtomicBoolean();
-        /// Error/xrun counter.
-        private final AtomicLong xrunCount = new AtomicLong();
 
         /// Initializes the PulseAudio session state.
         PulseSession(
@@ -172,96 +156,49 @@ final class PulseAudioBackend {
                 long latencyNanos,
                 AudioRenderCallback callback
         ) {
+            super(format, callback, bufferFrames, AudioShareMode.SHARED, latencyNanos, true);
             this.arena = arena;
             this.handle = handle;
-            this.format = format;
-            this.bufferFrames = bufferFrames;
             this.blockBytes = format.bytesForFrames(bufferFrames);
-            this.blockBuffer = arena.allocate(blockBytes, 8);
             this.errBuf = arena.allocate(JAVA_INT);
-            this.latencyNanos = latencyNanos;
-            this.callback = callback;
-        }
-
-        @Override
-        public AudioFormat actualFormat() {
-            return format;
-        }
-
-        @Override
-        public int actualBufferFrames() {
-            return bufferFrames;
-        }
-
-        @Override
-        public AudioShareMode actualShareMode() {
-            return AudioShareMode.SHARED;
-        }
-
-        @Override
-        public long estimatedLatencyNanos() {
-            return latencyNanos;
-        }
-
-        @Override
-        public boolean isExternallyDriven() {
-            return true;
         }
 
         @Override
         public void start() {
-            if (!closed.get()) {
-                running.set(true);
-            }
+            markRunning();
         }
 
         @Override
         public void stop() {
-            if (!closed.get() && running.getAndSet(false) && !PA_SIMPLE_FLUSH.equals(NULL)) {
+            if (markStoppedIfRunning() && !PA_SIMPLE_FLUSH.equals(NULL)) {
                 callIPP(PA_SIMPLE_FLUSH, handle, errBuf);
             }
         }
 
         @Override
         public void pump() throws IOException {
-            if (closed.get() || !running.get()) {
+            if (!isRunning()) {
                 return;
             }
-            int rendered = callback.render(blockBuffer, bufferFrames, format);
-            if (rendered <= 0) {
-                blockBuffer.fill((byte) 0);
-            } else if (rendered < bufferFrames) {
-                long writtenBytes = (long) rendered * format.bytesPerFrame();
-                blockBuffer.asSlice(writtenBytes, blockBytes - writtenBytes).fill((byte) 0);
-            }
-            int rc = callIPPLP(PA_SIMPLE_WRITE, handle, blockBuffer, blockBytes, errBuf);
+            renderBlockWithSilencePadding(blockFrames());
+            int rc = callIPPLP(PA_SIMPLE_WRITE, handle, blockSegment(), blockBytes, errBuf);
             if (rc < 0) {
-                xrunCount.incrementAndGet();
+                incrementXrun();
                 throw new IOException("pa_simple_write failed with error " + errBuf.get(JAVA_INT, 0));
             }
         }
 
         @Override
-        public boolean isRunning() {
-            return running.get() && !closed.get();
-        }
-
-        @Override
-        public long xrunCount() {
-            return xrunCount.get();
-        }
-
-        @Override
         public void close() {
-            if (!closed.compareAndSet(false, true)) {
+            if (!markClosed()) {
                 return;
             }
-            running.set(false);
             // Flush rather than blocking pa_simple_drain so shutdown completes promptly within AudioEngine's timeout.
             if (!PA_SIMPLE_FLUSH.equals(NULL)) {
                 callIPP(PA_SIMPLE_FLUSH, handle, errBuf);
             }
             callVP(PA_SIMPLE_FREE, handle);
+            releaseBlockBuffer();
             arena.close();
         }
     }

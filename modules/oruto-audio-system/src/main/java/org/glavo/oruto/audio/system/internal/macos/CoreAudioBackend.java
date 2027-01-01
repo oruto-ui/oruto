@@ -200,31 +200,17 @@ public final class CoreAudioBackend {
 
     /// Three-buffer `AudioQueue` session fed lock-free from [AudioEngine]'s dedicated platform thread.
     @NotNullByDefault
-    private static final class CoreAudioSession implements AudioOutputSession {
-        /// Shared arena owning the upcall stub and scratch pump buffer.
+    private static final class CoreAudioSession extends org.glavo.oruto.audio.system.internal.PushAudioSession {
+        /// Shared arena owning the upcall stub.
         private final Arena arena;
         /// Off-heap SPSC ring bridging Java mixer thread to CoreAudio callback thread.
         private final LockFreeAudioRingBuffer ringBuffer;
-        /// Reusable staging buffer used by [#pump()].
-        private final MemorySegment stagingBuffer;
         /// Allocated `AudioQueueBufferRef` array.
         private final MemorySegment[] buffers = new MemorySegment[BUFFER_COUNT];
-        /// Negotiated format.
-        private final AudioFormat format;
-        /// Buffer frames per queued packet.
-        private final int bufferFrames;
-        /// Buffer byte size per queued packet.
+        /// Size of one buffer in bytes.
         private final int bufferBytes;
-        /// Estimated output latency in nanoseconds.
-        private final long latencyNanos;
-        /// Mixer render callback.
-        private final AudioRenderCallback callback;
-        /// Running state flag.
-        private final AtomicBoolean running = new AtomicBoolean();
-        /// Closed state flag checked by the upcall barrier.
-        private final AtomicBoolean closed = new AtomicBoolean();
-        /// Underrun counter.
-        private final AtomicLong xrunCount = new AtomicLong();
+        /// Underrun counter passed to native callback helper.
+        private final AtomicLong callbackXruns = new AtomicLong();
         /// Native `AudioQueueRef` pointer.
         MemorySegment audioQueue = NULL;
 
@@ -238,102 +224,66 @@ public final class CoreAudioBackend {
                 long latencyNanos,
                 AudioRenderCallback callback
         ) {
+            super(format, callback, bufferFrames, AudioShareMode.SHARED, latencyNanos, true);
             this.arena = arena;
             this.ringBuffer = ringBuffer;
-            this.stagingBuffer = arena.allocate(bufferBytes, 8);
-            this.format = format;
-            this.bufferFrames = bufferFrames;
             this.bufferBytes = bufferBytes;
-            this.latencyNanos = latencyNanos;
-            this.callback = callback;
         }
 
         /// Zero-allocation native `AudioQueueOutputCallback` guarded by an outer `Throwable` barrier.
         @SuppressWarnings("unused")
         void onAudioQueueBuffer(MemorySegment userData, MemorySegment inAQ, MemorySegment inBuffer) {
             try {
-                if (closed.get() || !running.get()) {
+                if (!isRunning()) {
                     return;
                 }
-                fillAndEnqueue(inBuffer, bufferBytes, ringBuffer, bufferFrames, inAQ, xrunCount);
+                long before = callbackXruns.get();
+                fillAndEnqueue(inBuffer, bufferBytes, ringBuffer, blockFrames(), inAQ, callbackXruns);
+                if (callbackXruns.get() > before) {
+                    incrementXrun();
+                }
             } catch (Throwable ignored) {
                 // Never allow Java exceptions to unwind across the CoreAudio native frame.
             }
         }
 
         @Override
-        public AudioFormat actualFormat() {
-            return format;
-        }
-
-        @Override
-        public int actualBufferFrames() {
-            return bufferFrames;
-        }
-
-        @Override
-        public AudioShareMode actualShareMode() {
-            return AudioShareMode.SHARED;
-        }
-
-        @Override
-        public long estimatedLatencyNanos() {
-            return latencyNanos;
-        }
-
-        @Override
-        public boolean isExternallyDriven() {
-            return true;
-        }
-
-        @Override
         public void start() {
-            if (!closed.get() && running.compareAndSet(false, true)) {
+            if (markRunning()) {
                 callIPP(AQ_START, audioQueue, NULL);
             }
         }
 
         @Override
         public void stop() {
-            if (!closed.get() && running.getAndSet(false)) {
+            if (markStoppedIfRunning()) {
                 callIPC(AQ_STOP, audioQueue, (byte) 1);
             }
         }
 
         @Override
         public void pump() {
-            if (closed.get() || !running.get()) {
+            if (!isRunning()) {
                 return;
             }
-            if (ringBuffer.availableWriteFrames() < bufferFrames) {
+            if (ringBuffer.availableWriteFrames() < blockFrames()) {
                 LockSupport.parkNanos(1_000_000L);
                 return;
             }
-            int rendered = callback.render(stagingBuffer, bufferFrames, format);
+            int rendered = renderFrames(blockSegment(), blockFrames());
             if (rendered <= 0) {
-                stagingBuffer.fill((byte) 0);
-                ringBuffer.writeSegment(stagingBuffer, bufferFrames);
+                blockSegment().fill((byte) 0);
+                ringBuffer.writeSegment(blockSegment(), blockFrames());
             } else {
-                ringBuffer.writeSegment(stagingBuffer, rendered);
+                ringBuffer.writeSegment(blockSegment(), rendered);
             }
-        }
-
-        @Override
-        public boolean isRunning() {
-            return running.get() && !closed.get();
-        }
-
-        @Override
-        public long xrunCount() {
-            return xrunCount.get();
         }
 
         @Override
         public void close() {
-            if (!closed.compareAndSet(false, true)) {
+            if (!markClosed()) {
                 return;
             }
-            running.set(false);
             if (!audioQueue.equals(NULL)) {
                 // Stop and dispose synchronously before releasing the ring buffer or upcall arena.
                 callIPC(AQ_STOP, audioQueue, (byte) 1);
@@ -341,6 +291,7 @@ public final class CoreAudioBackend {
                 audioQueue = NULL;
             }
             ringBuffer.close();
+            releaseBlockBuffer();
             arena.close();
         }
     }

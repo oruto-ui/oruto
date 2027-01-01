@@ -186,29 +186,11 @@ final class ALSAAudioBackend {
 
     /// Blocking push ALSA PCM session with `-EPIPE` recovery.
     @NotNullByDefault
-    private static final class ALSASession implements AudioOutputSession {
-        /// Shared arena holding the reusable block buffer.
+    private static final class ALSASession extends org.glavo.oruto.audio.system.internal.PushAudioSession {
+        /// Shared arena owning backend resources.
         private final Arena arena;
         /// Native `snd_pcm_t*` handle.
         private final MemorySegment pcm;
-        /// Reusable block buffer.
-        private final MemorySegment blockBuffer;
-        /// Negotiated format.
-        private final AudioFormat format;
-        /// Negotiated period size in frames.
-        private final int periodFrames;
-        /// Requested share mode.
-        private final AudioShareMode shareMode;
-        /// Estimated output latency in nanoseconds.
-        private final long latencyNanos;
-        /// Render callback.
-        private final AudioRenderCallback callback;
-        /// Running state flag.
-        private final AtomicBoolean running = new AtomicBoolean();
-        /// Closed state flag.
-        private final AtomicBoolean closed = new AtomicBoolean();
-        /// Underrun/recovery counter.
-        private final AtomicLong xrunCount = new AtomicLong();
 
         /// Initializes an ALSA playback session.
         ALSASession(
@@ -220,74 +202,37 @@ final class ALSAAudioBackend {
                 long latencyNanos,
                 AudioRenderCallback callback
         ) {
+            super(format, callback, periodFrames, shareMode, latencyNanos, true);
             this.arena = arena;
             this.pcm = pcm;
-            this.format = format;
-            this.periodFrames = periodFrames;
-            this.blockBuffer = arena.allocate(format.bytesForFrames(periodFrames), 8);
-            this.shareMode = shareMode;
-            this.latencyNanos = latencyNanos;
-            this.callback = callback;
-        }
-
-        @Override
-        public AudioFormat actualFormat() {
-            return format;
-        }
-
-        @Override
-        public int actualBufferFrames() {
-            return periodFrames;
-        }
-
-        @Override
-        public AudioShareMode actualShareMode() {
-            return shareMode;
-        }
-
-        @Override
-        public long estimatedLatencyNanos() {
-            return latencyNanos;
-        }
-
-        @Override
-        public boolean isExternallyDriven() {
-            return true;
         }
 
         @Override
         public void start() {
-            if (!closed.get() && running.compareAndSet(false, true)) {
+            if (markRunning()) {
                 callIP(PCM_PREPARE, pcm);
             }
         }
 
         @Override
         public void stop() {
-            if (!closed.get() && running.getAndSet(false)) {
+            if (markStoppedIfRunning()) {
                 callIP(PCM_DROP, pcm);
             }
         }
 
         @Override
         public void pump() throws IOException {
-            if (closed.get() || !running.get()) {
+            if (!isRunning()) {
                 return;
             }
-            int rendered = callback.render(blockBuffer, periodFrames, format);
-            long byteSize = blockBuffer.byteSize();
-            if (rendered <= 0) {
-                blockBuffer.fill((byte) 0);
-            } else if (rendered < periodFrames) {
-                long writtenBytes = (long) rendered * format.bytesPerFrame();
-                blockBuffer.asSlice(writtenBytes, byteSize - writtenBytes).fill((byte) 0);
-            }
-            long framesWritten = callLPPL(PCM_WRITEI, pcm, blockBuffer, periodFrames);
+            int frames = renderBlockWithSilencePadding(blockFrames());
+            long framesWritten = callLPPL(PCM_WRITEI, pcm, blockSegment(), frames);
             if (framesWritten == EPIPE) {
-                xrunCount.incrementAndGet();
+                incrementXrun();
                 callIP(PCM_PREPARE, pcm);
             } else if (framesWritten < 0L) {
-                xrunCount.incrementAndGet();
+                incrementXrun();
                 int recovered = callIPII(PCM_RECOVER, pcm, (int) framesWritten, 1);
                 if (recovered < 0) {
                     throw new IOException("snd_pcm_writei failed with error " + framesWritten);
@@ -296,23 +241,13 @@ final class ALSAAudioBackend {
         }
 
         @Override
-        public boolean isRunning() {
-            return running.get() && !closed.get();
-        }
-
-        @Override
-        public long xrunCount() {
-            return xrunCount.get();
-        }
-
-        @Override
         public void close() {
-            if (!closed.compareAndSet(false, true)) {
+            if (!markClosed()) {
                 return;
             }
-            running.set(false);
             callIP(PCM_DROP, pcm);
             callIP(PCM_CLOSE, pcm);
+            releaseBlockBuffer();
             arena.close();
         }
     }

@@ -569,14 +569,14 @@ public final class WASAPIAudioBackend {
         return lookup.find(name).orElse(NULL);
     }
 
-    /// Event-driven WASAPI push output session.
+    /// Event-driven `IAudioClient` + `IAudioRenderClient` session rendering directly into driver memory.
     @NotNullByDefault
-    private static final class WASAPISession implements AudioOutputSession {
-        /// Shared arena holding scratch slots for zero-allocation pump calls.
+    private static final class WASAPISession extends org.glavo.oruto.audio.system.internal.PushAudioSession {
+        /// Shared arena holding session COM scratch buffers.
         private final Arena arena;
-        /// `IAudioClient` COM pointer.
+        /// `IAudioClient*` COM pointer.
         private final MemorySegment client;
-        /// `IAudioRenderClient` COM pointer.
+        /// `IAudioRenderClient*` COM pointer.
         private final MemorySegment renderClient;
         /// Win32 auto-reset event handle.
         private final MemorySegment eventHandle;
@@ -586,22 +586,6 @@ public final class WASAPIAudioBackend {
         private final MemorySegment dataPtrBuf;
         /// Pre-allocated scratch slot for MMCSS task index.
         private final MemorySegment taskIndexBuf;
-        /// Negotiated output format.
-        private final AudioFormat actualFormat;
-        /// Negotiated buffer period in frames.
-        private final int actualBufferFrames;
-        /// Negotiated share mode.
-        private final AudioShareMode actualShareMode;
-        /// Estimated output latency in nanoseconds.
-        private final long estimatedLatencyNanos;
-        /// Mixer render callback.
-        private final AudioRenderCallback callback;
-        /// Running state flag.
-        private final AtomicBoolean running = new AtomicBoolean();
-        /// Closed state flag.
-        private final AtomicBoolean closed = new AtomicBoolean();
-        /// Observed glitch/discontinuity count.
-        private final AtomicLong xrunCount = new AtomicLong();
         /// Active MMCSS thread boost handle, or [MemorySegment#NULL].
         private MemorySegment avrtHandle = NULL;
         /// Thread that called `openOutput` (for balancing `CoUninitialize` safely).
@@ -626,6 +610,7 @@ public final class WASAPIAudioBackend {
                 AudioRenderCallback callback,
                 boolean creatorNeedsUninit
         ) {
+            super(actualFormat, callback, actualBufferFrames, actualShareMode, estimatedLatencyNanos, false);
             this.arena = arena;
             this.client = client;
             this.renderClient = renderClient;
@@ -633,42 +618,12 @@ public final class WASAPIAudioBackend {
             this.paddingBuf = arena.allocate(JAVA_INT);
             this.dataPtrBuf = arena.allocate(ADDRESS);
             this.taskIndexBuf = arena.allocate(JAVA_INT);
-            this.actualFormat = actualFormat;
-            this.actualBufferFrames = actualBufferFrames;
-            this.actualShareMode = actualShareMode;
-            this.estimatedLatencyNanos = estimatedLatencyNanos;
-            this.callback = callback;
             this.creatorNeedsUninit = creatorNeedsUninit;
         }
 
         @Override
-        public AudioFormat actualFormat() {
-            return actualFormat;
-        }
-
-        @Override
-        public int actualBufferFrames() {
-            return actualBufferFrames;
-        }
-
-        @Override
-        public AudioShareMode actualShareMode() {
-            return actualShareMode;
-        }
-
-        @Override
-        public long estimatedLatencyNanos() {
-            return estimatedLatencyNanos;
-        }
-
-        @Override
-        public boolean isExternallyDriven() {
-            return true;
-        }
-
-        @Override
         public void start() {
-            if (closed.get() || running.get()) {
+            if (isClosed() || isRunning()) {
                 return;
             }
             if (!audioThreadComChecked && Thread.currentThread() != creatorThread) {
@@ -681,13 +636,13 @@ public final class WASAPIAudioBackend {
                 avrtHandle = callPPP(AV_SET_MM_THREAD, PRO_AUDIO_TASK, taskIndexBuf);
             }
             if (callIP(vtableSlot(client, 10), client) >= 0) {
-                running.set(true);
+                markRunning();
             }
         }
 
         @Override
         public void stop() {
-            if (closed.get() || !running.getAndSet(false)) {
+            if (!markStoppedIfRunning()) {
                 return;
             }
             callIP(vtableSlot(client, 11), client);
@@ -700,11 +655,11 @@ public final class WASAPIAudioBackend {
 
         @Override
         public void pump() throws IOException {
-            if (closed.get() || !running.get()) {
+            if (!isRunning()) {
                 return;
             }
             int waitResult = callIPI(WAIT_FOR_SINGLE_OBJECT, eventHandle, 50);
-            if (waitResult == WAIT_TIMEOUT || !running.get() || closed.get()) {
+            if (waitResult == WAIT_TIMEOUT || !isRunning()) {
                 return;
             }
             if (waitResult != WAIT_OBJECT_0) {
@@ -715,10 +670,10 @@ public final class WASAPIAudioBackend {
                 throw new IOException("WASAPI audio endpoint was invalidated");
             }
             if (paddingHr < 0) {
-                xrunCount.incrementAndGet();
+                incrementXrun();
                 return;
             }
-            int available = actualBufferFrames - paddingBuf.get(JAVA_INT, 0);
+            int available = blockFrames() - paddingBuf.get(JAVA_INT, 0);
             if (available <= 0) {
                 return;
             }
@@ -727,42 +682,31 @@ public final class WASAPIAudioBackend {
                 if (getHr == AUDCLNT_E_DEVICE_INVALIDATED) {
                     throw new IOException("WASAPI audio endpoint was invalidated");
                 }
-                xrunCount.incrementAndGet();
+                incrementXrun();
                 return;
             }
             MemorySegment dataPtr = dataPtrBuf.get(ADDRESS, 0);
-            long byteLen = (long) available * actualFormat.bytesPerFrame();
+            long byteLen = (long) available * format().bytesPerFrame();
             MemorySegment output = dataPtr.reinterpret(byteLen);
-            int rendered = callback.render(output, available, actualFormat);
+            int rendered = renderFrames(output, available);
             int flags = 0;
             if (rendered <= 0) {
                 flags = AUDCLNT_BUFFERFLAGS_SILENT;
             } else if (rendered < available) {
-                long writtenBytes = (long) rendered * actualFormat.bytesPerFrame();
+                long writtenBytes = (long) rendered * format().bytesPerFrame();
                 output.asSlice(writtenBytes, byteLen - writtenBytes).fill((byte) 0);
             }
             int relHr = callIPII(vtableSlot(renderClient, 4), renderClient, available, flags);
             if (relHr < 0) {
-                xrunCount.incrementAndGet();
+                incrementXrun();
             }
-        }
-
-        @Override
-        public boolean isRunning() {
-            return running.get() && !closed.get();
-        }
-
-        @Override
-        public long xrunCount() {
-            return xrunCount.get();
         }
 
         @Override
         public void close() {
-            if (!closed.compareAndSet(false, true)) {
+            if (!markClosed()) {
                 return;
             }
-            running.set(false);
             callIP(vtableSlot(client, 11), client);
             if (!avrtHandle.equals(NULL) && !AV_REVERT_MM_THREAD.equals(NULL)) {
                 callIP(AV_REVERT_MM_THREAD, avrtHandle);
@@ -771,6 +715,7 @@ public final class WASAPIAudioBackend {
             release(renderClient);
             release(client);
             callIP(CLOSE_HANDLE, eventHandle);
+            releaseBlockBuffer();
             arena.close();
             if (Thread.currentThread() == creatorThread && creatorNeedsUninit) {
                 callV(CO_UNINITIALIZE);

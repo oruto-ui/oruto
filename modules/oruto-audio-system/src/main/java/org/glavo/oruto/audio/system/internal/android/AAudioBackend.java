@@ -187,29 +187,11 @@ public final class AAudioBackend {
 
     /// Blocking push AAudio session.
     @NotNullByDefault
-    private static final class AAudioSession implements AudioOutputSession {
-        /// Shared arena holding the reusable block buffer.
+    private static final class AAudioSession extends org.glavo.oruto.audio.system.internal.PushAudioSession {
+        /// Shared arena owning backend resources.
         private final Arena arena;
         /// Native `AAudioStream*` pointer.
         private final MemorySegment stream;
-        /// Reusable block buffer sized to one burst.
-        private final MemorySegment blockBuffer;
-        /// Negotiated format.
-        private final AudioFormat format;
-        /// Burst frame count.
-        private final int burstFrames;
-        /// Requested share mode.
-        private final AudioShareMode shareMode;
-        /// Estimated output latency in nanoseconds.
-        private final long latencyNanos;
-        /// Render callback.
-        private final AudioRenderCallback callback;
-        /// Running flag.
-        private final AtomicBoolean running = new AtomicBoolean();
-        /// Closed flag.
-        private final AtomicBoolean closed = new AtomicBoolean();
-        /// Latest xrun count snapshot updated on the audio thread during {@link #pump()} to avoid close() TOCTOU UAF.
-        private final java.util.concurrent.atomic.AtomicLong cachedXruns = new java.util.concurrent.atomic.AtomicLong();
 
         /// Initializes the AAudio session state.
         AAudioSession(
@@ -221,92 +203,47 @@ public final class AAudioBackend {
                 long latencyNanos,
                 AudioRenderCallback callback
         ) {
+            super(format, callback, burstFrames, shareMode, latencyNanos, true);
             this.arena = arena;
             this.stream = stream;
-            this.format = format;
-            this.burstFrames = burstFrames;
-            this.blockBuffer = arena.allocate(format.bytesForFrames(burstFrames), 8);
-            this.shareMode = shareMode;
-            this.latencyNanos = latencyNanos;
-            this.callback = callback;
-        }
-
-        @Override
-        public AudioFormat actualFormat() {
-            return format;
-        }
-
-        @Override
-        public int actualBufferFrames() {
-            return burstFrames;
-        }
-
-        @Override
-        public AudioShareMode actualShareMode() {
-            return shareMode;
-        }
-
-        @Override
-        public long estimatedLatencyNanos() {
-            return latencyNanos;
-        }
-
-        @Override
-        public boolean isExternallyDriven() {
-            return true;
         }
 
         @Override
         public void start() {
-            if (!closed.get() && running.compareAndSet(false, true)) {
+            if (markRunning()) {
                 callIP(REQUEST_START, stream);
             }
         }
 
         @Override
         public void stop() {
-            if (!closed.get() && running.getAndSet(false)) {
+            if (markStoppedIfRunning()) {
                 callIP(REQUEST_STOP, stream);
             }
         }
 
         @Override
         public void pump() throws IOException {
-            if (closed.get() || !running.get()) {
+            if (!isRunning()) {
                 return;
             }
-            int rendered = callback.render(blockBuffer, burstFrames, format);
-            if (rendered <= 0) {
-                blockBuffer.fill((byte) 0);
-            } else if (rendered < burstFrames) {
-                long writtenBytes = (long) rendered * format.bytesPerFrame();
-                blockBuffer.asSlice(writtenBytes, blockBuffer.byteSize() - writtenBytes).fill((byte) 0);
-            }
-            int result = callIPPIL(WRITE, stream, blockBuffer, burstFrames, WRITE_TIMEOUT_NANOS);
-            cachedXruns.set(Math.max(0L, callIP(GET_XRUN_COUNT, stream)));
+            int frames = renderBlockWithSilencePadding(blockFrames());
+            int result = callIPPIL(WRITE, stream, blockSegment(), frames, WRITE_TIMEOUT_NANOS);
+            // Snapshot xrun count on the audio thread during pump() to avoid close() TOCTOU UAF.
+            setXrunCount(callIP(GET_XRUN_COUNT, stream));
             if (result < 0) {
                 throw new IOException("AAudioStream_write failed with status " + result);
             }
         }
 
         @Override
-        public boolean isRunning() {
-            return running.get() && !closed.get();
-        }
-
-        @Override
-        public long xrunCount() {
-            return cachedXruns.get();
-        }
-
-        @Override
         public void close() {
-            if (!closed.compareAndSet(false, true)) {
+            if (!markClosed()) {
                 return;
             }
-            running.set(false);
             callIP(REQUEST_STOP, stream);
             callIP(CLOSE, stream);
+            releaseBlockBuffer();
             arena.close();
         }
     }
