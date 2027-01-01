@@ -1,6 +1,5 @@
 package org.glavo.oruto.core.host;
 
-import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.WindowSizeClass;
 import org.glavo.oruto.core.environment.WindowHeightSizeClass;
 import java.util.ArrayList;
@@ -9,24 +8,13 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.color.ColorManagementPolicy;
-import org.glavo.oruto.base.color.ToneMappingMode;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.EffectScope;
-import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.RedactionReason;
-import org.glavo.oruto.core.environment.SubpixelLayoutResolver;
 import org.glavo.oruto.core.input.InputModality;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
@@ -36,9 +24,6 @@ import org.glavo.oruto.spi.dialog.FileDownloadCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
-import org.glavo.oruto.spi.host.DisplayCapabilities;
-import org.glavo.oruto.spi.host.DisplayColorSpace;
-import org.glavo.oruto.spi.host.DisplayInfo;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.InteractionHints;
@@ -48,12 +33,10 @@ import org.glavo.oruto.spi.host.PlatformBehaviorCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
-import org.glavo.oruto.spi.host.SystemBackCapability;
 import org.glavo.oruto.spi.host.SystemPowerCapability;
 import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.spi.surface.Surface;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
-import org.glavo.oruto.spi.surface.WindowPlacementCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextDirection;
@@ -61,20 +44,9 @@ import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Manages shared host capability subscriptions (appearance, power, clipboard, display topology,
-/// and system Back), active-monitor display capabilities, and the session environment snapshot.
+/// Maintains the session environment and the lifetime of shared host subscriptions.
 @NotNullByDefault
 final class SessionEnvironmentCoordinator {
-    /// Routes Back to the most recently opened eligible window.
-    private static final SharedCapabilitySubscription<SystemBackCapability, Supplier<@Nullable Boolean>> BACK_SUBS =
-            new SharedCapabilitySubscription<>(group -> () -> {
-                for (var action : group.reversed()) {
-                    @Nullable var handled = action.get();
-                    if (handled != null) return handled;
-                }
-                return false;
-            }, (back, listener) -> back.setBackHandler(
-                    listener == null ? null : () -> Boolean.TRUE.equals(listener.get())));
     /// Shares one native preference listener across a host's windows and popups.
     private static final SharedCapabilitySubscription<SystemAppearanceCapability, Consumer<SystemAppearance>> APPEARANCE_SUBS =
             new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
@@ -110,10 +82,10 @@ final class SessionEnvironmentCoordinator {
     private final Surface surface;
     /// Single-writer UI runtime receiving environment snapshots.
     private final UIRuntime ui;
-    /// Shared surface presenter configured with subpixel and hinting policy.
-    private final SurfacePresenter presenter;
-    /// Frame pump coordinating text-configuration barriers.
-    private final FramePump pump;
+    /// Active-monitor calibration and presenter barrier state.
+    private final SessionDisplayCalibration display;
+    /// Ordered application and platform Back handlers.
+    private final SessionBackNavigation navigation;
     /// Optional host shell launch capability.
     private final @Nullable DesktopLaunchCapability desktop;
     /// Optional system power capability.
@@ -128,70 +100,18 @@ final class SessionEnvironmentCoordinator {
     private final @Nullable DisplayTopologyCapability topology;
     /// Optional clipboard capability.
     private final @Nullable ClipboardCapability clipboard;
-    /// Executes callbacks inside the session's guarded input path.
-    private final Consumer<Runnable> input;
-    /// Defers callbacks until the session's UI writer is idle.
-    private final Consumer<Runnable> whenIdle;
-    /// Reports whether session retirement has started.
-    private final BooleanSupplier isClosed;
-    /// Reports whether the surface is currently active.
-    private final BooleanSupplier isActive;
-    /// Reports whether the native window currently holds focus.
-    private final BooleanSupplier isWindowFocused;
-    /// Closes the deepest open popup when Back is pressed.
-    private final BooleanSupplier dismissPopup;
-    /// Current active input modality.
-    private final Supplier<InputModality> modality;
-    /// Current controller glyph style.
-    private final Supplier<ControllerGlyphStyle> glyphs;
-    /// Current confirm button policy.
-    private final Supplier<ConfirmButtonPolicy> confirmPolicy;
 
     /// Shared host registrations, including those acquired before a failed attachment.
     private final EffectScope subscriptions = new EffectScope();
     /// Outstanding clipboard subscriptions owned by this session.
     private final List<Runnable> clipboardRemovals = new ArrayList<>();
 
-    /// Application navigation handler invoked after transient surfaces decline Back.
-    private @Nullable BooleanSupplier backHandler;
-    /// Nested navigation handlers in registration order.
-    private final List<BooleanSupplier> backStack = new ArrayList<>();
     /// Last delivered system power state snapshot.
     private SystemPowerState powerState;
     /// Optional application power-state observer.
     private @Nullable Consumer<SystemPowerState> powerListener;
     /// Optional application appearance observer.
     private @Nullable Consumer<SystemAppearance> appearanceListener;
-    /// Explicit medium override bypassing display-reported medium.
-    private @Nullable DisplayMedium displayMediumOverride;
-    /// Explicit subpixel override bypassing automatic resolution.
-    private @Nullable SubpixelLayout subpixelLayoutOverride;
-    /// Effective display medium published to the environment.
-    private DisplayMedium activeDisplayMedium = DisplayMedium.STANDARD;
-    /// Effective display color space published to the environment.
-    private DisplayColorSpace activeDisplayColorSpace = DisplayColorSpace.SRGB;
-    /// Effective HDR headroom published to the environment.
-    private float activeHDRHeadroom = 1.0f;
-    /// Effective SDR reference white luminance reported by the active display.
-    private float activeSDRWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
-    /// Effective subpixel layout published to the environment.
-    private SubpixelLayout activeSubpixelLayout = SubpixelLayout.NONE;
-    /// Last subpixel layout delivered to the presenter, or null if untouched.
-    private @Nullable SubpixelLayout configuredSubpixel;
-    /// Last glyph hinting mode delivered to the presenter, or null if untouched.
-    private @Nullable GlyphHintingMode configuredHinting;
-    /// Last display color space delivered to the presenter, or null if untouched.
-    private @Nullable DisplayColorSpace configuredColorSpace;
-    /// Last HDR headroom delivered to the presenter.
-    private float configuredHDRHeadroom = 1.0f;
-    /// Last SDR white luminance delivered to the presenter.
-    private float configuredSDRWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
-    /// Last color-management policy delivered to the presenter.
-    private ColorManagementPolicy configuredColorPolicy = ColorManagementPolicy.MANAGED;
-    /// Last tone-mapping mode delivered to the presenter.
-    private ToneMappingMode configuredToneMapping = ToneMappingMode.BT2408;
-    /// Optional observer notified when the active display medium changes.
-    private @Nullable Consumer<DisplayMedium> displayMediumListener;
     /// Explicit host privacy redaction toggle (e.g., screen sharing or mirroring observers).
     private boolean privacyRedacted;
     /// Automatically applies {@link RedactionReason#PRIVACY} while the window is unfocused.
@@ -202,33 +122,18 @@ final class SessionEnvironmentCoordinator {
     private Color background = Color.WHITE;
 
     /// Creates an environment and shared-capability coordinator for a single session.
-    SessionEnvironmentCoordinator(WindowHostSession session, PlatformHost host, WindowSurface ownerWindow,
-                                  Surface surface, UIRuntime ui, SurfacePresenter presenter, FramePump pump,
-                                  @Nullable ClipboardCapability clipboard, Consumer<Runnable> input,
-                                  Consumer<Runnable> whenIdle, BooleanSupplier isClosed,
-                                  BooleanSupplier isActive, BooleanSupplier isWindowFocused,
-                                  BooleanSupplier dismissPopup, Supplier<InputModality> modality,
-                                  Supplier<ControllerGlyphStyle> glyphs,
-                                  Supplier<ConfirmButtonPolicy> confirmPolicy) {
+    SessionEnvironmentCoordinator(WindowHostSession session, WindowSurface ownerWindow, Surface surface,
+                                  SurfacePresenter presenter, FramePump pump, @Nullable ClipboardCapability clipboard) {
         this.session = session;
-        this.host = host;
+        this.host = session.platformHost();
         this.ownerWindow = ownerWindow;
         this.surface = surface;
-        this.ui = ui;
-        this.presenter = presenter;
-        this.pump = pump;
+        this.ui = session.runtime();
         this.clipboard = clipboard;
-        this.input = input;
-        this.whenIdle = whenIdle;
-        this.isClosed = isClosed;
-        this.isActive = isActive;
-        this.isWindowFocused = isWindowFocused;
-        this.dismissPopup = dismissPopup;
-        this.modality = modality;
-        this.glyphs = glyphs;
-        this.confirmPolicy = confirmPolicy;
+        this.navigation = new SessionBackNavigation(session);
         @Nullable var hostTopology = host.queryCapability(DisplayTopologyCapability.class);
         topology = hostTopology != null ? hostTopology : ownerWindow.queryCapability(DisplayTopologyCapability.class);
+        display = new SessionDisplayCalibration(surface, ui, presenter, pump, topology);
         desktop = host.queryCapability(DesktopLaunchCapability.class);
         power = host.queryCapability(SystemPowerCapability.class);
         powerState = power == null ? SystemPowerState.UNKNOWN : power.currentPowerState();
@@ -240,7 +145,7 @@ final class SessionEnvironmentCoordinator {
     /// Registers all shared host capability subscriptions.
     void attachSubscriptions() {
         if (power != null) {
-            subscriptions.onDispose(POWER_SUBS.observe(power, value -> input.accept(() -> {
+            subscriptions.onDispose(POWER_SUBS.observe(power, value -> session.input(() -> {
                 if (value.equals(powerState)) return;
                 powerState = value;
                 environment = environment.with(Environment.SYSTEM_POWER, value);
@@ -249,7 +154,7 @@ final class SessionEnvironmentCoordinator {
             })));
         }
         if (appearance != null) {
-            subscriptions.onDispose(APPEARANCE_SUBS.observe(appearance, value -> input.accept(() -> {
+            subscriptions.onDispose(APPEARANCE_SUBS.observe(appearance, value -> session.input(() -> {
                 if (ui.root() != null) {
                     ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints(), currentPlatformBehavior()));
                 }
@@ -257,7 +162,7 @@ final class SessionEnvironmentCoordinator {
             })));
         }
         if (interactionHints != null) {
-            subscriptions.onDispose(INTERACTION_HINTS_SUBS.observe(interactionHints, value -> input.accept(() -> {
+            subscriptions.onDispose(INTERACTION_HINTS_SUBS.observe(interactionHints, value -> session.input(() -> {
                 if (ui.root() != null) {
                     ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(),
                             value, currentPlatformBehavior()));
@@ -265,7 +170,7 @@ final class SessionEnvironmentCoordinator {
             })));
         }
         if (platformBehavior != null) {
-            subscriptions.onDispose(PLATFORM_BEHAVIOR_SUBS.observe(platformBehavior, value -> input.accept(() -> {
+            subscriptions.onDispose(PLATFORM_BEHAVIOR_SUBS.observe(platformBehavior, value -> session.input(() -> {
                 ui.cancelPendingKeySequence();
                 if (ui.root() != null) {
                     ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(),
@@ -274,10 +179,9 @@ final class SessionEnvironmentCoordinator {
             })));
         }
         if (topology != null) {
-            subscriptions.onDispose(TOPOLOGY_SUBS.observe(topology, () -> whenIdle.accept(this::onDisplayTopologyChanged)));
+            subscriptions.onDispose(TOPOLOGY_SUBS.observe(topology, () -> session.whenIdle(this::onDisplayTopologyChanged)));
         }
-        @Nullable var back = surface == ownerWindow ? host.queryCapability(SystemBackCapability.class) : null;
-        if (back != null) subscriptions.onDispose(BACK_SUBS.observe(back, this::systemBack));
+        if (surface == ownerWindow) navigation.attach(subscriptions);
     }
 
     /// Releases all shared host registrations, even if one cleanup fails.
@@ -294,8 +198,7 @@ final class SessionEnvironmentCoordinator {
 
     /// Clears the session-local Back handler after teardown finishes.
     void clearBackHandler() {
-        backHandler = null;
-        backStack.clear();
+        navigation.clearBackHandler();
     }
 
     /// Current root environment bindings inherited by newly opened popups.
@@ -342,24 +245,23 @@ final class SessionEnvironmentCoordinator {
 
     /// Sets explicit display medium and subpixel overrides and refreshes environment and text config.
     void setDisplayOverrides(@Nullable DisplayMedium mediumOverride, @Nullable SubpixelLayout subpixelOverride) {
-        displayMediumOverride = mediumOverride;
-        subpixelLayoutOverride = subpixelOverride;
-        refreshDisplayEnvironment(true);
+        display.setDisplayOverrides(mediumOverride, subpixelOverride);
+        display.refresh(this, true);
     }
 
     /// Returns the effective display medium resolved for this window.
     DisplayMedium displayMedium() {
-        return activeDisplayMedium;
+        return display.displayMedium();
     }
 
     /// Returns the effective subpixel layout resolved for this window.
     SubpixelLayout resolvedSubpixelLayout() {
-        return activeSubpixelLayout;
+        return display.resolvedSubpixelLayout();
     }
 
     /// Installs or clears an observer notified when the active display medium changes.
     void setDisplayMediumListener(@Nullable Consumer<DisplayMedium> listener) {
-        displayMediumListener = listener;
+        display.setDisplayMediumListener(listener);
     }
 
     /// Enables or disables explicit host-level privacy redaction.
@@ -388,14 +290,14 @@ final class SessionEnvironmentCoordinator {
 
     /// Installs or clears the application Back action.
     void setBackHandler(@Nullable BooleanSupplier handler) {
-        backHandler = handler;
+        navigation.setBackHandler(handler);
     }
 
     /// Subscribes until the returned removal action runs or this session closes.
     Runnable observeClipboardChanges(Runnable listener) {
         Objects.requireNonNull(listener);
         if (clipboard == null) return () -> {};
-        var remove = CLIPBOARD_SUBS.observe(clipboard, () -> input.accept(listener));
+        var remove = CLIPBOARD_SUBS.observe(clipboard, () -> session.input(listener));
         clipboardRemovals.add(remove);
         return () -> {
             if (clipboardRemovals.remove(remove)) remove.run();
@@ -411,19 +313,19 @@ final class SessionEnvironmentCoordinator {
                     .with(Environment.SAFE_INSETS, metrics.safeInsets());
             if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         }
-        refreshDisplayEnvironment(allowBarrier);
+        display.refresh(this, allowBarrier);
         ui.configureViewport(metrics.logicalSize(), metrics.scaleFactor(), background);
     }
 
     /// Populates host-owned capabilities and returns the effective environment to mount.
     Environment prepareMountEnvironment(Environment env) {
         environment = withSizeClasses(env, surface.metrics()).with(WindowHostSession.CURRENT, session)
-                .with(Environment.WINDOW_FOCUSED, isWindowFocused.getAsBoolean())
+                .with(Environment.WINDOW_FOCUSED, session.isWindowFocused())
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
-                .with(Environment.INPUT_MODALITY, modality.get())
-                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get())
-                .with(Environment.CONFIRM_BUTTON_POLICY, confirmPolicy.get());
+                .with(Environment.INPUT_MODALITY, session.inputModality())
+                .with(Environment.CONTROLLER_GLYPH_STYLE, session.controllerGlyphStyle())
+                .with(Environment.CONFIRM_BUTTON_POLICY, session.confirmButtonPolicy());
         @Nullable var menu = host.queryCapability(AppMenuCapability.class);
         if (menu != null) environment = environment.with(Environment.APP_MENU, menu);
         @Nullable var history = host.queryCapability(org.glavo.oruto.spi.host.NavigationHistoryCapability.class);
@@ -433,7 +335,7 @@ final class SessionEnvironmentCoordinator {
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
         @Nullable var primarySelection = host.queryCapability(org.glavo.oruto.spi.clipboard.PrimarySelectionCapability.class);
         if (primarySelection != null) environment = environment.with(Environment.PRIMARY_SELECTION, primarySelection);
-        environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> input.accept(task)));
+        environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> session.input(task)));
         @Nullable var dialogs = host.queryCapability(FileDialogCapability.class);
         if (dialogs != null) environment = environment.with(Environment.FILE_DIALOG, dialogs);
         @Nullable var transfer = host.queryCapability(FileTransferCapability.class);
@@ -441,7 +343,7 @@ final class SessionEnvironmentCoordinator {
             transfer = new HostFileTransfer(host, dialogs, host.queryCapability(FileDownloadCapability.class));
         }
         if (transfer != null) environment = environment.with(Environment.FILE_TRANSFER, transfer);
-        refreshDisplayEnvironment(true);
+        display.refresh(this, true);
         return effectiveEnvironment();
     }
 
@@ -455,7 +357,7 @@ final class SessionEnvironmentCoordinator {
     void updateModality(InputModality next, ControllerGlyphStyle style) {
         environment = environment.with(Environment.INPUT_MODALITY, next)
                 .with(Environment.CONTROLLER_GLYPH_STYLE, style)
-                .with(Environment.CONFIRM_BUTTON_POLICY, confirmPolicy.get());
+                .with(Environment.CONFIRM_BUTTON_POLICY, session.confirmButtonPolicy());
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
     }
 
@@ -476,21 +378,18 @@ final class SessionEnvironmentCoordinator {
 
     /// Overlays updated base environment bindings while preserving host-owned surface bindings.
     void updateBaseEnvironment(Environment overrides) {
-        if (isClosed.getAsBoolean()) return;
-        environment = withSizeClasses(environment.overlay(overrides), surface.metrics())
+        if (session.isClosed()) return;
+        var base = withSizeClasses(environment.overlay(overrides), surface.metrics())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
                 .with(WindowHostSession.CURRENT, session)
-                .with(Environment.WINDOW_FOCUSED, isWindowFocused.getAsBoolean())
-                .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
-                .with(Environment.DISPLAY_MEDIUM, activeDisplayMedium)
-                .with(Environment.DISPLAY_COLOR_SPACE, activeDisplayColorSpace)
-                .with(Environment.HDR_HEADROOM, activeHDRHeadroom)
-                .with(Environment.SUBPIXEL_LAYOUT, activeSubpixelLayout)
-                .with(Environment.INPUT_MODALITY, modality.get())
-                .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get())
-                .with(Environment.CONFIRM_BUTTON_POLICY, confirmPolicy.get());
+                .with(Environment.WINDOW_FOCUSED, session.isWindowFocused())
+                .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
+        environment = display.withDisplay(base)
+                .with(Environment.INPUT_MODALITY, session.inputModality())
+                .with(Environment.CONTROLLER_GLYPH_STYLE, session.controllerGlyphStyle())
+                .with(Environment.CONFIRM_BUTTON_POLICY, session.confirmButtonPolicy());
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
-        syncPresenterColor(true);
+        display.syncPresenterColor(environment, true);
     }
 
     /// Current interaction hints reported by the host, falling back to {@link InteractionHints#DEFAULT}.
@@ -521,13 +420,13 @@ final class SessionEnvironmentCoordinator {
         if (behavior != null && !environment.containsLocal(Environment.PLATFORM_BEHAVIOR)) {
             result = result.with(Environment.PLATFORM_BEHAVIOR, behavior);
         }
-        if (activeDisplayMedium == DisplayMedium.E_PAPER) {
+        if (display.displayMedium() == DisplayMedium.E_PAPER) {
             result = result.with(Environment.REDUCED_MOTION, true);
         }
-        if (activeDisplayMedium == DisplayMedium.E_PAPER || powerState.powerSaver()) {
+        if (display.displayMedium() == DisplayMedium.E_PAPER || powerState.powerSaver()) {
             result = result.with(Environment.TRANSPARENCY_ENABLED, false);
         }
-        if (privacyRedacted || (autoRedactWhenUnfocused && !isWindowFocused.getAsBoolean())) {
+        if (privacyRedacted || (autoRedactWhenUnfocused && !session.isWindowFocused())) {
             result = result.with(Environment.REDACTION_REASONS,
                     result.get(Environment.REDACTION_REASONS).with(RedactionReason.PRIVACY));
         }
@@ -558,154 +457,21 @@ final class SessionEnvironmentCoordinator {
         return result;
     }
 
-    /// Finds the connected display containing the largest portion of this window, or the primary display.
-    private @Nullable DisplayInfo resolveActiveDisplay() {
-        if (topology == null) return null;
-        var displays = topology.displays();
-        if (displays.isEmpty()) return null;
-        if (surface instanceof WindowSurface) {
-            @Nullable var placement = surface.queryCapability(WindowPlacementCapability.class);
-            if (placement != null) {
-                try {
-                    Rect bounds = placement.screenBounds();
-                    @Nullable DisplayInfo best = null;
-                    double bestArea = 0;
-                    for (var display : displays) {
-                        var overlap = display.logicalBounds().intersect(bounds);
-                        double area = (double) overlap.width() * overlap.height();
-                        if (area > bestArea) {
-                            bestArea = area;
-                            best = display;
-                        }
-                    }
-                    if (best != null) return best;
-                } catch (RuntimeException ignored) {
-                    // Hidden or detached windows may not yet report screen bounds.
-                }
-            }
-        }
-        for (var display : displays) {
-            if (display.primary()) return display;
-        }
-        return displays.getFirst();
-    }
-
-    /// Re-evaluates display medium, subpixel layout, and presenter text configuration for the active monitor.
-    private void refreshDisplayEnvironment(boolean allowBarrier) {
-        @Nullable DisplayInfo display = resolveActiveDisplay();
-        DisplayCapabilities caps = display == null ? DisplayCapabilities.DEFAULT : display.capabilities();
-        DisplayMedium nextMedium = displayMediumOverride != null ? displayMediumOverride : caps.medium();
-        DisplayColorSpace nextColorSpace = caps.colorSpace();
-        float nextHeadroom = caps.hdrHeadroom();
-        SubpixelLayout nextSubpixel = SubpixelLayoutResolver.resolve(
-                caps.subpixelOrder(), nextMedium, surface.metrics().scaleFactor(), subpixelLayoutOverride);
-        GlyphHintingMode nextHinting = environment.get(Environment.GLYPH_HINTING);
-        boolean mediumChanged = nextMedium != activeDisplayMedium;
-        boolean envChanged = environment.get(Environment.DISPLAY_MEDIUM) != nextMedium
-                || environment.get(Environment.SUBPIXEL_LAYOUT) != nextSubpixel
-                || environment.get(Environment.DISPLAY_COLOR_SPACE) != nextColorSpace
-                || Float.compare(environment.get(Environment.HDR_HEADROOM), nextHeadroom) != 0;
-        activeDisplayMedium = nextMedium;
-        activeDisplayColorSpace = nextColorSpace;
-        activeHDRHeadroom = nextHeadroom;
-        activeSDRWhiteNits = caps.sdrWhiteNits();
-        activeSubpixelLayout = nextSubpixel;
-        if (envChanged) {
-            environment = environment.with(Environment.DISPLAY_MEDIUM, nextMedium)
-                    .with(Environment.DISPLAY_COLOR_SPACE, nextColorSpace)
-                    .with(Environment.HDR_HEADROOM, nextHeadroom)
-                    .with(Environment.SUBPIXEL_LAYOUT, nextSubpixel);
-        }
-        if (ui.root() != null && (envChanged || mediumChanged)) {
-            ui.updateEnvironment(effectiveEnvironment());
-        }
-        if (configuredSubpixel != nextSubpixel || configuredHinting != nextHinting) {
-            if (configuredSubpixel == null && nextSubpixel == SubpixelLayout.NONE
-                    && nextHinting == GlyphHintingMode.NONE) {
-                configuredSubpixel = nextSubpixel;
-                configuredHinting = nextHinting;
-            } else if (allowBarrier) {
-                pump.runBarrier(() -> presenter.configureText(nextSubpixel, nextHinting));
-                configuredSubpixel = nextSubpixel;
-                configuredHinting = nextHinting;
-                if (ui.root() != null) ui.requestCommit(DirtyDomain.PAINT);
-            }
-        }
-        syncPresenterColor(allowBarrier);
-        if (mediumChanged && displayMediumListener != null) {
-            displayMediumListener.accept(nextMedium);
-        }
-    }
-
-    /// Forwards changed display color capabilities and color-management preferences to the presenter.
-    private void syncPresenterColor(boolean allowBarrier) {
-        DisplayColorSpace nextColorSpace = activeDisplayColorSpace;
-        float nextHeadroom = activeHDRHeadroom;
-        float nextWhite = activeSDRWhiteNits;
-        ColorManagementPolicy nextPolicy = environment.get(Environment.COLOR_MANAGEMENT_POLICY);
-        ToneMappingMode nextTone = environment.get(Environment.TONE_MAPPING_MODE);
-        if (configuredColorSpace == nextColorSpace
-                && Float.compare(configuredHDRHeadroom, nextHeadroom) == 0
-                && Float.compare(configuredSDRWhiteNits, nextWhite) == 0
-                && configuredColorPolicy == nextPolicy
-                && configuredToneMapping == nextTone) {
-            return;
-        }
-        if (configuredColorSpace == null
-                && nextColorSpace == DisplayColorSpace.SRGB
-                && Float.compare(nextHeadroom, 1.0f) == 0
-                && Float.compare(nextWhite, Color.REFERENCE_SDR_WHITE_NITS) == 0
-                && nextPolicy == ColorManagementPolicy.MANAGED
-                && nextTone == ToneMappingMode.BT2408) {
-            configuredColorSpace = nextColorSpace;
-            configuredHDRHeadroom = nextHeadroom;
-            configuredSDRWhiteNits = nextWhite;
-            configuredColorPolicy = nextPolicy;
-            configuredToneMapping = nextTone;
-            return;
-        }
-        if (allowBarrier) {
-            pump.runBarrier(() -> presenter.configureColor(
-                    nextColorSpace, nextHeadroom, nextWhite, nextPolicy, nextTone));
-            configuredColorSpace = nextColorSpace;
-            configuredHDRHeadroom = nextHeadroom;
-            configuredSDRWhiteNits = nextWhite;
-            configuredColorPolicy = nextPolicy;
-            configuredToneMapping = nextTone;
-            if (ui.root() != null) ui.requestCommit(DirtyDomain.PAINT);
-        }
+    /// Publishes the selected display before any presenter barrier or listener callback.
+    void applyDisplayEnvironment(Environment next) {
+        environment = next;
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
     }
 
     /// Handles monitor connect, disconnect, refresh, rotation, or capability updates.
     private void onDisplayTopologyChanged() {
-        if (isClosed.getAsBoolean()) return;
-        refreshDisplayEnvironment(true);
-    }
-
-    /// Returns null for an ineligible window and false to delegate to the OS without trying another window.
-    private @Nullable Boolean systemBack() {
-        return dispatchBack(false);
+        if (session.isClosed()) return;
+        display.refresh(this, true);
     }
 
     /// Dispatches Back through popups, Escape overlays, LIFO backStack, and backHandler.
     @Nullable Boolean dispatchBack(boolean fromEventBatch) {
-        if (isClosed.getAsBoolean() || !isActive.getAsBoolean()) return null;
-        if (!fromEventBatch && ui.currentPhase() != CommitPhase.IDLE) return null;
-        if (dismissPopup.getAsBoolean()) return true;
-        if (!fromEventBatch && !isWindowFocused.getAsBoolean()) return null;
-        if (!fromEventBatch) {
-            @Nullable var frame = ui.lastHitTestSnapshot();
-            if (frame != null && !frame.overlays().isEmpty() && shouldSendEscape()) {
-                var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE,
-                        org.glavo.oruto.core.input.LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, host.nanoTime());
-                if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
-            }
-        }
-        // A handler may unmount a subtree or register another handler during dispatch.
-        for (var entry : List.copyOf(backStack).reversed()) {
-            if (backStack.contains(entry) && entry.getAsBoolean()) return true;
-        }
-        return backHandler != null && backHandler.getAsBoolean();
+        return navigation.dispatchBack(fromEventBatch);
     }
 
     /// Popup dimensions do not change the logical owner's breakpoints.
@@ -718,17 +484,6 @@ final class SessionEnvironmentCoordinator {
 
     /// Each registration owns a distinct removable entry, even for repeated handlers.
     Runnable pushBackHandler(BooleanSupplier handler) {
-        BooleanSupplier entry = Objects.requireNonNull(handler)::getAsBoolean;
-        backStack.add(entry);
-        return () -> backStack.remove(entry);
-    }
-
-    /// Only the overlay receiving the key can defer dismissal to the Back stack.
-    private boolean shouldSendEscape() {
-        @Nullable var focus = ui.focusManager().currentFocus();
-        for (@Nullable Widget node = focus == null ? null : focus.widget(); node != null; node = node.parent()) {
-            if (node.isOverlay()) return node.isEscapeOnBackEnabled();
-        }
-        return true;
+        return navigation.pushBackHandler(handler);
     }
 }

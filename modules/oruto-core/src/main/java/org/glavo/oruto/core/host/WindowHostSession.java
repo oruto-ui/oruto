@@ -173,10 +173,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         pump.setActive(active);
         imeCoordinator = new SessionIMECoordinator(host, ui, ime, clipboard, this::input,
                 () -> closed, pump::presentedVisualPose, this::presentedHits);
-        envCoordinator = new SessionEnvironmentCoordinator(this, host, ownerWindow, surface, ui, presenter,
-                pump, clipboard, this::input, this::whenIdle, () -> closed, () -> active,
-                () -> windowFocused, this::dismissPopup, this::inputModality, this::controllerGlyphStyle,
-                this::confirmButtonPolicy);
+        envCoordinator = new SessionEnvironmentCoordinator(this, ownerWindow, surface, presenter, pump, clipboard);
         controllers = new SessionControllerAndCursorCoordinator(this, cursor, envCoordinator, imeCoordinator);
         envCoordinator.configure(surface.metrics(), false);
         @Nullable HostAccessibility createdAccessibility = null;
@@ -452,8 +449,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         ui.checkThread();
         if (closed) throw new IllegalStateException("Closed window session");
     }
+    /// Whether session retirement has started.
+    boolean isClosed() { return closed; }
+
+    /// Whether the surface currently accepts active work.
+    boolean isSurfaceActive() { return active; }
+
     /// Defers synchronous OS reentry until the current batch or guarded phase finishes.
-    private void whenIdle(Runnable callback) {
+    void whenIdle(Runnable callback) {
         if (closed) return;
         if (ui.currentPhase() == CommitPhase.IDLE) callback.run();
         else host.eventLoop().post(() -> whenIdle(callback));
