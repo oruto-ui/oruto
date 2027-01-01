@@ -1,4 +1,6 @@
-package org.glavo.oruto.platform.swing.tests;
+package org.glavo.oruto.app.swing.tests;
+
+import org.glavo.oruto.app.swing.*;
 
 import org.glavo.oruto.app.*;
 import org.glavo.oruto.base.geometry.*;

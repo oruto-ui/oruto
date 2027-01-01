@@ -1,13 +1,17 @@
-package org.glavo.oruto.platform.swing;
+package org.glavo.oruto.app.swing;
 
-import org.glavo.oruto.app.*;
+import java.util.function.Function;
+import javax.swing.SwingUtilities;
+import org.glavo.oruto.app.AppContext;
+import org.glavo.oruto.app.AppLaunchConfig;
+import org.glavo.oruto.app.OrutoApp;
+import org.glavo.oruto.app.OrutoSession;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.RenderExecutor;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowClosePolicy;
-import org.glavo.oruto.platform.swing.internal.SwingEventLoop;
+import org.glavo.oruto.platform.swing.SwingPlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
-import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -61,10 +65,12 @@ public final class OrutoSwingContext implements AutoCloseable {
 
     /// Borrows a per-panel executor, or uses the context default when null.
     public OrutoPanel createPanel(Function<AppContext, Widget> rootBuilder, @Nullable RenderExecutor executor) {
-        SwingEventLoop.check();
+        if (!SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("Must be called on the Swing Event Dispatch Thread");
+        }
         var descriptor = config.windowDescriptor();
         var surface = host.createWindow(descriptor);
-        var panel = host.panel(surface);
+        var panel = new OrutoPanel(host.panel(surface));
         try {
             panel.bind(session.adoptWindow(surface, descriptor, rootBuilder, executor), context());
             return panel;
@@ -75,7 +81,9 @@ public final class OrutoSwingContext implements AutoCloseable {
 
     /// Drains all panels before releasing platform services.
     @Override public void close() {
-        SwingEventLoop.check();
+        if (!SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("Must be called on the Swing Event Dispatch Thread");
+        }
         try (host) { session.close(); }
     }
 }

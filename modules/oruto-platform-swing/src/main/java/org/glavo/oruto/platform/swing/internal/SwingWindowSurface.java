@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.swing.internal;
 
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.platform.swing.OrutoPanel;
+import org.glavo.oruto.platform.swing.SwingPanel;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.surface.*;
 import java.util.LinkedHashSet;
@@ -24,7 +24,7 @@ public final class SwingWindowSurface extends SwingSurface implements WindowSurf
 
     /// Creates an offscreen-ready panel with the descriptor's preferred size.
     public SwingWindowSurface(SwingEventLoop loop, LongSupplier ids, WindowDescriptor descriptor,
-                              Function<SwingSurface, OrutoPanel> panels, Consumer<SwingWindowSurface> detach) {
+                              Function<SwingSurface, SwingPanel> panels, Consumer<SwingWindowSurface> detach) {
         super(loop, ids.getAsLong(), descriptor.initialLogicalSize(), panels, true);
         this.ids = ids;
         this.detach = detach;

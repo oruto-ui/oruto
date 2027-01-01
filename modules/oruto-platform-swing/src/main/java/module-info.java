@@ -2,7 +2,7 @@
 module org.glavo.oruto.platform.swing {
     requires static org.jetbrains.annotations;
     requires transitive java.desktop;
-    requires transitive org.glavo.oruto.app;
+    requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.platform.swing;
 }

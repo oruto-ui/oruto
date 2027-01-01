@@ -22,7 +22,7 @@ class SwingEventLoopTest {
         var checked = new CompletableFuture<Boolean>();
         SwingUtilities.invokeAndWait(() -> {
             var host = SwingPlatformHost.attach();
-            var surface = host.createWindow(SwingEmbeddingTest.config().windowDescriptor());
+            var surface = host.createWindow(new org.glavo.oruto.spi.host.WindowDescriptor("Test", new org.glavo.oruto.base.geometry.Size(320, 240), true, true));
             var paints = new ArrayList<Thread>();
             surface.setEventListener(new SurfaceEventListener() {
                 /// Records the dispatch thread of each coalesced request.

@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.platform.swing.OrutoPanel;
+import org.glavo.oruto.platform.swing.SwingPanel;
 import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.surface.*;
@@ -24,11 +24,11 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Owning event queue.
     final SwingEventLoop loop;
     /// Allocates components for this surface family.
-    final Function<SwingSurface, OrutoPanel> panels;
+    final Function<SwingSurface, SwingPanel> panels;
     /// Unique surface identifier.
     private final long id;
     /// Swing peer for this view.
-    private final OrutoPanel panel;
+    private final SwingPanel panel;
     /// Presentation buffer pair or direct EDT image.
     private final SwingPixelStore pixels = new SwingPixelStore(this::repaint);
     /// Native composition connection.
@@ -76,7 +76,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     };
 
     /// Installs a focusable panel or non-activating popup canvas.
-    SwingSurface(SwingEventLoop loop, long id, Size size, Function<SwingSurface, OrutoPanel> panels, boolean focusable) {
+    SwingSurface(SwingEventLoop loop, long id, Size size, Function<SwingSurface, SwingPanel> panels, boolean focusable) {
         this.loop = loop;
         this.id = id;
         this.panels = panels;
@@ -96,7 +96,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     }
 
     /// Embedded Swing component.
-    public final OrutoPanel panel() { return panel; }
+    public final SwingPanel panel() { return panel; }
     /// Whether primary presses may take keyboard focus.
     final boolean focusable() { return panel.isFocusable(); }
     /// Current input method connection.

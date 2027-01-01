@@ -84,7 +84,7 @@ class SwingKeyAndCursorMapperTest {
     @Test void input() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try (var host = SwingPlatformHost.attach();
-                 var window = host.createWindow(SwingEmbeddingTest.config().windowDescriptor())) {
+                 var window = host.createWindow(new org.glavo.oruto.spi.host.WindowDescriptor("Test", new org.glavo.oruto.base.geometry.Size(320, 240), true, true))) {
                 var displays = Objects.requireNonNull(host.queryCapability(DisplayTopologyCapability.class));
                 assertFalse(displays.displays().isEmpty());
                 if (GraphicsEnvironment.isHeadless()) {

@@ -55,7 +55,7 @@ public final class SwingPlatformHost implements PlatformHost {
     @Override public WindowSurface createWindow(WindowDescriptor descriptor) {
         SwingEventLoop.check();
         if (closed) throw new IllegalStateException("Swing host closed");
-        var window = new SwingWindowSurface(loop, () -> ++sequence, descriptor, OrutoPanel::new, this::detach);
+        var window = new SwingWindowSurface(loop, () -> ++sequence, descriptor, SwingPanel::new, this::detach);
         window.panel().addPropertyChangeListener("graphicsConfiguration", graphics);
         windows.add(window);
         return window;
@@ -68,7 +68,7 @@ public final class SwingPlatformHost implements PlatformHost {
     }
 
     /// Retrieves the Swing component for a live surface owned by this host.
-    public OrutoPanel panel(WindowSurface surface) {
+    public SwingPanel panel(WindowSurface surface) {
         SwingEventLoop.check();
         if (!(surface instanceof SwingWindowSurface window) || !windows.contains(window)) {
             throw new IllegalArgumentException("Expected a live window of this Swing host");

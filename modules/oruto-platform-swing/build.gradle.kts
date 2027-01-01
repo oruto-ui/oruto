@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    api(project(":oruto-app"))
+    api(project(":oruto-spi"))
     testRuntimeOnly(project(":oruto-render-cpu"))
 }
 

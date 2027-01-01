@@ -185,7 +185,7 @@ class ArchitectureGuardrailsTest {
             }
             checkBackend(root, "desktop: ");
         }
-        assertEquals(Set.of("org.glavo.oruto.platform.swing"), modules);
+        assertEquals(Set.of("org.glavo.oruto.platform.swing", "org.glavo.oruto.app.swing"), modules);
     }
 
     /// Native drivers may use FFM but remain desktop-free and reflection-free.

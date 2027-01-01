@@ -49,7 +49,9 @@ val exampleModules = listOf("common", "gallery", "chat", "launcher", "android-de
 
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
+    desktopBridgeClasses(project(path = ":oruto-app-swing", configuration = "architectureClasses"))
     processedResources(project(path = ":oruto-platform-swing", configuration = "architectureResources"))
+    processedResources(project(path = ":oruto-app-swing", configuration = "architectureResources"))
     for (module in ffmAbiModules) {
         abiClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
         processedResources(project(path = ":oruto-$module", configuration = "architectureResources"))
