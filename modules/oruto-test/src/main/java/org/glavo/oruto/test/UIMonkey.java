@@ -69,7 +69,7 @@ public final class UIMonkey {
                 @Nullable var focus = manager.currentFocus();
                 if (focus != null && (!focus.widget().isMounted() || FocusManager.isInert(focus.widget())))
                     throw new AssertionError("Detached or inert focus");
-                if (manager.isEditing() && (focus == null || !(focus.widget() instanceof FocusEditable)))
+                if (manager.isEditing() && (focus == null || focus.widget().resolvedFocusEditable() == null))
                     throw new AssertionError("Invalid edit target");
                 if (step % config.renderEvery() == 0 || step == config.steps()) {
                     platform.renderFrame();
