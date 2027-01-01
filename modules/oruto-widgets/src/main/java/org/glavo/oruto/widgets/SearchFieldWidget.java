@@ -36,6 +36,8 @@ public final class SearchFieldWidget extends TextFieldWidget {
     @Override public SearchFieldWidget size(ControlSize value) { super.size(value); return this; }
     @Override public SearchFieldWidget readOnly(boolean enabled) { super.readOnly(enabled); return this; }
     @Override public SearchFieldWidget invalid(boolean value) { super.invalid(value); return this; }
+    /// Binds the validation state without boxing.
+    @Override public SearchFieldWidget invalid(ReadableBooleanSignal signal) { super.invalid(signal); return this; }
     @Override public SearchFieldWidget invalid(ReadableSignal<Boolean> signal) { super.invalid(signal); return this; }
     @Override public SearchFieldWidget onChange(Consumer<String> change) { super.onChange(change); return this; }
     @Override public SearchFieldWidget onSubmit(Runnable action) { super.onSubmit(action); return this; }

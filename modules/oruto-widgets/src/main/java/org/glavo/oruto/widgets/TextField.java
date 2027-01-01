@@ -112,7 +112,7 @@ public final class TextField extends AbstractWidgetSpec<TextField> {
     public static TextField of(TextInputController controller) {
         Objects.requireNonNull(controller, "controller");
         return new TextField(WidgetModifiers.EMPTY, controller, controller.textSignal(),
-                controller::setText, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                controller::acceptEdit, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled text field spec.
@@ -252,13 +252,7 @@ public final class TextField extends AbstractWidgetSpec<TextField> {
         if (editFilter != null) field.editFilter(editFilter);
         if (inputMask != null) field.inputMask(inputMask);
         if (readOnly != null) field.readOnly(readOnly);
-        if (invalid != null) {
-            var inv = invalid;
-            field.invalid(new ReadableSignal<>() {
-                @Override public Boolean get() { return inv.get(); }
-                @Override public Boolean peek() { return inv.peek(); }
-            });
-        }
+        if (invalid != null) field.invalid(invalid);
         if (size != null) field.size(size);
         if (leadingIcon != null) field.leadingIcon(leadingIcon);
         if (trailingIcon != null) field.trailingIcon(trailingIcon);
@@ -267,13 +261,7 @@ public final class TextField extends AbstractWidgetSpec<TextField> {
         if (inputMapOverride != null) field.inputMapOverride(inputMapOverride);
         if (keymapPreset != null) field.keymapPreset(keymapPreset);
         if (inputTestTag != null) field.input().testTag(inputTestTag);
-        if (controller != null) {
-            var ctrl = controller;
-            field.attachMountEffect(scope -> {
-                var mountId = ctrl.attach(field, field.input());
-                scope.onDispose(() -> ctrl.detach(field, mountId));
-            });
-        }
+        if (controller != null) controller.attach(field);
         return field;
     }
 }

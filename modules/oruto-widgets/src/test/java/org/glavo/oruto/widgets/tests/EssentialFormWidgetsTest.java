@@ -8,6 +8,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.*;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.theme.*;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
@@ -49,6 +50,66 @@ final class EssentialFormWidgetsTest {
                     }
                 }
             }
+        }
+    }
+
+    /// Controller ownership follows the field mount, including specialized field variants.
+    @Test void specializedFieldsAttachControllers() {
+        var password = new TextInputController("secret");
+        var query = new TextInputController("query");
+        var invalid = Signal.ofBoolean(false);
+        var changed = new AtomicInteger();
+        var pw = (PasswordFieldWidget) PasswordField.of(password).revealable(false).invalid(invalid)
+                .placeholder("Password").testTag("password").materialize();
+        var search = (SearchFieldWidget) SearchField.of(query).invalid(invalid).onChange(_ -> changed.incrementAndGet())
+                .size(ControlSize.S).testTag("query").materialize();
+        assertFalse(password.isAttached());
+        assertFalse(query.isAttached());
+        try (var app = host()) {
+            var theme = Themes.light();
+            app.mount(ColumnWidget.create().children(pw, search), Environment.empty().with(Theme.KEY, theme));
+            assertNull(app.findByRoleAndName(SemanticRole.BUTTON, "Show password"));
+            assertTrue(password.isAttached());
+            password.requestFocus();
+            assertEquals(new FocusTarget(pw.input()), app.runtime().focusManager().currentFocus());
+            password.selectAll();
+            assertEquals(0, pw.input().selectionStartUTF16());
+            assertEquals(password.text().length(), pw.input().selectionEndUTF16());
+
+            assertTrue(query.isAttached());
+            query.requestFocus();
+            assertEquals(new FocusTarget(search.input()), app.runtime().focusManager().currentFocus());
+            query.selectAll();
+            assertEquals(0, search.input().selectionStartUTF16());
+            assertEquals(query.text().length(), search.input().selectionEndUTF16());
+            app.pressKey(A, 0, "a");
+            assertEquals("a", query.text());
+            assertEquals(1, changed.get());
+
+            invalid.set(true);
+            app.commit();
+            assertEquals(theme.palette().negative(), pw.presented(StyleKey.BORDER_COLOR));
+            assertEquals(theme.palette().negative(), search.presented(StyleKey.BORDER_COLOR));
+        }
+        assertFalse(password.isAttached());
+        assertFalse(query.isAttached());
+    }
+
+    /// Validation applies to both controlled and locally owned checkboxes.
+    @Test void checkboxValidation() {
+        var invalid = Signal.ofBoolean(false);
+        var checked = Signal.of(CheckState.CHECKED);
+        var controlled = (CheckboxWidget) Checkbox.controlled("Agree", checked, checked::set)
+                .invalid(invalid).testTag("terms").materialize();
+        var local = (CheckboxWidget) Checkbox.of("Name", CheckState.UNCHECKED)
+                .invalid(true).onChange(_ -> {}).materialize();
+        try (var app = host()) {
+            app.mount(ColumnWidget.create().children(controlled, local));
+            assertTrue(local.isInvalid());
+            assertFalse(controlled.isInvalid());
+            invalid.set(true);
+            app.commit();
+            assertTrue(controlled.isInvalid());
         }
     }
 

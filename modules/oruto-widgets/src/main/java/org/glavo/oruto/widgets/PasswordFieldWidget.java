@@ -47,6 +47,8 @@ public final class PasswordFieldWidget extends TextFieldWidget {
     @Override public PasswordFieldWidget size(ControlSize value) { super.size(value); return this; }
     @Override public PasswordFieldWidget readOnly(boolean enabled) { super.readOnly(enabled); return this; }
     @Override public PasswordFieldWidget invalid(boolean value) { super.invalid(value); return this; }
+    /// Binds the validation state without boxing.
+    @Override public PasswordFieldWidget invalid(ReadableBooleanSignal signal) { super.invalid(signal); return this; }
     @Override public PasswordFieldWidget invalid(ReadableSignal<Boolean> signal) { super.invalid(signal); return this; }
     @Override public PasswordFieldWidget onChange(Consumer<String> change) { super.onChange(change); return this; }
     @Override public PasswordFieldWidget onSubmit(Runnable action) { super.onSubmit(action); return this; }

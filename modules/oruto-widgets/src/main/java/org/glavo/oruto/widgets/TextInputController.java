@@ -32,6 +32,14 @@ public final class TextInputController {
         this.text = Signal.of(Objects.requireNonNull(initialText, "initialText"));
     }
 
+    /// Attaches the field on mount and releases only the corresponding mount generation.
+    void attach(TextFieldWidget field) {
+        field.attachMountEffect(scope -> {
+            var mountId = attach(field, field.input());
+            scope.onDispose(() -> detach(field, mountId));
+        });
+    }
+
     /// Attaches a mounted text input owner and returns its mount generation.
     public MountId attach(Widget owner, TextInput input) {
         attachment.attach(Objects.requireNonNull(owner, "owner"), Objects.requireNonNull(input, "input"));
@@ -51,6 +59,12 @@ public final class TextInputController {
     /// Returns the authoritative reactive text signal.
     public ReadableSignal<String> textSignal() {
         return text;
+    }
+
+    /// Accepts a change from the editor without requesting the same edit again.
+    void acceptEdit(String value) {
+        attachment.checkThread();
+        text.set(value);
     }
 
     /// Updates the text value (requesting input update when attached).

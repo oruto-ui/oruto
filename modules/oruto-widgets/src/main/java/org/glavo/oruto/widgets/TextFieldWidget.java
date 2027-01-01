@@ -36,7 +36,8 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     private @Nullable Widget accessory;
     private final Signal<Boolean> clear = Signal.of(false);
     private final Signal<Boolean> locked = Signal.of(false);
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    /// Supplies the current validation state while resolving the field border.
+    private BooleanSupplier invalid = () -> false;
 
     TextFieldWidget(String initial, @Nullable ReadableSignal<String> external, Consumer<String> change) {
         var local = Signal.of(initial);
@@ -53,11 +54,11 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
                         ? palette().surfaceSubtle() : palette().surface()))
                 .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
-                .bind(StyleKey.BORDER_COLOR, () -> invalid.get() ? palette().negative() : palette().border())
+                .bind(StyleKey.BORDER_COLOR, () -> invalid.getAsBoolean() ? palette().negative() : palette().border())
                 .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BORDER_COLOR,
-                        () -> invalid.get() ? palette().negative() : palette().borderStrong()))
+                        () -> invalid.getAsBoolean() ? palette().negative() : palette().borderStrong()))
                 .pseudo(PseudoState.FOCUS_WITHIN, f -> f.borderWidth(2).bind(StyleKey.BORDER_COLOR,
-                        () -> invalid.get() ? palette().negative() : palette().accent()))
+                        () -> invalid.getAsBoolean() ? palette().negative() : palette().accent()))
                 .pseudo(PseudoState.DISABLED, d -> d.borderWidth(1).bind(StyleKey.BORDER_COLOR,
                         () -> palette().borderSubtle())));
         onPointer(EventPhase.AT_TARGET, this::focusPadding);
@@ -103,19 +104,20 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
         return this;
     }
     /// Sets static invalid state. May be updated before or after mounting.
-    public TextFieldWidget invalid(boolean value) { return invalid(Signal.of(value)); }
+    public TextFieldWidget invalid(boolean value) { return bindInvalid(() -> value); }
     /// Binds unboxed reactive invalid state. May be updated before or after mounting.
     public TextFieldWidget invalid(ReadableBooleanSignal signal) {
-        java.util.Objects.requireNonNull(signal, "signal");
-        return invalid(new ReadableSignal<>() {
-            @Override public Boolean get() { return signal.get(); }
-            @Override public Boolean peek() { return signal.peek(); }
-        });
+        return bindInvalid(signal::get);
     }
     /// Binds reactive invalid state. May be updated before or after mounting.
     public TextFieldWidget invalid(ReadableSignal<Boolean> signal) {
+        return bindInvalid(signal::get);
+    }
+
+    /// Refreshes the field decoration from a static or reactive validation state.
+    private TextFieldWidget bindInvalid(BooleanSupplier supplier) {
         checkMutation();
-        invalid = signal;
+        invalid = supplier;
         markDirty(DirtyDomain.STYLE);
         return this;
     }
