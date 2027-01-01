@@ -61,12 +61,19 @@ final class DownloadSimulator {
     /// Resolves an existing task for this target and package.
     Optional<DownloadTask> find(CatalogItem item) {
         int target = store.selectedInstanceId.get();
-        return tasks.get().stream().filter(t -> t.item().equals(item) && t.target() == target).findFirst();
+        return tasks.get().stream().filter(t -> t.item().equals(item) && t.target() == target
+                && t.stage() != DownloadStage.COMPLETED).findFirst();
     }
 
-    /// Whether a receipt is present for this target.
+    /// Consults the current manifest so deleting a mod makes it installable again.
     boolean installed(CatalogItem item) {
-        return installed.get().contains(store.selectedInstanceId.get() + "/" + item.id());
+        var inventory = store.library.current();
+        return switch (item.category()) {
+            case MOD -> inventory.mods().get().stream().anyMatch(mod -> mod.id().equals(item.id()));
+            case RESOURCE -> inventory.resources().get().stream().anyMatch(pack -> pack.name().equals(item.title()));
+            case SHADER -> inventory.shaders().get().stream().anyMatch(pack -> pack.name().equals(item.title()));
+            case GAME, MODPACK -> installed.get().contains(item.id());
+        };
     }
 
     /// Enqueues a package without duplicating active work.
@@ -174,7 +181,7 @@ final class DownloadSimulator {
                 if (age >= 0.4) {
                     store.library.install(t.target(), t.item());
                     var receipts = new HashSet<>(installed.peek());
-                    receipts.add(t.target() + "/" + t.item().id());
+                    receipts.add(t.item().id());
                     installed.set(Set.copyOf(receipts));
                     return t.move(DownloadStage.COMPLETED);
                 }

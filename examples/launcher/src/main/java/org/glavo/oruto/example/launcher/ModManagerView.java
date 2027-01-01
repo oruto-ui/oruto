@@ -37,6 +37,7 @@ import org.glavo.oruto.widgets.collection.TableColumn;
 import org.glavo.oruto.widgets.collection.VirtualTable;
 import org.glavo.oruto.widgets.filechooser.FileEntry;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.example.launcher.LauncherModels.*;
 import static org.glavo.oruto.example.launcher.LauncherUI.*;
 
@@ -125,8 +126,10 @@ final class ModManagerView {
         return column(bar(Box.of(TextField.controlled(proxy.searchQuery(), proxy::search).placeholder(m.search()).clearable(true))
                         .width(218), Box.of(pick).width(128), Wrap.create().gap(6).children(filters),
                         Badge.of(Signal.computed(() -> "" + proxy.itemsSignal().get().size()))), commands,
-                AdaptivePair.of(700, Box.of(table()).height(390), Switch.of(details,
-                        open -> open ? inspector() : Box.empty())).weights(7, 3).gap(12));
+                Switch.of(details, open -> {
+                    var grid = Box.of(table()).height(390);
+                    return open ? AdaptivePair.of(700, grid, inspector()).weights(7, 3).gap(12) : grid;
+                }));
     }
 
     /// Draggable sample in the toolbar.
@@ -163,7 +166,7 @@ final class ModManagerView {
                 .rowExtentPolicy(RowExtentPolicy.fixed(52)).testTag("mods")
                 .onKey(EventPhase.CAPTURING, e -> {
                     if (e.event().action() == KeyAction.DOWN && e.event().physicalKey() == PhysicalKey.SPACE) {
-                        var key = selection.activeKey();
+                        @Nullable Object key = selection.activeKey();
                         proxy.items().stream().filter(mod -> mod.id().equals(key)).findFirst()
                                 .ifPresent(mod -> change(mod::equals, !mod.enabled(), false, false));
                         e.preventDefault();

@@ -45,7 +45,13 @@ final class InstanceLibrary {
     /// Updates counters without losing per-instance launch overrides.
     void setMods(int id, @Unmodifiable List<ModEntry> mods) {
         var game = store.instances.peek().stream().filter(i -> i.id() == id).findFirst().orElseThrow();
-        manifests.get(id).mods().set(List.copyOf(mods));
+        boolean vertex = mods.stream().anyMatch(mod -> mod.name().equals("Vertex API"));
+        manifests.get(id).mods().set(mods.stream().map(mod -> {
+            if (!mod.dependencies().contains("Vertex API")) return mod;
+            return new ModEntry(mod.id(), mod.name(), mod.author(), mod.version(), mod.latestVersion(), mod.loader(),
+                    mod.fileSizeBytes(), mod.enabled(), vertex ? IssueKind.NONE : IssueKind.MISSING_DEPENDENCY,
+                    vertex ? "" : "Vertex API", mod.description(), mod.dependencies());
+        }).toList());
         if (game.modCount() != mods.size()) update(game, mods.size(), game.config());
     }
 
@@ -83,9 +89,6 @@ final class InstanceLibrary {
                 var mods = new java.util.ArrayList<>(inventory.mods().peek());
                 mods.add(new ModEntry(item.id(), item.title(), item.author(), "1.0", "1.0", item.loader(),
                         item.sizeBytes(), true, IssueKind.NONE, "", item.summary(), List.of()));
-                mods.replaceAll(mod -> mod.issueKind() == IssueKind.MISSING_DEPENDENCY && mod.dependencies().contains(item.title())
-                        ? new ModEntry(mod.id(), mod.name(), mod.author(), mod.version(), mod.latestVersion(), mod.loader(),
-                        mod.fileSizeBytes(), mod.enabled(), IssueKind.NONE, "", mod.description(), mod.dependencies()) : mod);
                 setMods(target, mods);
             }
             case RESOURCE, SHADER -> {

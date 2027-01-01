@@ -169,6 +169,28 @@ final class LauncherFeaturesTest {
         });
     }
 
+    /// Resolving dependencies while browsing another installation must not change its inventory.
+    @Test
+    void installDependency() throws IOException {
+        LauncherFixture.run(shell -> {
+            var s = shell.ui.store;
+            var dependency = s.downloads.catalog.stream().filter(item -> item.title().equals("Vertex API")).findFirst().orElseThrow();
+            s.downloads.enqueue(dependency);
+            s.selectInstance(2);
+            s.downloads.step(15);
+            assertFalse(s.downloads.installed(dependency));
+            assertEquals(82, s.instance().modCount());
+            s.selectInstance(1);
+            assertTrue(s.downloads.installed(dependency));
+            assertTrue(s.library.current().mods().get().stream().noneMatch(mod -> mod.issueKind() == IssueKind.MISSING_DEPENDENCY));
+            shell.manager.mods.change(mod -> mod.id().equals(dependency.id()), false, false, true);
+            assertFalse(s.downloads.installed(dependency));
+            assertTrue(s.library.current().mods().get().stream().anyMatch(mod -> mod.issueKind() == IssueKind.MISSING_DEPENDENCY));
+            s.downloads.enqueue(dependency);
+            assertEquals(1, s.downloads.active());
+        });
+    }
+
     /// Virtual rows, filter composition, sort order, bulk changes and isolation.
     @Test
     void manifests() throws IOException {
