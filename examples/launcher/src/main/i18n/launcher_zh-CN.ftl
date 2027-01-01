@@ -152,3 +152,18 @@ speed = 下载速率
 seconds = 秒
 get-dependency = 安装依赖
 active = 进行中
+
+## NBT editor
+nbt = NBT 编辑器
+inspect = 检查 level.dat
+undo = 撤销
+redo = 重做
+revert = 还原
+unsaved = 未保存
+saved = 已保存
+edit = 编辑
+add-tag = 添加标签
+tag-name = 标签名
+type = 类型
+value = 值
+invalid = 名称或值不符合类型要求

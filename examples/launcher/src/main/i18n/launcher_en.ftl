@@ -152,3 +152,18 @@ speed = Throughput
 seconds = Seconds
 get-dependency = Install dependency
 active = Active
+
+## NBT editor
+nbt = NBT editor
+inspect = Inspect level.dat
+undo = Undo
+redo = Redo
+revert = Revert
+unsaved = Unsaved
+saved = Saved
+edit = Edit
+add-tag = Add tag
+tag-name = Tag name
+type = Type
+value = Value
+invalid = Invalid name or value for this type

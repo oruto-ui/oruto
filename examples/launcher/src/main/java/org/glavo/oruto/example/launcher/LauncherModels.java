@@ -1,6 +1,8 @@
 package org.glavo.oruto.example.launcher;
 
 import java.util.List;
+import org.glavo.oruto.widgets.collection.TreeDataSource;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -132,6 +134,70 @@ final class LauncherModels {
         /// Completed fraction of the package.
         double progress() {
             return (double) bytesDone / item.sizeBytes();
+        }
+    }
+
+    /// Tag representations accepted by the editor.
+    @NotNullByDefault
+    enum NBTValueType {
+        COMPOUND, LIST, BYTE, SHORT, INT, LONG, FLOAT, DOUBLE, STRING, INT_ARRAY;
+
+        /// Only containers own children.
+        boolean container() {
+            return this == COMPOUND || this == LIST;
+        }
+
+        /// Validates numeric bounds and rejects non-finite floating point values.
+        boolean accepts(String value) {
+            try {
+                return switch (this) {
+                    case COMPOUND, LIST -> value.isEmpty();
+                    case STRING -> true;
+                    case BYTE -> Byte.parseByte(value) >= Byte.MIN_VALUE;
+                    case SHORT -> Short.parseShort(value) >= Short.MIN_VALUE;
+                    case INT -> Integer.parseInt(value) >= Integer.MIN_VALUE;
+                    case LONG -> Long.parseLong(value) >= Long.MIN_VALUE;
+                    case FLOAT -> Float.isFinite(Float.parseFloat(value));
+                    case DOUBLE -> Double.isFinite(Double.parseDouble(value));
+                    case INT_ARRAY -> {
+                        if (!value.isBlank()) {
+                            for (String part : value.split(",", -1)) Integer.parseInt(part.strip());
+                        }
+                        yield true;
+                    }
+                };
+            } catch (NumberFormatException ex) {
+                return false;
+            }
+        }
+    }
+
+    /// Immutable editable tree with stable row identities.
+    @NotNullByDefault
+    record NBTNode(int id, String name, NBTValueType type, @Nullable String scalarValue,
+                   @Unmodifiable List<NBTNode> children) implements TreeDataSource<NBTNode> {
+        /// Freezes children for history snapshots.
+        NBTNode {
+            children = List.copyOf(children);
+        }
+
+        /// Single file root.
+        @Override public @Unmodifiable List<NBTNode> roots() { return List.of(this); }
+        /// Stable tag key.
+        @Override public Object keyOf(NBTNode item) { return item.id; }
+        /// Whether to show disclosure.
+        @Override public boolean hasChildren(NBTNode item) { return !item.children.isEmpty(); }
+        /// Ordered nested tags.
+        @Override public @Unmodifiable List<NBTNode> childrenOf(NBTNode item) { return item.children; }
+
+        /// All tags in document order.
+        java.util.stream.Stream<NBTNode> walk() {
+            return java.util.stream.Stream.concat(java.util.stream.Stream.of(this), children.stream().flatMap(NBTNode::walk));
+        }
+
+        /// Replaces only the descendants of a container.
+        NBTNode withChildren(@Unmodifiable List<NBTNode> next) {
+            return new NBTNode(id, name, type, scalarValue, next);
         }
     }
 

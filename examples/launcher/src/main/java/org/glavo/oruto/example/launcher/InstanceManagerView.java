@@ -23,13 +23,16 @@ import static org.glavo.oruto.example.launcher.LauncherUI.*;
 final class InstanceManagerView {
     /// Window services.
     private final LauncherUI ui;
+    /// World editor destination.
+    private final LauncherToolsView tools;
     /// Current manifest view.
     final ModManagerView mods;
     /// Active content category.
     final Signal<Integer> tab = Signal.of(0);
 
     /// Keeps filters independent from the selected installation.
-    InstanceManagerView(LauncherUI ui) {
+    InstanceManagerView(LauncherUI ui, LauncherToolsView tools) {
+        this.tools = tools;
         this.ui = ui;
         mods = new ModManagerView(ui);
     }
@@ -69,7 +72,7 @@ final class InstanceManagerView {
                     case "Hardcore" -> ui.m().hardcore();
                     default -> ui.m().survival();
                 }), ui.note(ui.m().seed() + " " + world.seed() + " · " + FileEntry.formatSize(world.sizeBytes())
-                        + " · " + world.lastPlayed()));
+                        + " · " + world.lastPlayed()), ActionButton.of(ui.m().inspect(), () -> tools.inspect(world)));
     }
 
     /// Stages instance overrides until saved.

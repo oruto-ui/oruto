@@ -40,6 +40,43 @@ final class LauncherFeaturesTest {
         });
     }
 
+    /// World shortcut, tree disclosure, typed validation and independent save points.
+    @Test
+    void nbtEditing() throws IOException {
+        LauncherFixture.run(shell -> {
+            var s = shell.ui.store;
+            var session = s.context.session();
+            var world = s.library.current().worlds().get(1);
+            shell.tools.inspect(world);
+            session.commit();
+            var view = shell.tools.inspector;
+            assertEquals(world.nbtFileId(), view.file.get());
+            assertEquals(LauncherSection.TOOLS, s.activeSection.get());
+            var doc = view.document();
+            var root = doc.root.get();
+            assertTrue(root.walk().count() > 120);
+            int rows = view.visibleRows();
+            var list = root.children().getFirst().children().getLast();
+            view.expand(list.id());
+            session.commit();
+            assertTrue(rows < view.visibleRows());
+            var tag = root.children().getFirst().children().getFirst();
+            assertFalse(doc.edit(tag.id(), "1.5"));
+            assertTrue(doc.edit(tag.id(), "42"));
+            session.commit();
+            assertTrue(doc.dirty());
+            doc.undo();
+            assertEquals(root, doc.root.get());
+            doc.redo();
+            assertEquals("42", doc.find(tag.id()).orElseThrow().scalarValue());
+            doc.save();
+            doc.delete(tag.id());
+            doc.revert();
+            assertTrue(doc.find(tag.id()).isPresent());
+            assertFalse(doc.dirty());
+        });
+    }
+
     /// Virtual rows, filter composition, sort order, bulk changes and isolation.
     @Test
     void manifests() throws IOException {

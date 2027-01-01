@@ -26,6 +26,8 @@ final class LauncherShell {
     final AccountSkinView studio;
     /// Instance content and selection.
     final InstanceManagerView manager;
+    /// Console and save editor.
+    final LauncherToolsView tools;
     /// Pinned procedural artwork.
     private final LauncherAssets assets;
 
@@ -34,7 +36,8 @@ final class LauncherShell {
         ui = new LauncherUI(store);
         assets = new LauncherAssets(store.context.images());
         studio = new AccountSkinView(ui, assets);
-        manager = new InstanceManagerView(ui);
+        tools = new LauncherToolsView(ui);
+        manager = new InstanceManagerView(ui, tools);
     }
 
     /// Builds the window and binds the startup clock to its lifetime.
@@ -84,9 +87,7 @@ final class LauncherShell {
             case ACCOUNTS -> studio.build();
             case SETTINGS -> new LauncherSettingsView(ui).build();
             case DOWNLOAD -> new DownloadCenterView(ui).build();
-            case TOOLS -> page(ui.card(ui.heading(ui.m().console()),
-                    org.glavo.oruto.core.widgets.Text.of(Signal.computed(() -> ui.phase(s.launchPhase.get()))),
-                    ActionButton.of(ui.m().stopGame(), s::stopSimulatedGame)));
+            case TOOLS -> tools.build();
         };
     }
 
