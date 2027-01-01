@@ -1,12 +1,8 @@
 package org.glavo.oruto.theme.material3.component;
 
-import java.lang.ref.WeakReference;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
@@ -16,7 +12,6 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ShowWidget;
@@ -55,6 +50,7 @@ import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
+import org.glavo.oruto.widgets.TooltipRegistry;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -62,13 +58,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Material Design 3 tooltip supporting Plain (`inverseSurface`, `4dp`) and Rich (`surfaceContainer`, Level 2, actions).
 @NotNullByDefault
 public final class M3TooltipWidget extends ContainerWidget implements HoverBoundary {
-    /// Last dismissal timestamp per runtime for immediate adjacent tooltip handoff.
-    private static final Map<UIRuntime, Long> CLOSED =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    /// Active tooltip per runtime so hovering a new anchor dismisses the prior tooltip promptly.
-    private static final Map<UIRuntime, WeakReference<M3TooltipWidget>> ACTIVE =
-            Collections.synchronizedMap(new WeakHashMap<>());
-
     /// Visual tooltip style.
     @NotNullByDefault
     public enum Style {
@@ -114,6 +103,9 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
     private boolean surfaceFocused;
     /// Suppresses immediate reopening when Escape restores keyboard focus to the anchor.
     private boolean suppressNextFocusOpen;
+    /// Participates in the same handoff as standard tooltips.
+    private final TooltipRegistry.Handle hint = new TooltipRegistry.Handle(
+            () -> anchorFocused || surfaceFocused || persistent, this::dismissImmediately);
 
     /// Constructs a tooltip wrapping {@code anchor}.
     public M3TooltipWidget(Widget anchor, Style style, Supplier<String> body) {
@@ -137,11 +129,10 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
             }
         });
         onFocusOut(e -> {
-            boolean wasInSurface = surfaceFocused;
             anchorFocused = false;
             surfaceFocused = false;
             if (!anchorHovered && !surfaceHovered && !persistent && isMounted()) {
-                schedule(false, wasInSurface ? closeDelayMillis : closeDelayMillis);
+                schedule(false, closeDelayMillis);
             }
         });
         onKey(EventPhase.BUBBLING, this::handleEscape);
@@ -310,6 +301,7 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
         surfaceFocused = false;
         suppressNextFocusOpen = false;
         if (isOpen() && !runtime().isClosed()) {
+            TooltipRegistry.dismissed(runtime(), hint);
             runtime().scheduleAfterCommit(() -> {
                 if (!isMounted()) open.set(false);
             });
@@ -322,15 +314,7 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
         anchorHovered = inside;
         if (!inside && (surfaceHovered || anchorFocused || surfaceFocused || persistent)) return;
         if (inside) {
-            var ref = ACTIVE.get(runtime());
-            @Nullable var previous = ref == null ? null : ref.get();
-            if (previous != null && previous != this && previous.isMounted()
-                    && !previous.anchorFocused && !previous.surfaceFocused && !previous.persistent) {
-                previous.dismissImmediately();
-            }
-            @Nullable Long last = CLOSED.get(runtime());
-            long age = last == null ? Long.MAX_VALUE : runtime().deadlines().nowNanos() - last;
-            schedule(true, age >= 0L && age <= 300_000_000L ? 0L : openDelayMillis);
+            schedule(true, TooltipRegistry.hoverDelayMillis(runtime(), hint, openDelayMillis));
         } else {
             schedule(false, style == Style.RICH ? Math.max(closeDelayMillis, 180L) : closeDelayMillis);
         }
@@ -377,7 +361,7 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
-        if (isMounted()) CLOSED.put(runtime(), runtime().deadlines().nowNanos());
+        if (isMounted()) TooltipRegistry.dismissed(runtime(), hint);
     }
 
     /// Schedules an open or close transition via the runtime {@link DeadlineScheduler}.
@@ -385,12 +369,12 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
         cancelAlarm();
         if (show == isOpen()) return;
         if (millis <= 0L) {
+            if (show && !TooltipRegistry.activate(runtime(), hint)) return;
             open.set(show);
             markDirty(DirtyDomain.LAYOUT);
             markDirty(DirtyDomain.PAINT);
             markDirty(DirtyDomain.SEMANTICS);
-            if (show) ACTIVE.put(runtime(), new WeakReference<>(this));
-            else CLOSED.put(runtime(), runtime().deadlines().nowNanos());
+            if (!show) TooltipRegistry.dismissed(runtime(), hint);
         } else {
             long due = DeadlineScheduler.deadlineAfter(
                     runtime().deadlines().nowNanos(), Duration.ofMillis(millis));

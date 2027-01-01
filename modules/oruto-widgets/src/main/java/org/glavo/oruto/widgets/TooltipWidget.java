@@ -19,12 +19,6 @@ import java.util.function.*;
 /// Non-activating hover and focus hint. Delays use the owning runtime clock.
 @NotNullByDefault
 public final class TooltipWidget extends ContainerWidget implements HoverBoundary {
-    /// Last dismissal time per runtime, without extending the window lifetime.
-    private static final java.util.Map<UIRuntime, Long> CLOSED =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    /// Current hint for direct pointer handoff between adjacent anchors.
-    private static final java.util.Map<UIRuntime, java.lang.ref.WeakReference<TooltipWidget>> ACTIVE =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     /// Content that retains its own layout and focus behavior.
     private final Widget target;
     /// Accessible description and label source.
@@ -49,6 +43,8 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
     private boolean hovered;
     /// Whether focus-visible is active inside the anchor.
     private boolean focused;
+    /// Keyboard focus keeps this hint visible during pointer movement.
+    private final TooltipRegistry.Handle hint = new TooltipRegistry.Handle(() -> focused, () -> schedule(false, 0));
 
     /// Couples the anchor to a lazy, non-interactive label.
     private TooltipWidget(Widget target, Supplier<String> text) {
@@ -150,6 +146,7 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
         cancelAlarm();
         hovered = focused = false;
         if (isOpen() && !runtime().isClosed()) {
+            TooltipRegistry.dismissed(runtime(), hint);
             runtime().scheduleAfterCommit(() -> {
                 if (!isMounted()) open.set(false);
             });
@@ -167,14 +164,7 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
     @Override public void onHoverWithin(boolean inside) {
         hovered = inside;
         if (!inside && focused) return;
-        var reference = ACTIVE.get(runtime());
-        @Nullable var previous = reference == null ? null : reference.get();
-        if (inside && previous != null && previous != this && previous.isMounted() && !previous.focused) {
-            previous.schedule(false, 0);
-        }
-        @Nullable Long last = CLOSED.get(runtime());
-        long age = last == null ? Long.MAX_VALUE : runtime().deadlines().nowNanos() - last;
-        schedule(inside, inside ? age >= 0 && age <= 300_000_000 ? 0 : openDelay : closeDelay);
+        schedule(inside, inside ? TooltipRegistry.hoverDelayMillis(runtime(), hint, openDelay) : closeDelay);
     }
 
     /// Replaces the pending transition or settles it immediately.
@@ -182,12 +172,12 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
         cancelAlarm();
         if (show == isOpen()) return;
         if (millis <= 0) {
+            if (show && !TooltipRegistry.activate(runtime(), hint)) return;
             open.set(show);
             markDirty(DirtyDomain.LAYOUT);
             markDirty(DirtyDomain.PAINT);
             markDirty(DirtyDomain.SEMANTICS);
-            if (show) ACTIVE.put(runtime(), new java.lang.ref.WeakReference<>(this));
-            else CLOSED.put(runtime(), runtime().deadlines().nowNanos());
+            if (!show) TooltipRegistry.dismissed(runtime(), hint);
         } else {
             long due = DeadlineScheduler.deadlineAfter(
                     runtime().deadlines().nowNanos(), java.time.Duration.ofMillis(millis));

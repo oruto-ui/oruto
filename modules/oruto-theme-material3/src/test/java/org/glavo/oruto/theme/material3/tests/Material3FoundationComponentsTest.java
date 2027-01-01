@@ -44,6 +44,7 @@ import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.DrawerSide;
+import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,41 @@ final class Material3FoundationComponentsTest {
                 assertEquals(expectedRule, rgb(seg, stride, 20, 0));
                 assertNotEquals(expectedRule, rgb(seg, stride, 300, 0));
             }
+        }
+    }
+
+    /// Handoff crosses themes in either direction and expires after 300 ms.
+    @Test void standardAndMaterialTooltipHandoff() {
+        var theme = Material3Theme.light();
+        try (var p = HeadlessTestPlatform.create(new Size(480, 200), 1f, Color.WHITE)) {
+            var standard = TooltipWidget.of(ActionButtonWidget.of("First", () -> {}), "Standard")
+                    .openDelayMillis(400).closeDelayMillis(100);
+            var material = (M3TooltipWidget) M3Tooltip.plain(ActionButton.of("Second", () -> {}), "Material")
+                    .openDelayMillis(400).closeDelayMillis(100).materialize();
+            var row = FlexWidget.create(org.glavo.oruto.core.widgets.FlexDirection.ROW)
+                    .gap(40).children(standard, material);
+            p.mount(row, env(theme));
+            var first = p.findByRoleAndName(SemanticRole.BUTTON, "First").bounds();
+            var second = p.findByRoleAndName(SemanticRole.BUTTON, "Second").bounds();
+            p.movePointer(first.centerX(), first.centerY(), PointerKind.MOUSE);
+            p.advanceTime(Duration.ofMillis(420));
+            assertTrue(standard.isOpen());
+
+            p.movePointer(second.centerX(), second.centerY(), PointerKind.MOUSE);
+            assertFalse(standard.isOpen());
+            assertTrue(material.isOpen());
+            p.movePointer(first.centerX(), first.centerY(), PointerKind.MOUSE);
+            assertFalse(material.isOpen());
+            assertTrue(standard.isOpen());
+
+            p.movePointer(460, 180, PointerKind.MOUSE);
+            p.advanceTime(Duration.ofMillis(120));
+            assertFalse(standard.isOpen());
+            p.advanceTime(Duration.ofMillis(310));
+            p.movePointer(second.centerX(), second.centerY(), PointerKind.MOUSE);
+            assertFalse(material.isOpen());
+            p.advanceTime(Duration.ofMillis(420));
+            assertTrue(material.isOpen());
         }
     }
 
@@ -232,6 +268,7 @@ final class Material3FoundationComponentsTest {
         try (var p = HeadlessTestPlatform.create(new Size(900f, 540f), 1f, theme.palette().canvas())) {
             var allowClose = new AtomicBoolean(false);
             var controller = new M3SideSheetController();
+            assertSame(controller.openSignal(), controller.isOpenSignal());
             var opener = ActionButtonWidget.of("Open Sheet", controller::open);
             var modalSheet = M3SideSheet.modal(controller, "Inspector",
                             Flex.column(Text.of("Details"), ActionButton.of("Sheet Action", () -> {})))
