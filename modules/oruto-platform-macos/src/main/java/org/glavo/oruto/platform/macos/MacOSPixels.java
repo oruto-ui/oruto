@@ -9,35 +9,27 @@ import static org.glavo.oruto.platform.macos.internal.MacOSObjc.*;
 /// Retained top-down BGRA pixels. CoreGraphics takes an immutable snapshot on presentation.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MacOSPixels implements SoftwarePresentCapability {
+final class MacOSPixels extends RetainedSoftwareFrameBase implements SoftwarePresentCapability {
     /// Target layer owner.
     private final MacOSSurface surface;
     /// Retained native storage.
     private @Nullable Arena storage;
     /// Pixel bytes.
     private MemorySegment data = NULL;
-    /// Dimensions and frame sequence.
-    private int width, height;
     /// At most one immutable image may wait for the AppKit thread.
     private MemorySegment pending = NULL;
-    /// Lease sequence.
-    private long serial;
-    /// Exclusive writer guard.
-    private boolean leased;
     /// Binds a layer.
     MacOSPixels(MacOSSurface surface) { this.surface = surface; }
     /// Acquires one mutable frame.
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int w, int h) {
-        if (leased || w<=0 || h<=0 || surface.lifecycleState()!=SurfaceLifecycleState.ACTIVE) return null;
-        if (storage==null || w!=width || h!=height) {
+        if (isLeased() || w<=0 || h<=0 || surface.lifecycleState()!=SurfaceLifecycleState.ACTIVE) return null;
+        if (storage==null || w!=width() || h!=height()) {
             if (storage!=null) storage.close();
             storage = Arena.ofShared();
             data = storage.allocate(Math.multiplyExact(4L*w,h),16);
-            width=w;
-            height=h;
         }
-        leased=true;
-        return new Frame(++serial);
+        beginLease(w, h);
+        return new Frame(pendingSequence());
     }
     /// One software lease.
     @NotNullByDefault
@@ -51,11 +43,11 @@ final class MacOSPixels implements SoftwarePresentCapability {
         /// Writable contiguous rows.
         @Override public MemorySegment pixels() { return data; }
         /// Physical width.
-        @Override public int width() { return width; }
+        @Override public int width() { return MacOSPixels.this.width(); }
         /// Physical height.
-        @Override public int height() { return height; }
+        @Override public int height() { return MacOSPixels.this.height(); }
         /// Bytes per row.
-        @Override public int strideBytes() { return width*4; }
+        @Override public int strideBytes() { return MacOSPixels.this.width()*4; }
         /// Blue byte first.
         @Override public boolean bgraOrder() { return true; }
         /// Frame sequence.
@@ -74,7 +66,7 @@ final class MacOSPixels implements SoftwarePresentCapability {
                 if (provider.address()==0) throw new IllegalStateException("Cannot create CGDataProvider");
                 space = (MemorySegment)call("CGColorSpaceCreateDeviceRGB");
                 if (space.address()==0) throw new IllegalStateException("Cannot create CGColorSpace");
-                var image = (MemorySegment)call("CGImageCreate",(long)width,(long)height,8L,32L,(long)strideBytes(),
+                var image = (MemorySegment)call("CGImageCreate",(long)width(),(long)height(),8L,32L,(long)strideBytes(),
                         space,0x2002,provider,NULL,(byte)0,0);
                 if (image.address()==0) throw new IllegalStateException("Cannot create CGImage");
                 var loop = surface.host.loop;
@@ -91,7 +83,8 @@ final class MacOSPixels implements SoftwarePresentCapability {
             synchronized (MacOSPixels.this) {
                 if (closed) return;
                 closed=true;
-                leased=false;
+                if (submitted) commitLease();
+                else abortLease();
                 if (surface.lifecycleState()!=SurfaceLifecycleState.ACTIVE) release();
             }
         }
@@ -132,6 +125,6 @@ final class MacOSPixels implements SoftwarePresentCapability {
         if (pending.address()!=0) call("CGImageRelease",pending);
         pending = NULL;
         send(surface.layer,"setContents:",NULL);
-        if (!leased) release();
+        if (!isLeased()) release();
     }
 }

@@ -46,6 +46,11 @@ public abstract class RetainedSoftwareFrameBase {
         return sequence;
     }
 
+    /// Returns the candidate sequence number assigned to the currently active lease.
+    protected final long pendingSequence() {
+        return pendingSequence;
+    }
+
     /// Returns whether the presenter requires a full-surface repaint on the next commit.
     public final boolean needsFullRepaint() {
         return needsFullRepaint;
@@ -54,6 +59,37 @@ public abstract class RetainedSoftwareFrameBase {
     /// Marks the retained buffer as requiring a full repaint on the next commit.
     public final void invalidateFullFrame() {
         needsFullRepaint = true;
+    }
+
+    /// Clears cached dimensions and marks the backing store for full repaint after hibernation/release.
+    protected final void resetDimensions() {
+        width = 0;
+        height = 0;
+        needsFullRepaint = true;
+    }
+
+    /// Advances the committed sequence counter to invalidate in-flight work from a prior mode.
+    protected final void advanceSequence() {
+        sequence++;
+    }
+
+    /// Public lease-state helper for surface classes that cannot extend {@link RetainedSoftwareFrameBase} directly.
+    @NotNullByDefault
+    public static final class LeaseState extends RetainedSoftwareFrameBase {
+        /// Creates a fresh lease-state tracker.
+        public LeaseState() {}
+
+        /// Acquires the exclusive writer lease for {@code width} by {@code height}.
+        public void begin(int width, int height) { beginLease(width, height); }
+
+        /// Returns the candidate sequence number for the active lease.
+        public long pending() { return pendingSequence(); }
+
+        /// Commits the active lease without re-validating pre-clipped region rectangles.
+        public long commit() { return commitLease(); }
+
+        /// Aborts the active lease without advancing {@link #sequence()}.
+        public void abort() { abortLease(); }
     }
 
     /// Validates dimensions and acquires the exclusive writer lease for a frame.
@@ -90,16 +126,24 @@ public abstract class RetainedSoftwareFrameBase {
         }
     }
 
+    /// Marks the active lease as committed without re-validating caller-clipped regions, advancing {@link #sequence()}.
+    protected final long commitLease() {
+        if (!leased) {
+            throw new IllegalStateException("No active software frame lease to commit");
+        }
+        leased = false;
+        sequence = pendingSequence;
+        needsFullRepaint = false;
+        return sequence;
+    }
+
     /// Marks the active lease as committed, advancing the monotonic sequence counter.
     protected final long commitLease(@Nullable List<IntRect> dirtyRects) {
         if (!leased) {
             throw new IllegalStateException("No active software frame lease to commit");
         }
         validateDirtyRects(dirtyRects);
-        leased = false;
-        sequence = pendingSequence;
-        needsFullRepaint = false;
-        return sequence;
+        return commitLease();
     }
 
     /// Aborts the active writer lease without advancing {@link #sequence()}.

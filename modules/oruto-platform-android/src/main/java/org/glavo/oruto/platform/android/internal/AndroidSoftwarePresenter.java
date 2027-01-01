@@ -4,6 +4,7 @@ import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.spi.surface.RetainedSoftwareFrameBase;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -11,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Retains RGBA staging pixels and serializes software leases with native window changes.
 @NotNullByDefault
-final class AndroidSoftwarePresenter {
+final class AndroidSoftwarePresenter extends RetainedSoftwareFrameBase {
     /// Current native window, dimensions and lifecycle.
     private final AndroidWindowSurface surface;
     /// Native window buffer operations.
@@ -24,8 +25,6 @@ final class AndroidSoftwarePresenter {
     private @Nullable MemorySegment stagingSegment;
     /// Current exclusive software frame lease.
     private @Nullable Frame currentWriter;
-    /// Monotonic software frame sequence counter.
-    private long sequence;
     /// Total frames successfully posted via software fallback.
     private long softwareFrameCount;
 
@@ -62,7 +61,8 @@ final class AndroidSoftwarePresenter {
             stagingBytes = new byte[byteSize];
             stagingSegment = MemorySegment.ofArray(stagingBytes);
         }
-        currentWriter = new Frame(Objects.requireNonNull(stagingSegment), physicalWidth, physicalHeight, ++sequence);
+        beginLease(physicalWidth, physicalHeight);
+        currentWriter = new Frame(Objects.requireNonNull(stagingSegment), physicalWidth, physicalHeight, pendingSequence());
         return currentWriter;
     }
 
@@ -190,7 +190,11 @@ final class AndroidSoftwarePresenter {
         @Override
         public void close() {
             synchronized (AndroidSoftwarePresenter.this) {
-                if (currentWriter == this) currentWriter = null;
+                if (currentWriter == this) {
+                    currentWriter = null;
+                    if (submitted) commitLease();
+                    else abortLease();
+                }
             }
         }
     }

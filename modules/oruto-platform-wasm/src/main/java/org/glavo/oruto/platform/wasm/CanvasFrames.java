@@ -4,6 +4,7 @@ import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.spi.output.RawFrameSink;
+import org.glavo.oruto.spi.surface.RetainedSoftwareFrameBase;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -12,7 +13,7 @@ import java.lang.foreign.MemorySegment;
 
 /// Retained packed RGBA pixels with one exclusive, discardable write lease.
 @NotNullByDefault
-final class CanvasFrames {
+final class CanvasFrames extends RetainedSoftwareFrameBase {
     /// Owner of all writes and callbacks.
     private final WasmPlatformHost host;
     /// Synchronous receiver of the visible frame.
@@ -23,8 +24,6 @@ final class CanvasFrames {
     private byte[] staging = new byte[0];
     /// Exclusive lease until closed or invalidated.
     private @Nullable Lease current;
-    /// Last submitted frame identifier.
-    private long sequence;
 
     /// Binds the sink without allocating a pixel buffer.
     CanvasFrames(WasmPlatformHost host, RawFrameSink sink) {
@@ -34,13 +33,14 @@ final class CanvasFrames {
 
     /// Borrows retained pixels at a positive extent, stable until release.
     SoftwareFrame acquire(IntSize size) {
-        if (current != null) throw new IllegalStateException("Canvas frame already leased");
+        if (current != null || isLeased()) throw new IllegalStateException("Canvas frame already leased");
         if (staging.length == 0) {
             int bytes = Math.multiplyExact(Math.toIntExact(size.pixelCount()), 4);
             retained = new byte[bytes];
             staging = new byte[bytes];
         }
-        return current = new Lease(size);
+        beginLease(size.width(), size.height());
+        return current = new Lease(size, pendingSequence());
     }
 
     /// Whether an exclusive writer still owns the canvas.
@@ -49,6 +49,7 @@ final class CanvasFrames {
     /// Invalidates outstanding work and releases both buffers.
     void release() {
         current = null;
+        if (isLeased()) abortLease();
         if (staging.length != 0) retained = staging = new byte[0];
     }
 
@@ -56,7 +57,7 @@ final class CanvasFrames {
     @NotNullByDefault
     private final class Lease implements SoftwareFrame {
         /// Candidate submission sequence.
-        private final long id = sequence + 1;
+        private final long id;
         /// Extent at acquisition time.
         private final IntSize size;
         /// Borrowed pixels for this frame.
@@ -69,7 +70,10 @@ final class CanvasFrames {
         private long synced;
 
         /// Borrows the current staging buffer.
-        Lease(IntSize size) { this.size = size; }
+        Lease(IntSize size, long id) {
+            this.size = size;
+            this.id = id;
+        }
 
         /// Physical width.
         @Override public int width() { return size.width(); }
@@ -140,7 +144,7 @@ final class CanvasFrames {
             } else {
                 copy(damage, staging, retained);
             }
-            sequence = id;
+            commitLease();
             committed = true;
         }
 
@@ -160,7 +164,10 @@ final class CanvasFrames {
             host.checkThread();
             if (current != this) return;
             current = null;
-            if (!committed) System.arraycopy(retained, 0, staging, 0, staging.length);
+            if (!committed) {
+                if (isLeased()) abortLease();
+                System.arraycopy(retained, 0, staging, 0, staging.length);
+            }
         }
     }
 }

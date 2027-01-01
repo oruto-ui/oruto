@@ -13,6 +13,7 @@ import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.PopupAnchor;
 import org.glavo.oruto.spi.surface.PopupPositioner;
 import org.glavo.oruto.spi.surface.PopupSurface;
+import org.glavo.oruto.spi.surface.RetainedSoftwareFrameBase;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SurfaceEventListener;
@@ -60,7 +61,8 @@ final class AndroidPopupSurface implements PopupSurface, SoftwarePresentCapabili
     /// Current exclusive software frame lease.
     private @Nullable Frame currentWriter;
     /// Software submission counter.
-    private long sequence;
+    /// Shared single-writer lease and monotonic sequence tracker.
+    private final RetainedSoftwareFrameBase.LeaseState lease = new RetainedSoftwareFrameBase.LeaseState();
 
     /// Creates a popup clamped within [owner]'s logical bounds.
     AndroidPopupSurface(AndroidWindowSurface owner, AndroidEventLoop loop, PopupAnchor anchor, Size logicalSize) {
@@ -196,7 +198,8 @@ final class AndroidPopupSurface implements PopupSurface, SoftwarePresentCapabili
                 backingBytes = new byte[byteSize];
                 backingSegment = MemorySegment.ofArray(backingBytes);
             }
-            currentWriter = new Frame(Objects.requireNonNull(backingSegment), physicalWidth, physicalHeight, ++sequence);
+            lease.begin(physicalWidth, physicalHeight);
+            currentWriter = new Frame(Objects.requireNonNull(backingSegment), physicalWidth, physicalHeight, lease.pending());
             return currentWriter;
         }
     }
@@ -212,6 +215,7 @@ final class AndroidPopupSurface implements PopupSurface, SoftwarePresentCapabili
             backingBytes = null;
             backingSegment = null;
             currentWriter = null;
+            if (lease.isLeased()) lease.abort();
         }
         try {
             listener.onLifecycleChanged(SurfaceLifecycleState.CLOSED);
@@ -288,7 +292,11 @@ final class AndroidPopupSurface implements PopupSurface, SoftwarePresentCapabili
         /// Releases the exclusive writer slot.
         @Override public void close() {
             synchronized (frameLock) {
-                if (currentWriter == this) currentWriter = null;
+                if (currentWriter == this) {
+                    currentWriter = null;
+                    if (submitted) lease.commit();
+                    else lease.abort();
+                }
             }
         }
     }

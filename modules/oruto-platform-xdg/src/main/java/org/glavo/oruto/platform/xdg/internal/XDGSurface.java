@@ -60,7 +60,8 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
     /// Default input transparency.
     private boolean transparent;
     /// Last software frame identity.
-    private long sequence;
+    /// Shared single-writer lease and monotonic sequence tracker.
+    private final RetainedSoftwareFrameBase.LeaseState lease = new RetainedSoftwareFrameBase.LeaseState();
     /// Retained software image.
     private @Nullable Storage storage;
     /// Single-writer lease.
@@ -292,7 +293,8 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
             release();
             storage = new Storage(width, height);
         }
-        writer = new Frame(storage, ++sequence);
+        lease.begin(width, height);
+        writer = new Frame(storage, lease.pending());
         return writer;
     }
 
@@ -376,6 +378,8 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
             synchronized (XDGSurface.this) {
                 if (writer != this) return;
                 writer = null;
+                if (presented) lease.commit();
+                else lease.abort();
                 if (storage != image) image.arena.close();
                 else if (!presented) image.writable.copyFrom(image.pixels);
             }

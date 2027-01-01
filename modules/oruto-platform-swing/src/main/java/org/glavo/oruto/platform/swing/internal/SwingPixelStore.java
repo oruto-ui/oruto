@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.swing.internal;
 
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.spi.surface.RetainedSoftwareFrameBase;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import java.awt.EventQueue;
@@ -70,10 +71,8 @@ public final class SwingPixelStore implements SoftwarePresentCapability, AutoClo
     private @Nullable Buffer back;
     /// Pixels differing between the two buffers before the next draw.
     private IntDamageRegion previous = IntDamageRegion.EMPTY;
-    /// Candidate submission sequence.
-    private long sequence;
-    /// Only one frame may be outstanding.
-    private boolean leased;
+    /// Shared single-writer lease and monotonic sequence tracker.
+    private final RetainedSoftwareFrameBase.LeaseState lease = new RetainedSoftwareFrameBase.LeaseState();
     /// Rejects late frames after disposal.
     private volatile boolean closed;
 
@@ -97,12 +96,13 @@ public final class SwingPixelStore implements SoftwarePresentCapability, AutoClo
         boolean inline = EventQueue.isDispatchThread();
         @Nullable Buffer target;
         @Nullable Buffer source;
+        long id;
         synchronized (this) {
             if (closed) return null;
-            if (leased) throw new IllegalStateException("Frame already leased");
             target = inline ? front : back;
             source = inline ? null : front;
-            leased = true;
+            lease.begin(width, height);
+            id = lease.pending();
         }
         try {
             // A worker may need a large new image while Swing is still drawing the old one.
@@ -111,9 +111,9 @@ public final class SwingPixelStore implements SoftwarePresentCapability, AutoClo
                 target = new Buffer(width, height);
                 previous = full;
             }
-            return new Lease(target, source, full, ++sequence, inline);
+            return new Lease(target, source, full, id, inline);
         } catch (RuntimeException | Error failure) {
-            synchronized (this) { leased = false; }
+            synchronized (this) { lease.abort(); }
             throw failure;
         }
     }
@@ -211,8 +211,11 @@ public final class SwingPixelStore implements SoftwarePresentCapability, AutoClo
             synchronized (SwingPixelStore.this) {
                 if (released) return;
                 released = true;
-                leased = false;
-                if (!submitted) previous = full;
+                if (submitted) lease.commit();
+                else {
+                    lease.abort();
+                    previous = full;
+                }
             }
         }
     }

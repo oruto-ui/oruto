@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.win32.internal;
 
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.spi.surface.RetainedSoftwareFrameBase;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
@@ -22,8 +23,8 @@ final class DIBPresenter implements SoftwarePresentCapability, AutoCloseable {
     private @Nullable Bitmap bitmap;
     /// Exclusive writable frame.
     private @Nullable Frame acquired;
-    /// Monotonic per-surface frame number.
-    private long sequence;
+    /// Shared single-writer lease and monotonic sequence tracker.
+    private final RetainedSoftwareFrameBase.LeaseState lease = new RetainedSoftwareFrameBase.LeaseState();
     /// True when the most recently presented frame covered the entire bitmap extent.
     private boolean lastPresentFull;
     /// True after the destination has been retired.
@@ -44,7 +45,8 @@ final class DIBPresenter implements SoftwarePresentCapability, AutoCloseable {
             disposeBitmap();
             bitmap = new Bitmap(window.presentationHandle(), width, height);
         }
-        acquired = new Frame(bitmap, ++sequence);
+        lease.begin(width, height);
+        acquired = new Frame(bitmap, lease.pending());
         return acquired;
     }
 
@@ -53,9 +55,9 @@ final class DIBPresenter implements SoftwarePresentCapability, AutoCloseable {
         if (acquired == null && bitmap != null) bitmap.blit(dc, window.presentationHandle(), 0, 0, bitmap.width, bitmap.height);
     }
 
-    /// Monotonic count of frames acquired on this surface.
+    /// Monotonic count of frames committed on this surface.
     synchronized long sequence() {
-        return sequence;
+        return lease.sequence();
     }
 
     /// True when the last presented commit updated the full drawable surface.
@@ -265,6 +267,8 @@ final class DIBPresenter implements SoftwarePresentCapability, AutoCloseable {
                 if (acquired != this) return;
                 scope.close();
                 acquired = null;
+                if (submitted) lease.commit();
+                else lease.abort();
                 if (closed || retired) disposeBitmap();
             }
         }

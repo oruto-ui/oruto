@@ -5,6 +5,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.platform.web.internal.net.Connection;
+import org.glavo.oruto.spi.surface.RetainedSoftwareFrameBase;
 import org.glavo.oruto.spi.surface.SoftwareFrame;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import java.lang.foreign.MemorySegment;
@@ -17,7 +18,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Retained surface with one outstanding frame and one accumulated region per viewer.
 @NotNullByDefault
-final class WebFrames implements SoftwarePresentCapability {
+final class WebFrames extends RetainedSoftwareFrameBase implements SoftwarePresentCapability {
     /// Opcode 1 header: opcode + two 64-bit identities + six 32-bit dimensions + flags.
     private static final int HEADER = 1 + 2 * Long.BYTES + 6 * Integer.BYTES + 1;
     /// Opcode 3 batch header: opcode + two 64-bit identities + two 32-bit dimensions + flags + rect count.
@@ -51,12 +52,8 @@ final class WebFrames implements SoftwarePresentCapability {
     private boolean encoding;
     /// Suppresses raster replay until the first complete software repaint.
     private boolean gpu;
-    /// Next lease sequence.
-    private long sequence;
     /// Latest accepted frame.
     private long version;
-    /// Exclusive writer.
-    private boolean leased;
     /// Whether backing storage is suspended.
     private boolean suspended;
     /// Rejects later acquisitions.
@@ -88,13 +85,13 @@ final class WebFrames implements SoftwarePresentCapability {
 
     /// Acquires the sole writer without blocking on a pending client acknowledgment.
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int width, int height) {
-        if (closed || gpu || suspended || leased || !valid(width, height)) return null;
+        if (closed || gpu || suspended || isLeased() || !valid(width, height)) return null;
         var bounds = new IntRect(0, 0, width, height);
         if (!bounds.equals(full) || writable.length != retained.length) {
             writable = bounds.equals(full) ? retained.clone() : new byte[width * height * 4];
         }
-        leased = true;
-        return new Lease(bounds, ++sequence, MemorySegment.ofArray(writable));
+        beginLease(width, height);
+        return new Lease(bounds, pendingSequence(), MemorySegment.ofArray(writable));
     }
 
     /// A lease may be submitted once. Closing without submission restores the previous backing.
@@ -148,7 +145,7 @@ final class WebFrames implements SoftwarePresentCapability {
         @Override public void present(@Nullable IntDamageRegion damage) {
             synchronized (WebFrames.this) {
                 if (released || submitted || closed) throw new IllegalStateException("Inactive frame");
-                if (gpu || suspended || id != sequence) return;
+                if (gpu || suspended || id != pendingSequence()) return;
                 boolean resized = !bounds.equals(full);
                 boolean reset = resized || damage == null;
                 var area = reset ? IntDamageRegion.of(bounds) : damage.intersect(bounds);
@@ -178,8 +175,11 @@ final class WebFrames implements SoftwarePresentCapability {
             synchronized (WebFrames.this) {
                 if (released) return;
                 released = true;
-                leased = false;
-                if (!submitted) writable = new byte[0];
+                if (submitted) commitLease();
+                else {
+                    abortLease();
+                    writable = new byte[0];
+                }
             }
         }
     }
@@ -333,7 +333,7 @@ final class WebFrames implements SoftwarePresentCapability {
 
     /// Abandons all baselines and acknowledgements without retaining viewer pixels.
     private void invalidate() {
-        ++sequence;
+        advanceSequence();
         full = IntRect.EMPTY;
         retained = writable = scratch = new byte[0];
         for (var stream : viewers.values()) {

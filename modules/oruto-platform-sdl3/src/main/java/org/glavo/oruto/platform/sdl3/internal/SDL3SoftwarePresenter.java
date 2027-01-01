@@ -13,7 +13,7 @@ import static org.glavo.oruto.platform.sdl3.internal.SDL3Constants.*;
 
 /// Persistent BGRA staging with streaming texture or window-surface presentation.
 @NotNullByDefault
-final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoCloseable {
+final class SDL3SoftwarePresenter extends RetainedSoftwareFrameBase implements SoftwarePresentCapability, AutoCloseable {
     /// Owning surface.
     private final SDL3Surface owner;
     /// Native functions.
@@ -30,16 +30,8 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
     private @Nullable Arena storage;
     /// Top-down staging buffer.
     private MemorySegment pixels = NULL;
-    /// Backing width.
-    private int width;
-    /// Backing height.
-    private int height;
-    /// Monotonic lease sequence.
-    private long sequence;
     /// Outstanding lease, if any.
     private @Nullable Frame active;
-    /// Requires a complete refresh on the next submission.
-    private boolean dirty = true;
 
     /// Defers renderer creation until the first frame.
     SDL3SoftwarePresenter(SDL3Surface owner) {
@@ -56,7 +48,7 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
 
     /// Releases device storage while retaining CPU pixels for the next upload.
     void invalidate() {
-        dirty = true;
+        invalidateFullFrame();
         if (texture.address() != 0) sdl.destroyTexture(texture);
         texture = NULL;
     }
@@ -76,35 +68,34 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
             sdl.setRenderVSync(renderer, vsync ? 1 : 0);
         }
         if (texture.address() == 0) {
-            texture = sdl.require(sdl.createTexture(renderer, PIXELFORMAT_BGRA32, TEXTUREACCESS_STREAMING, width, height));
+            texture = sdl.require(sdl.createTexture(renderer, PIXELFORMAT_BGRA32, TEXTUREACCESS_STREAMING, width(), height()));
         }
     }
 
     /// Grants exclusive access to a reusable buffer of the requested size.
     @Override public @Nullable SoftwareFrame acquireFrame(int w, int h) {
         owner.checkOpen();
-        if (owner.lifecycleState() == SurfaceLifecycleState.HIBERNATED || active != null || w <= 0 || h <= 0) return null;
-        if (w != width || h != height) {
+        if (owner.lifecycleState() == SurfaceLifecycleState.HIBERNATED || isLeased() || w <= 0 || h <= 0) return null;
+        if (w != width() || h != height()) {
             long bytes = Math.multiplyExact(Math.multiplyExact(w, 4), (long) h);
             invalidate();
             if (storage != null) storage.close();
             storage = Arena.ofConfined();
             pixels = storage.allocate(bytes, 16);
-            width = w;
-            height = h;
         }
+        beginLease(w, h);
         prepare();
-        return active = new Frame(++sequence);
+        return active = new Frame(pendingSequence());
     }
 
     /// Byte offset of the first pixel of a rectangle.
-    private long offset(IntRect rect) { return ((long) rect.y() * width + rect.x()) * 4; }
+    private long offset(IntRect rect) { return ((long) rect.y() * width() + rect.x()) * 4; }
 
     /// Uploads exact rectangles to a retained texture.
     private long upload(Arena arena, IntDamageRegion region, boolean full) {
         for (var rect : region.rects()) {
             var r = full ? NULL : SDL3Layouts.rect(arena, rect.x(), rect.y(), rect.width(), rect.height());
-            sdl.check(sdl.updateTexture(texture, r, pixels.asSlice(offset(rect)), width * 4));
+            sdl.check(sdl.updateTexture(texture, r, pixels.asSlice(offset(rect)), width() * 4));
         }
         sdl.check(sdl.renderClear(renderer));
         sdl.check(sdl.renderTexture(renderer, texture, NULL, NULL));
@@ -130,7 +121,7 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
                 rects.asSlice(i++ * 16L, 16).copyFrom(SDL3Layouts.rect(arena, r.x(), r.y(), r.width(), r.height()));
                 long start = (long) r.y() * pitch + (long) r.x() * pixelSize;
                 sdl.check(sdl.convertPixels(r.width(), r.height(), PIXELFORMAT_BGRA32, pixels.asSlice(offset(r)),
-                        width * 4, format, dest.asSlice(start), pitch));
+                        width() * 4, format, dest.asSlice(start), pitch));
             }
         } finally {
             sdl.unlockSurface(surface);
@@ -147,7 +138,7 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
             storage.close();
             storage = null;
             pixels = NULL;
-            width = height = 0;
+            resetDimensions();
         }
     }
 
@@ -180,11 +171,11 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
         }
 
         /// Physical width.
-        @Override public int width() { return width; }
+        @Override public int width() { return SDL3SoftwarePresenter.this.width(); }
         /// Physical height.
-        @Override public int height() { return height; }
+        @Override public int height() { return SDL3SoftwarePresenter.this.height(); }
         /// Bytes per row.
-        @Override public int strideBytes() { return width * 4; }
+        @Override public int strideBytes() { return SDL3SoftwarePresenter.this.width() * 4; }
         /// Staging channel order.
         @Override public boolean bgraOrder() { return true; }
         /// Stable frame identity.
@@ -204,13 +195,13 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
             if (active != this || submitted) throw new IllegalStateException("Invalid SDL frame submission");
             submitted = true;
             prepare();
-            var bounds = new IntRect(0, 0, width, height);
-            boolean full = damage == null || dirty;
+            var bounds = new IntRect(0, 0, width(), height());
+            boolean full = damage == null || needsFullRepaint();
             var region = full ? IntDamageRegion.of(bounds) : damage.intersect(bounds);
-            dirty = true;
+            invalidateFullFrame();
             try (var arena = Arena.ofConfined()) {
                 synced = direct ? copy(arena, region, full) : upload(arena, region, full);
-                dirty = false;
+                commitLease();
             }
         }
 
@@ -218,6 +209,7 @@ final class SDL3SoftwarePresenter implements SoftwarePresentCapability, AutoClos
         @Override public void close() {
             if (active != this) return;
             active = null;
+            if (isLeased()) abortLease();
             if (owner.lifecycleState() == SurfaceLifecycleState.HIBERNATED) hibernate();
         }
     }

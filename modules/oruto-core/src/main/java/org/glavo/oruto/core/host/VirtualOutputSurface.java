@@ -55,12 +55,12 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     private MemorySegment committed = MemorySegment.NULL, writable = MemorySegment.NULL;
     /// Current storage extent.
     private int width, height;
-    /// Byte order and lease state.
-    private boolean bgra, leased;
+    /// Byte order flag.
+    private boolean bgra;
+    /// Shared single-writer lease and monotonic sequence tracker.
+    private final RetainedSoftwareFrameBase.LeaseState lease = new RetainedSoftwareFrameBase.LeaseState();
     /// A partial present may leave writes outside the declared damage.
     private boolean restore;
-    /// Successful submission sequence.
-    private long count;
 
     /// Allocates storage lazily on the first lease.
     VirtualOutputSurface(VirtualOutputHost host, Size size, float scale, @Nullable VirtualOutputSurface parent) {
@@ -105,11 +105,11 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     public synchronized void setFrameSink(@Nullable RawFrameSink value) { sink = value; }
     /// Changes channel order between frames, discarding incompatible pixels.
     public synchronized void setBGRAOrder(boolean value) {
-        if (leased) throw new IllegalStateException("Frame leased");
+        if (lease.isLeased()) throw new IllegalStateException("Frame leased");
         if (bgra != value) { release(); bgra = value; }
     }
     /// Submission count across resizes.
-    public synchronized long presentedFrameCount() { return count; }
+    public synchronized long presentedFrameCount() { return lease.sequence(); }
     /// Total coalesced wakeup requests posted to the host event loop.
     public long wakeupCount() { return wakeups.get(); }
     /// Resets the posted wakeup counter.
@@ -132,7 +132,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
         if (state == SurfaceLifecycleState.CLOSED || state == next) return;
         state = Objects.requireNonNull(next);
         if (listener != null) listener.onLifecycleChanged(next);
-        if (next == SurfaceLifecycleState.HIBERNATED) synchronized (this) { if (!leased) release(); }
+        if (next == SurfaceLifecycleState.HIBERNATED) synchronized (this) { if (!lease.isLeased()) release(); }
     }
 
     /// Delivers an explicit paint opportunity.
@@ -190,7 +190,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     /// Reuses both buffers while the physical extent is stable.
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int w, int h) {
         if (state != SurfaceLifecycleState.ACTIVE || w <= 0 || h <= 0) return null;
-        if (leased) throw new IllegalStateException("Frame already leased");
+        if (lease.isLeased()) throw new IllegalStateException("Frame already leased");
         if (w != width || h != height) {
             long bytes = Math.multiplyExact((long) Math.multiplyExact(w, 4), h);
             release();
@@ -204,7 +204,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
             writable.copyFrom(committed);
             restore = false;
         }
-        leased = true;
+        lease.begin(w, h);
         return new Lease();
     }
 
@@ -212,7 +212,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     @NotNullByDefault
     private final class Lease implements SoftwareFrame {
         /// Candidate frame number.
-        private final long number = count + 1;
+        private final long number = lease.pending();
         /// Rejects double submission and use after release.
         private boolean submitted, closed;
         /// Staging pixels.
@@ -247,7 +247,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
                     }
                 }
                 submitted = true;
-                count = number;
+                lease.commit();
                 if (sink != null) sink.onFrame(number, width, height, strideBytes(), bgra, committed.asReadOnly(), damage);
             }
         }
@@ -256,7 +256,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
             synchronized (VirtualOutputSurface.this) {
                 if (closed) return;
                 closed = true;
-                leased = false;
+                if (!submitted && lease.isLeased()) lease.abort();
                 if (state == SurfaceLifecycleState.CLOSED || state == SurfaceLifecycleState.HIBERNATED) release();
                 else if (!submitted) writable.copyFrom(committed);
             }
@@ -288,7 +288,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
             listener = null;
             synchronized (this) {
                 sink = null;
-                if (!leased) release();
+                if (!lease.isLeased()) release();
             }
         }
     }

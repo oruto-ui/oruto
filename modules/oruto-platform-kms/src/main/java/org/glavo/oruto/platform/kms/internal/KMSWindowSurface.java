@@ -61,7 +61,8 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     /// Current software writer.
     private @Nullable Frame writer;
     /// Software frame counter.
-    private long sequence;
+    /// Shared single-writer lease and monotonic sequence tracker.
+    private final RetainedSoftwareFrameBase.LeaseState lease = new RetainedSoftwareFrameBase.LeaseState();
 
     /// Derives geometry from the selected timing rather than the requested window size.
     KMSWindowSurface(KMSEventLoop loop, KMSScanout scanout) {
@@ -213,7 +214,8 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int width, int height) {
         if (writer != null || state != SurfaceLifecycleState.ACTIVE
                 || width != renderedWidth || height != renderedHeight) return null;
-        writer = new Frame(scanout.acquire(), ++sequence);
+        lease.begin(width, height);
+        writer = new Frame(scanout.acquire(), lease.pending());
         return writer;
     }
 
@@ -277,8 +279,12 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
         @Override public void close() {
             synchronized (KMSWindowSurface.this) {
                 if (writer != this) return;
-                // An aborted render can have overwritten arbitrary pixels.
-                if (!submitted) storage.pending = IntDamageRegion.of(new IntRect(0, 0, scanout.width, scanout.height));
+                if (submitted) lease.commit();
+                else {
+                    lease.abort();
+                    // An aborted render can have overwritten arbitrary pixels.
+                    storage.pending = IntDamageRegion.of(new IntRect(0, 0, scanout.width, scanout.height));
+                }
                 writer = null;
             }
         }
