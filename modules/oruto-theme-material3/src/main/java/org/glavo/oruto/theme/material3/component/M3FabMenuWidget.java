@@ -37,6 +37,7 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.ColumnWidget;
@@ -85,6 +86,8 @@ public final class M3FabMenuWidget extends ContainerWidget {
     private final ToggleFab toggleFab;
     /// Overlay hosting the staggered floating item stack.
     private final ShowWidget menuOverlay;
+    /// Whether the next menu mount should focus its first enabled button.
+    private boolean focusFirstOnOpen;
     /// Active rendered item buttons for keyboard Up/Down wrapping.
     private final List<MenuItemButton> activeButtons = new ArrayList<>();
 
@@ -154,24 +157,17 @@ public final class M3FabMenuWidget extends ContainerWidget {
     /// Expands the menu and moves keyboard focus onto the first enabled item when triggered via keyboard.
     public void expand(boolean focusFirstItem) {
         if (isExpanded()) return;
+        focusFirstOnOpen = focusFirstItem;
         onExpandedChange.accept(true);
+        if (!isExpanded()) focusFirstOnOpen = false;
         toggleFab.markDirty(DirtyDomain.PAINT);
         toggleFab.markDirty(DirtyDomain.SEMANTICS);
-        if (focusFirstItem) {
-            runtime().scheduleAfterCommit(() -> {
-                for (var btn : activeButtons) {
-                    if (btn.isMounted() && !btn.disabled) {
-                        focusManager().requestFocus(new FocusTarget(btn), FocusOrigin.KEYBOARD);
-                        break;
-                    }
-                }
-            });
-        }
     }
 
     /// Collapses the menu and optionally restores focus to the toggle FAB.
     public void collapse(boolean restoreFocus) {
         if (!isExpanded()) return;
+        focusFirstOnOpen = false;
         onExpandedChange.accept(false);
         activeButtons.clear();
         toggleFab.markDirty(DirtyDomain.PAINT);
@@ -232,10 +228,16 @@ public final class M3FabMenuWidget extends ContainerWidget {
         var col = ColumnWidget.create()
                 .gap(4f)
                 .crossAxisAlignment(rtl ? CrossAxisAlignment.START : CrossAxisAlignment.END);
+        boolean focusNext = focusFirstOnOpen;
+        focusFirstOnOpen = false;
         var built = new Widget[items.size()];
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
             var btn = new MenuItemButton(this, item);
+            if (focusNext && !btn.disabled) {
+                btn.use(WidgetDirectives.autoFocus(FocusOrigin.KEYBOARD, false));
+                focusNext = false;
+            }
             var transition = PresenceTransition.fade()
                     .combinedWith(PresenceTransition.scale(0.85f))
                     .combinedWith(PresenceTransition.slide(Edge.BOTTOM, 12f))

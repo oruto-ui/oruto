@@ -450,27 +450,12 @@ public final class M3CarouselWidget<T> extends ContainerWidget
                     return items.peek().size();
                 }
             });
-            var guard = mountGuard();
-            runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive() && controller != null) {
-                    controller.sync(activeIndex(), scrollOffset);
-                }
-            });
+            var mountedController = controller;
+            postEffect(() -> mountedController.sync(activeIndex(), scrollOffset));
         }
-        boolean[] firstItems = {true};
-        mountScope().effect(() -> {
-            items.get();
-            if (firstItems[0]) {
-                firstItems[0] = false;
-                return;
-            }
-            var guard = mountGuard();
-            runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive()) {
-                    reconcileVisibleSlots();
-                    markDirty(DirtyDomain.LAYOUT);
-                }
-            });
+        postWatch(items, (_, _) -> {
+            reconcileVisibleSlots();
+            markDirty(DirtyDomain.LAYOUT);
         });
     }
 

@@ -13,6 +13,7 @@ import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ShowWidget;
@@ -23,7 +24,6 @@ import org.glavo.oruto.core.control.ValidationState;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
@@ -31,7 +31,6 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -47,7 +46,6 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
-import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ModalWidget;
@@ -348,40 +346,25 @@ public final class M3TimePickerWidget extends ContainerWidget {
     protected void onMount() {
         super.onMount();
         if (modalMode) {
-            boolean[] first = {true};
-            mountScope().effect(() -> {
-                boolean isOpen = open.get();
-                if (first[0]) {
-                    first[0] = false;
-                    return;
+            postWatch(open::get, (_, isOpen) -> {
+                if (isOpen) {
+                    loadDraft(value.peek());
+                    activeUnit.set(M3TimeUnit.HOUR);
+                    inputMode.set(initialInputMode);
+                    revalidateInputs();
+                } else {
+                    activeOkButton = null;
                 }
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (!guard.isAlive()) return;
-                    if (isOpen) {
-                        loadDraft(value.peek());
-                        activeUnit.set(M3TimeUnit.HOUR);
-                        inputMode.set(initialInputMode);
-                        revalidateInputs();
-                    } else {
-                        activeOkButton = null;
-                    }
-                });
             });
         } else {
-            mountScope().effect(() -> {
-                var t = value.get();
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (!guard.isAlive()) return;
-                    if (t.getHour() != draftHour24.peek() || t.getMinute() != draftMinute.peek()) {
-                        loadDraft(t);
-                        if (activeDial != null) {
-                            activeDial.sync(format, activeUnit.peek(), minuteStep, t.getHour(), t.getMinute(), true);
-                        }
+            postWatch(value, (_, time) -> {
+                if (time.getHour() != draftHour24.peek() || time.getMinute() != draftMinute.peek()) {
+                    loadDraft(time);
+                    if (activeDial != null) {
+                        activeDial.sync(format, activeUnit.peek(), minuteStep, time.getHour(), time.getMinute(), true);
                     }
-                });
-            });
+                }
+            }, WatchOptions.IMMEDIATE);
         }
     }
 
@@ -435,7 +418,7 @@ public final class M3TimePickerWidget extends ContainerWidget {
         // Footer bar: mode-toggle vector icon button + optional Cancel/OK actions.
         var footerItems = new java.util.ArrayList<Widget>(4);
         if (allowInputModeToggle) {
-            footerItems.add(new TimeModeToggleButton(
+            footerItems.add(new M3ModeToggleButton(M3ModeToggleButton.Mode.CLOCK,
                     () -> inputMode.get() == M3TimePickerInputMode.DIAL,
                     this::toggleInputMode));
         }
@@ -463,7 +446,7 @@ public final class M3TimePickerWidget extends ContainerWidget {
                 .gap(16f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(headerCaption, dialHeader, inputHeader, errorSlot, dialSlot, footer);
-        return new TimeCard(col);
+        return M3PickerSurface.time(col);
     }
 
     /// Builds the `HH : MM [AM/PM]` header row in either clickable display mode or editable input mode.
@@ -643,38 +626,6 @@ public final class M3TimePickerWidget extends ContainerWidget {
         }
     }
 
-    /// Elevated `surfaceContainerHigh` `28dp` card container.
-    @NotNullByDefault
-    private static final class TimeCard extends ContainerWidget implements UnderlayPainter {
-        TimeCard(Widget content) {
-            children(content);
-            hitTestPolicy(HitTestPolicy.OPAQUE);
-        }
-
-        @Override
-        public void paintUnderlay(Canvas canvas, Rect bounds) {
-            if (bounds.isEmpty()) return;
-            var tokens = Material3Tokens.from(environment());
-            var shape = RoundedRect.of(bounds, CornerRadii.all(tokens.shapes().extraLarge()));
-            Material3Elevation.drawElevation(canvas, shape, tokens.colors(), Material3Elevation.LEVEL_3, 1f);
-            canvas.fillRoundedRect(shape, Brush.solid(tokens.colors().surfaceContainerHigh()));
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float pad = 24f;
-            float maxW = Float.isFinite(limits.maxWidth()) ? Math.min(360f, limits.maxWidth()) : 360f;
-            float innerMaxH = Float.isFinite(limits.maxHeight()) ? Math.max(0f, limits.maxHeight() - pad * 2f)
-                    : Float.POSITIVE_INFINITY;
-            var m = cx.layout(children().getFirst(),
-                    new BoxConstraints(0f, Math.max(0f, maxW - pad * 2f), 0f, innerMaxH),
-                    false);
-            var size = limits.constrain(new Size(Math.max(304f, m.width() + pad * 2f), m.height() + pad * 2f));
-            cx.place(children().getFirst(), (size.width() - m.width()) * 0.5f, pad);
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-    }
-
     /// Vertical two-segment `AM`/`PM` toggle (`52x80dp`, `tertiaryContainer` active fill).
     @NotNullByDefault
     private static final class PeriodToggle extends Widget implements OverlayPainter {
@@ -775,74 +726,6 @@ public final class M3TimePickerWidget extends ContainerWidget {
                     x + (w - shaped.extent().width()) * 0.5f,
                     y + (h - shaped.extent().height()) * 0.5f,
                     Brush.solid(ink));
-        }
-    }
-
-    /// Footer mode-toggle icon button drawing crisp vector keyboard (in Dial mode) or clock (in Input mode).
-    @NotNullByDefault
-    private static final class TimeModeToggleButton extends Widget implements OverlayPainter {
-        private final java.util.function.BooleanSupplier showKeyboard;
-        private final Runnable onToggle;
-
-        TimeModeToggleButton(java.util.function.BooleanSupplier showKeyboard, Runnable onToggle) {
-            this.showKeyboard = showKeyboard;
-            this.onToggle = onToggle;
-            focusable(true);
-            semanticName("Toggle dial or keyboard input");
-            onPointer(EventPhase.AT_TARGET, cx -> {
-                if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
-                    cx.stopPropagation();
-                    onToggle.run();
-                }
-            });
-            onKey(EventPhase.AT_TARGET, cx -> {
-                if (cx.event().action() == KeyAction.DOWN
-                        && (cx.event().physicalKey() == PhysicalKey.ENTER
-                        || cx.event().physicalKey() == PhysicalKey.SPACE)) {
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                    onToggle.run();
-                }
-            });
-        }
-
-        @Override
-        public SemanticRole semanticRole() {
-            return SemanticRole.BUTTON;
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var s = limits.constrain(new Size(40f, 40f));
-            return LayoutMetrics.of(s.width(), s.height());
-        }
-
-        @Override
-        public void paintOverlay(Canvas canvas, Rect bounds) {
-            if (bounds.isEmpty()) return;
-            var ink = Material3Tokens.from(environment()).colors().onSurfaceVariant();
-            var b = Brush.solid(ink);
-            float cx = bounds.centerX();
-            float cy = bounds.centerY();
-            if (showKeyboard.getAsBoolean()) {
-                var body = RoundedRect.of(new Rect(cx - 10f, cy - 7f, 20f, 14f), CornerRadii.all(2f));
-                canvas.strokeRoundedRect(body, 1.6f, b);
-                for (int r = 0; r < 2; r++) {
-                    for (int c = 0; c < 4; c++) {
-                        canvas.fillRect(new Rect(cx - 7f + c * 4f, cy - 3.5f + r * 3.5f, 2f, 2f), b);
-                    }
-                }
-                canvas.fillRect(new Rect(cx - 5f, cy + 3.5f, 10f, 1.6f), b);
-            } else {
-                canvas.strokeCircle(cx, cy, 9f, 1.6f, b);
-                var pb = org.glavo.oruto.scene.Path.builder();
-                pb.moveTo(cx, cy);
-                pb.lineTo(cx, cy - 5f);
-                pb.moveTo(cx, cy);
-                pb.lineTo(cx + 4f, cy + 2f);
-                canvas.strokePath(pb.build(), org.glavo.oruto.scene.Stroke.width(1.6f), b);
-            }
-            M3Typography.outerFocusRing(this, canvas, bounds.outset(4f, 4f), bounds, 20f);
         }
     }
 }

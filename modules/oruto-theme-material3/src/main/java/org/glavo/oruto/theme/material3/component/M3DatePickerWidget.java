@@ -7,9 +7,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
@@ -31,7 +29,6 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -47,10 +44,9 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
-import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.DateRange;
 import org.glavo.oruto.widgets.ModalWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -61,8 +57,6 @@ import org.jetbrains.annotations.Nullable;
 /// for single {@link LocalDate} and inclusive {@link DateRange} selection with Calendar/Input toggle.
 @NotNullByDefault
 public final class M3DatePickerWidget extends ContainerWidget {
-    /// Card width in dp.
-    private static final float CARD_WIDTH = 360f;
     /// Default ISO formatter for keyboard input parsing/display.
     private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_LOCAL_DATE;
 
@@ -311,7 +305,7 @@ public final class M3DatePickerWidget extends ContainerWidget {
             case MODAL -> {
                 var m = ModalWidget.controlled(open, onOpenChange, () -> buildCard(true))
                         .framed(false)
-                        .maxWidth(CARD_WIDTH);
+                        .maxWidth(M3PickerSurface.MAX_WIDTH);
                 this.modal = m;
                 children(m);
             }
@@ -365,58 +359,29 @@ public final class M3DatePickerWidget extends ContainerWidget {
     protected void onMount() {
         super.onMount();
         if (mode == M3DatePickerMode.MODAL) {
-            boolean[] first = {true};
-            mountScope().effect(() -> {
-                boolean isOpen = open.get();
-                if (first[0]) {
-                    first[0] = false;
-                    return;
+            postWatch(open::get, (_, isOpen) -> {
+                if (isOpen) {
+                    draftSingle.set(singleValue.peek());
+                    draftRange.set(rangeValue.peek());
+                    inputMode.set(initialInputMode);
+                    syncTextFromDraft();
+                    revalidateInputs();
+                } else {
+                    activeOkButton = null;
                 }
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (!guard.isAlive()) return;
-                    if (isOpen) {
-                        draftSingle.set(singleValue.peek());
-                        draftRange.set(rangeValue.peek());
-                        inputMode.set(initialInputMode);
-                        syncTextFromDraft();
-                        revalidateInputs();
-                    } else {
-                        activeOkButton = null;
-                    }
-                });
+            });
+        } else if (rangeMode) {
+            postWatch(rangeValue, (_, range) -> {
+                draftRange.set(range);
+                if (activeGrid != null) activeGrid.setRangeSelection(range);
             });
         } else {
-            boolean[] firstSingle = {true};
-            mountScope().effect(() -> {
-                var v = singleValue.get();
-                if (firstSingle[0]) {
-                    firstSingle[0] = false;
-                    return;
+            postWatch(singleValue, (_, date) -> {
+                draftSingle.set(date);
+                if (dockedTrigger != null) {
+                    dockedTrigger.input().requestText(date == null ? "" : formatter.format(date));
                 }
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (!guard.isAlive() || rangeMode) return;
-                    draftSingle.set(v);
-                    if (dockedTrigger != null) {
-                        dockedTrigger.input().requestText(v == null ? "" : formatter.format(v));
-                    }
-                    if (activeGrid != null) activeGrid.setSelection(v);
-                });
-            });
-            boolean[] firstRange = {true};
-            mountScope().effect(() -> {
-                var r = rangeValue.get();
-                if (firstRange[0]) {
-                    firstRange[0] = false;
-                    return;
-                }
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (!guard.isAlive() || !rangeMode) return;
-                    draftRange.set(r);
-                    if (activeGrid != null) activeGrid.setRangeSelection(r);
-                });
+                if (activeGrid != null) activeGrid.setSelection(date);
             });
         }
     }
@@ -568,7 +533,7 @@ public final class M3DatePickerWidget extends ContainerWidget {
         var headerItems = new java.util.ArrayList<Widget>(2);
         headerItems.add(FlexLayoutData.grow(1f).applyTo(headerText));
         if (allowInputModeToggle) {
-            var toggleBtn = new ModeToggleGlyphButton(
+            var toggleBtn = new M3ModeToggleButton(M3ModeToggleButton.Mode.CALENDAR,
                     () -> inputMode.get() == M3DatePickerInputMode.CALENDAR,
                     this::toggleInputMode);
             headerItems.add(toggleBtn);
@@ -634,7 +599,7 @@ public final class M3DatePickerWidget extends ContainerWidget {
         var col = ColumnWidget.create()
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(colItems.toArray(Widget[]::new));
-        return new PickerCard(col, mode == M3DatePickerMode.DOCKED);
+        return M3PickerSurface.date(col, mode == M3DatePickerMode.DOCKED);
     }
 
     /// Builds keyboard input mode fields using outlined {@link M3TextFieldWidget}s with live error state.
@@ -693,7 +658,7 @@ public final class M3DatePickerWidget extends ContainerWidget {
             cx.place(dockedTrigger, 0f, 0f);
             var snap = runtime().lastHitTestSnapshot();
             var ac = AnchoredOverlayLayout.resolveAnchorAndClip(this, snap, m.width(), m.height());
-            var om = cx.layout(dockedOverlay, BoxConstraints.loose(new Size(CARD_WIDTH, 460f)), false);
+            var om = cx.layout(dockedOverlay, BoxConstraints.loose(new Size(M3PickerSurface.MAX_WIDTH, 460f)), false);
             float y = m.height() + 4f;
             if (snap != null && ac.anchor().y() + y + om.height() > snap.viewportSize().height() - 8f) {
                 y = Math.max(-ac.anchor().y() + 8f, -om.height() - 4f);
@@ -705,39 +670,6 @@ public final class M3DatePickerWidget extends ContainerWidget {
         var m = cx.layout(child, limits, false);
         cx.place(child, 0f, 0f);
         return m;
-    }
-
-    /// Elevated `surfaceContainerHigh` card for modal (`28dp`), inline (`28dp`), or docked (`16dp`).
-    @NotNullByDefault
-    private static final class PickerCard extends ContainerWidget implements UnderlayPainter {
-        /// Whether docked radius (`16dp`) should be used instead of modal (`28dp`).
-        private final boolean docked;
-
-        PickerCard(Widget content, boolean docked) {
-            this.docked = docked;
-            children(content);
-            hitTestPolicy(HitTestPolicy.OPAQUE);
-        }
-
-        @Override
-        public void paintUnderlay(Canvas canvas, Rect bounds) {
-            if (bounds.isEmpty()) return;
-            var tokens = Material3Tokens.from(environment());
-            float r = docked ? tokens.shapes().large() : tokens.shapes().extraLarge();
-            var shape = RoundedRect.of(bounds, CornerRadii.all(r));
-            Material3Elevation.drawElevation(canvas, shape, tokens.colors(), Material3Elevation.LEVEL_3, 1f);
-            canvas.fillRoundedRect(shape, Brush.solid(tokens.colors().surfaceContainerHigh()));
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float targetW = Float.isFinite(limits.maxWidth()) ? Math.min(CARD_WIDTH, limits.maxWidth()) : CARD_WIDTH;
-            var m = cx.layout(children().getFirst(),
-                    new BoxConstraints(0f, targetW, 0f, limits.maxHeight()), false);
-            var size = limits.constrain(new Size(targetW, m.height()));
-            cx.place(children().getFirst(), 0f, 0f);
-            return LayoutMetrics.of(size.width(), size.height());
-        }
     }
 
     /// `1dp` horizontal rule colored with `colors().outlineVariant()`.
@@ -760,76 +692,6 @@ public final class M3DatePickerWidget extends ContainerWidget {
             if (!bounds.isEmpty()) {
                 canvas.fillRect(bounds, Brush.solid(Material3Tokens.from(environment()).colors().outlineVariant()));
             }
-        }
-    }
-
-    /// Header icon button toggling Calendar ↔ Keyboard Input with crisp vector glyphs.
-    @NotNullByDefault
-    static final class ModeToggleGlyphButton extends Widget implements OverlayPainter {
-        /// Returns `true` when showing keyboard icon (switching to input), `false` for calendar/clock icon.
-        private final java.util.function.BooleanSupplier showKeyboard;
-        /// Click handler.
-        private final Runnable onToggle;
-
-        ModeToggleGlyphButton(java.util.function.BooleanSupplier showKeyboard, Runnable onToggle) {
-            this.showKeyboard = showKeyboard;
-            this.onToggle = onToggle;
-            focusable(true);
-            semanticName("Toggle input mode");
-            onPointer(EventPhase.AT_TARGET, cx -> {
-                if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
-                    cx.stopPropagation();
-                    onToggle.run();
-                }
-            });
-            onKey(EventPhase.AT_TARGET, cx -> {
-                if (cx.event().action() == KeyAction.DOWN
-                        && (cx.event().physicalKey() == PhysicalKey.ENTER
-                        || cx.event().physicalKey() == PhysicalKey.SPACE)) {
-                    cx.preventDefault();
-                    cx.stopPropagation();
-                    onToggle.run();
-                }
-            });
-        }
-
-        @Override
-        public SemanticRole semanticRole() {
-            return SemanticRole.BUTTON;
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var s = limits.constrain(new Size(40f, 40f));
-            return LayoutMetrics.of(s.width(), s.height());
-        }
-
-        @Override
-        public void paintOverlay(Canvas canvas, Rect bounds) {
-            if (bounds.isEmpty()) return;
-            var ink = Material3Tokens.from(environment()).colors().onSurfaceVariant();
-            var b = Brush.solid(ink);
-            float cx = bounds.centerX();
-            float cy = bounds.centerY();
-            if (showKeyboard.getAsBoolean()) {
-                // Crisp vector keyboard glyph.
-                var body = RoundedRect.of(new Rect(cx - 10f, cy - 7f, 20f, 14f), CornerRadii.all(2f));
-                canvas.strokeRoundedRect(body, 1.6f, b);
-                for (int r = 0; r < 2; r++) {
-                    for (int c = 0; c < 4; c++) {
-                        canvas.fillRect(new Rect(cx - 7f + c * 4f, cy - 3.5f + r * 3.5f, 2f, 2f), b);
-                    }
-                }
-                canvas.fillRect(new Rect(cx - 5f, cy + 3.5f, 10f, 1.6f), b);
-            } else {
-                // Calendar icon when returning from keyboard mode.
-                var body = RoundedRect.of(new Rect(cx - 9f, cy - 8f, 18f, 16f), CornerRadii.all(2f));
-                canvas.strokeRoundedRect(body, 1.6f, b);
-                canvas.fillRect(new Rect(cx - 9f, cy - 3.75f, 18f, 1.5f), b);
-                canvas.fillRect(new Rect(cx - 5.8f, cy - 10.5f, 1.6f, 4f), b);
-                canvas.fillRect(new Rect(cx + 4.2f, cy - 10.5f, 1.6f, 4f), b);
-            }
-            M3Typography.outerFocusRing(this, canvas, bounds.outset(4f, 4f), bounds, 20f);
         }
     }
 }

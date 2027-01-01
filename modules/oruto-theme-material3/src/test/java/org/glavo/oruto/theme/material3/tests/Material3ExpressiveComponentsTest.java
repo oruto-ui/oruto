@@ -150,6 +150,32 @@ final class Material3ExpressiveComponentsTest {
         }
     }
 
+    /// Keyboard expansion skips disabled entries and moves focus into each new menu.
+    @Test void keyboardExpansionFocusesFirstEnabledItem() {
+        var theme = Material3Theme.light();
+        var actions = new AtomicInteger();
+        try (var p = HeadlessTestPlatform.create(new Size(600f, 500f), 1f, theme.palette().canvas())) {
+            var menu = (M3FabMenuWidget) M3FabMenu.of(Text.of("+"), "Create", List.of(
+                    M3FabMenuItem.of(StandardIcon.INFO, "Unavailable", () -> fail()).disabled(true),
+                    M3FabMenuItem.of(StandardIcon.PLUS, "New Note", actions::incrementAndGet))).materialize();
+            p.mount(new StackWidget().children(BoxWidget.create().child(menu)
+                    .style(s -> s.paddingInline(160f).paddingBlock(160f))), env(theme));
+            var focus = p.runtime().focusManager();
+            assertTrue(focus.requestFocus(new FocusTarget(menu.toggleButton()), FocusOrigin.KEYBOARD));
+            for (int count = 1; count <= 2; count++) {
+                p.pressKey(PhysicalKey.ENTER, 0, null);
+                p.advanceTime(Duration.ofMillis(400));
+                assertTrue(menu.isExpanded());
+                assertEquals("New Note", java.util.Objects.requireNonNull(focus.currentFocus()).widget().semanticName());
+                p.pressKey(PhysicalKey.SPACE, 0, null);
+                p.advanceTime(Duration.ofMillis(400));
+                assertFalse(menu.isExpanded());
+                assertEquals(count, actions.get());
+                assertEquals(new FocusTarget(menu.toggleButton()), focus.currentFocus());
+            }
+        }
+    }
+
     /// Verifies FAB Menu collapsed bounds, overlay expansion, item click, Escape restore, and keyboard skip.
     @Test void fabMenuExpandItemClickEscapeAndDisabledSkip() {
         var theme = Material3Theme.light();

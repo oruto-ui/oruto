@@ -119,23 +119,21 @@ public final class M3TopAppBarWidget extends Component {
     @Override
     public boolean paintsDecoration() { return true; }
 
+    /// Repaints the tonal elevation when the bound viewport scrolls.
+    @Override protected void onMount() {
+        super.onMount();
+        var controller = scrollController;
+        if (controller != null) {
+            postEffect(() -> {
+                controller.metricsSignal().get();
+                markDirty(DirtyDomain.PAINT);
+            });
+        }
+    }
+
     /// Builds either the single-row or collapsible two-row bar structure.
     @Override
     protected Widget build(BuildContext cx) {
-        if (scrollController != null) {
-            var controller = scrollController;
-            var guard = mountGuard();
-            cx.scope().effect(() -> {
-                controller.metricsSignal().get();
-                if (guard.isAlive()) {
-                    cx.runtime().scheduleAfterCommit(() -> {
-                        if (guard.isAlive()) {
-                            markDirty(DirtyDomain.PAINT);
-                        }
-                    });
-                }
-            });
-        }
         var tokens = Material3Tokens.from(environment());
         boolean expressive = tokens.motion().expressive();
         if (navigationIcon != null) {

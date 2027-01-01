@@ -31,6 +31,7 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.UnderlayPainter;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -233,30 +234,10 @@ public final class M3SearchViewWidget<T> extends ContainerWidget {
         return 3;
     }
 
-    /// Resets highlight whenever query changes and auto-focuses editor on open.
-    @Override
-    protected void onMount() {
+    /// Clears the highlighted suggestion when the query changes.
+    @Override protected void onMount() {
         super.onMount();
-        String[] prevQuery = {query.peek()};
-        mountScope().effect(() -> {
-            String next = query.get();
-            if (!next.equals(prevQuery[0])) {
-                prevQuery[0] = next;
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (guard.isAlive()) highlightedIndex.set(-1);
-                });
-            }
-        });
-        mountScope().effect(() -> {
-            if (active.get()) {
-                runtime().scheduleAfterCommit(() -> {
-                    if (isMounted() && isActive() && editor != null && editor.isMounted()) {
-                        focusManager().requestFocus(new FocusTarget(editor), FocusOrigin.KEYBOARD);
-                    }
-                });
-            }
-        });
+        postWatch(query, (_, _) -> highlightedIndex.set(-1));
     }
 
     /// Builds the active search view overlay (docked card or full-screen modal).
@@ -270,6 +251,7 @@ public final class M3SearchViewWidget<T> extends ContainerWidget {
                 .chromeless(true)
                 .placeholder(placeholder);
         input.semanticName(placeholder);
+        input.use(WidgetDirectives.autoFocus(FocusOrigin.KEYBOARD, false));
         input.style(s -> s
                 .bind(StyleKey.FONT_SIZE, () -> Material3Tokens.from(environment()).typography().bodyLarge().fontSize())
                 .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));

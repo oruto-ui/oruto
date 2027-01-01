@@ -129,6 +129,12 @@ final class Material3SearchAndPickersTest {
             var sv = find(root, M3SearchViewWidget.class);
             assertNotNull(sv);
             assertEquals(0, sv.highlightedIndex());
+            assertEquals(new FocusTarget(java.util.Objects.requireNonNull(sv.activeInput())),
+                    p.runtime().focusManager().currentFocus());
+            query.set("app");
+            drain(p);
+            assertEquals(-1, sv.highlightedIndex());
+            press(p, PhysicalKey.DOWN);
             press(p, PhysicalKey.ENTER);
             p.advanceTime(Duration.ofMillis(300));
             assertEquals("apple", picked.get());
@@ -200,7 +206,9 @@ final class Material3SearchAndPickersTest {
             assertEquals(LocalDate.of(2026, 10, 15), selected.peek());
 
             // Toggle to Input mode and validate out-of-range/invalid input.
-            picker.toggleInputMode();
+            var toggle = p.findByRoleAndName(SemanticRole.BUTTON, "Toggle input mode");
+            assertNotNull(toggle);
+            p.click(toggle);
             drain(p);
             assertEquals(M3DatePickerInputMode.INPUT, picker.inputMode());
             assertTrue(picker.isInputValid());
