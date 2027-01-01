@@ -96,9 +96,10 @@ public final class Fluent2ContentDialog extends AbstractWidgetSpec<Fluent2Conten
 
     /// Creates a content dialog spec bound to a {@link DialogController}.
     public static Fluent2ContentDialog of(DialogController controller, String title, WidgetSpec body) {
+        Objects.requireNonNull(controller, "controller");
         return new Fluent2ContentDialog(WidgetModifiers.EMPTY,
                 Objects.requireNonNull(title, "title"), Objects.requireNonNull(body, "body"),
-                controller.isOpenSignal(), next -> { if (next) controller.open(); else controller.close(); },
+                controller.isOpenSignal(), controller::setOpen,
                 controller, null, null, "Close", Fluent2ContentDialogDefaultButton.PRIMARY,
                 null, null, null, null, null, null, null, 320f, 548f);
     }

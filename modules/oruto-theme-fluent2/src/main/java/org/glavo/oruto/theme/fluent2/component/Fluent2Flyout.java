@@ -75,9 +75,10 @@ public final class Fluent2Flyout extends AbstractWidgetSpec<Fluent2Flyout> {
 
     /// Creates a Fluent 2 flyout bound to a {@link PopoverController}.
     public static Fluent2Flyout of(PopoverController controller, WidgetSpec trigger, Supplier<WidgetSpec> content) {
+        Objects.requireNonNull(controller, "controller");
         return new Fluent2Flyout(WidgetModifiers.EMPTY,
                 Objects.requireNonNull(trigger, "trigger"), Objects.requireNonNull(content, "content"),
-                null, controller.isOpenSignal(), next -> { if (next) controller.open(); else controller.close(); },
+                null, controller.isOpenSignal(), controller::setOpen,
                 controller, PopoverPlacement.BOTTOM, 6f, 12f, 12f);
     }
 
@@ -95,7 +96,7 @@ public final class Fluent2Flyout extends AbstractWidgetSpec<Fluent2Flyout> {
         return new Fluent2Flyout(WidgetModifiers.EMPTY,
                 Objects.requireNonNull(trigger, "trigger"), null,
                 Objects.requireNonNull(items, "items"),
-                controller.isOpenSignal(), next -> { if (next) controller.open(); else controller.close(); },
+                controller.isOpenSignal(), controller::setOpen,
                 controller, PopoverPlacement.BOTTOM_START, 6f, 4f, 4f);
     }
 
@@ -138,7 +139,11 @@ public final class Fluent2Flyout extends AbstractWidgetSpec<Fluent2Flyout> {
     protected Widget createWidget() {
         Fluent2FlyoutWidget widget;
         if (menuItems != null) {
-            widget = Fluent2FlyoutWidget.menu(trigger, menuItems);
+            if (openSignal != null && onOpenChange != null) {
+                widget = Fluent2FlyoutWidget.controlledMenu(openSignal, onOpenChange, trigger, menuItems);
+            } else {
+                widget = Fluent2FlyoutWidget.menu(trigger, menuItems);
+            }
         } else if (openSignal != null && onOpenChange != null) {
             widget = Fluent2FlyoutWidget.controlled(openSignal, onOpenChange, trigger, Objects.requireNonNull(content)::get);
         } else {

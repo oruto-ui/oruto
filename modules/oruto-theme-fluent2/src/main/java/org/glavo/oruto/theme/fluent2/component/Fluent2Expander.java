@@ -21,11 +21,9 @@ import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.theme.ControlSize;
-import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
 import org.glavo.oruto.widgets.DividerWidget;
-import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -130,12 +128,19 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
         if (headerAccessory != null) {
             headerItems.add(headerAccessory.materialize());
         }
-        var chevron = IconButtonWidget.of(
-                () -> source.get() ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN,
-                "Toggle " + title, toggle)
-                .controlStyle(ControlStyle.QUIET)
-                .size(ControlSize.S);
+        // Use a non-focusable chevron icon inside headerRow so the expander exposes a single Tab stop and valid BUTTON semantics.
+        var chevron = ShowWidget.when(source, () -> {
+            var up = IconWidget.of(StandardIcon.CHEVRON_UP).size(16f);
+            up.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            return up;
+        });
+        var chevronCollapsed = ShowWidget.when(() -> !source.get(), () -> {
+            var down = IconWidget.of(StandardIcon.CHEVRON_DOWN).size(16f);
+            down.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            return down;
+        });
         headerItems.add(chevron);
+        headerItems.add(chevronCollapsed);
 
         var headerFlex = FlexWidget.create(FlexDirection.INLINE).gap(16f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER)

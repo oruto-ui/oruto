@@ -10,6 +10,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.semantics.SemanticAction;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.widgets.tests.Fluent2TestFonts;
@@ -84,7 +85,7 @@ final class Fluent2ComponentsTest {
                     .expanded(expanded, expanded::set)
                     .materialize();
             h.mount(expander, env);
-            var toggle = h.findAll(n -> "Toggle Options".equals(n.name())).getFirst();
+            var toggle = h.findAll(n -> "Options".equals(n.name()) && n.role() == SemanticRole.BUTTON).getFirst();
             h.performAction(toggle, SemanticAction.CLICK);
             assertTrue(expanded.peek(), "Expander toggle must open content");
             h.performAction(toggle, SemanticAction.CLICK);

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -15,18 +16,29 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSource;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.spec.WidgetDirectives;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.FlexDirection;
+import org.glavo.oruto.core.widgets.FlexLayoutData;
+import org.glavo.oruto.core.widgets.FlexWidget;
+import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.MenuItem;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.PopoverController;
 import org.glavo.oruto.widgets.PopoverPlacement;
 import org.glavo.oruto.widgets.PopoverWidget;
+import org.glavo.oruto.widgets.icon.IconWidget;
+import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -85,6 +97,18 @@ public final class Fluent2FlyoutWidget extends Component {
         List<MenuItem> copy = List.copyOf(Objects.requireNonNull(items, "items"));
         var flyout = new Fluent2FlyoutWidget(anchor, () -> BoxPlaceholder.EMPTY);
         flyout.menuItems = copy;
+        return flyout.padding(4f, 4f);
+    }
+
+    /// Creates a controlled WinUI 3 menu flyout bound to {@code open} and {@code onOpenChange}.
+    public static Fluent2FlyoutWidget controlledMenu(
+            ReadableBooleanSignal open, Consumer<Boolean> onOpenChange,
+            WidgetSource anchor, List<MenuItem> items) {
+        List<MenuItem> copy = List.copyOf(Objects.requireNonNull(items, "items"));
+        var flyout = new Fluent2FlyoutWidget(anchor, () -> BoxPlaceholder.EMPTY);
+        flyout.menuItems = copy;
+        flyout.visible = Objects.requireNonNull(open, "open");
+        flyout.onOpenChange = Objects.requireNonNull(onOpenChange, "onOpenChange");
         return flyout.padding(4f, 4f);
     }
 
@@ -186,19 +210,47 @@ public final class Fluent2FlyoutWidget extends Component {
     private Widget buildContent() {
         Widget inner;
         if (menuItems != null) {
+            int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
             var rows = new ArrayList<Widget>(menuItems.size());
             for (var item : menuItems) {
                 if (item.action() == null && item.children().isEmpty()) {
                     rows.add(DividerWidget.horizontal());
                     continue;
                 }
+                if (!item.children().isEmpty()) {
+                    var submenu = MenuWidget.of(item.label(), item.children());
+                    if (item.disabled()) submenu.disabled(true);
+                    rows.add(submenu);
+                    continue;
+                }
                 @Nullable Runnable action = item.action();
-                var btn = ActionButtonWidget.of(item.label(), () -> {
-                    if (action != null) action.run();
-                    close();
-                }).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
-                if (item.disabled()) btn.disabled(true);
-                rows.add(btn);
+                var rowItems = new ArrayList<Widget>();
+                if (item.checked()) {
+                    rowItems.add(IconWidget.of(StandardIcon.CHECK).size(14f));
+                }
+                Widget labelWidget = item.contentBuilder() != null
+                        ? item.contentBuilder().get().materialize()
+                        : TextWidget.of(item.label());
+                rowItems.add(FlexLayoutData.grow(1f).applyTo(labelWidget));
+                if (item.accelerator() != null) {
+                    rowItems.add(TextWidget.of(item.accelerator().formatA11y(primaryMask)));
+                }
+                var rowFlex = FlexWidget.create(FlexDirection.INLINE).gap(8f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(rowItems.toArray(Widget[]::new));
+                var row = BoxWidget.create()
+                        .style(s -> s.paddingInline(10f).paddingBlock(6f).set(StyleKey.CORNER_RADII, CornerRadii.all(4f)))
+                        .child(rowFlex);
+                row.semanticName(item.label());
+                if (item.disabled()) {
+                    row.disabled(true);
+                } else {
+                    WidgetDirectives.clickable(null, SemanticRole.MENU_ITEM, item.label(), () -> {
+                        if (action != null) action.run();
+                        close();
+                    }).attach(row);
+                }
+                rows.add(row);
             }
             inner = ColumnWidget.create().gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(rows.toArray(Widget[]::new));

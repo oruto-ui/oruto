@@ -30,6 +30,7 @@ import org.glavo.oruto.theme.fluent2.component.Fluent2ContentDialog;
 import org.glavo.oruto.theme.fluent2.component.Fluent2ContentDialogDefaultButton;
 import org.glavo.oruto.theme.fluent2.component.Fluent2ContentDialogResult;
 import org.glavo.oruto.theme.fluent2.component.Fluent2ContentDialogWidget;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Expander;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Flyout;
 import org.glavo.oruto.theme.fluent2.component.Fluent2FlyoutWidget;
 import org.glavo.oruto.theme.fluent2.component.Fluent2ListItem;
@@ -37,6 +38,7 @@ import org.glavo.oruto.theme.fluent2.component.Fluent2ListItemWidget;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.DialogController;
+import org.glavo.oruto.widgets.PopoverController;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.tests.Fluent2TestFonts;
@@ -177,7 +179,7 @@ final class Fluent2OverlaysAndListTest {
             menuFlyout.open();
             h.commit();
             assertTrue(menuFlyout.isOpen());
-            var renameBtn = Objects.requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Rename"));
+            var renameBtn = Objects.requireNonNull(h.findByRoleAndName(SemanticRole.MENU_ITEM, "Rename"));
             h.click(renameBtn);
             h.commit();
             assertTrue(ran.get());
@@ -250,6 +252,69 @@ final class Fluent2OverlaysAndListTest {
         );
         for (var spec : specs) {
             assertNotSame(spec.materialize(), spec.materialize());
+        }
+    }
+
+    @Test
+    void dialogAndFlyoutControllerFactoriesOpenAndCloseWithoutRecursion() {
+        var env = Fluent2Theme.light().environment().with(TextWidget.FONTS, Fluent2TestFonts.chain());
+        var dialogCtrl = new DialogController();
+        var flyoutCtrl = new PopoverController();
+        var menuCtrl = new PopoverController();
+
+        try (var h = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
+            var dialog = Fluent2ContentDialog.of(dialogCtrl, "Confirm", Text.of("Body")).materialize();
+            h.mount(dialog, env);
+            dialogCtrl.open();
+            h.commit();
+            assertTrue(dialogCtrl.isOpen());
+            assertTrue(dialogCtrl.close());
+            h.commit();
+            assertFalse(dialogCtrl.isOpen());
+        }
+
+        try (var h = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
+            var flyout = Fluent2Flyout.of(flyoutCtrl, ActionButton.of("Open", flyoutCtrl::toggle),
+                    () -> Box.create().size(120, 60)).materialize();
+            h.mount(flyout, env);
+            flyoutCtrl.open();
+            h.commit();
+            assertTrue(flyoutCtrl.isOpen());
+            flyoutCtrl.close();
+            h.commit();
+            assertFalse(flyoutCtrl.isOpen());
+        }
+
+        try (var h = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE)) {
+            var menu = Fluent2Flyout.menu(menuCtrl, ActionButton.of("Menu", menuCtrl::toggle), List.of(
+                    MenuItem.checkbox("Check", true, () -> {}),
+                    MenuItem.submenu("More", List.of(MenuItem.of("Nested", () -> {})))
+            )).materialize();
+            h.mount(menu, env);
+            menuCtrl.open();
+            h.commit();
+            assertTrue(menuCtrl.isOpen());
+            assertNotNull(h.findByRoleAndName(SemanticRole.MENU_ITEM, "Check"));
+            menuCtrl.close();
+            h.commit();
+            assertFalse(menuCtrl.isOpen());
+        }
+    }
+
+    @Test
+    void expanderExposesSingleFocusStop() {
+        var env = Fluent2Theme.light().environment().with(TextWidget.FONTS, Fluent2TestFonts.chain());
+        var expander = Fluent2Expander.of("Appearance", Text.of("Theme options")).materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(480, 240), 1f, Color.WHITE)) {
+            h.mount(expander, env);
+            h.commit();
+            var fm = h.runtime().focusManager();
+            assertTrue(fm.moveFocusNext(FocusOrigin.KEYBOARD));
+            var first = fm.currentFocus();
+            assertNotNull(first);
+            fm.moveFocusNext(FocusOrigin.KEYBOARD);
+            assertSame(first.widget(), Objects.requireNonNull(fm.currentFocus()).widget(),
+                    "Fluent2Expander header must have a single Tab stop with no nested focusable chevron button");
         }
     }
 }
