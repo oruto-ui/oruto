@@ -102,6 +102,16 @@ public final class VectorIcons {
                 p.addRect(new Rect(2, 5, 9, 9));
                 line(p, 5, 5, 5, 2, 14, 2, 14, 11, 11, 11);
             }
+            case SETTINGS -> {
+                p.addCircle(8, 8, 2.5f);
+                p.addCircle(8, 8, 5.2f);
+                for (int i = 0; i < 8; i++) {
+                    double angle = i * Math.PI / 4.0;
+                    float cos = (float) Math.cos(angle);
+                    float sin = (float) Math.sin(angle);
+                    line(p, 8 + cos * 5.2f, 8 + sin * 5.2f, 8 + cos * 7.0f, 8 + sin * 7.0f);
+                }
+            }
         }
         return p.build();
     }

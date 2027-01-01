@@ -41,5 +41,7 @@ public enum StandardIcon {
     /// Restore the previous size.
     WINDOW_RESTORE,
     /// Close the window.
-    WINDOW_CLOSE
+    WINDOW_CLOSE,
+    /// Configuration gear.
+    SETTINGS
 }
