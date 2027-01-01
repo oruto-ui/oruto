@@ -49,6 +49,7 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.DateRange;
 import org.glavo.oruto.widgets.ModalWidget;
@@ -691,7 +692,7 @@ public final class M3DatePickerWidget extends ContainerWidget {
             var m = cx.layout(dockedTrigger, limits, false);
             cx.place(dockedTrigger, 0f, 0f);
             var snap = runtime().lastHitTestSnapshot();
-            var ac = M3OverlayPlacement.resolveAnchorAndClip(this, snap, m.width(), m.height());
+            var ac = AnchoredOverlayLayout.resolveAnchorAndClip(this, snap, m.width(), m.height());
             var om = cx.layout(dockedOverlay, BoxConstraints.loose(new Size(CARD_WIDTH, 460f)), false);
             float y = m.height() + 4f;
             if (snap != null && ac.anchor().y() + y + om.height() > snap.viewportSize().height() - 8f) {

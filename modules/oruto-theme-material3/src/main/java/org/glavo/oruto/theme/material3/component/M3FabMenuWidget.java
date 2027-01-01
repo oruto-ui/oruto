@@ -52,6 +52,7 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -258,7 +259,7 @@ public final class M3FabMenuWidget extends ContainerWidget {
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         var anchorMetrics = cx.layout(toggleFab, limits, false);
         cx.place(toggleFab, 0f, 0f);
-        var ac = M3OverlayPlacement.resolveAnchorAndClip(
+        var ac = AnchoredOverlayLayout.resolveAnchorAndClip(
                 this, runtime().lastHitTestSnapshot(), anchorMetrics.width(), anchorMetrics.height());
         var clip = ac.clip();
         var menuMetrics = cx.layout(menuOverlay,

@@ -52,6 +52,7 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -502,7 +503,7 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         var anchorMetrics = cx.layout(anchor, limits, cx.parentUsesBaseline());
         cx.place(anchor, 0f, 0f);
-        var ac = M3OverlayPlacement.resolveAnchorAndClip(
+        var ac = AnchoredOverlayLayout.resolveAnchorAndClip(
                 this, runtime().lastHitTestSnapshot(), anchorMetrics.width(), anchorMetrics.height());
         var clip = ac.clip();
         float maxW = Math.min(style == Style.PLAIN ? 200f : 312f, Math.max(48f, clip.width()));
@@ -510,9 +511,9 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
         boolean rtl = !cx.writingMode().isVertical()
                 && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         float gap = style == Style.PLAIN ? 4f : 8f;
-        var pos = M3OverlayPlacement.placeRelative(
+        var pos = AnchoredOverlayLayout.placeRelative(
                 ac.anchor(), clip, tipMetrics.width(), tipMetrics.height(),
-                M3OverlayPlacement.fromTooltip(placement),
+                AnchoredOverlayLayout.fromTooltip(placement),
                 cx.writingMode(), rtl, gap, 4f);
         cx.place(overlay, pos.x(), pos.y());
         return anchorMetrics;

@@ -12,21 +12,21 @@ import org.jetbrains.annotations.Nullable;
 
 /// Shared anchor resolution, viewport edge-flipping, and clamping math for anchored overlays.
 @NotNullByDefault
-final class AnchoredOverlayLayout {
+public final class AnchoredOverlayLayout {
     /// Resolved world anchor rectangle and effective enclosing clip bounds.
     @NotNullByDefault
-    record AnchorAndClip(Rect anchor, Rect clip) {}
+    public record AnchorAndClip(Rect anchor, Rect clip) {}
 
     /// Resolved placement outcome containing relative or absolute origin and effective placement.
     @NotNullByDefault
-    record PlacementResult(float x, float y, PopoverPlacement resolvedPlacement, boolean flippedAbove) {}
+    public record PlacementResult(float x, float y, PopoverPlacement resolvedPlacement, boolean flippedAbove) {}
 
     /// Static helpers only.
     private AnchoredOverlayLayout() {}
 
     /// Resolves {@code owner}'s live world anchor rectangle and effective clip across scroll boundaries.
-    static AnchorAndClip resolveAnchorAndClip(Widget owner, @Nullable HitTestSnapshot snapshot,
-                                              float anchorWidth, float anchorHeight) {
+    public static AnchorAndClip resolveAnchorAndClip(Widget owner, @Nullable HitTestSnapshot snapshot,
+                                                     float anchorWidth, float anchorHeight) {
         var viewport = snapshot == null ? new Size(anchorWidth, anchorHeight) : snapshot.viewportSize();
         var clip = new Rect(0f, 0f, viewport.width(), viewport.height());
         @Nullable var geometry = owner.layoutGeometry();
@@ -90,9 +90,9 @@ final class AnchoredOverlayLayout {
     }
 
     /// Places a popover/tip relative to an anchor widget in the active writing mode and direction.
-    static PlacementResult placeRelative(Rect anchor, Rect clip, float panelW, float panelH,
-                                         PopoverPlacement preferred, WritingMode mode, boolean rtl,
-                                         float gap, float edgePad) {
+    public static PlacementResult placeRelative(Rect anchor, Rect clip, float panelW, float panelH,
+                                                PopoverPlacement preferred, WritingMode mode, boolean rtl,
+                                                float gap, float edgePad) {
         boolean vertical = mode.isVertical();
         boolean reverse = mode == WritingMode.VERTICAL_RL;
         float ai = vertical ? anchor.height() : anchor.width();
@@ -148,7 +148,7 @@ final class AnchoredOverlayLayout {
     }
 
     /// Maps a {@link TooltipPlacement} to the unified {@link PopoverPlacement}.
-    static PopoverPlacement fromTooltip(TooltipPlacement placement) {
+    public static PopoverPlacement fromTooltip(TooltipPlacement placement) {
         return switch (placement) {
             case AUTO, TOP -> PopoverPlacement.TOP;
             case BOTTOM -> PopoverPlacement.BOTTOM;

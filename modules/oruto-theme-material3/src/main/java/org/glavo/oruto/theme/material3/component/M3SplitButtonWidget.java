@@ -65,6 +65,7 @@ import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.MenuItem;
@@ -277,14 +278,14 @@ public final class M3SplitButtonWidget extends ContainerWidget {
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         var barMetrics = cx.layout(bar, limits, cx.parentUsesBaseline());
         cx.place(bar, 0f, 0f);
-        var ac = M3OverlayPlacement.resolveAnchorAndClip(
+        var ac = AnchoredOverlayLayout.resolveAnchorAndClip(
                 this, runtime().lastHitTestSnapshot(), barMetrics.width(), barMetrics.height());
         var clip = ac.clip();
         var menuMetrics = cx.layout(dropdownOverlay,
                 BoxConstraints.loose(new Size(Math.max(120f, clip.width()), Math.max(40f, clip.height()))), false);
         boolean rtl = !cx.writingMode().isVertical()
                 && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-        var pos = M3OverlayPlacement.placeRelative(
+        var pos = AnchoredOverlayLayout.placeRelative(
                 ac.anchor(), clip, menuMetrics.width(), menuMetrics.height(),
                 PopoverPlacement.BOTTOM_END, cx.writingMode(), rtl, 4f, 4f);
         cx.place(dropdownOverlay, pos.x(), pos.y());

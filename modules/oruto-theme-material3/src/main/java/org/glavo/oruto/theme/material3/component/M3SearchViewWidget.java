@@ -49,6 +49,7 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.AnchoredOverlayLayout;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
@@ -457,7 +458,7 @@ public final class M3SearchViewWidget<T> extends ContainerWidget {
         var snapshot = runtime().lastHitTestSnapshot();
         var viewport = snapshot == null ? new Size(1024f, 768f) : snapshot.viewportSize();
         lastViewportWidth = viewport.width();
-        var ac = M3OverlayPlacement.resolveAnchorAndClip(this, snapshot, anchorMetrics.width(), anchorMetrics.height());
+        var ac = AnchoredOverlayLayout.resolveAnchorAndClip(this, snapshot, anchorMetrics.width(), anchorMetrics.height());
         if (isFullScreen()) {
             cx.layout(overlay, BoxConstraints.tightFor(viewport.width(), viewport.height()), false);
             cx.place(overlay, -ac.anchor().x(), -ac.anchor().y());
