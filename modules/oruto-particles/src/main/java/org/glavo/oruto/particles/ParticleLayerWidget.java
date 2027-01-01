@@ -3,6 +3,8 @@ package org.glavo.oruto.particles;
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.MountId;
@@ -46,7 +48,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
     /// Whether underlay rendering (and local dirty invalidation) clips to widget bounds.
     private boolean clipToBounds = true;
     /// Policy deciding whether reduced motion or e-paper suppresses simulation.
-    private ParticleMotionPolicy motionPolicy = ParticleMotionPolicy.RESPECT_REDUCED_MOTION;
+    private final Signal<ParticleMotionPolicy> motionPolicy = Signal.of(ParticleMotionPolicy.RESPECT_REDUCED_MOTION);
     /// Whether off-screen visibility pauses the ticker automatically.
     private boolean pauseWhenOffscreen = true;
 
@@ -89,9 +91,6 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
         } else {
             this.child = null;
             hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        }
-        if (pauseWhenOffscreen) {
-            onEffectiveViewportChanged(this::onViewportChanged);
         }
     }
 
@@ -162,13 +161,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
     /// Configures reduced-motion and e-paper suppression behavior.
     public ParticleLayerWidget motionPolicy(ParticleMotionPolicy motionPolicy) {
         checkMutation();
-        Objects.requireNonNull(motionPolicy, "motionPolicy");
-        if (this.motionPolicy != motionPolicy) {
-            this.motionPolicy = motionPolicy;
-            if (isMounted()) {
-                syncMotionSuppression(evaluateSuppressed());
-            }
-        }
+        this.motionPolicy.set(Objects.requireNonNull(motionPolicy, "motionPolicy"));
         return this;
     }
 
@@ -177,13 +170,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
         checkMutation();
         if (this.pauseWhenOffscreen != pauseWhenOffscreen) {
             this.pauseWhenOffscreen = pauseWhenOffscreen;
-            if (pauseWhenOffscreen) {
-                onEffectiveViewportChanged(this::onViewportChanged);
-            } else {
-                onEffectiveViewportChanged(null);
-                offscreen = false;
-                wakeIfActive();
-            }
+            if (isMounted()) onViewportChanged(effectiveViewportSignal().peek());
         }
         return this;
     }
@@ -200,7 +187,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
 
     /// Reports whether motion is currently suppressed by environment or widget animation policy.
     boolean isMotionSuppressed() {
-        return motionSuppressed || evaluateSuppressed();
+        return evaluateSuppressed();
     }
 
     /// Measures the wrapped child transparently or fills available finite constraints when standalone.
@@ -236,11 +223,10 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
         prevDirtyBounds = controller.activeBounds();
         controller.attach(this);
         runtime().addTicker(mountScope(), ticker);
-        motionSuppressed = evaluateSuppressed();
-        mountScope().effect(() -> {
-            boolean suppressed = evaluateSuppressed();
-            syncMotionSuppression(suppressed);
-        });
+        // The initial EMPTY value precedes layout and conveys no visibility information.
+        mountScope().watch(effectiveViewportSignal(), (_, viewport) -> onViewportChanged(viewport));
+        postWatch(this::evaluateSuppressed, (_, suppressed) -> syncMotionSuppression(suppressed),
+                WatchOptions.IMMEDIATE);
         wakeIfActive();
     }
 
@@ -253,6 +239,7 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
         hasLastFrame = false;
         prevDirtyBounds = Rect.EMPTY;
         offscreen = false;
+        motionSuppressed = false;
         super.onUnmount();
     }
 
@@ -362,49 +349,35 @@ public final class ParticleLayerWidget extends ContainerWidget implements Underl
 
     /// Tracks viewport visibility changes and wakes the ticker cleanly when returning on screen.
     private void onViewportChanged(EffectiveViewport viewport) {
-        boolean nextOffscreen = !viewport.isVisible();
+        boolean nextOffscreen = pauseWhenOffscreen && !viewport.isVisible();
         if (offscreen == nextOffscreen) {
             return;
         }
         offscreen = nextOffscreen;
-        if (offscreen) {
-            hasLastFrame = false;
-        } else {
-            hasLastFrame = false;
-            wakeIfActive();
-        }
+        hasLastFrame = false;
+        if (!offscreen) wakeIfActive();
     }
 
     /// Evaluates reduced-motion and e-paper suppression from the inherited environment.
     private boolean evaluateSuppressed() {
-        if (motionPolicy == ParticleMotionPolicy.ALWAYS_RUN) {
+        if (motionPolicy.get() == ParticleMotionPolicy.ALWAYS_RUN) {
             return false;
         }
         var env = environment();
         return !animationsEnabled() || env.get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER;
     }
 
-    /// Applies updated motion suppression and defers clearing particles out of commit phases.
+    /// Clears suppressed particles after publication and restarts the clock on resume.
     private void syncMotionSuppression(boolean suppressed) {
-        if (motionSuppressed == suppressed) {
-            return;
-        }
+        if (motionSuppressed == suppressed) return;
         motionSuppressed = suppressed;
-        if (suppressed) {
-            hasLastFrame = false;
-            Rect prior = prevDirtyBounds.union(controller.activeBounds());
-            runtime().scheduleAfterCommit(() -> {
-                if (isMounted() && motionSuppressed) {
-                    if (controller.activeCount() > 0) {
-                        controller.clear();
-                    } else {
-                        invalidateUnion(prior, Rect.EMPTY, false);
-                    }
-                }
-            });
-        } else {
-            hasLastFrame = false;
+        hasLastFrame = false;
+        if (!suppressed) {
             wakeIfActive();
+        } else if (controller.activeCount() > 0) {
+            controller.clear();
+        } else {
+            invalidateUnion(prevDirtyBounds, Rect.EMPTY, false);
         }
     }
 

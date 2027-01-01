@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
@@ -104,26 +106,31 @@ class ParticleLayerLifecycleAndRenderTest {
         var controller = new ParticleSystemController(64);
         controller.addEmitter(ParticlePresets.snowEmitter(10f));
         var scrollController = new ScrollController(0.0);
+        var visible = new AtomicBoolean(true);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 200), 1f, Color.BLACK);
             var content = Flex.block(
                     Box.create().size(200f, 500f),
-                    ParticleLayer.wrap(controller, Box.create().size(200f, 180f)));
+                    ParticleLayer.wrap(controller, Box.create().size(200f, 180f))
+                            .use(WidgetDirectives.observeViewport(viewport -> visible.set(viewport.isVisible()))));
             ui.mount(ScrollView.vertical(content).verticalController(scrollController));
             ui.commitFrame(1_000_000L);
             // Allow post-commit effective-viewport notification to run.
             ui.commitFrame(2_000_000L);
+            assertFalse(visible.get());
             assertEquals(0, ui.activeTickers(), "Off-screen emitter must pause ticker");
 
             scrollController.jumpTo(520.0);
             ui.commitFrame(16_000_000L);
             ui.commitFrame(32_000_000L);
+            assertTrue(visible.get());
             assertEquals(1, ui.activeTickers(), "Visible emitter must resume ticker");
 
             scrollController.jumpTo(0.0);
             ui.commitFrame(48_000_000L);
             ui.commitFrame(64_000_000L);
+            assertFalse(visible.get());
             assertEquals(0, ui.activeTickers(), "Scrolling back off-screen must pause ticker again");
         }
     }
