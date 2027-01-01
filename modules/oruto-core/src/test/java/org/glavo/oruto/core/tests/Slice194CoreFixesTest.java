@@ -104,9 +104,20 @@ final class Slice194CoreFixesTest {
                     .map(id -> new ResourceKey(ResourceKind.FONT, id.value()))
                     .toList();
 
-            // Suspend mirror (invokes releasePins) while keeping the exact same scene.
+            // Wait for the initial mirror frame to be presented so the worker holds a lease before suspend.
+            long deadline = System.nanoTime() + 2_000_000_000L;
+            while (presented.get() < 1 && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+
+            // Suspend mirror (invokes releasePins) while keeping the exact same scene, and wait until reclaimed.
             viewers.set(false);
             mirroring.requestMirrorRefresh();
+            while (freed.get() < keys.size() && System.nanoTime() < deadline) {
+                mirrorTracker.collectReclaimable();
+                Thread.onSpinWait();
+            }
+            assertTrue(freed.get() >= keys.size(), "Expected mirror suspend to release scene font pins");
             freed.set(0);
 
             // Re-register owned keys on the mirror tracker after suspend; resuming with the exact same scene

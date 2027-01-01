@@ -284,6 +284,8 @@ final class VirtualCollectionScrollTest {
             send(ui, PointerKind.MOUSE, MOVE, 90, 70, 21);
             wheel(ui, 0, 1);
             assertEquals(1, ui.activeTickers());
+            // First tick anchors the animation clock lazily; subsequent ticks advance and settle.
+            ui.commitFrame(21_000_000);
             ui.commitFrame(200_000_000);
             assertTrue(grid.selection().isSelected(13));
             ui.commitFrame(620_000_000);
@@ -324,12 +326,15 @@ final class VirtualCollectionScrollTest {
             try (var ui = mount(grid, reduced)) {
                 controller.animateTo(102, SEEK);
                 assertEquals(reduced ? 0 : 1, ui.activeTickers());
+                if (!reduced) ui.commitFrame(0);
                 ui.commitFrame(200_000_000);
                 assertEquals(102, grid.scrollY());
                 grid.snapToNearest();
+                if (!reduced) ui.commitFrame(200_000_000);
                 ui.commitFrame(800_000_000);
                 assertEquals(120, grid.scrollY());
                 wheel(ui, 0, 200);
+                if (!reduced) ui.commitFrame(800_000_000);
                 ui.commitFrame(1_400_000_000);
                 assertEquals(160, grid.scrollY());
                 assertEquals(0, ui.activeTickers());
@@ -573,12 +578,14 @@ final class VirtualCollectionScrollTest {
         var table = table().horizontalController(x).verticalController(y);
         try (var ui = mount(table, false)) {
             x.animateTo(80, SEEK);
+            ui.commitFrame(0);
             ui.commitFrame(100_000_000);
             assertEquals(70, x.offset());
             checkGeometry(ui, table);
             ui.commitFrame(200_000_000);
             assertEquals(80, x.offset());
             y.animateTo(160, SEEK);
+            ui.commitFrame(200_000_000);
             ui.commitFrame(300_000_000);
             assertEquals(140, y.offset());
             checkGeometry(ui, table);
