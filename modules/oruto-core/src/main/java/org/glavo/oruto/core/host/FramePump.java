@@ -116,30 +116,6 @@ final class FramePump implements AutoCloseable {
     /// Propagated on the next UI commit or during shutdown.
     private volatile @Nullable Throwable failure;
 
-    /// Starts an idle worker only for asynchronous sessions.
-    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
-        this(surface, presenter, tracker, mode, false);
-    }
-
-    /// Mirror workers share the native consumer ID allocator.
-    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
-              boolean mirror) {
-        this(surface, presenter, tracker, RenderExecutor.fromMode(mode), mirror, System::nanoTime,
-                surface::compositionIntervalNanos, () -> true);
-    }
-
-    /// Configures host time, fixed pacing and optional viewer demand.
-    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
-              boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
-        this(surface, presenter, tracker, RenderExecutor.fromMode(mode), mirror, clock, intervalNanos, demand);
-    }
-
-    /// Configures a borrowed scheduler with a fixed composition interval.
-    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
-              boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
-        this(surface, presenter, tracker, executor, mirror, clock, positiveInterval(intervalNanos), demand);
-    }
-
     /// Configures a borrowed scheduler and a live composition interval supplier.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
               boolean mirror, LongSupplier clock, LongSupplier intervalNanos, BooleanSupplier demand) {
@@ -462,12 +438,6 @@ final class FramePump implements AutoCloseable {
         long id = ++nextPresentationId;
         tracker.applyFrameLease(consumer, id, renderBasePins);
         return id;
-    }
-
-    /// Validates a fixed composition interval and adapts it to a supplier.
-    private static LongSupplier positiveInterval(long intervalNanos) {
-        if (intervalNanos <= 0) throw new IllegalArgumentException("Nonpositive composition interval");
-        return () -> intervalNanos;
     }
 
     /// Presents a single sample and retires its lease independently of the commit version.

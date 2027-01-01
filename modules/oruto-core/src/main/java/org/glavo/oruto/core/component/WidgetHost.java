@@ -466,11 +466,6 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         dirtyTracker.markSubtreePaintDirty(node);
     }
 
-    /// Keeps visual and input elevation in sync.
-    private void syncOverlayRank(Widget node) {
-        dirtyTracker.syncOverlayRank(node);
-    }
-
     static {
         CoreInternalAccess.registerWidgetHost(WidgetHost::buildPaintOrderInternal);
         CoreInternalAccess.registerReactivePropApplier(WidgetHost::applyReactivePropInternal);
@@ -534,7 +529,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             target.onProjectedChanged();
         }
         @Nullable Throwable error = dispose(carrier, null);
-        rethrow(error);
+        TreeReconciler.rethrow(error);
     }
 
     /// Parks a live projected carrier back into its logical portal owner without disposing it.
@@ -629,32 +624,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         blocked = true;
     }
 
-    /// Package-private bridge exposing error aggregation to collaborators.
-    static Throwable combineErrors(@Nullable Throwable first, Throwable next) {
-        return combine(first, next);
-    }
-
-    /// Package-private bridge exposing unchecked rethrow to collaborators.
-    static void rethrowUnchecked(@Nullable Throwable failure) {
-        rethrow(failure);
-    }
-
     /// Hook for runtime-level bookkeeping immediately after a widget mount commits.
     protected void onWidgetMounted(Widget node) {}
 
     /// Binds a node with a tentative lifetime and rolls back descendants before propagating an error.
     private void attach(Widget node, Environment env) {
         reconciler.attach(this, lifetime, stylePass, node, env, f -> recover(f.boundary(), f.failure()));
-    }
-
-    /// Aggregates teardown errors while ensuring every lifetime is retired.
-    private static Throwable combine(@Nullable Throwable first, Throwable next) {
-        return TreeReconciler.combine(first, next);
-    }
-
-    /// Restores the original unchecked failure after cleanup.
-    private static void rethrow(@Nullable Throwable failure) {
-        TreeReconciler.rethrow(failure);
     }
 
     /// Captures projected content before disposal removes its retained fragment.
@@ -679,7 +654,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             }
             markHitGeometryDirty();
             markDirtyInternal(container, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
-            rethrow(error);
+            TreeReconciler.rethrow(error);
         } else {
             @Nullable Throwable error = null;
             for (int ci = 0, count = container.children.size(); ci < count; ci++) {
@@ -691,7 +666,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             if (runtime().activeTickers() > 0) {
                 runtime().notifyTickerActive();
             }
-            rethrow(error);
+            TreeReconciler.rethrow(error);
         }
     }
 
@@ -708,7 +683,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             if (runtime().activeTickers() > 0) {
                 runtime().notifyTickerActive();
             }
-            rethrow(error);
+            TreeReconciler.rethrow(error);
         } else if (!shouldBeActive && node.subtreeActive) {
             var fm = runtime().focusManager();
             if (fm.isAncestorOrSelfFocused(node)) {
@@ -717,7 +692,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             @Nullable Throwable error = hibernateNode(node, null);
             markHitGeometryDirty();
             markDirtyInternal(node, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
-            rethrow(error);
+            TreeReconciler.rethrow(error);
         }
     }
 
@@ -734,7 +709,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             try {
                 retireInteraction(node);
             } catch (RuntimeException | Error failure) {
-                error = combine(error, failure);
+                error = TreeReconciler.combine(error, failure);
             }
             node.clearTransientInteraction();
             node.subtreeActive = false;
@@ -763,7 +738,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                 }
                 onWidgetMounted(node);
             } catch (RuntimeException | Error failure) {
-                error = combine(error, failure);
+                error = TreeReconciler.combine(error, failure);
             } finally {
                 callbackOwner = enclosing;
             }
@@ -1001,7 +976,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         if (retired == null) return;
         @Nullable Throwable error = dispose(retired, null);
         retired.host = null;
-        rethrow(error);
+        TreeReconciler.rethrow(error);
     }
 
     /// Retires the tree and all pending jobs on shutdown.
@@ -1018,6 +993,6 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         engine.invalidateAll();
         requested = null;
         lifetime.close();
-        rethrow(error);
+        TreeReconciler.rethrow(error);
     }
 }

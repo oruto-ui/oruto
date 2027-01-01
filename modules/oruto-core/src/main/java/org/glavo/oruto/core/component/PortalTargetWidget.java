@@ -213,20 +213,20 @@ public final class PortalTargetWidget extends ContainerWidget {
         Widget curA = a;
         Widget curB = b;
         while (depthA > depthB) {
-            @Nullable Widget parent = MountTransactionCoordinator.logicalParent(curA);
+            @Nullable Widget parent = curA.logicalParent();
             if (parent == null) break;
             curA = parent;
             depthA--;
         }
         while (depthB > depthA) {
-            @Nullable Widget parent = MountTransactionCoordinator.logicalParent(curB);
+            @Nullable Widget parent = curB.logicalParent();
             if (parent == null) break;
             curB = parent;
             depthB--;
         }
         while (curA != curB) {
-            @Nullable Widget parentA = MountTransactionCoordinator.logicalParent(curA);
-            @Nullable Widget parentB = MountTransactionCoordinator.logicalParent(curB);
+            @Nullable Widget parentA = curA.logicalParent();
+            @Nullable Widget parentB = curB.logicalParent();
             if (parentA == null || parentB == null) {
                 return Long.compare(a.nodeId(), b.nodeId());
             }
@@ -247,9 +247,9 @@ public final class PortalTargetWidget extends ContainerWidget {
     /// Counts logical ancestors from {@code node} to the root, crossing portal boundaries.
     private static int logicalDepth(Widget node) {
         int depth = 0;
-        for (@Nullable Widget p = MountTransactionCoordinator.logicalParent(node);
+        for (@Nullable Widget p = node.logicalParent();
              p != null;
-             p = MountTransactionCoordinator.logicalParent(p)) {
+             p = p.logicalParent()) {
             depth++;
         }
         return depth;

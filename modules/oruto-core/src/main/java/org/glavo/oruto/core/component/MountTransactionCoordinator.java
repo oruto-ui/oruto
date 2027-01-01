@@ -110,7 +110,7 @@ final class MountTransactionCoordinator {
         }
         parent.children = next;
         host.markDirtyInternal(parent, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
-        WidgetHost.rethrowUnchecked(error);
+        TreeReconciler.rethrow(error);
     }
 
     /// Replaces only the failed branch and catches the replacement subtree up through the interrupted phase.
@@ -142,7 +142,7 @@ final class MountTransactionCoordinator {
                 try {
                     host.replace(boundary, List.of());
                 } catch (RuntimeException cleanup) {
-                    WidgetHost.combineErrors(fallback, cleanup);
+                    TreeReconciler.combine(fallback, cleanup);
                 }
             }
             if (fallback instanceof WidgetHost.RecoveryFailure rejected) throw rejected;
@@ -154,19 +154,11 @@ final class MountTransactionCoordinator {
         }
     }
 
-    /// Resolves the logical parent of {@code widget}, crossing portal boundaries back to the owning portal.
-    static @Nullable Widget logicalParent(Widget widget) {
-        if (widget instanceof MovableContent mc && mc.logicalOwner() != null) {
-            return mc.logicalOwner();
-        }
-        return widget.parent;
-    }
-
     /// Resolves the nearest eligible ancestor {@link ErrorBoundary} without retrying exhausted fallbacks.
     void handle(WidgetHost host, LayoutEngine engine, @Nullable Widget stopRoot, boolean staged,
                 Widget node, RuntimeException failure) {
         boolean attempted = false;
-        for (@Nullable Widget p = logicalParent(node); p != null && p != stopRoot; p = logicalParent(p)) {
+        for (@Nullable Widget p = node.logicalParent(); p != null && p != stopRoot; p = p.logicalParent()) {
             if (p instanceof ErrorBoundary boundary) {
                 attempted = true;
                 if (boundary.recovering) {
@@ -175,7 +167,7 @@ final class MountTransactionCoordinator {
                         host.phase = CommitPhase.STRUCTURAL_RECONCILIATION;
                         host.replace(boundary, List.of());
                     } catch (RuntimeException cleanup) {
-                        WidgetHost.combineErrors(failure, cleanup);
+                        TreeReconciler.combine(failure, cleanup);
                     } finally {
                         host.phase = interrupted;
                     }
