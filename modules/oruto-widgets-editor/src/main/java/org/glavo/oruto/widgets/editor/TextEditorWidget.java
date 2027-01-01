@@ -1,4 +1,6 @@
 package org.glavo.oruto.widgets.editor;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.text.WritingMode;
 
@@ -242,6 +244,14 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
 
     /// Creates an editor over initial text.
     public static TextEditorWidget of(String text) { return new TextEditorWidget(new PieceTableDocument(text)); }
+
+    /// Binds a controlled source for each mounted lifetime.
+    void bindText(ReadableSignal<String> source, Consumer<String> change) {
+        attachMountEffect(scope -> {
+            var binding = new DocumentBinding(scope, document, source, change, _ -> {});
+            postEffect(() -> binding.synchronize(source));
+        });
+    }
 
     /// Current committed source.
     public PieceTableDocument document() { return document; }

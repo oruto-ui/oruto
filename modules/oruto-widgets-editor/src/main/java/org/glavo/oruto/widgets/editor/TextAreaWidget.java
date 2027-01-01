@@ -32,10 +32,6 @@ public final class TextAreaWidget extends Component implements FormInputContaine
     private final Consumer<String> change;
     /// Additional user edit observer.
     private Consumer<String> listener = ignored -> {};
-    /// Last observed committed revision, excluding preedit notifications.
-    private long revision;
-    /// Prevents echoing external edits.
-    private boolean syncing;
     /// Visible row limits.
     private int min = 3, max = 3;
     /// Whether to display the counter.
@@ -145,32 +141,15 @@ public final class TextAreaWidget extends Component implements FormInputContaine
     /// Keeps reactive synchronization scoped to this mount.
     @Override protected Widget build(BuildContext cx) {
         watchLayout(this::theme);
-        revision = document.snapshot().editRevision();
         var length = Signal.ofInt(document.snapshot().length());
-        cx.scope().onDispose(document.onChange(() -> {
-            var snapshot = document.snapshot();
-            if (revision == snapshot.editRevision()) return;
-            revision = snapshot.editRevision();
-            length.set(snapshot.length());
+        var binding = new DocumentBinding(cx.scope(), document, source, value -> {
+            change.accept(value);
+            listener.accept(value);
+        }, count -> {
+            length.set(count);
             markDirty(DirtyDomain.LAYOUT);
-            if (!syncing) {
-                String value = snapshot.fullText();
-                change.accept(value);
-                listener.accept(value);
-            }
-        }));
-        if (source != null) cx.scope().effect(() -> {
-            String value = source.get();
-            var snapshot = document.snapshot();
-            if (value.equals(snapshot.fullText())) return;
-            var guard = mountGuard();
-            cx.runtime().scheduleAfterCommit(() -> {
-                if (!guard.isAlive() || !value.equals(source.peek()) || document.snapshot() != snapshot) return;
-                syncing = true;
-                try { document.resetContent(value); }
-                finally { syncing = false; }
-            });
         });
+        if (source != null) cx.postEffect(() -> binding.synchronize(source));
         if (!counter) return editor;
         var label = FormFieldWidget.caption(environment(), () -> length.get() + (editor.maxLength() == 0 ? "" : " / " + editor.maxLength()));
         label.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND, () -> {

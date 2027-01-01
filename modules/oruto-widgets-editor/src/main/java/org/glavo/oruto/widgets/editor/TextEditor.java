@@ -239,32 +239,7 @@ public final class TextEditor extends AbstractWidgetSpec<TextEditor> {
                 scope.onDispose(() -> ctrl.detach(editor, mountId));
             });
         }
-        if (source != null) {
-            var src = source;
-            var sink = Objects.requireNonNull(onChange);
-            long[] lastRev = { doc.snapshot().editRevision() };
-            boolean[] syncing = { false };
-            editor.attachMountEffect(scope -> {
-                scope.onDispose(doc.onChange(() -> {
-                    var snapshot = doc.snapshot();
-                    if (lastRev[0] == snapshot.editRevision()) return;
-                    lastRev[0] = snapshot.editRevision();
-                    if (!syncing[0]) sink.accept(snapshot.fullText());
-                }));
-                scope.effect(() -> {
-                    String value = src.get();
-                    var snapshot = doc.snapshot();
-                    if (value.equals(snapshot.fullText())) return;
-                    var guard = editor.mountGuard();
-                    editor.runtime().scheduleAfterCommit(() -> {
-                        if (!guard.isAlive() || !value.equals(src.peek()) || doc.snapshot() != snapshot) return;
-                        syncing[0] = true;
-                        try { doc.resetContent(value); }
-                        finally { syncing[0] = false; }
-                    });
-                });
-            });
-        }
+        if (source != null) editor.bindText(source, Objects.requireNonNull(onChange));
         if (readOnly != null) editor.readOnly(readOnly);
         if (showLineNumbers != null) editor.showLineNumbers(showLineNumbers);
         if (chromeless != null) editor.chromeless(chromeless);

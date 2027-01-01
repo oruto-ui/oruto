@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets.editor.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.control.EditApplyResult;
 import org.glavo.oruto.core.control.TextEditTransaction;
 import org.glavo.oruto.core.environment.Environment;
@@ -14,9 +15,13 @@ import org.glavo.oruto.spi.ime.IMEEvent;
 import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
+import org.glavo.oruto.widgets.editor.PieceTableDocument;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
+import org.glavo.oruto.widgets.editor.TextEditor;
 import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -212,9 +217,9 @@ final class TextEditorTest {
 
     /// Declarative TextEditor binds TextEditorController and stays synchronized with an external text signal.
     @Test void controllerBindingSelectionAndControlledSync() {
-        var text = org.glavo.oruto.base.reactive.Signal.of("hello");
+        var text = Signal.of("hello");
         var controller = new org.glavo.oruto.widgets.editor.TextEditorController();
-        var spec = org.glavo.oruto.widgets.editor.TextEditor.controlled(text, text::set)
+        var spec = TextEditor.controlled(text, text::set)
                 .controller(controller)
                 .monospace(TestFonts.chain());
         try (var h = host()) {
@@ -238,4 +243,59 @@ final class TextEditorTest {
         assertFalse(controller.isAttached());
     }
 
+    /// A rejected edit can return to the previous signal value within the same batch.
+    @Test void controlledDocumentRollback() {
+        var source = Signal.of("before");
+        var editor = (TextEditorWidget) TextEditor.controlled(source, source::set)
+                .monospace(TestFonts.chain()).materialize();
+        try (var h = host()) {
+            h.mount(editor);
+            h.runtime().runEventBatch(() -> {
+                editor.document().insert(0, "!");
+                assertEquals("!before", source.peek());
+                source.set("before");
+            });
+            h.commit();
+            assertEquals("before", editor.document().snapshot().fullText());
+        }
+    }
+
+    /// Both controlled editors publish only local committed text and ignore superseded external writes.
+    @Test void controlledDocumentChanges() {
+        for (boolean area : new boolean[] {false, true}) {
+            var source = Signal.of("abc");
+            var changes = new ArrayList<String>();
+            PieceTableDocument document;
+            try (var h = host()) {
+                if (area) {
+                    var field = TextAreaWidget.controlled(source, changes::add);
+                    document = field.editor().fonts(TestFonts.chain()).document();
+                    h.mount(field);
+                } else {
+                    var editor = (TextEditorWidget) TextEditor.controlled(source, changes::add)
+                            .monospace(TestFonts.chain()).materialize();
+                    document = editor.document();
+                    h.mount(editor);
+                }
+                h.runtime().runEventBatch(() -> source.set("external"));
+                h.commit();
+                assertEquals("external", document.snapshot().fullText());
+                document.updatePreedit(0, 0, "candidate");
+                document.clearPreedit();
+                assertTrue(changes.isEmpty());
+                h.runtime().runEventBatch(() -> {
+                    source.set("pending");
+                    document.insert(0, "!");
+                });
+                h.commit();
+                assertEquals("!external", document.snapshot().fullText());
+                assertEquals(List.of("!external"), changes);
+                h.runtime().runEventBatch(() -> source.set("latest"));
+                h.commit();
+                assertEquals("latest", document.snapshot().fullText());
+            }
+            document.insert(0, "detached");
+            assertEquals(List.of("!external"), changes);
+        }
+    }
 }
