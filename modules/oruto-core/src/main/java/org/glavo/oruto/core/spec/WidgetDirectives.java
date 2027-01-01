@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.focus.FocusOrigin;
@@ -14,6 +15,7 @@ import org.glavo.oruto.core.input.LongPressEvent;
 import org.glavo.oruto.core.input.LongPressGestureRecognizer;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.layout.EffectiveViewport;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -138,6 +140,73 @@ public final class WidgetDirectives {
                 }, WatchOptions.IMMEDIATE);
             });
         };
+    }
+
+    /// Attaches a zero-wrapper clickable interaction with pointer, keyboard, gamepad, and semantic support.
+    public static WidgetDirective clickable(Runnable onClick) {
+        return clickable(null, null, null, onClick);
+    }
+
+    /// Attaches a zero-wrapper clickable interaction with optional enablement, semantic role, and click label.
+    public static WidgetDirective clickable(
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable SemanticRole role,
+            @Nullable String clickLabel,
+            Runnable onClick
+    ) {
+        return InteractiveDirectiveSupport.attachInteractive(
+                enabled, role, clickLabel, onClick, null, null, null, null);
+    }
+
+    /// Attaches combined click, optional long-click, and optional double-click interactions without wrappers.
+    public static WidgetDirective combinedClickable(
+            Runnable onClick,
+            @Nullable Runnable onLongClick,
+            @Nullable Runnable onDoubleClick
+    ) {
+        return InteractiveDirectiveSupport.attachInteractive(
+                null, null, null, onClick, onLongClick, onDoubleClick, null, null);
+    }
+
+    /// Attaches a boolean toggle interaction defaulting to {@link SemanticRole#CHECKBOX}.
+    public static WidgetDirective toggleable(ReadableBooleanSignal checked, Consumer<Boolean> onCheckedChange) {
+        return InteractiveDirectiveSupport.toggleable(checked, null, null, onCheckedChange);
+    }
+
+    /// Attaches a boolean toggle interaction with optional enablement and role override.
+    public static WidgetDirective toggleable(
+            ReadableBooleanSignal checked,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable SemanticRole role,
+            Consumer<Boolean> onCheckedChange
+    ) {
+        return InteractiveDirectiveSupport.toggleable(checked, enabled, role, onCheckedChange);
+    }
+
+    /// Attaches a tri-state toggle interaction publishing {@code CHECKED} and {@code MIXED} semantic flags.
+    public static WidgetDirective triStateToggleable(ReadableSignal<ToggleState> state, Runnable onToggle) {
+        return InteractiveDirectiveSupport.attachInteractive(
+                null, SemanticRole.CHECKBOX, null, onToggle, null, null,
+                Objects.requireNonNull(state, "state"), null);
+    }
+
+    /// Attaches a selectable interaction publishing {@code SemanticFlag.SELECTED}.
+    public static WidgetDirective selectable(ReadableBooleanSignal selected, Runnable onSelect) {
+        return InteractiveDirectiveSupport.attachInteractive(
+                null, null, null, onSelect, null, null, null,
+                Objects.requireNonNull(selected, "selected"));
+    }
+
+    /// Attaches a selectable interaction with optional enablement and semantic role override.
+    public static WidgetDirective selectable(
+            ReadableBooleanSignal selected,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable SemanticRole role,
+            Runnable onSelect
+    ) {
+        return InteractiveDirectiveSupport.attachInteractive(
+                enabled, role, null, onSelect, null, null, null,
+                Objects.requireNonNull(selected, "selected"));
     }
 
     /// Compares two sizes using a {@code 1e-2} logical pixel tolerance to suppress float jitter.

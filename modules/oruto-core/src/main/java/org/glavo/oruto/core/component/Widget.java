@@ -43,6 +43,10 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.semantics.SemanticAction;
+import org.glavo.oruto.core.semantics.SemanticActionHandler;
+import org.glavo.oruto.core.semantics.SemanticMergePolicy;
+import org.glavo.oruto.core.semantics.SemanticProperties;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
@@ -84,6 +88,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -825,6 +830,107 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Optional explicit accessible name.
     public @Nullable String semanticName() {
         return property(NAME);
+    }
+
+    /// Returns the widget-level semantic override snapshot, or {@link SemanticProperties#EMPTY}.
+    public final SemanticProperties semanticProperties() {
+        return WidgetSemanticsSupport.get(this);
+    }
+
+    /// Overrides the semantic role without subclassing {@link #semanticRole()}.
+    public final Widget semanticRole(@Nullable SemanticRole role) {
+        return WidgetSemanticsSupport.role(this, role);
+    }
+
+    /// Sets or clears the secondary accessible description or state description.
+    public final Widget semanticDescription(@Nullable String description) {
+        return WidgetSemanticsSupport.description(this, description);
+    }
+
+    /// Forces specific semantic flag bits on and clears others.
+    public final Widget semanticFlagsOverride(int setFlags, int clearFlags) {
+        return WidgetSemanticsSupport.flagsOverride(this, setFlags, clearFlags);
+    }
+
+    /// Installs or clears a reactive supplier contributing semantic flag bits.
+    public final Widget semanticFlagsSupplier(@Nullable IntSupplier supplier) {
+        return WidgetSemanticsSupport.flagsSupplier(this, supplier);
+    }
+
+    /// Tracks reactive dependencies within {@code scope} and marks semantics dirty in the same commit.
+    public final void watchSemantics(EffectScope scope, Runnable reader) {
+        WidgetSemanticsSupport.watchSemantics(this, scope, reader);
+    }
+
+    /// Configures descendant merging or clearing behavior in the accessibility tree.
+    public final Widget semanticMergePolicy(SemanticMergePolicy policy) {
+        return WidgetSemanticsSupport.mergePolicy(this, policy);
+    }
+
+    /// Merges non-boundary descendant semantics into this node while preserving interactive children.
+    public final Widget mergeSemantics() {
+        return WidgetSemanticsSupport.mergePolicy(this, SemanticMergePolicy.MERGE_DESCENDANTS);
+    }
+
+    /// Clears descendant semantic nodes so only this node's explicit properties and actions are exposed.
+    public final Widget clearAndSetSemantics() {
+        return WidgetSemanticsSupport.mergePolicy(this, SemanticMergePolicy.CLEAR_AND_SET);
+    }
+
+    /// Clears descendant semantic nodes and replaces this node's accessible name.
+    public final Widget clearAndSetSemantics(String name) {
+        semanticName(Objects.requireNonNull(name, "name"));
+        return WidgetSemanticsSupport.mergePolicy(this, SemanticMergePolicy.CLEAR_AND_SET);
+    }
+
+    /// Hides or reveals this subtree in the merged accessibility tree as decorative content.
+    public final Widget semanticInvisible(boolean hidden) {
+        return WidgetSemanticsSupport.invisible(this, hidden);
+    }
+
+    /// Registers or replaces a widget-level handler for a standard semantic action.
+    public final Widget onSemanticAction(SemanticAction action, SemanticActionHandler handler) {
+        return WidgetSemanticsSupport.onAction(this, action, handler);
+    }
+
+    /// Registers or replaces a parameterless widget-level semantic action handler returning {@code true}.
+    public final Widget onSemanticAction(SemanticAction action, Runnable handler) {
+        Objects.requireNonNull(handler, "handler");
+        return WidgetSemanticsSupport.onAction(this, action, (_, _) -> {
+            handler.run();
+            return true;
+        });
+    }
+
+    /// Suppresses a standard semantic action on this widget.
+    public final Widget clearSemanticAction(SemanticAction action) {
+        return WidgetSemanticsSupport.clearAction(this, action);
+    }
+
+    /// Registers or replaces an always-enabled custom semantic action.
+    public final Widget customSemanticAction(String id, String label, Runnable action) {
+        return WidgetSemanticsSupport.customAction(this, id, label, null, action);
+    }
+
+    /// Registers or replaces a custom semantic action with an optional dynamic enabled predicate.
+    public final Widget customSemanticAction(String id, String label,
+                                             @Nullable BooleanSupplier enabled, Runnable action) {
+        return WidgetSemanticsSupport.customAction(this, id, label, enabled, action);
+    }
+
+    /// Removes a previously registered custom semantic action, if present.
+    public final Widget removeCustomSemanticAction(String id) {
+        return WidgetSemanticsSupport.removeCustomAction(this, id);
+    }
+
+    /// Registers a recycle hook invoked when a virtualized viewport rebinds this widget's slot.
+    public final Widget onSlotRecycle(Runnable resetAction) {
+        return WidgetSemanticsSupport.onSlotRecycle(this, resetAction);
+    }
+
+    /// Invokes every recycle hook registered on this node.
+    final void invokeSlotRecycleHooks() {
+        WidgetSemanticsSupport.invokeSlotRecycleHooks(this);
     }
 
     /// Requests redaction of the semantic value.

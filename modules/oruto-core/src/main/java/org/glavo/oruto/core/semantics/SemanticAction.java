@@ -7,6 +7,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 public enum SemanticAction {
     /// Activate the control.
     CLICK,
+    /// Perform a secondary long-press activation.
+    LONG_CLICK,
     /// Request keyboard focus.
     FOCUS,
     /// Replace editable content.
@@ -20,5 +22,7 @@ public enum SemanticAction {
     /// Reveal the target in a scroll ancestor.
     SCROLL_INTO_VIEW,
     /// Realize an indexed virtual row.
-    REALIZE_ITEM
+    REALIZE_ITEM,
+    /// Execute a widget-defined custom action identified by ID.
+    CUSTOM
 }

@@ -78,9 +78,10 @@ final class VirtualSlotCoordinator {
         resetSlotMotion(host, row);
     }
 
-    /// Revisits cached descendants even when recycling preserves their geometry.
+    /// Revisits cached descendants and runs recycle hooks even when recycling preserves geometry.
     private static void resetSlotMotion(WidgetHost host, Widget node) {
         host.markSubtreePaintDirty(node);
+        node.invokeSlotRecycleHooks();
         for (var child : node.children) resetSlotMotion(host, child);
     }
 

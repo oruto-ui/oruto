@@ -63,11 +63,19 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     public M3ListItemWidget(String headline) {
         this.headline = Objects.requireNonNull(headline);
         semanticName(headline);
+        mergeSemantics();
         style(s -> s.bind(StyleKey.BACKGROUND, () -> {
             var colors = Material3Tokens.from(environment()).colors();
             return Brush.solid(selected.get().get() ? colors.secondaryContainer() : colors.surface());
         }));
         use(interactions);
+    }
+
+    /// Keeps single-line rows named directly while multi-line rows merge text children in visual order.
+    private void syncSemanticName() {
+        boolean hasExtra = (overline != null && !overline.isEmpty())
+                || (supporting != null && !supporting.isEmpty());
+        semanticName(hasExtra ? null : headline);
     }
 
     /// Creates a 1-line MD3 list item.
@@ -76,6 +84,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     /// Sets optional overline text rendered above the headline.
     public M3ListItemWidget overline(@Nullable String text) {
         overline = text;
+        syncSemanticName();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -83,6 +92,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     /// Sets optional supporting text rendered below the headline.
     public M3ListItemWidget supporting(@Nullable String text) {
         supporting = text;
+        syncSemanticName();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }

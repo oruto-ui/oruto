@@ -193,9 +193,31 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         return null;
     }
 
-    /// Snapshots all matching nodes, including independent control parts.
+    /// Looks up the first tagged target in the unmerged raw semantic tree.
+    public @Nullable SemanticNode findUnmergedByTestTag(String testTag) {
+        for (var node : runtime.semanticsBus().unmergedNodes()) if (testTag.equals(node.testTag())) return node;
+        return null;
+    }
+
+    /// Snapshots all matching nodes in the merged semantic tree, including independent control parts.
     public @Unmodifiable List<SemanticNode> findAll(Predicate<SemanticNode> predicate) {
         return runtime.semanticsBus().nodes().stream().filter(predicate).toList();
+    }
+
+    /// Snapshots all matching nodes in the unmerged raw semantic tree.
+    public @Unmodifiable List<SemanticNode> findAllUnmerged(Predicate<SemanticNode> predicate) {
+        return runtime.semanticsBus().unmergedNodes().stream().filter(predicate).toList();
+    }
+
+    /// Performs a widget-defined custom semantic action using {@link CallerRole#TEST_HARNESS}.
+    public ActionDispatchStatus performCustomAction(SemanticNode node, String customActionId) {
+        var status = runtime.semanticsBus().dispatchCustomAction(
+                node.semanticId(), node.mountId(), customActionId, CallerRole.TEST_HARNESS);
+        if (status == ActionDispatchStatus.EXECUTED) {
+            if (!runtime.hasPendingWork()) runtime.requestCommit(DirtyDomain.SEMANTICS);
+            commit();
+        }
+        return status;
     }
 
     /// Performs a parameterless test action.

@@ -5,6 +5,7 @@ import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
@@ -142,18 +143,44 @@ public final class SemanticsBus implements AutoCloseable {
         }
     }
 
-    /// Accepted nodes in document order.
+    /// Accepted merged nodes in document order.
     public @Unmodifiable List<SemanticNode> nodes() {
         runtime.checkThread();
         return current == null ? List.of() : current.nodes;
     }
 
-    /// Finds a published target by its semantic identity.
+    /// Accepted unmerged raw structural nodes in document order.
+    public @Unmodifiable List<SemanticNode> unmergedNodes() {
+        runtime.checkThread();
+        return current == null ? List.of() : current.unmergedNodes;
+    }
+
+    /// Finds a published target by its semantic identity in the merged tree.
     public @Nullable SemanticNode node(long id) {
         runtime.checkThread();
         if (current == null) return null;
         @Nullable SemanticProjection.Target target = current.targets.get(id);
         return target == null ? null : current.byTarget.get(target);
+    }
+
+    /// Finds a published target by its semantic identity in the unmerged raw tree.
+    public @Nullable SemanticNode unmergedNode(long id) {
+        runtime.checkThread();
+        if (current == null) return null;
+        @Nullable SemanticProjection.Target target = current.unmergedTargets.get(id);
+        return target == null ? null : current.unmergedByTarget.get(target);
+    }
+
+    /// Dispatches a custom semantic action identified by {@code customActionId}.
+    public ActionDispatchStatus dispatchCustomAction(
+            long targetSemanticId,
+            MountId expectedMountId,
+            String customActionId,
+            CallerRole caller
+    ) {
+        return dispatch(new SemanticActionRequest(
+                targetSemanticId, expectedMountId, SemanticAction.CUSTOM,
+                new SemanticCustomActionRequest(customActionId, null), caller));
     }
 
     /// Finds a widget or one of its parts in the accepted projection.
@@ -209,6 +236,27 @@ public final class SemanticsBus implements AutoCloseable {
             return ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED;
         }
         if (!node.actions().contains(request.action())) return ActionDispatchStatus.UNSUPPORTED_ACTION;
+        if (request.action() == SemanticAction.CUSTOM) {
+            if (node.partId() != null) return ActionDispatchStatus.UNSUPPORTED_ACTION;
+            @Nullable String customId = switch (request.argument()) {
+                case SemanticCustomActionRequest req -> req.id();
+                case String s -> s;
+                case null, default -> null;
+            };
+            if (customId == null) return ActionDispatchStatus.UNSUPPORTED_ACTION;
+            @Nullable var entry = widget.semanticProperties().customActions().get(customId);
+            if (entry == null || !entry.isEnabled()) return ActionDispatchStatus.UNSUPPORTED_ACTION;
+            entry.handler().run();
+            return ActionDispatchStatus.EXECUTED;
+        }
+        if (node.partId() == null) {
+            @Nullable SemanticActionHandler customHandler = widget.semanticProperties().actions().get(request.action());
+            if (customHandler != null) {
+                return customHandler.perform(null, request.argument())
+                        ? ActionDispatchStatus.EXECUTED
+                        : ActionDispatchStatus.UNSUPPORTED_ACTION;
+            }
+        }
         boolean success = switch (request.action()) {
             case FOCUS -> runtime.focusManager().requestFocus(new FocusTarget(widget, node.partId()), FocusOrigin.ACCESSIBILITY);
             case REALIZE_ITEM -> widget instanceof VirtualListWidget<?> list && request.argument() instanceof Integer index

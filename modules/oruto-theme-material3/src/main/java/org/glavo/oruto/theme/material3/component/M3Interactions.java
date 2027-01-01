@@ -13,6 +13,7 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.spec.WidgetDirective;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
@@ -35,6 +36,8 @@ final class M3Interactions implements WidgetDirective {
     final M3Ripple ripple = new M3Ripple();
     /// Opacity of the hover and focus state layer.
     final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
+    /// Owning widget captured during {@link #attach(Widget)} for semantic action updates.
+    private @Nullable Widget owner;
 
     /// Creates a passive surface until a click handler is set.
     M3Interactions() {}
@@ -56,6 +59,23 @@ final class M3Interactions implements WidgetDirective {
     /// Replaces or clears the click action of an optional interactive surface.
     void onClick(@Nullable Runnable action) {
         activate = action == null ? null : _ -> action.run();
+        syncSemanticAction();
+    }
+
+    /// Synchronizes {@link SemanticAction#CLICK} on the attached widget when interactive state changes.
+    private void syncSemanticAction() {
+        @Nullable Widget widget = owner;
+        if (widget == null) return;
+        if (activate != null) {
+            widget.onSemanticAction(SemanticAction.CLICK, (_, _) -> {
+                @Nullable var action = activate;
+                if (action == null || M3Typography.isEffectivelyDisabled(widget)) return false;
+                action.accept(true);
+                return true;
+            });
+        } else {
+            widget.clearSemanticAction(SemanticAction.CLICK);
+        }
     }
 
     /// Whether this surface currently accepts activation.
@@ -87,8 +107,15 @@ final class M3Interactions implements WidgetDirective {
         }
     }
 
-    /// Handles primary pointer presses and keyboard activation on the original widget.
+    /// Handles primary pointer presses, keyboard activation, semantics, and slot recycling on the original widget.
     @Override public void attach(Widget widget) {
+        this.owner = widget;
+        syncSemanticAction();
+        widget.onSlotRecycle(() -> {
+            hovered.set(false);
+            pressed.set(false);
+            ripple.cancel();
+        });
         widget.onPointer(EventPhase.AT_TARGET, cx -> {
             var event = cx.event();
             @Nullable var action = activate;

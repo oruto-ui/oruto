@@ -739,4 +739,69 @@ final class Material3ComponentsTest {
             assertNull(sheetController.activeDetent());
         }
     }
+
+    /// Verifies M3ListItem merging preserves interactive trailing controls and all M3Interactions widgets execute semantic CLICK.
+    @Test void m3InteractiveComponentsExposeAndDispatchSemanticClick() {
+        var listClicks = Signal.ofInt(0);
+        var cardClicks = Signal.ofInt(0);
+        var fabClicks = Signal.ofInt(0);
+        var extFabClicks = Signal.ofInt(0);
+        var searchClicks = Signal.ofInt(0);
+
+        var trailingSwitch = org.glavo.oruto.widgets.ToggleSwitchWidget.of("Mute");
+        trailingSwitch.testTag("row-switch");
+        var listItem = M3ListItemWidget.of("Alice")
+                .overline("Team")
+                .supporting("Online")
+                .trailing(trailingSwitch)
+                .onClick(listClicks::inc);
+        listItem.testTag("m3-item");
+
+        var card = M3CardWidget.outlined(BoxWidget.create().size(100, 40)).onClick(cardClicks::inc);
+        card.testTag("m3-card");
+
+        var fab = M3FabWidget.of(BoxWidget.create().size(20, 20), "Create", fabClicks::inc);
+        fab.testTag("m3-fab");
+
+        var extFab = M3ExtendedFabWidget.of(BoxWidget.create().size(20, 20), "Compose", extFabClicks::inc);
+        extFab.testTag("m3-ext-fab");
+
+        var search = org.glavo.oruto.theme.material3.component.M3SearchBarWidget.trigger("Search", searchClicks::inc);
+        search.testTag("m3-search");
+
+        var root = ColumnWidget.create().gap(8f).children(listItem, card, fab, extFab, search);
+        try (var h = HeadlessTestPlatform.create(new Size(640, 720), 1f, Color.WHITE)) {
+            h.mount(root, env());
+
+            var itemNode = h.requireByTestTag("m3-item");
+            assertEquals(SemanticRole.LIST_ITEM, itemNode.role());
+            assertEquals("Team, Alice, Online", itemNode.name());
+            assertTrue(itemNode.actions().contains(org.glavo.oruto.core.semantics.SemanticAction.CLICK));
+            assertEquals(1, itemNode.childIds().size());
+            var switchNode = h.runtime().semanticsBus().node(itemNode.childIds().getFirst());
+            assertNotNull(switchNode);
+            assertEquals("row-switch", switchNode.testTag());
+            assertEquals(SemanticRole.SWITCH, switchNode.role());
+
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.EXECUTED,
+                    h.performAction(itemNode, org.glavo.oruto.core.semantics.SemanticAction.CLICK));
+            assertEquals(1, listClicks.peek());
+
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.EXECUTED,
+                    h.performAction(h.requireByTestTag("m3-card"), org.glavo.oruto.core.semantics.SemanticAction.CLICK));
+            assertEquals(1, cardClicks.peek());
+
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.EXECUTED,
+                    h.performAction(h.requireByTestTag("m3-fab"), org.glavo.oruto.core.semantics.SemanticAction.CLICK));
+            assertEquals(1, fabClicks.peek());
+
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.EXECUTED,
+                    h.performAction(h.requireByTestTag("m3-ext-fab"), org.glavo.oruto.core.semantics.SemanticAction.CLICK));
+            assertEquals(1, extFabClicks.peek());
+
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.EXECUTED,
+                    h.performAction(h.requireByTestTag("m3-search"), org.glavo.oruto.core.semantics.SemanticAction.CLICK));
+            assertEquals(1, searchClicks.peek());
+        }
+    }
 }

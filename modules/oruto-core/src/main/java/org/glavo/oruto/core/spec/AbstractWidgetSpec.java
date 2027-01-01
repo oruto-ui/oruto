@@ -30,6 +30,10 @@ import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.semantics.SemanticAction;
+import org.glavo.oruto.core.semantics.SemanticActionHandler;
+import org.glavo.oruto.core.semantics.SemanticMergePolicy;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -97,6 +101,61 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Binds a reactive accessible name signal.
     public final S semanticName(ReadableSignal<@Nullable String> signal) {
         return withModifiers(modifiers.withSemanticName(Prop.bind(signal)));
+    }
+
+    /// Overrides the semantic role without subclassing.
+    public final S semanticRole(@Nullable SemanticRole role) {
+        return withModifiers(modifiers.withSemanticRole(role));
+    }
+
+    /// Sets or clears the secondary accessible description.
+    public final S semanticDescription(@Nullable String description) {
+        return withModifiers(modifiers.withSemanticDescription(description));
+    }
+
+    /// Merges non-boundary descendant semantics into this node.
+    public final S mergeSemantics() {
+        return withModifiers(modifiers.withSemanticMergePolicy(SemanticMergePolicy.MERGE_DESCENDANTS));
+    }
+
+    /// Clears descendant semantics and exposes only this node's explicit properties and actions.
+    public final S clearAndSetSemantics() {
+        return withModifiers(modifiers.withSemanticMergePolicy(SemanticMergePolicy.CLEAR_AND_SET));
+    }
+
+    /// Clears descendant semantics and replaces this node's accessible name.
+    public final S clearAndSetSemantics(String name) {
+        return withModifiers(modifiers.withSemanticName(Prop.of(name))
+                .withSemanticMergePolicy(SemanticMergePolicy.CLEAR_AND_SET));
+    }
+
+    /// Hides or reveals this subtree in the merged accessibility tree.
+    public final S semanticInvisible(boolean hidden) {
+        return withModifiers(modifiers.withSemanticInvisible(hidden));
+    }
+
+    /// Registers a widget-level handler for a standard semantic action.
+    public final S onSemanticAction(SemanticAction action, SemanticActionHandler handler) {
+        return withModifiers(modifiers.withSemanticAction(action, handler));
+    }
+
+    /// Registers a parameterless widget-level semantic action handler returning {@code true}.
+    public final S onSemanticAction(SemanticAction action, Runnable handler) {
+        return withModifiers(modifiers.withSemanticAction(action, (_, _) -> {
+            handler.run();
+            return true;
+        }));
+    }
+
+    /// Registers an always-enabled custom semantic action.
+    public final S customSemanticAction(String id, String label, Runnable action) {
+        return withModifiers(modifiers.withCustomSemanticAction(id, label, null, action));
+    }
+
+    /// Registers a custom semantic action with an optional enabled predicate.
+    public final S customSemanticAction(String id, String label,
+                                        @Nullable BooleanSupplier enabled, Runnable action) {
+        return withModifiers(modifiers.withCustomSemanticAction(id, label, enabled, action));
     }
 
     /// Marks the widget as sensitive for privacy handling.

@@ -31,6 +31,10 @@ import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.semantics.SemanticAction;
+import org.glavo.oruto.core.semantics.SemanticActionHandler;
+import org.glavo.oruto.core.semantics.SemanticMergePolicy;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -118,6 +122,14 @@ public final class WidgetModifiers {
         }
     }
 
+    /// Single immutable widget-level standard semantic action entry.
+    @NotNullByDefault
+    private record SemanticActionEntry(SemanticAction action, SemanticActionHandler handler) {}
+
+    /// Single immutable custom semantic action entry.
+    @NotNullByDefault
+    private record CustomActionModEntry(String id, String label, @Nullable BooleanSupplier enabled, Runnable handler) {}
+
     /// Mutable internal builder eliminating positional constructor repetition across {@code with*} methods.
     @NotNullByDefault
     private static final class Builder {
@@ -129,6 +141,18 @@ public final class WidgetModifiers {
         @Nullable FloatProp opacity;
         /// Optional accessible name slot.
         @Nullable Prop<@Nullable String> semanticName;
+        /// Optional explicit semantic role override.
+        @Nullable SemanticRole semanticRole;
+        /// Optional secondary accessible description.
+        @Nullable String semanticDescription;
+        /// Optional semantic tree merge policy.
+        @Nullable SemanticMergePolicy semanticMergePolicy;
+        /// Whether this subtree is hidden from the merged accessibility tree.
+        boolean semanticInvisible;
+        /// Optional widget-level standard semantic action bindings.
+        @Unmodifiable List<SemanticActionEntry> semanticActions = List.of();
+        /// Optional widget-level custom semantic action bindings.
+        @Unmodifiable List<CustomActionModEntry> customSemanticActions = List.of();
         /// Marks the node as sensitive for privacy handling.
         boolean sensitive;
         /// Opts the node out of inherited redaction reasons.
@@ -200,6 +224,18 @@ public final class WidgetModifiers {
     private final @Nullable FloatProp opacity;
     /// Optional accessible name slot.
     private final @Nullable Prop<@Nullable String> semanticName;
+    /// Optional explicit semantic role override.
+    private final @Nullable SemanticRole semanticRole;
+    /// Optional secondary accessible description.
+    private final @Nullable String semanticDescription;
+    /// Optional semantic tree merge policy.
+    private final @Nullable SemanticMergePolicy semanticMergePolicy;
+    /// Whether this subtree is hidden from the merged accessibility tree.
+    private final boolean semanticInvisible;
+    /// Optional widget-level standard semantic action bindings.
+    private final @Unmodifiable List<SemanticActionEntry> semanticActions;
+    /// Optional widget-level custom semantic action bindings.
+    private final @Unmodifiable List<CustomActionModEntry> customSemanticActions;
     /// Marks the node as sensitive for privacy handling.
     private final boolean sensitive;
     /// Opts the node out of inherited redaction reasons.
@@ -263,6 +299,12 @@ public final class WidgetModifiers {
         this.disabled = builder.disabled;
         this.opacity = builder.opacity;
         this.semanticName = builder.semanticName;
+        this.semanticRole = builder.semanticRole;
+        this.semanticDescription = builder.semanticDescription;
+        this.semanticMergePolicy = builder.semanticMergePolicy;
+        this.semanticInvisible = builder.semanticInvisible;
+        this.semanticActions = builder.semanticActions;
+        this.customSemanticActions = builder.customSemanticActions;
         this.sensitive = builder.sensitive;
         this.unredacted = builder.unredacted;
         this.tag = builder.tag;
@@ -300,6 +342,12 @@ public final class WidgetModifiers {
         b.disabled = disabled;
         b.opacity = opacity;
         b.semanticName = semanticName;
+        b.semanticRole = semanticRole;
+        b.semanticDescription = semanticDescription;
+        b.semanticMergePolicy = semanticMergePolicy;
+        b.semanticInvisible = semanticInvisible;
+        b.semanticActions = semanticActions;
+        b.customSemanticActions = customSemanticActions;
         b.sensitive = sensitive;
         b.unredacted = unredacted;
         b.tag = tag;
@@ -365,6 +413,54 @@ public final class WidgetModifiers {
     public WidgetModifiers withSemanticName(Prop<@Nullable String> semanticName) {
         var b = toBuilder();
         b.semanticName = Objects.requireNonNull(semanticName, "semanticName");
+        return b.build();
+    }
+
+    /// Returns a copy overriding the semantic role.
+    public WidgetModifiers withSemanticRole(@Nullable SemanticRole role) {
+        var b = toBuilder();
+        b.semanticRole = role;
+        return b.build();
+    }
+
+    /// Returns a copy setting the secondary accessible description.
+    public WidgetModifiers withSemanticDescription(@Nullable String description) {
+        var b = toBuilder();
+        b.semanticDescription = description;
+        return b.build();
+    }
+
+    /// Returns a copy configuring descendant semantic merging or clearing.
+    public WidgetModifiers withSemanticMergePolicy(SemanticMergePolicy policy) {
+        var b = toBuilder();
+        b.semanticMergePolicy = Objects.requireNonNull(policy, "policy");
+        return b.build();
+    }
+
+    /// Returns a copy toggling visibility in the merged accessibility tree.
+    public WidgetModifiers withSemanticInvisible(boolean hidden) {
+        var b = toBuilder();
+        b.semanticInvisible = hidden;
+        return b.build();
+    }
+
+    /// Returns a copy appending a widget-level semantic action handler.
+    public WidgetModifiers withSemanticAction(SemanticAction action, SemanticActionHandler handler) {
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(handler, "handler");
+        var b = toBuilder();
+        b.semanticActions = append(semanticActions, new SemanticActionEntry(action, handler));
+        return b.build();
+    }
+
+    /// Returns a copy appending a custom semantic action entry.
+    public WidgetModifiers withCustomSemanticAction(String id, String label,
+                                                    @Nullable BooleanSupplier enabled, Runnable handler) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(label, "label");
+        Objects.requireNonNull(handler, "handler");
+        var b = toBuilder();
+        b.customSemanticActions = append(customSemanticActions, new CustomActionModEntry(id, label, enabled, handler));
         return b.build();
     }
 
@@ -622,6 +718,18 @@ public final class WidgetModifiers {
         if (fixedSize != null) target.fixedSize(fixedSize.width(), fixedSize.height());
         if (disabled != null) disabled.apply(target, target::disabled);
         if (semanticName != null) semanticName.apply(target, target::semanticName);
+        if (semanticRole != null) target.semanticRole(semanticRole);
+        if (semanticDescription != null) target.semanticDescription(semanticDescription);
+        if (semanticMergePolicy != null) target.semanticMergePolicy(semanticMergePolicy);
+        if (semanticInvisible) target.semanticInvisible(true);
+        for (int i = 0; i < semanticActions.size(); i++) {
+            var entry = semanticActions.get(i);
+            target.onSemanticAction(entry.action(), entry.handler());
+        }
+        for (int i = 0; i < customSemanticActions.size(); i++) {
+            var entry = customSemanticActions.get(i);
+            target.customSemanticAction(entry.id(), entry.label(), entry.enabled(), entry.handler());
+        }
         if (sensitive) target.sensitive(true);
         if (unredacted) target.unredacted(true);
         if (tag != null) target.testTag(tag);
