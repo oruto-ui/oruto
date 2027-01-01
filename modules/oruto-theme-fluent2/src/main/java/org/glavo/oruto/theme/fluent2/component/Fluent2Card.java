@@ -84,6 +84,13 @@ public final class Fluent2Card extends AbstractWidgetSpec<Fluent2Card> {
 
     @Override
     protected Widget createWidget() {
+        if (kind == Fluent2SurfaceKind.CARD) {
+            var body = child.materialize();
+            var card = org.glavo.oruto.widgets.CardWidget.of(
+                    body, org.glavo.oruto.widgets.CardVariant.OUTLINED, onClick);
+            card.padding(paddingInline, paddingBlock).cornerRadius(cornerRadius);
+            return card;
+        }
         var surface = Fluent2Surface.of(kind, child)
                 .padding(paddingInline, paddingBlock)
                 .cornerRadius(cornerRadius)

@@ -340,27 +340,33 @@ public final class Fluent2ContentDialogWidget extends Component {
         var buttons = new ArrayList<Widget>(3);
         if (primaryButtonText != null) {
             boolean isDefault = defaultButton == Fluent2ContentDialogDefaultButton.PRIMARY;
-            String caption = primaryButtonText;
-            var slot = org.glavo.oruto.core.component.SwitchWidget.of(
-                    Signal.computed(primaryEnabled::get), ok ->
-                            ActionButtonWidget.of(caption, this::triggerPrimary)
-                                    .variant(isDefault ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
-                                    .controlStyle(isDefault ? ControlStyle.FILL : ControlStyle.OUTLINE)
-                                    .size(ControlSize.M)
-                                    .disabled(!ok));
-            buttons.add(FlexLayoutData.grow(1f).applyTo(slot));
+            var btn = ActionButtonWidget.of(primaryButtonText, this::triggerPrimary)
+                    .variant(isDefault ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
+                    .controlStyle(isDefault ? ControlStyle.FILL : ControlStyle.OUTLINE)
+                    .size(ControlSize.M)
+                    .disabled(!primaryEnabled.peek());
+            btn.whenActive(scope -> scope.effect(() -> {
+                boolean enabled = primaryEnabled.get();
+                btn.runtime().scheduleAfterCommit(() -> {
+                    if (btn.isMounted()) btn.disabled(!enabled);
+                });
+            }));
+            buttons.add(FlexLayoutData.grow(1f).applyTo(btn));
         }
         if (secondaryButtonText != null) {
             boolean isDefault = defaultButton == Fluent2ContentDialogDefaultButton.SECONDARY;
-            String caption = secondaryButtonText;
-            var slot = org.glavo.oruto.core.component.SwitchWidget.of(
-                    Signal.computed(secondaryEnabled::get), ok ->
-                            ActionButtonWidget.of(caption, this::triggerSecondary)
-                                    .variant(isDefault ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
-                                    .controlStyle(isDefault ? ControlStyle.FILL : ControlStyle.OUTLINE)
-                                    .size(ControlSize.M)
-                                    .disabled(!ok));
-            buttons.add(FlexLayoutData.grow(1f).applyTo(slot));
+            var btn = ActionButtonWidget.of(secondaryButtonText, this::triggerSecondary)
+                    .variant(isDefault ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
+                    .controlStyle(isDefault ? ControlStyle.FILL : ControlStyle.OUTLINE)
+                    .size(ControlSize.M)
+                    .disabled(!secondaryEnabled.peek());
+            btn.whenActive(scope -> scope.effect(() -> {
+                boolean enabled = secondaryEnabled.get();
+                btn.runtime().scheduleAfterCommit(() -> {
+                    if (btn.isMounted()) btn.disabled(!enabled);
+                });
+            }));
+            buttons.add(FlexLayoutData.grow(1f).applyTo(btn));
         }
         if (closeButtonText != null) {
             boolean isDefault = defaultButton == Fluent2ContentDialogDefaultButton.CLOSE;

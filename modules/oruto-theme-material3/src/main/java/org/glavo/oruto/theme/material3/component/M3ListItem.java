@@ -100,15 +100,26 @@ public final class M3ListItem extends AbstractWidgetSpec<M3ListItem> {
 
     @Override
     protected Widget createWidget() {
-        var item = M3ListItemWidget.of(headline);
-        if (overline != null) item.overline(overline);
-        if (supporting != null) item.supporting(supporting);
-        if (leading != null) item.leading(leading.materialize());
-        if (trailing != null) item.trailing(trailing.materialize());
-        if (divider != null) item.divider(divider);
-        if (insetDivider != null) item.insetDivider(insetDivider);
-        if (selected != null) item.selected(selected);
-        if (onClick != null) item.onClick(onClick);
-        return item;
+        if (insetDivider != null && insetDivider) {
+            var item = M3ListItemWidget.of(headline);
+            if (overline != null) item.overline(overline);
+            if (supporting != null) item.supporting(supporting);
+            if (leading != null) item.leading(leading.materialize());
+            if (trailing != null) item.trailing(trailing.materialize());
+            if (divider != null) item.divider(divider);
+            item.insetDivider(true);
+            if (selected != null) item.selected(selected);
+            if (onClick != null) item.onClick(onClick);
+            return item;
+        }
+        var spec = org.glavo.oruto.widgets.ListItem.of(headline);
+        if (overline != null) spec = spec.overline(overline);
+        if (supporting != null) spec = spec.supportingText(supporting);
+        if (leading != null) spec = spec.leading(leading);
+        if (trailing != null) spec = spec.trailing(trailing);
+        if (divider != null) spec = spec.showDivider(divider);
+        if (selected != null) spec = spec.selected(selected);
+        if (onClick != null) spec = spec.onClick(onClick);
+        return spec.materialize();
     }
 }

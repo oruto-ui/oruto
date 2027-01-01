@@ -101,6 +101,26 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
     protected Widget createWidget() {
         @Nullable BooleanSignal local = expandedSignal == null ? Signal.ofBoolean(initialExpanded) : null;
         ReadableBooleanSignal source = expandedSignal != null ? expandedSignal : Objects.requireNonNull(local);
+        if (icon == null && (description == null || description.isEmpty())) {
+            var disclosure = org.glavo.oruto.widgets.DisclosureWidget.controlled(
+                    source,
+                    next -> {
+                        if (local != null) local.set(next);
+                        if (onExpandedChange != null) onExpandedChange.accept(next);
+                    },
+                    title,
+                    () -> {
+                        var body = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(12f))
+                                .child(content.materialize());
+                        return FlexWidget.create(FlexDirection.BLOCK)
+                                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                                .children(DividerWidget.horizontal(), body);
+                    });
+            if (headerAccessory != null) disclosure.trailing(headerAccessory.materialize());
+            return org.glavo.oruto.widgets.CardWidget.of(disclosure, org.glavo.oruto.widgets.CardVariant.OUTLINED, null)
+                    .padding(0f, 0f)
+                    .cornerRadius(6f);
+        }
         Runnable toggle = () -> {
             boolean next = !source.peek();
             if (local != null) local.set(next);

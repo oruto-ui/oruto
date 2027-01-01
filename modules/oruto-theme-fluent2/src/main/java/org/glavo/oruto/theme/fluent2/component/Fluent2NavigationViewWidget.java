@@ -836,13 +836,19 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
         return Fluent2Text.of(text, scale).muted(muted).wrap(wrap).materialize();
     }
 
-    /// Creates the Back button widget wired to {@link #backEnabled} and {@link #onBackRequested}.
+    /// Creates a persistent Back button widget whose disabled state tracks {@link #backEnabled} without remounting.
     private Widget buildBackButton() {
-        return SwitchWidget.of(Signal.computed(backEnabled::get), enabled ->
-                IconButtonWidget.of(StandardIcon.CHEVRON_LEFT, "Back", onBackRequested)
-                        .controlStyle(ControlStyle.QUIET)
-                        .size(ControlSize.S)
-                        .disabled(!enabled));
+        var btn = IconButtonWidget.of(StandardIcon.CHEVRON_LEFT, "Back", onBackRequested)
+                .controlStyle(ControlStyle.QUIET)
+                .size(ControlSize.S)
+                .disabled(!backEnabled.peek());
+        btn.whenActive(scope -> scope.effect(() -> {
+            boolean enabled = backEnabled.get();
+            btn.runtime().scheduleAfterCommit(() -> {
+                if (btn.isMounted()) btn.disabled(!enabled);
+            });
+        }));
+        return btn;
     }
 
     /// Creates the hamburger pane toggle button.

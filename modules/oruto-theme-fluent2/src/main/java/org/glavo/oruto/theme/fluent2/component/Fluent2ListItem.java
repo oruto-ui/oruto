@@ -86,6 +86,13 @@ public final class Fluent2ListItem extends AbstractWidgetSpec<Fluent2ListItem> {
 
     @Override
     protected Widget createWidget() {
+        if (content == null && depth == 0) {
+            var sel = selectedSignal != null ? selectedSignal : org.glavo.oruto.base.reactive.Signal.ofBoolean(selectedStatic);
+            var spec = org.glavo.oruto.widgets.ListItem.of(label).dense(true).selected(sel);
+            if (icon != null) spec = spec.leading(() -> org.glavo.oruto.widgets.icon.IconWidget.of(icon).size(16f));
+            if (onClick != null) spec = spec.onClick(onClick);
+            return spec.materialize();
+        }
         var row = Fluent2ListItemWidget.of(label).icon(icon).depth(depth).onClick(onClick);
         if (content != null) row.content(content.materialize());
         if (selectedSignal != null) row.selected(selectedSignal);

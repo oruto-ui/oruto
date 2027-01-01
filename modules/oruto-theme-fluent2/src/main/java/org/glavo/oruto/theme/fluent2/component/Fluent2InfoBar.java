@@ -104,6 +104,19 @@ public final class Fluent2InfoBar extends AbstractWidgetSpec<Fluent2InfoBar> {
 
     @Override
     protected Widget createWidget() {
+        if (action == null) {
+            var tone = switch (severity) {
+                case INFORMATIONAL -> org.glavo.oruto.widgets.Tone.INFORMATIVE;
+                case SUCCESS -> org.glavo.oruto.widgets.Tone.POSITIVE;
+                case WARNING -> org.glavo.oruto.widgets.Tone.WARNING;
+                case ERROR -> org.glavo.oruto.widgets.Tone.NEGATIVE;
+            };
+            var alert = org.glavo.oruto.widgets.InlineAlertWidget.of(tone, title, message);
+            if (actionLabel != null && onAction != null) alert.action(actionLabel, onAction);
+            if (onDismiss != null) alert.dismissible(onDismiss);
+            alert.semanticName(title.isEmpty() ? message : title + ": " + message);
+            return alert;
+        }
         var rowChildren = new ArrayList<Widget>();
         rowChildren.add(new SeverityBadge(severity));
 

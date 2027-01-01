@@ -82,10 +82,15 @@ public final class M3Card extends AbstractWidgetSpec<M3Card> {
 
     @Override
     protected Widget createWidget() {
-        var card = new M3CardWidget(variant, content == null ? null : content.materialize());
+        var neutralVariant = switch (variant) {
+            case ELEVATED -> org.glavo.oruto.widgets.CardVariant.ELEVATED;
+            case FILLED -> org.glavo.oruto.widgets.CardVariant.FILLED;
+            case OUTLINED -> org.glavo.oruto.widgets.CardVariant.OUTLINED;
+        };
+        var body = content == null ? org.glavo.oruto.core.widgets.BoxWidget.create() : content.materialize();
+        var card = org.glavo.oruto.widgets.CardWidget.of(body, neutralVariant, onClick);
         if (paddingX != null && paddingY != null) card.padding(paddingX, paddingY);
         if (cornerRadius != null) card.cornerRadius(cornerRadius);
-        if (onClick != null) card.onClick(onClick);
         return card;
     }
 }

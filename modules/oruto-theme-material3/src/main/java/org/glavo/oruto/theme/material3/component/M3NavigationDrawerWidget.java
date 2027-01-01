@@ -197,81 +197,34 @@ public final class M3NavigationDrawerWidget extends Component {
         return false;
     }
 
-    /// Exposes `TAB_LIST` semantic role for standard drawers and `DIALOG` for modal drawers.
+    /// Exposes `TAB_LIST` semantic role for standard drawers (modal DrawerWidget/ModalWidget provides `DIALOG`).
     @Override
     public SemanticRole semanticRole() {
-        return mode == Mode.MODAL ? SemanticRole.DIALOG : SemanticRole.TAB_LIST;
-    }
-
-    /// Flags modal drawers when open.
-    @Override
-    public int semanticFlags(@Nullable PartId part) {
-        return mode == Mode.MODAL && open.peek() ? SemanticFlag.MODAL.mask() : 0;
+        return mode == Mode.MODAL ? super.semanticRole() : SemanticRole.TAB_LIST;
     }
 
     /// Marks modal drawers as overlays while open.
     @Override
     public boolean isOverlay() { return mode == Mode.MODAL && open.peek(); }
 
-    /// Builds either the permanent side drawer or a modal scrim-backed overlay.
+    /// Builds either the permanent side drawer or a modal {@link org.glavo.oruto.widgets.DrawerWidget}.
     @Override
     protected Widget build(BuildContext cx) {
         if (mode == Mode.STANDARD) {
             return buildPanel(false);
         }
         watchPaint(open::get);
-        return SwitchWidget.of(Signal.computed(open::get), visible -> {
-            if (!visible) return BoxWidget.create();
-            var panel = buildPanel(true);
-            panel.focusScope(FocusScopeConfig.trap());
-            panel.hitTestPolicy(HitTestPolicy.OPAQUE);
-            panel.onKey(EventPhase.BUBBLING, e -> {
-                if (e.event().action() == KeyAction.DOWN && e.event().physicalKey() == PhysicalKey.ESCAPE) {
-                    e.preventDefault();
-                    onDismiss.run();
-                }
-            });
-            panel.addGestureRecognizer(DirectionalDragGestureRecognizer.horizontal()
-                    .onEnd(end -> {
-                        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-                        boolean dismiss = rtl ? end.velocityX() > 250f : end.velocityX() < -250f;
-                        if (!end.cancelled() && dismiss) {
-                            onDismiss.run();
-                        }
-                    }).build());
-
-            var scrim = BoxWidget.create();
-            scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
-            scrim.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
-                    M3StateLayer.overlayColor(Material3Tokens.from(environment()).colors().scrim(), 0.32f))));
-            scrim.onPointer(EventPhase.AT_TARGET, e -> {
-                if (e.event().action() == PointerAction.DOWN) {
-                    onDismiss.run();
-                    e.stopPropagation();
-                }
-            });
-
-            var host = new ContainerWidget() {
-                @Override
-                public org.glavo.oruto.core.layout.LayoutMetrics measure(
-                        org.glavo.oruto.core.layout.LayoutContext lcx,
-                        org.glavo.oruto.core.layout.BoxConstraints limits) {
-                    float availableW = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : limits.minWidth();
-                    float availableH = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : limits.minHeight();
-                    var size = lcx.layout(scrim, new org.glavo.oruto.core.layout.BoxConstraints(
-                            availableW, availableW, availableH, availableH), false);
-                    lcx.place(scrim, 0f, 0f);
-                    float w = Math.min(width, size.width());
-                    boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-                    lcx.layout(panel, new org.glavo.oruto.core.layout.BoxConstraints(w, w, size.height(), size.height()), false);
-                    lcx.place(panel, rtl ? size.width() - w : 0f, 0f);
-                    return size;
-                }
-            };
-            host.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
-            host.children(scrim, panel);
-            return host;
-        });
+        return org.glavo.oruto.widgets.DrawerWidget.controlled(
+                        open,
+                        next -> { if (!next) onDismiss.run(); },
+                        "Navigation drawer",
+                        () -> buildPanel(true))
+                .side(org.glavo.oruto.widgets.DrawerSide.START)
+                .extent(width)
+                .modal(true)
+                .showHeader(false)
+                .dismissOnBackdropClick(true)
+                .dismissOnEscape(true);
     }
 
     /// Builds the drawer sheet populated with scrollable `56dp` pill destination rows.
