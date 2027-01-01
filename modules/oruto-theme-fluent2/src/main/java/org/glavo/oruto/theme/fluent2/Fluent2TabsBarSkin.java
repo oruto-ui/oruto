@@ -11,6 +11,11 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Fluent 2 tab strip featuring subtle hover fills and a crisp `3dp` centered rounded Accent active pill.
 @NotNullByDefault
@@ -40,7 +45,7 @@ final class Fluent2TabsBarSkin<K> extends TabsWidget.Skin<K> {
                 }
                 float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 22f : 0f));
                 var body = slot(c, tab, 0f, span, thickness(c, tab));
-                content(c, clip, body, measuredLabel(index), item.icon(), null, 14f, ink);
+                content(c, clip, body, measuredLabel(index), item.icon(), null, 14f, ICON_GAP, ICON_STROKE, ink);
                 if (c.isClosable(index)) {
                     var close = button(c, tab);
                     if (!disabled && c.hasPartPseudoState(c.closePart(index), PseudoState.HOVERED)) {

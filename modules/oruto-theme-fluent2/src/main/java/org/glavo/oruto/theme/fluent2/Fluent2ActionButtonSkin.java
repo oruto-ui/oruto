@@ -18,6 +18,13 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.label;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.span;
 
 /// Fluent 2 `4dp` button with 1px top-light gradient elevation border and RTL-aware leading/trailing icons.
 @NotNullByDefault
@@ -32,7 +39,7 @@ final class Fluent2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
         caption = label(c, c.label(), c.size(), c.variant() == ControlVariant.ACCENT ? 600 : 500);
         float textW = advance(c, caption, c.label());
         float iconEdge = Math.max(14f, theme.fontSize(c.size()));
-        float contentW = span(textW, c.leadingIcon(), c.trailingIcon(), iconEdge);
+        float contentW = span(textW, c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP);
         float pad = theme.padding(c.size());
         return measureBox(c, limits, Math.max(h, contentW + pad * 2f), h);
     }
@@ -81,7 +88,7 @@ final class Fluent2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
                 : accent ? p.accent()
                 : p.textPrimary();
         float iconEdge = Math.max(14f, theme.fontSize(c.size()));
-        content(c, canvas, box, caption, c.leadingIcon(), c.trailingIcon(), iconEdge, ink);
+        content(c, canvas, box, caption, c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP, ICON_STROKE, ink);
         focus(c, canvas, box, r, null);
     }
 }

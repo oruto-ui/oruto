@@ -15,7 +15,8 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 
-import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Spectrum 2 single-line text field with crisp rounded border and high-visibility focus outline.
 @NotNullByDefault

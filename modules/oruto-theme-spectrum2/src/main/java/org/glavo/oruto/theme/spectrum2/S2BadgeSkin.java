@@ -11,7 +11,18 @@ import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+
+import static org.glavo.oruto.theme.ThemeContrast.pickOnColor;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.label;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.span;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
+import static org.glavo.oruto.widgets.SkinDrawing.tone;
 
 /// Status lozenge with a compact notification-dot alternative.
 @NotNullByDefault
@@ -24,7 +35,7 @@ final class S2BadgeSkin implements ControlSkin<BadgeWidget> {
         if (c.isDot()) return measureBox(c, limits, 8, 8);
         if (c.semanticRole() == null) return measureBox(c, limits, 0, 0);
         caption = label(c, c.label(), c.size(), 600);
-        float width = span(advance(c, caption, c.label()), c.icon(), null, 12);
+        float width = span(advance(c, caption, c.label()), c.icon(), null, 12, ICON_GAP);
         float height = c.theme().height(c.size()) - 4;
         return measureBox(c, limits, Math.max(height, width + 14), height);
     }
@@ -48,7 +59,7 @@ final class S2BadgeSkin implements ControlSkin<BadgeWidget> {
         } else {
             canvas.fillRoundedRect(rounded(box, radius), Brush.solid(p.surface().lerpOklab(tint, .12f)));
         }
-        var ink = c.variant() == BadgeVariant.SOLID ? onSolid(tint) : tint;
-        content(c, canvas, box, caption, c.icon(), null, 12, ink);
+        var ink = c.variant() == BadgeVariant.SOLID ? pickOnColor(tint) : tint;
+        content(c, canvas, box, caption, c.icon(), null, 12, ICON_GAP, ICON_STROKE, ink);
     }
 }

@@ -25,7 +25,9 @@ import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
 
 /// Material Design 3 circular progress indicator offloaded via `WholeControlRotationSkin`.
 @NotNullByDefault

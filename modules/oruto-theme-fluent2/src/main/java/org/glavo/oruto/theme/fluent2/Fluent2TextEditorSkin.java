@@ -19,6 +19,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Fluent 2 multiline text editor frame matching {@link Fluent2TextInputSkin} with `2dp` Accent focus bar.
 @NotNullByDefault

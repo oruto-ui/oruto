@@ -21,7 +21,14 @@ import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.centered;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Material Design 3 tab strip with surface background, bottom divider, and rounded-top active indicator pill.
 @NotNullByDefault
@@ -106,7 +113,7 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
                     var textRect = new Rect(body.x(), body.y() + 38f, body.width(), Math.max(0f, body.height() - 42f));
                     centered(clip, textRect, shaped, ink);
                 } else {
-                    content(c, clip, body, shaped, item.icon(), null, 24f, ink);
+                    content(c, clip, body, shaped, item.icon(), null, 24f, ICON_GAP, ICON_STROKE, ink);
                 }
                 if (c.isClosable(index)) {
                     var close = button(c, tab);

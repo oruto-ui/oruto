@@ -16,7 +16,8 @@ import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.widgets.SkinDrawing;
 import org.jetbrains.annotations.NotNullByDefault;
 
-import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Spectrum 2 multiline text editor frame matching {@link S2TextInputSkin}.
 @NotNullByDefault

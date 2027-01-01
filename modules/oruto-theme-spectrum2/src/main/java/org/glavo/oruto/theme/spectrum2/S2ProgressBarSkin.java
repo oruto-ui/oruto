@@ -12,8 +12,13 @@ import org.glavo.oruto.theme.ThemeAppearance;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
-import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+
 import static org.glavo.oruto.widgets.ProgressBarWidget.*;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Slim pill track with a moving indeterminate segment.
 @NotNullByDefault

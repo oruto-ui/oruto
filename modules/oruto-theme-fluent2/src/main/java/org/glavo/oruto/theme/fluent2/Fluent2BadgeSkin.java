@@ -14,7 +14,18 @@ import org.glavo.oruto.widgets.BadgeWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.theme.ThemeContrast.pickOnColor;
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.label;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.span;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
+import static org.glavo.oruto.widgets.SkinDrawing.tone;
 
 /// Windows 11 `InfoBadge` pill or notification dot with semantic Fluent 2 status colors.
 @NotNullByDefault
@@ -27,7 +38,7 @@ final class Fluent2BadgeSkin implements ControlSkin<BadgeWidget> {
         if (c.isDot()) return measureBox(c, limits, 8f, 8f);
         if (c.semanticRole() == null) return measureBox(c, limits, 0f, 0f);
         caption = label(c, c.label(), c.size(), 600);
-        float w = span(advance(c, caption, c.label()), c.icon(), null, 12f);
+        float w = span(advance(c, caption, c.label()), c.icon(), null, 12f, ICON_GAP);
         float h = Math.max(16f, c.theme().height(c.size()) - 6f);
         return measureBox(c, limits, Math.max(h, w + 12f), h);
     }
@@ -55,7 +66,7 @@ final class Fluent2BadgeSkin implements ControlSkin<BadgeWidget> {
             canvas.fillRoundedRect(shape, Brush.solid(p.surface().lerpOklab(tint, 0.14f)));
             border(canvas, box, radius, 1f, withAlpha(tint, 0.30f));
         }
-        var ink = c.variant() == BadgeVariant.SOLID ? onSolid(tint) : tint;
-        content(c, canvas, box, caption, c.icon(), null, 12f, ink);
+        var ink = c.variant() == BadgeVariant.SOLID ? pickOnColor(tint) : tint;
+        content(c, canvas, box, caption, c.icon(), null, 12f, ICON_GAP, ICON_STROKE, ink);
     }
 }

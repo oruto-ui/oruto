@@ -16,7 +16,15 @@ import org.glavo.oruto.widgets.SliderWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.centered;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 import static org.glavo.oruto.widgets.SliderWidget.*;
 
 /// Modern 2024/2025 Material Design 3 slider with `16dp` outer-rounded track, `6dp` gap, vertical pill handle, and stop dot.

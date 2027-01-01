@@ -18,7 +18,17 @@ import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.span;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Material Design 3 button skin supporting Filled, Filled Tonal, Elevated, Outlined, Text, and Error emphases.
 @NotNullByDefault
@@ -36,7 +46,7 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget> {
         float[] pads = paddings(c.controlStyle(), expressive, h,
                 c.leadingIcon() != null, c.trailingIcon() != null);
         float iconEdge = iconEdge(expressive, h);
-        float contentSpan = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), iconEdge);
+        float contentSpan = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP);
         return measureBox(c, limits, Math.max(48f, Math.max(h, contentSpan + pads[0] + pads[1])), h);
     }
 
@@ -152,7 +162,7 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget> {
         float[] pads = paddings(style, expressive, block, leading != null, c.trailingIcon() != null);
         float iconEdge = iconEdge(expressive, block);
         var inner = slot(c, box, pads[0], Math.max(0f, length(c, box) - pads[0] - pads[1]), block);
-        content(c, canvas, inner, caption, leading, c.trailingIcon(), iconEdge, ink);
+        content(c, canvas, inner, caption, leading, c.trailingIcon(), iconEdge, ICON_GAP, ICON_STROKE, ink);
         outerFocusRing(c, canvas, box, box, radius, null, tokens);
     }
 }

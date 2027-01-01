@@ -17,6 +17,13 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.span;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Material Design 3 badge rendering a `6dp` notification dot or a `16dp`-tall pill.
 @NotNullByDefault
@@ -31,7 +38,7 @@ final class M3BadgeSkin implements ControlSkin<BadgeWidget> {
         if (c.semanticRole() == null) return measureBox(c, limits, 0f, 0f);
         caption = label(c, c.label(), tokens(c).typography().labelSmall());
         float h = 16f;
-        float w = span(advance(c, caption, c.label()), c.icon(), null, 12f);
+        float w = span(advance(c, caption, c.label()), c.icon(), null, 12f, ICON_GAP);
         return measureBox(c, limits, Math.max(h, w + 8f), h);
     }
 
@@ -62,6 +69,6 @@ final class M3BadgeSkin implements ControlSkin<BadgeWidget> {
             canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.composite(colors.surface(), tint, 0.14f)));
             ink = tint;
         }
-        content(c, canvas, box, caption, c.icon(), null, 12f, ink);
+        content(c, canvas, box, caption, c.icon(), null, 12f, ICON_GAP, ICON_STROKE, ink);
     }
 }

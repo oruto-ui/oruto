@@ -10,7 +10,9 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
+
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Overlay scrollbar expanding on pointer interaction.
 @NotNullByDefault

@@ -16,7 +16,10 @@ import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Material Design 3 Outlined skin for multiline editors implementing {@link MultilineEditorControl}.
 @NotNullByDefault

@@ -11,7 +11,14 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlStyle;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.label;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.span;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Pill command with compact rounded corners for quiet actions.
 @NotNullByDefault
@@ -23,7 +30,7 @@ final class S2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
     @Override public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), c.size(), 600);
         float height = c.theme().height(c.size());
-        float width = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), c.theme().fontSize(c.size()) + 2);
+        float width = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), c.theme().fontSize(c.size()) + 2, ICON_GAP);
         return measureBox(c, limits, Math.max(height, width + 2 * c.theme().padding(c.size())), height);
     }
 
@@ -34,7 +41,7 @@ final class S2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
         var ink = command(c, canvas, box, radius, c.variant(), c.controlStyle(), false);
         @Nullable var leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0
                 ? StandardIcon.CHEVRON_DOWN : c.leadingIcon();
-        content(c, canvas, box, caption, leading, c.trailingIcon(), c.theme().fontSize(c.size()) + 2, ink);
+        content(c, canvas, box, caption, leading, c.trailingIcon(), c.theme().fontSize(c.size()) + 2, ICON_GAP, ICON_STROKE, ink);
         focus(c, canvas, box, box, radius, null);
     }
 }

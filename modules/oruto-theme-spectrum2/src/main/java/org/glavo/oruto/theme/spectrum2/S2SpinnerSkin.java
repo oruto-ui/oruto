@@ -10,7 +10,8 @@ import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
-import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
 
 /// Circular progress track with a rotating round-capped arc.
 @NotNullByDefault

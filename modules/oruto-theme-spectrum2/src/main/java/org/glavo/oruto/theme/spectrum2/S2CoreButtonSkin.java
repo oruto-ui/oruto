@@ -22,7 +22,7 @@ import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
 
 /// Adobe Spectrum 2 pill chrome for core-level {@link Button} controls.
 @NotNullByDefault

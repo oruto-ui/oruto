@@ -19,6 +19,8 @@ import org.glavo.oruto.widgets.SliderWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.centered;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Fluent 2 Slider with `4dp` rounded track, concentric scaling thumb (`10 -> 12 -> 8dp`), and value bubble.
 @NotNullByDefault

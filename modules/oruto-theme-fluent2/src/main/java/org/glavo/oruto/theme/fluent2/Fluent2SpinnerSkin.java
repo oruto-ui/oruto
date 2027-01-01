@@ -26,7 +26,7 @@ import org.glavo.oruto.widgets.WholeControlRotationSkin;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
-import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
 
 /// Windows 11 `ProgressRing` skin with crisp variable-sweep Accent arc offloaded via {@link WholeControlRotationSkin}.
 @NotNullByDefault

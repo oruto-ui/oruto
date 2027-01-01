@@ -10,7 +10,13 @@ import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.IconButtonShape;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+
+import static org.glavo.oruto.theme.ThemeContrast.pickOnColor;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.centered;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.tone;
 
 /// Square or circular icon action with a trailing notification.
 @NotNullByDefault
@@ -43,6 +49,6 @@ final class S2IconButtonSkin implements ControlSkin<IconButtonWidget> {
         var fill = c.isEffectivelyDisabled() ? p.textDisabled() : tone(c.badgeTone(), p);
         canvas.fillRoundedRect(rounded(pill.outset(1, 1), height / 2 + 1), Brush.solid(p.surface()));
         canvas.fillRoundedRect(rounded(pill, height / 2), Brush.solid(fill));
-        centered(canvas, pill, text, onSolid(fill));
+        centered(canvas, pill, text, pickOnColor(fill));
     }
 }

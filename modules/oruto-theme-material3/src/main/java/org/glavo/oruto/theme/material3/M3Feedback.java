@@ -17,6 +17,8 @@ import org.glavo.oruto.core.animation.SpringDriver;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+
 /// Per-control feedback with independent state transitions for each interactive part.
 @NotNullByDefault
 final class M3Feedback {
@@ -80,13 +82,13 @@ final class M3Feedback {
     /// Keeps the state layer and splash centered on a selection control's indicator.
     void halo(Control<?, ?> c, Canvas canvas, Rect area, Color ink,
               boolean hover, boolean focus, boolean pressed, @Nullable PartId part) {
-        paintLayer(c, canvas, null, M3Drawing.rounded(area, area.width() / 2f), ink, ink, hover, focus, pressed, false, part);
+        paintLayer(c, canvas, null, rounded(area, area.width() / 2f), ink, ink, hover, focus, pressed, false, part);
     }
 
     /// Keeps the state layer and splash centered on a selection control's indicator with distinct press ink.
     void halo(Control<?, ?> c, Canvas canvas, Rect area, Color ink, Color pressInk,
               boolean hover, boolean focus, boolean pressed, @Nullable PartId part) {
-        paintLayer(c, canvas, null, M3Drawing.rounded(area, area.width() / 2f), ink, pressInk, hover, focus, pressed, false, part);
+        paintLayer(c, canvas, null, rounded(area, area.width() / 2f), ink, pressInk, hover, focus, pressed, false, part);
     }
 
     /// A null pointer area anchors the splash at the shape center.

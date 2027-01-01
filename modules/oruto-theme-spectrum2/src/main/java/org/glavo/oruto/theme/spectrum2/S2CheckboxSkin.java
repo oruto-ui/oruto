@@ -13,8 +13,15 @@ import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 import static org.glavo.oruto.widgets.CheckboxWidget.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.label;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.text;
 
 /// Tri-state choice with a two-unit stroke and rounded tick.
 @NotNullByDefault

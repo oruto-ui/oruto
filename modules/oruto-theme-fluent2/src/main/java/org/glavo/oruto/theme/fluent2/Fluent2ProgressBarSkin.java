@@ -21,7 +21,11 @@ import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
-import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Fluent 2 `3dp` rounded ProgressBar with Windows 11 dual-segment compositor indeterminate sweep.
 @NotNullByDefault

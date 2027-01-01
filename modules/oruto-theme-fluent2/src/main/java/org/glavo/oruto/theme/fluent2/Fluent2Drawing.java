@@ -4,97 +4,33 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.control.PartId;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ThemeAppearance;
-import org.glavo.oruto.theme.ThemePalette;
 import org.glavo.oruto.widgets.ThemedControl;
-import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+
 /// Shared logical-axis layout, Fluent 2 elevation borders, bottom focus bars, and pill indicators.
 @NotNullByDefault
 final class Fluent2Drawing {
+    /// Spacing between command icons and labels.
+    static final float ICON_GAP = 6f;
+    /// Stroke width of command icons.
+    static final float ICON_STROKE = 1.5f;
+
     /// Static drawing helpers only.
     private Fluent2Drawing() {}
 
-    /// Constrains preferred inline/block dimensions in the control's active writing mode.
-    static LayoutMetrics measureBox(ThemedControl<?> c, BoxConstraints limits, float inline, float block) {
-        return org.glavo.oruto.widgets.SkinDrawing.measureBox(c, limits, inline, block);
-    }
-
-    /// Inline extent of a physical rectangle.
-    static float length(ThemedControl<?> c, Rect b) {
-        return org.glavo.oruto.widgets.SkinDrawing.length(c, b);
-    }
-
-    /// Block extent of a physical rectangle.
-    static float thickness(ThemedControl<?> c, Rect b) {
-        return org.glavo.oruto.widgets.SkinDrawing.thickness(c, b);
-    }
-
-    /// Positions a block-centered slot at the requested inline offset, mirroring RTL horizontally.
-    static Rect slot(ThemedControl<?> c, Rect b, float start, float span, float block) {
-        return org.glavo.oruto.widgets.SkinDrawing.slot(c, b, start, span, block);
-    }
-
-    /// Returns a color with the same space and RGB channels and the supplied straight alpha.
-    static Color withAlpha(Color color, float alpha) {
-        return org.glavo.oruto.theme.ThemeContrast.withAlpha(color, alpha);
-    }
-
-    /// Shapes a single line at the control's density font size and requested font weight.
-    static @Nullable TextLayoutResult label(ThemedControl<?> c, String text, ControlSize size, int weight) {
-        return org.glavo.oruto.widgets.SkinDrawing.label(c, text, size, weight);
-    }
-
-    /// Inline advance of a shaped label, falling back to a fontless estimate.
-    static float advance(ThemedControl<?> c, @Nullable TextLayoutResult text, String fallback) {
-        return org.glavo.oruto.widgets.SkinDrawing.advance(c, text, fallback);
-    }
-
-    /// Draws a shaped label centered on both axes.
-    static void centered(Canvas canvas, Rect b, @Nullable TextLayoutResult text, Color ink) {
-        org.glavo.oruto.widgets.SkinDrawing.centered(canvas, b, text, ink);
-    }
-
-    /// Draws a shaped label starting at the requested inline offset.
-    static void text(ThemedControl<?> c, Canvas canvas, Rect b, float start, @Nullable TextLayoutResult text, Color ink) {
-        org.glavo.oruto.widgets.SkinDrawing.text(c, canvas, b, start, text, ink);
-    }
-
-    /// Combined inline span of a label and optional icons separated by 6dp gaps.
-    static float span(float labelAdvance, @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge) {
-        return org.glavo.oruto.widgets.SkinDrawing.span(labelAdvance, leading, trailing, edge, 6f);
-    }
-
-    /// Paints a centered command label with RTL-aware leading and trailing vector icons.
-    static void content(ThemedControl<?> c, Canvas canvas, Rect box, @Nullable TextLayoutResult label,
-                        @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge, Color ink) {
-        org.glavo.oruto.widgets.SkinDrawing.content(c, canvas, box, label, leading, trailing, edge, 6f, 1.5f, ink);
-    }
-
     /// Paints a standard vector icon with Fluent 2 crisp 1.5dp stroke weight.
     static void paintIcon(Canvas canvas, StandardIcon icon, Rect target, Color ink) {
-        VectorIcons.paint(canvas, icon, target, ink, 1.5f);
-    }
-
-    /// Returns a rounded rectangle whose corner radius is clamped to half the shorter edge.
-    static RoundedRect rounded(Rect b, float radius) {
-        return org.glavo.oruto.widgets.SkinDrawing.rounded(b, radius);
-    }
-
-    /// Strokes entirely inside {@code b}.
-    static void border(Canvas canvas, Rect b, float radius, float width, Color color) {
-        org.glavo.oruto.widgets.SkinDrawing.border(canvas, b, radius, width, color);
+        VectorIcons.paint(canvas, icon, target, ink, ICON_STROKE);
     }
 
     /// Paints Fluent 2's 1px top-light gradient elevation border or high-contrast crisp outline.
@@ -135,16 +71,6 @@ final class Fluent2Drawing {
         float x = tabBounds.centerX() - w * 0.5f;
         float y = tabBounds.maxY() - 3f;
         canvas.fillRoundedRect(RoundedRect.of(x, y, w, 3f, 1.5f), Brush.solid(accent));
-    }
-
-    /// Maps semantic tones to Fluent 2 palette colors.
-    static Color tone(Tone tone, ThemePalette p) {
-        return org.glavo.oruto.widgets.SkinDrawing.tone(tone, p);
-    }
-
-    /// Picks a high-contrast foreground color for solid tinted fills.
-    static Color onSolid(Color fill) {
-        return org.glavo.oruto.theme.ThemeContrast.pickOnColor(fill);
     }
 
     /// Draws the Fluent 2 focus outline for the whole control or a specific sub-part.

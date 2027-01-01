@@ -10,7 +10,13 @@ import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
+
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.content;
+import static org.glavo.oruto.widgets.SkinDrawing.length;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Tab strip using the shared workspace scrolling and drag geometry.
 @NotNullByDefault
@@ -37,7 +43,7 @@ final class S2TabsBarSkin<K> extends TabsWidget.Skin<K> {
                 }
                 float span = Math.max(0, length(c, tab) - (c.isClosable(index) ? 22 : 0));
                 var body = slot(c, tab, 0, span, thickness(c, tab));
-                content(c, clip, body, measuredLabel(index), item.icon(), null, 14, ink);
+                content(c, clip, body, measuredLabel(index), item.icon(), null, 14, ICON_GAP, ICON_STROKE, ink);
                 if (c.isClosable(index)) {
                     var close = button(c, tab);
                     if (!disabled && c.hasPartPseudoState(c.closePart(index), PseudoState.HOVERED)) {

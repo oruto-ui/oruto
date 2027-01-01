@@ -16,7 +16,12 @@ import org.glavo.oruto.widgets.IconButtonShape;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
+import static org.glavo.oruto.theme.ThemeContrast.pickOnColor;
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.centered;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.tone;
 
 /// Fluent 2 icon button rendering its centered vector glyph with elevation border and badge support.
 @NotNullByDefault
@@ -83,7 +88,7 @@ final class Fluent2IconButtonSkin implements ControlSkin<IconButtonWidget> {
             var pill = new Rect(box.maxX() - bw + 2f, box.y() - 2f, bw, 14f);
             canvas.fillRoundedRect(rounded(pill, 7f), Brush.solid(badgeColor));
             if (shaped != null) {
-                centered(canvas, pill, shaped, onSolid(badgeColor));
+                centered(canvas, pill, shaped, pickOnColor(badgeColor));
             }
         }
         focus(c, canvas, box, radius, null);

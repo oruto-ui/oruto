@@ -19,6 +19,12 @@ import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
 import static org.glavo.oruto.widgets.CheckboxWidget.*;
+import static org.glavo.oruto.widgets.SkinDrawing.advance;
+import static org.glavo.oruto.widgets.SkinDrawing.label;
+import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
+import static org.glavo.oruto.widgets.SkinDrawing.slot;
+import static org.glavo.oruto.widgets.SkinDrawing.text;
 
 /// Fluent 2 `20dp` rounded `4dp` Checkbox with full `BOX`/`CHECKMARK`/`LABEL` part-style parity.
 @NotNullByDefault

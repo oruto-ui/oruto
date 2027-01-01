@@ -17,6 +17,8 @@ import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// WinUI 3 Fluent 2 text box with `4dp` corners, subtle resting bottom lip, and `2dp` Accent focus bar.
 @NotNullByDefault

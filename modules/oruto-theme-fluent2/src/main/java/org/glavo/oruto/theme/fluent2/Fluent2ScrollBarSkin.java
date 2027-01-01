@@ -12,7 +12,9 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.fluent2.Fluent2Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Fluent 2 overlay scrollbar resting as a `2dp` hairline and expanding to a `6dp` pill on hover/drag.
 @NotNullByDefault

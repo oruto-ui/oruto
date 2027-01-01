@@ -13,7 +13,9 @@ import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Minimal Material Design 3 pill scrollbar animating thickness and tint across interaction states.
 @NotNullByDefault
