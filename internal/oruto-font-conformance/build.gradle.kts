@@ -71,13 +71,12 @@ for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "maxFonts", "fontFil
 }
 
 val nativeFlags = listOf("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
-val hasExternalFonts = arguments.properties.map { props ->
-    props.keys.any { it in setOf("fontDir", "systemFonts", "harfbuzzDir") }
-}
+val hasExternalFonts = listOf("fontDir", "systemFonts", "harfbuzzDir")
+    .any { providers.gradleProperty("oruto.conformance.$it").isPresent }
 tasks.test {
     jvmArgs(nativeFlags)
     jvmArgumentProviders.add(arguments)
-    outputs.upToDateWhen { !hasExternalFonts.get() }
+    if (hasExternalFonts) outputs.upToDateWhen { false }
 }
 
 // A long-running system sweep must keep the same classpath when another build refreshes module jars.
