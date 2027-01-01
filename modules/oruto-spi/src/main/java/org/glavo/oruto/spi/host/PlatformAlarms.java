@@ -11,6 +11,8 @@ import java.util.PriorityQueue;
 public final class PlatformAlarms {
     /// Queue ordered by absolute monotonic time.
     private final PriorityQueue<Alarm> queue = new PriorityQueue<>();
+    /// Insertion order for callbacks with the same deadline.
+    private long sequence;
     /// Number of cancelled entries awaiting removal.
     private int dead;
 
@@ -19,6 +21,8 @@ public final class PlatformAlarms {
     private final class Alarm implements Comparable<Alarm>, Runnable {
         /// Host timestamp.
         private final long due;
+        /// Position among alarms scheduled for the same time.
+        private final long order = sequence++;
         /// Null after dispatch or cancellation.
         private @Nullable Runnable task;
 
@@ -28,8 +32,11 @@ public final class PlatformAlarms {
             this.task = Objects.requireNonNull(task);
         }
 
-        /// Earlier alarms are delivered first.
-        @Override public int compareTo(Alarm other) { return Long.compare(due, other.due); }
+        /// Delivers alarms in deadline order, breaking ties by insertion order.
+        @Override public int compareTo(Alarm other) {
+            int result = Long.compare(due, other.due);
+            return result != 0 ? result : Long.compare(order, other.order);
+        }
 
         /// Cancels without searching for the entry.
         @Override public void run() {

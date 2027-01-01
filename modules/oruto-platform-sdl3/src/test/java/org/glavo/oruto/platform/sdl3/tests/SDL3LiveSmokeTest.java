@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.sdl3.tests;
 import org.glavo.oruto.spi.clipboard.*;
 import org.glavo.oruto.spi.controller.ControllerCapability;
 import org.glavo.oruto.spi.ime.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -87,22 +88,28 @@ class SDL3LiveSmokeTest {
                 clipboard.write(DataTransfer.ofText("next"));
                 assertEquals("next", clipboard.readAsync().join().getText());
                 var loop = host.eventLoop();
-                var posted = new AtomicBoolean();
+                var order = new ArrayList<Integer>();
                 var painted = new AtomicBoolean();
                 window.setEventListener(new SurfaceEventListener() {
                     /// Records event loop paint delivery.
                     @Override public void onPaintRequested() { painted.set(true); }
                 });
                 window.requestWakeup();
-                long deadline = host.nanoTime() + 25_000_000;
-                loop.scheduleAt(deadline, () -> fail("Cancelled alarm fired")).run();
-                loop.scheduleAt(deadline, loop::requestExit);
-                var worker = Thread.ofPlatform().start(() -> loop.post(() -> posted.set(loop.isPlatformThread())));
+                var worker = Thread.ofPlatform().start(() -> {
+                    loop.post(() -> order.add(loop.isPlatformThread() ? 1 : -1));
+                    loop.post(() -> {
+                        order.add(2);
+                        long due = host.nanoTime() + 25_000_000L;
+                        loop.scheduleAt(due + 1, loop::requestExit);
+                        loop.scheduleAt(due, () -> order.add(host.nanoTime() >= due ? 3 : -1));
+                        loop.scheduleAt(due, () -> order.add(-1)).run();
+                        loop.scheduleAt(due, () -> order.add(4));
+                    });
+                });
                 loop.runLoop();
                 worker.join();
-                assertTrue(posted.get());
+                assertEquals(List.of(1, 2, 3, 4), order);
                 assertTrue(painted.get());
-                assertTrue(host.nanoTime() >= deadline);
             }
         }
     }

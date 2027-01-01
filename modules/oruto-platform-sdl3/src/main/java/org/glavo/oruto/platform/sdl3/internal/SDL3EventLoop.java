@@ -2,11 +2,10 @@ package org.glavo.oruto.platform.sdl3.internal;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.util.Comparator;
-import java.util.PriorityQueue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.glavo.oruto.spi.host.HostEventLoop;
+import org.glavo.oruto.spi.host.PlatformAlarms;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,10 +14,6 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 /// Main-thread SDL pump with monotonic alarms and coalesced cross-thread work.
 @NotNullByDefault
 final class SDL3EventLoop implements HostEventLoop, AutoCloseable {
-    /// One cancellable deadline.
-    @NotNullByDefault
-    private record Alarm(long deadline, Runnable task, AtomicBoolean cancelled) {}
-
     /// SDL video thread.
     private final Thread owner = Thread.currentThread();
     /// Destination of native events.
@@ -26,7 +21,7 @@ final class SDL3EventLoop implements HostEventLoop, AutoCloseable {
     /// Work posted from arbitrary threads.
     private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
     /// Only the owner mutates the heap.
-    private final PriorityQueue<Alarm> alarms = new PriorityQueue<>(Comparator.comparingLong(Alarm::deadline));
+    private final PlatformAlarms alarms = new PlatformAlarms();
     /// True while a wake notification is outstanding.
     private final AtomicBoolean wakeQueued = new AtomicBoolean();
     /// Shared for calls from worker threads.
@@ -67,10 +62,11 @@ final class SDL3EventLoop implements HostEventLoop, AutoCloseable {
     /// Installs an alarm on the owner thread.
     @Override public Runnable scheduleAt(long deadlineNanos, Runnable task) {
         checkThread();
-        var alarm = new Alarm(deadlineNanos, task, new AtomicBoolean());
-        alarms.add(alarm);
-        if (alarms.peek() == alarm) wakeUp();
-        return () -> alarm.cancelled.set(true);
+        if (exit) return () -> {};
+        long first = alarms.first();
+        var cancel = alarms.add(deadlineNanos, task);
+        if (alarms.first() < first) wakeUp();
+        return cancel;
     }
 
     /// Serializes push with teardown. SDL writes the event timestamp.
@@ -83,24 +79,13 @@ final class SDL3EventLoop implements HostEventLoop, AutoCloseable {
         }
     }
 
-    /// Skips cancelled deadlines without scheduling a wake for cancellation.
-    private @Nullable Alarm next() {
-        while (!alarms.isEmpty() && alarms.element().cancelled.get()) alarms.remove();
-        return alarms.peek();
-    }
-
     /// Runs posted work and expired timers, including work posted by timers.
     private void drain() {
         while (!exit) {
             @Nullable Runnable task = tasks.poll();
-            if (task != null) {
-                task.run();
-                continue;
-            }
-            @Nullable Alarm alarm = next();
-            if (alarm == null || alarm.deadline > System.nanoTime()) return;
-            alarms.remove();
-            if (!alarm.cancelled.get()) alarm.task.run();
+            if (task == null) task = alarms.pollDue(System.nanoTime());
+            if (task == null) return;
+            task.run();
         }
     }
 
@@ -121,15 +106,12 @@ final class SDL3EventLoop implements HostEventLoop, AutoCloseable {
                 wakeQueued.set(false);
                 if (!exit) java.util.List.copyOf(host.windows.values()).forEach(SDL3Surface::paint);
                 if (exit || !tasks.isEmpty()) continue;
-                @Nullable Alarm alarm = next();
-                if (alarm == null) {
+                int timeout = alarms.limitTimeout(-1, System.nanoTime());
+                if (timeout < 0) {
                     host.sdl.check(host.sdl.waitEvent(event));
                     dispatch(event);
-                } else {
-                    long left = alarm.deadline - System.nanoTime();
-                    if (left <= 0) continue;
-                    int ms = (int) Math.min(Integer.MAX_VALUE, 1 + (left - 1) / 1_000_000);
-                    if (host.sdl.waitEventTimeout(event, ms)) dispatch(event);
+                } else if (timeout > 0 && host.sdl.waitEventTimeout(event, timeout)) {
+                    dispatch(event);
                 }
             }
         }

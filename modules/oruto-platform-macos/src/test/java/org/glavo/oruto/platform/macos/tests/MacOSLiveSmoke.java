@@ -165,9 +165,21 @@ public final class MacOSLiveSmoke {
                 }
             }
             var loop=host.eventLoop();
-            var worker=Thread.startVirtualThread(() -> loop.post(loop::requestExit));
+            var order = new ArrayList<Integer>();
+            var worker = Thread.startVirtualThread(() -> {
+                loop.post(() -> order.add(1));
+                loop.post(() -> {
+                    order.add(2);
+                    long due = host.nanoTime() + 5_000_000L;
+                    loop.scheduleAt(due + 1, loop::requestExit);
+                    loop.scheduleAt(due, () -> order.add(3));
+                    loop.scheduleAt(due, () -> order.add(-1)).run();
+                    loop.scheduleAt(due, () -> order.add(4));
+                });
+            });
             loop.runLoop();
             worker.join();
+            assertEquals(List.of(1, 2, 3, 4), order);
         }
         if (!errors.isEmpty()) throw new AssertionError(errors.getFirst());
     }
