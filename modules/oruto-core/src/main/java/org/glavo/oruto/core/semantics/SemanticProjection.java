@@ -389,36 +389,44 @@ final class SemanticProjection {
                 actions.add(SemanticAction.SET_VALUE);
                 if (!sensitive && part.valueNow() != null) value = part.valueNow().toString();
             }
-        } else if (props.role() != null) {
-            role = Objects.requireNonNull(props.role());
-            if (!sensitive && widget.semanticValueNow() != null) value = widget.semanticValueNow().toString();
-        } else if (widget.semanticRole() != null) {
-            role = Objects.requireNonNull(widget.semanticRole());
-            if (!sensitive && widget.semanticValueNow() != null) value = widget.semanticValueNow().toString();
-        } else if (widget instanceof Button button) {
-            role = SemanticRole.BUTTON;
-            if (name.isEmpty() && !sensitive) name = button.label();
-            actions.add(SemanticAction.CLICK);
-        } else if (widget instanceof TextInput input) {
-            role = SemanticRole.TEXT_FIELD;
-            if (!sensitive && !password) value = input.text();
-            if (!input.isReadOnly()) actions.add(SemanticAction.SET_TEXT);
-        } else if (widget instanceof TextBlock text) {
-            role = SemanticRole.TEXT;
-            if (!sensitive) {
-                value = text.text();
-                if (name.isEmpty()) name = value;
-            }
-            flags |= SemanticFlag.READ_ONLY.mask();
-        } else if (widget instanceof VirtualSemanticsHost) {
-            role = SemanticRole.LIST;
-            actions.add(SemanticAction.REALIZE_ITEM);
-        } else if (widget.parent() instanceof VirtualSemanticsHost) {
-            role = SemanticRole.LIST_ITEM;
-        } else if (hit.policy() == HitTestPolicy.MODAL_BARRIER) {
-            role = SemanticRole.DIALOG;
         } else {
-            role = widget.parent() == null ? SemanticRole.WINDOW : SemanticRole.GROUP;
+            // Resolve intrinsic widget defaults independently so explicit role overrides preserve text, value, and actions.
+            SemanticRole defaultRole;
+            if (widget instanceof Button button) {
+                defaultRole = SemanticRole.BUTTON;
+                if (name.isEmpty() && !sensitive) name = button.label();
+                actions.add(SemanticAction.CLICK);
+            } else if (widget instanceof TextInput input) {
+                defaultRole = SemanticRole.TEXT_FIELD;
+                if (!sensitive && !password) value = input.text();
+                if (!input.isReadOnly()) actions.add(SemanticAction.SET_TEXT);
+            } else if (widget instanceof TextBlock text) {
+                defaultRole = SemanticRole.TEXT;
+                if (!sensitive) {
+                    value = text.text();
+                    if (name.isEmpty()) name = value;
+                }
+                flags |= SemanticFlag.READ_ONLY.mask();
+            } else if (widget instanceof VirtualSemanticsHost) {
+                defaultRole = SemanticRole.LIST;
+                actions.add(SemanticAction.REALIZE_ITEM);
+            } else if (widget.parent() instanceof VirtualSemanticsHost) {
+                defaultRole = SemanticRole.LIST_ITEM;
+            } else if (hit.policy() == HitTestPolicy.MODAL_BARRIER) {
+                defaultRole = SemanticRole.DIALOG;
+            } else {
+                defaultRole = widget.parent() == null ? SemanticRole.WINDOW : SemanticRole.GROUP;
+            }
+            if (!sensitive && value == null && widget.semanticValueNow() != null) {
+                value = widget.semanticValueNow().toString();
+            }
+            if (props.role() != null) {
+                role = Objects.requireNonNull(props.role());
+            } else if (widget.semanticRole() != null) {
+                role = Objects.requireNonNull(widget.semanticRole());
+            } else {
+                role = defaultRole;
+            }
         }
         if (widget instanceof Control<?, ?>) {
             switch (role) {

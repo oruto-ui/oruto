@@ -695,7 +695,7 @@ public final class AnchoredDragState<T> {
         void start(float from, float to, float velocity) {
             this.targetPos = to;
             this.spring = new SpringState(config.springSpec(), from, velocity, to);
-            this.lastNanos = widget.runtime().frameTimeNanos();
+            this.lastNanos = Long.MIN_VALUE;
             this.active = !spring.isAtRest();
         }
 
@@ -713,10 +713,10 @@ public final class AnchoredDragState<T> {
             this.spring = null;
         }
 
-        /// Requests frames only while settling and animations remain enabled.
+        /// Requests frames while settling so disabling animations mid-flight still runs a final snap tick.
         @Override
         public boolean isActive() {
-            return active && widget.isMounted() && widget.animationsEnabled();
+            return active && widget.isMounted();
         }
 
         /// Advances the closed-form spring and flushes reactive signals after commit.
@@ -730,7 +730,8 @@ public final class AnchoredDragState<T> {
                 next = targetPos;
                 stop();
             } else {
-                float dt = Math.max(0f, (now - lastNanos) / 1_000_000_000f);
+                if (lastNanos == Long.MIN_VALUE) lastNanos = now;
+                float dt = Math.clamp((now - lastNanos) / 1_000_000_000f, 0f, 0.05f);
                 lastNanos = now;
                 spring.advance(dt);
                 finished = spring.isAtRest();

@@ -631,6 +631,8 @@ final class FramePump implements AutoCloseable {
     synchronized void releasePins() {
         tracker.replaceScenePins(pins, Set.of());
         pins = Set.of();
+        pinnedImages = Set.of();
+        pinnedFonts = Set.of();
         tracker.collectReclaimable();
     }
 }

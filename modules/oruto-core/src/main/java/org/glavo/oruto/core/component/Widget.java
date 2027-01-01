@@ -967,6 +967,31 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return WidgetSemanticsSupport.onSlotRecycle(this, resetAction);
     }
 
+    /// Sparse property holding optional hover-interaction callbacks notified by pointer hover routing.
+    private static final PropertyKey<ArrayList<java.util.function.BiConsumer<@Nullable PartId, Boolean>>> HOVER_INTERACTION_HOOKS =
+            new PropertyKey<>();
+
+    /// Registers a callback invoked directly when physical hover enters or exits this widget or a sub-part.
+    public final Widget onHoverInteraction(java.util.function.BiConsumer<@Nullable PartId, Boolean> listener) {
+        Objects.requireNonNull(listener, "listener");
+        @Nullable var hooks = property(HOVER_INTERACTION_HOOKS);
+        if (hooks == null) {
+            hooks = new ArrayList<>(1);
+            store(HOVER_INTERACTION_HOOKS, hooks);
+        }
+        hooks.add(listener);
+        return this;
+    }
+
+    /// Notifies hover-interaction listeners without synthesizing OS pointer events into {@code onPointer}.
+    public void notifyHoverInteraction(@Nullable PartId part, boolean entered) {
+        @Nullable var hooks = property(HOVER_INTERACTION_HOOKS);
+        if (hooks == null || hooks.isEmpty()) return;
+        for (int i = 0; i < hooks.size(); i++) {
+            hooks.get(i).accept(part, entered);
+        }
+    }
+
     /// Installs or clears a four-phase {@link NestedScrollConnection} observed by descendant scroll viewports.
     public final Widget nestedScrollConnection(@Nullable NestedScrollConnection connection) {
         return setProperty(NESTED_SCROLL_CONNECTION, connection);

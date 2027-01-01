@@ -71,6 +71,8 @@ final class ScrollDriverTest {
                 assertEquals(0, ui.activeTickers());
                 pad(ui, ScrollPhase.ENDED, 0, false);
                 assertEquals(1, ui.activeTickers());
+                // First tick anchors the animation clock lazily; subsequent tick advances past completion.
+                ui.commitFrame(0);
                 ui.commitFrame(600_000_000);
                 assertEquals(one ? 20 : 40, viewport.scrollY());
                 assertEquals(0, ui.activeTickers());
@@ -92,6 +94,8 @@ final class ScrollDriverTest {
                 assertEquals(0, ui.activeTickers());
                 pad(ui, phase, 0, false);
                 assertEquals(1, ui.activeTickers());
+                // First tick anchors the animation clock lazily; subsequent tick advances past completion.
+                ui.commitFrame(0);
                 ui.commitFrame(600_000_000);
                 assertEquals(0, viewport.overscrollY());
                 assertEquals(0, ui.activeTickers());
@@ -435,6 +439,8 @@ final class ScrollDriverTest {
             try (var ui = mount(root, false)) {
                 var duration = Duration.ofMillis(200);
                 controller.animateTo(200, duration);
+                // First tick anchors start lazily after any idle gap.
+                ui.commitFrame(0);
                 ui.commitFrame(100_000_000);
                 assertEquals(175, controller.offset());
                 if (virtual) assertNotNull(((VirtualListWidget<?>) root).realizedItem(9));
@@ -475,6 +481,7 @@ final class ScrollDriverTest {
             controller.jumpTo(25);
             assertEquals(25, scroll.scrollY());
             controller.animateTo(60, Duration.ofMillis(200));
+            ui.commitFrame(0);
             ui.commitFrame(300_000_000);
             assertEquals(60, scroll.scrollY());
             assertEquals(0, ui.activeTickers());

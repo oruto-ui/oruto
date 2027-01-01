@@ -753,6 +753,15 @@ public final class ScrollDriver {
             owner.runtime().addTicker(owner.mountScope(), motion);
         }
         motion.startSpring(x, y, vx, vy, sx, sy);
+        if (!motion.active) {
+            apply(x, y, 0, 0, false);
+            if (trackFling) {
+                dispatchResidualPostFling(fromX, fromY, x, y, rawProjX, rawProjY,
+                        preVx, preVy, vx, vy, pendingPostVx, pendingPostVy);
+            }
+            rest();
+            return;
+        }
         motion.configureFling(trackFling, preVx, preVy, vx, vy,
                 pendingPostVx, pendingPostVy, rawProjX, rawProjY);
         activity(true);
@@ -886,7 +895,7 @@ public final class ScrollDriver {
             stretchY = overY;
             toX = x;
             toY = y;
-            start = owner.runtime().frameTimeNanos();
+            start = Long.MIN_VALUE;
             duration = nanos;
             active = true;
         }
@@ -904,7 +913,7 @@ public final class ScrollDriver {
             toY = y;
             springX = new SpringState(sx != null ? sx : SpringSpec.SMOOTH, (float) fromX, (float) vx, (float) x);
             springY = new SpringState(sy != null ? sy : SpringSpec.SMOOTH, (float) fromY, (float) vy, (float) y);
-            lastSpringNanos = owner.runtime().frameTimeNanos();
+            lastSpringNanos = Long.MIN_VALUE;
             active = !springX.isAtRest() || !springY.isAtRest();
         }
 
@@ -953,6 +962,7 @@ public final class ScrollDriver {
         /// Rechecks live bounds and projects the new geometry in this commit.
         @Override public void tick(long now) {
             if (springX != null && springY != null) {
+                if (lastSpringNanos == Long.MIN_VALUE) lastSpringNanos = now;
                 float dt = Math.clamp((now - lastSpringNanos) / 1_000_000_000f, 0f, 0.05f);
                 lastSpringNanos = now;
                 if (!owner.animationsEnabled()) {
@@ -976,6 +986,7 @@ public final class ScrollDriver {
                 }
                 return;
             }
+            if (start == Long.MIN_VALUE) start = now;
             double t = Math.clamp((double) (now - start) / duration, 0d, 1d);
             active = t < 1 && owner.animationsEnabled();
             if (!active) {

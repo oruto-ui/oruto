@@ -14,6 +14,7 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.LongPressGestureRecognizer;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.SerialTapGestureRecognizer;
 import org.glavo.oruto.core.interaction.FocusInteraction;
 import org.glavo.oruto.core.interaction.HoverInteraction;
@@ -100,7 +101,18 @@ final class InteractiveDirectiveSupport {
                 }
             };
 
+            Runnable releaseCaptureIfOwned = () -> {
+                int pid = activePointer[0];
+                if (pid == -1 || !widget.isMounted()) return;
+                var dispatcher = widget.runtime().inputDispatcher();
+                @Nullable var captured = dispatcher.capturedTarget(pid);
+                if (captured != null && captured.widget() == widget) {
+                    dispatcher.releasePointerCapture(pid);
+                }
+            };
+
             Runnable resetTransientState = () -> {
+                releaseCaptureIfOwned.run();
                 activePointer[0] = -1;
                 pressedInside[0] = false;
                 longPressConsumed[0] = false;
@@ -112,9 +124,15 @@ final class InteractiveDirectiveSupport {
 
             widget.onSlotRecycle(resetTransientState);
 
-            // Clean up open interactions whenever the widget deactivates (hibernation or unmount).
+            // Release any active pointer capture and open interactions whenever the widget deactivates or unmounts.
+            widget.whenActive(activeScope -> activeScope.onDispose(() -> {
+                releaseCaptureIfOwned.run();
+                activePointer[0] = -1;
+                pressedInside[0] = false;
+                longPressConsumed[0] = false;
+                cancelActiveInteractions.run();
+            }));
             if (source != null) {
-                widget.whenActive(activeScope -> activeScope.onDispose(cancelActiveInteractions));
                 widget.onFocusIn(event -> {
                     if (event.target().widget() != widget) return;
                     if (activeFocus[0] != null) {
@@ -142,6 +160,7 @@ final class InteractiveDirectiveSupport {
                         applyUIUpdate(widget, () -> {
                             widget.disabled(!isEnabled);
                             if (!isEnabled) {
+                                releaseCaptureIfOwned.run();
                                 activePointer[0] = -1;
                                 pressedInside[0] = false;
                                 longPressConsumed[0] = false;
@@ -166,6 +185,38 @@ final class InteractiveDirectiveSupport {
                 widget.whenActive(activeScope -> widget.watchSemantics(activeScope, selectedState::get));
             }
 
+            widget.onHoverInteraction((part, entered) -> {
+                if (entered) {
+                    if (isEnabled(widget, enabled) && source != null && activeHover[0] == null) {
+                        var enter = new HoverInteraction.Enter(part);
+                        activeHover[0] = enter;
+                        source.emit(enter);
+                    }
+                } else {
+                    if (source != null && activeHover[0] != null) {
+                        var enter = activeHover[0];
+                        activeHover[0] = null;
+                        source.emit(new HoverInteraction.Exit(enter));
+                    }
+                    if (activePointer[0] != -1) {
+                        int pid = activePointer[0];
+                        @Nullable var captured = widget.isMounted()
+                                ? widget.runtime().inputDispatcher().capturedTarget(pid) : null;
+                        if (captured == null || captured.widget() != widget) {
+                            activePointer[0] = -1;
+                            pressedInside[0] = false;
+                            longPressConsumed[0] = false;
+                            widget.setPseudoState(PseudoState.PRESSED, false);
+                            if (source != null && activePress[0] != null) {
+                                var press = activePress[0];
+                                activePress[0] = null;
+                                source.emit(new PressInteraction.Cancel(press));
+                            }
+                        }
+                    }
+                }
+            });
+
             // Pointer handling with bounds-exit and cancel cleanup.
             widget.onPointer(EventPhase.AT_TARGET, cx -> {
                 var event = cx.event();
@@ -188,19 +239,25 @@ final class InteractiveDirectiveSupport {
                             source.emit(new HoverInteraction.Exit(enter));
                         }
                         if (activePointer[0] != -1) {
-                            activePointer[0] = -1;
-                            pressedInside[0] = false;
-                            longPressConsumed[0] = false;
-                            widget.setPseudoState(PseudoState.PRESSED, false);
-                            if (source != null && activePress[0] != null) {
-                                var press = activePress[0];
-                                activePress[0] = null;
-                                source.emit(new PressInteraction.Cancel(press));
+                            int pid = activePointer[0];
+                            @Nullable var captured = widget.isMounted()
+                                    ? widget.runtime().inputDispatcher().capturedTarget(pid) : null;
+                            if (captured == null || captured.widget() != widget) {
+                                activePointer[0] = -1;
+                                pressedInside[0] = false;
+                                longPressConsumed[0] = false;
+                                widget.setPseudoState(PseudoState.PRESSED, false);
+                                if (source != null && activePress[0] != null) {
+                                    var press = activePress[0];
+                                    activePress[0] = null;
+                                    source.emit(new PressInteraction.Cancel(press));
+                                }
                             }
                         }
                     }
                     case CANCEL -> {
                         if (activePointer[0] == event.pointerId() || activePointer[0] != -1) {
+                            releaseCaptureIfOwned.run();
                             activePointer[0] = -1;
                             pressedInside[0] = false;
                             longPressConsumed[0] = false;
@@ -218,6 +275,10 @@ final class InteractiveDirectiveSupport {
                         pressedInside[0] = true;
                         longPressConsumed[0] = false;
                         downClickCount[0] = cx.clickCount();
+                        if (onDoubleClick == null && widget.isMounted()) {
+                            widget.runtime().inputDispatcher().setPointerCapture(
+                                    event.pointerId(), widget, cx.targetPartId(), PointerCaptureMode.INTERRUPTIBLE);
+                        }
                         widget.setPseudoState(PseudoState.PRESSED, true);
                         if (source != null) {
                             if (activePress[0] != null) {
@@ -233,6 +294,7 @@ final class InteractiveDirectiveSupport {
                     }
                     case MOVE -> {
                         if (activePointer[0] == event.pointerId() && !isInsideLocalBounds(widget, cx.localX(), cx.localY())) {
+                            releaseCaptureIfOwned.run();
                             pressedInside[0] = false;
                             activePointer[0] = -1;
                             widget.setPseudoState(PseudoState.PRESSED, false);
@@ -250,6 +312,7 @@ final class InteractiveDirectiveSupport {
                         int taps = downClickCount[0];
                         @Nullable var press = activePress[0];
                         activePress[0] = null;
+                        releaseCaptureIfOwned.run();
                         activePointer[0] = -1;
                         pressedInside[0] = false;
                         longPressConsumed[0] = false;

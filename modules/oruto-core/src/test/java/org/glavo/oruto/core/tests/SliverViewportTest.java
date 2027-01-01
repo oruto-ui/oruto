@@ -424,10 +424,13 @@ final class SliverViewportWidgetTest {
             assertEquals(0.5, view.scrollTranslationX());
             assertEquals(0, view.scrollTranslationY());
             view.snapToNearest();
+            // First tick anchors the animation clock lazily; subsequent tick completes snap.
+            ui.commitFrame(0);
             ui.commitFrame(500_000_000);
             assertEquals(110, controller.offset());
             controller.animateTo(215, Duration.ofMillis(200));
             assertEquals(1, ui.activeTickers());
+            ui.commitFrame(500_000_000);
             ui.commitFrame(800_000_000);
             assertEquals(215, controller.offset());
             assertEquals(15, bounds(ui, Objects.requireNonNull(list.realizedItem(5))).x());

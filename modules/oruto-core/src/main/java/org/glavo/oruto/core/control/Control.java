@@ -191,6 +191,17 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         }
     }
 
+    /// Emits paired hover enter/exit interactions directly from pointer hover routing.
+    @Override
+    public void notifyHoverInteraction(@Nullable PartId part, boolean entered) {
+        if (interactionSource != null && interactionTracker != null) {
+            boolean partDisabled = part != null && (isPartDisabled(part)
+                    || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
+            interactionTracker.onHover(interactionSource, part, entered, !isDisabled() && !partDisabled);
+        }
+        super.notifyHoverInteraction(part, entered);
+    }
+
     /// Installs or clears a highest-priority {@link InputMap} override for this control instance.
     public final C inputMapOverride(@Nullable InputMap<C> override) {
         checkMutation();
@@ -734,6 +745,22 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
                     if (press != null) source.emit(new PressInteraction.Cancel(press));
                 }
                 default -> {}
+            }
+        }
+
+        /// Emits paired hover enter and exit transitions into {@code source}.
+        void onHover(MutableInteractionSource source, @Nullable PartId part, boolean entered, boolean enabled) {
+            if (entered) {
+                if (!enabled) return;
+                if (hovers == null) hovers = new IdentityHashMap<>(2);
+                if (!hovers.containsKey(part)) {
+                    var enter = new HoverInteraction.Enter(part);
+                    hovers.put(part, enter);
+                    source.emit(enter);
+                }
+            } else if (hovers != null) {
+                @Nullable var enter = hovers.remove(part);
+                if (enter != null) source.emit(new HoverInteraction.Exit(enter));
             }
         }
 

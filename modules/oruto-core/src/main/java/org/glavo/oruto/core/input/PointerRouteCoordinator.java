@@ -493,6 +493,8 @@ final class PointerRouteCoordinator {
         }
         hovered = next;
         hoveredPart = part;
+        if (previous != null) previous.notifyHoverInteraction(previousPart, false);
+        if (next != null) next.notifyHoverInteraction(part, true);
         if (previous != next) {
             boundary(previous, next, false);
             boundary(next, previous, true);
