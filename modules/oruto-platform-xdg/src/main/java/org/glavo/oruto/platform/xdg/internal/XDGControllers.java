@@ -7,6 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.platform.xdg.internal.EvdevProtocol.*;
+import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
 
 /// Nonblocking evdev subscriptions and optional Linux hotplug.
 @NotNullByDefault
@@ -144,11 +145,11 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
             if (fd < 0) return;
             api.i("fcntl", fd, 2, 1);
             try {
-                var events = bits(a, fd, 0, 8);
+                var events = bits(a, fd, EV_SYN, 8);
                 var keys = bits(a, fd, EV_KEY, 96);
                 var abs = bits(a, fd, EV_ABS, 8);
                 var idData = a.allocate(8, 2);
-                if (!isGamepadOrJoystick(events, keys, abs) || ioctl(fd, EVIOCGID, idData) < 0) return;
+                if (!isGamepadOrJoystick(events, keys) || ioctl(fd, EVIOCGID, idData) < 0) return;
                 var id = parseInputId(idData);
                 if (SteamVirtualGamepadDetector.isHiddenBySteamInput(id.vendor(), id.product(),
                         System.getenv("SteamVirtualGamepadInfo"))) return;
@@ -230,13 +231,14 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
         void sync(MemorySegment abs) {
             try (var a = Arena.ofConfined()) {
                 var data = a.allocate(96, 8);
-                if (ioctl(fd, 0x80604518L, data) >= 0)
+                if (ioctl(fd, EVIOCGKEY_96, data) >= 0)
                     for (int i = 256; i < 768; i++) mapper.key(i, testBit(data, i));
                 for (int i = 0; i < 64; i++) {
                     if (!testBit(abs, i) || ioctl(fd, eviocgabs(i), data) < 0) continue;
-                    min[i] = data.get(JAVA_INT, 4);
-                    max[i] = data.get(JAVA_INT, 8);
-                    mapper.absolute(i, data.get(JAVA_INT, 0), min[i], max[i]);
+                    var axis = parseAbsInfo(data);
+                    min[i] = axis.min();
+                    max[i] = axis.max();
+                    mapper.absolute(i, axis.value(), axis.min(), axis.max());
                 }
             }
         }
@@ -255,10 +257,10 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
                     if (count < 0) return;
                     if (count == 0) { remove(path); return; }
                     for (long i = 0; i + INPUT_EVENT_BYTES <= count; i += INPUT_EVENT_BYTES) {
-                        var e = parseInputEvent(data.asSlice(i, INPUT_EVENT_BYTES));
+                        var e = parseInputEvent(data.asSlice(i, INPUT_EVENT_BYTES), true);
                         int code = e.code();
-                        if (e.type() == EV_SYN && code == 3) dropped = true;
-                        if (e.type() == EV_SYN && code == 0) {
+                        if (e.type() == EV_SYN && code == SYN_DROPPED) dropped = true;
+                        if (e.type() == EV_SYN && code == SYN_REPORT) {
                             if (dropped) sync(bits(a, fd, EV_ABS, 8));
                             dropped = false;
                             publish();

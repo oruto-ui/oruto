@@ -7,6 +7,7 @@ import java.util.*;
 import java.lang.foreign.*;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.platform.xdg.internal.EvdevProtocol.*;
+import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,8 +27,8 @@ final class EvdevProtocolTest {
         assertEquals("030000004c050000e60c000000010000", id.guid());
         assertTrue(SteamVirtualGamepadDetector.isHiddenBySteamInput(id.vendor(), id.product(), "054c:0ce6"));
         var events = bits(1, 3);
-        for (int code : new int[]{0x120, 0x130}) assertTrue(isGamepadOrJoystick(events, bits(code), bits(0, 1)));
-        for (int code : new int[]{30, 0x110}) assertFalse(isGamepadOrJoystick(events, bits(code), bits(0, 1)));
+        for (int code : new int[]{0x120, 0x130}) assertTrue(isGamepadOrJoystick(events, bits(code)));
+        for (int code : new int[]{30, 0x110}) assertFalse(isGamepadOrJoystick(events, bits(code)));
         assertEquals(0x80604521L, eviocgbit(1, 96));
         assertEquals(0x80184542L, eviocgabs(2));
         assertEquals(3, hatMaskFromAxes(1, -1));
@@ -47,7 +48,7 @@ final class EvdevProtocolTest {
             assertEquals(65535, Short.toUnsignedInt(data.get(JAVA_SHORT, 16)));
             assertEquals(32768, Short.toUnsignedInt(data.get(JAVA_SHORT, 18)));
             encodePlayEvent(data.asSlice(0, 24), (short) 3, 1);
-            assertEquals(new InputEvent(21, 3, 1), parseInputEvent(data));
+            assertEquals(new InputEvent(21, 3, 1), parseInputEvent(data, true));
             data.fill((byte) 0);
             for (int i : new int[]{0, 24}) {
                 data.set(JAVA_INT, i + 4, i == 0 ? 256 : 512);

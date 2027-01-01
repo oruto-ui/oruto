@@ -1,5 +1,6 @@
 package org.glavo.oruto.spi.controller;
 
+import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -13,11 +14,11 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class LinuxEvdevGamepadMapper {
     /// Linux {@code EV_KEY}.
-    public static final int EV_KEY = 0x01;
+    public static final int EV_KEY = LinuxEvdevProtocol.EV_KEY;
     /// Linux {@code BTN_TRIGGER} (joystick fallback start).
-    public static final int BTN_TRIGGER = 0x120;
+    public static final int BTN_TRIGGER = LinuxEvdevProtocol.BTN_TRIGGER;
     /// Linux {@code BTN_SOUTH} (gamepad face button start).
-    public static final int BTN_SOUTH = 0x130;
+    public static final int BTN_SOUTH = LinuxEvdevProtocol.BTN_SOUTH;
 
     /// Sparse kernel key and axis codes mapped to compact SDL-order indices.
     private final int[] keys = new int[768];
@@ -37,16 +38,18 @@ public final class LinuxEvdevGamepadMapper {
     /// Builds a mapper from advertised {@code EV_KEY} and {@code EV_ABS} capability bitfields.
     public LinuxEvdevGamepadMapper(int busType, int vendorId, int productId, int version,
                                    byte[] keyBits, byte[] absBits) {
+        var keyBitmap = MemorySegment.ofArray(keyBits);
+        var absBitmap = MemorySegment.ofArray(absBits);
         Arrays.fill(keys, -1);
         Arrays.fill(abs, -1);
         int n = 0;
         for (int i = 0x100; i < keys.length; i++) {
-            if (testBit(keyBits, i)) keys[i] = n++;
+            if (LinuxEvdevProtocol.testBit(keyBitmap, i)) keys[i] = n++;
         }
         buttons = new boolean[n];
         n = 0;
         for (int i = 0; i < abs.length; i++) {
-            if ((i < 16 || i >= 24) && testBit(absBits, i)) abs[i] = n++;
+            if ((i < 16 || i >= 24) && LinuxEvdevProtocol.testBit(absBitmap, i)) abs[i] = n++;
         }
         axes = new float[n];
         String guid = GameControllerDb.sdlGuid(busType, vendorId, productId, version);
@@ -61,23 +64,22 @@ public final class LinuxEvdevGamepadMapper {
 
     /// Tests a single bit in a little-endian kernel capability bitmap.
     public static boolean testBit(byte[] bitmap, int bit) {
-        int index = bit >>> 3;
-        return bit >= 0 && index < bitmap.length && (bitmap[index] & (1 << (bit & 7))) != 0;
+        return LinuxEvdevProtocol.testBit(MemorySegment.ofArray(bitmap), bit);
     }
 
     /// Reports whether advertised capability bitmaps identify a gamepad or joystick.
     public static boolean isGamepadOrJoystick(byte[] eventBits, byte[] keyBits) {
-        return testBit(eventBits, EV_KEY) && (testBit(keyBits, BTN_SOUTH) || testBit(keyBits, BTN_TRIGGER));
+        return LinuxEvdevProtocol.isGamepadOrJoystick(MemorySegment.ofArray(eventBits), MemorySegment.ofArray(keyBits));
     }
 
     /// Normalizes a signed or unsigned kernel {@code EV_ABS} value into {@code [-1, 1]}.
     public static float normalizeAbs(int value, int min, int max) {
-        return max <= min ? 0f : (float) Math.clamp(2d * (value - (double) min) / (max - (double) min) - 1d, -1d, 1d);
+        return LinuxEvdevProtocol.normalizeAbs(value, min, max);
     }
 
     /// Converts two kernel hat axes into an SDL compass mask.
     public static int hatMaskFromAxes(int x, int y) {
-        return (y < 0 ? 1 : y > 0 ? 4 : 0) | (x > 0 ? 2 : x < 0 ? 8 : 0);
+        return LinuxEvdevProtocol.hatMaskFromAxes(x, y);
     }
 
     /// Builds a fallback mapping following the standard Linux gamepad event convention.

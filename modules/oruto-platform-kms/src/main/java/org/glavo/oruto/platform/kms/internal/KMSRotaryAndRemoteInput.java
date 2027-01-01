@@ -17,33 +17,31 @@ import org.glavo.oruto.spi.controller.ControllerListener;
 import org.glavo.oruto.spi.controller.ControllerTransitions;
 import org.glavo.oruto.spi.controller.GameControllerDb;
 import org.glavo.oruto.spi.controller.LinuxEvdevGamepadMapper;
+import org.glavo.oruto.spi.controller.LinuxEvdevProtocol;
 import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static java.lang.foreign.ValueLayout.*;
+import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
 
 /// Pure-Java FFM Linux {@code evdev} reader for gamepads, rotary encoders ({@code REL_DIAL}), and
 /// IR/Bluetooth remote controls, integrated into the KMS non-blocking {@code poll} loop.
 @NotNullByDefault
 public final class KMSRotaryAndRemoteInput implements ControllerCapability, AutoCloseable {
     /// Linux {@code EV_SYN}.
-    public static final int EV_SYN = 0x00;
+    public static final int EV_SYN = LinuxEvdevProtocol.EV_SYN;
     /// Linux {@code EV_KEY}.
-    public static final int EV_KEY = 0x01;
+    public static final int EV_KEY = LinuxEvdevProtocol.EV_KEY;
     /// Linux {@code EV_REL}.
-    public static final int EV_REL = 0x02;
+    public static final int EV_REL = LinuxEvdevProtocol.EV_REL;
     /// Linux {@code EV_ABS}.
-    public static final int EV_ABS = 0x03;
+    public static final int EV_ABS = LinuxEvdevProtocol.EV_ABS;
     /// Linux {@code SYN_REPORT}.
-    public static final int SYN_REPORT = 0x00;
+    public static final int SYN_REPORT = LinuxEvdevProtocol.SYN_REPORT;
     /// Linux {@code REL_DIAL}.
-    public static final int REL_DIAL = 0x07;
-    /// Linux {@code EVIOCGID} ioctl request.
-    private static final long EVIOCGID = 0x80084502L;
-    /// Linux {@code EVIOCGNAME(256)} ioctl request.
-    private static final long EVIOCGNAME_256 = 0x81004506L;
+    public static final int REL_DIAL = LinuxEvdevProtocol.REL_DIAL;
 
     /// Linux key codes mapped to semantic remote navigation intents.
     public static final int KEY_ESC = 1;
@@ -119,7 +117,7 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     /// Creates a live KMS gamepad/rotary/remote input capability backed by {@code session}.
     KMSRotaryAndRemoteInput(Arena arena, KMSSession session) {
         this.session = session;
-        this.readBuffer = arena.allocate(24L * 32L, 8L);
+        this.readBuffer = arena.allocate(INPUT_EVENT_BYTES * 32L, 8L);
     }
 
     /// Creates a headless instance for deterministic unit testing of event decoding and hotplug.
@@ -168,21 +166,9 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     /// Decodes a single Linux {@code struct input_event} with an explicit monotonic timestamp.
     public static @Nullable RawInputEvent parseInputEvent(MemorySegment segment, boolean sixtyFourBit,
                                                           long monotonicTimestampNanos) {
-        long size = sixtyFourBit ? 24L : 16L;
-        if (segment.byteSize() < size) return null;
-        int type;
-        int code;
-        int value;
-        if (sixtyFourBit) {
-            type = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 16L));
-            code = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 18L));
-            value = segment.get(JAVA_INT_UNALIGNED, 20L);
-        } else {
-            type = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 8L));
-            code = Short.toUnsignedInt(segment.get(JAVA_SHORT_UNALIGNED, 10L));
-            value = segment.get(JAVA_INT_UNALIGNED, 12L);
-        }
-        return new RawInputEvent(type, code, value, monotonicTimestampNanos);
+        if (segment.byteSize() < inputEventBytes(sixtyFourBit)) return null;
+        var event = LinuxEvdevProtocol.parseInputEvent(segment, sixtyFourBit);
+        return new RawInputEvent(event.type(), event.code(), event.value(), monotonicTimestampNanos);
     }
 
     /// Registers a synthetic or probed rotary/remote device node (used by hotplug and unit tests).
@@ -234,33 +220,25 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
             int fd = session.openDevice(local.allocateFrom("/dev/input/" + nodeName),
                     session.os.nonblock | session.os.cloexec);
             if (fd < 0) return;
-            // Probe capability bits via EVIOCGBIT (0x80084520 for EV_SYN bitmask, 8 bytes).
             var evBits = local.allocate(8L);
-            if (KMSCall.ioctl.result(fd, 0x80084520L, evBits) < 0) {
+            if (KMSCall.ioctl.result(fd, eviocgbit(EV_SYN, 8), evBits) < 0) {
                 session.release(fd);
                 return;
             }
-            long types = evBits.get(JAVA_LONG_UNALIGNED, 0L);
-            boolean hasRel = (types & (1L << EV_REL)) != 0;
-            boolean hasKey = (types & (1L << EV_KEY)) != 0;
-            boolean hasAbs = (types & (1L << EV_ABS)) != 0;
             boolean hasRelDial = false;
-            if (hasRel) {
+            if (testBit(evBits, EV_REL)) {
                 var relBits = local.allocate(8L);
-                if (KMSCall.ioctl.result(fd, 0x80084522L, relBits) >= 0) {
-                    hasRelDial = (relBits.get(JAVA_LONG_UNALIGNED, 0L) & (1L << REL_DIAL)) != 0;
+                if (KMSCall.ioctl.result(fd, eviocgbit(EV_REL, 8), relBits) >= 0) {
+                    hasRelDial = testBit(relBits, REL_DIAL);
                 }
             }
-            byte[] keyBytes = new byte[96];
+            var keyBits = local.allocate(96L);
             boolean hasRemoteKeys = false;
             boolean isFullKeyboard = false;
             boolean hasGamepadButtons = false;
-            if (hasKey) {
-                var keyBits = local.allocate(96L);
-                if (KMSCall.ioctl.result(fd, 0x80604521L, keyBits) >= 0) {
-                    keyBytes = keyBits.toArray(JAVA_BYTE);
-                    hasGamepadButtons = LinuxEvdevGamepadMapper.isGamepadOrJoystick(
-                            evBits.toArray(JAVA_BYTE), keyBytes);
+            if (testBit(evBits, EV_KEY)) {
+                if (KMSCall.ioctl.result(fd, eviocgbit(EV_KEY, 96), keyBits) >= 0) {
+                    hasGamepadButtons = isGamepadOrJoystick(evBits, keyBits);
                     hasRemoteKeys = testBit(keyBits, KEY_OK) || testBit(keyBits, KEY_SELECT)
                             || testBit(keyBits, KEY_BACK) || testBit(keyBits, KEY_MENU)
                             || testBit(keyBits, KEY_CHANNELUP) || testBit(keyBits, KEY_CHANNELDOWN);
@@ -275,44 +253,31 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
                 return;
             }
             if (kind == ControllerKind.GAMEPAD) {
-                byte[] absBytes = new byte[8];
-                if (hasAbs) {
-                    var absBits = local.allocate(8L);
-                    if (KMSCall.ioctl.result(fd, 0x80084523L, absBits) >= 0) {
-                        absBytes = absBits.toArray(JAVA_BYTE);
-                    }
+                var absBits = local.allocate(8L);
+                if (testBit(evBits, EV_ABS) && KMSCall.ioctl.result(fd, eviocgbit(EV_ABS, 8), absBits) < 0) {
+                    absBits.fill((byte) 0);
                 }
-                int busType = 0;
-                int vendorId = 0;
-                int productId = 0;
-                int version = 0;
                 var idData = local.allocate(8L, 2L);
-                if (KMSCall.ioctl.result(fd, EVIOCGID, idData) >= 0) {
-                    busType = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 0L));
-                    vendorId = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 2L));
-                    productId = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 4L));
-                    version = Short.toUnsignedInt(idData.get(JAVA_SHORT_UNALIGNED, 6L));
-                }
+                var id = KMSCall.ioctl.result(fd, EVIOCGID, idData) >= 0
+                        ? parseInputId(idData) : new InputId(0, 0, 0, 0);
                 String label = nodeName;
                 var nameBuf = local.allocate(257L);
                 if (KMSCall.ioctl.result(fd, EVIOCGNAME_256, nameBuf) >= 0) {
                     String decoded = nameBuf.getString(0L);
                     if (!decoded.isEmpty()) label = decoded;
                 }
-                registerGamepadDevice(nodeName, label, busType, vendorId, productId, version,
-                        keyBytes, absBytes, fd);
+                registerGamepadDevice(nodeName, label, id.busType(), id.vendor(), id.product(), id.version(),
+                        keyBits.toArray(JAVA_BYTE), absBits.toArray(JAVA_BYTE), fd);
                 var dev = byNode.get(nodeName);
                 if (dev != null && dev.gamepadMapper != null) {
-                    var absInfo = local.allocate(24L, 4L);
+                    var absInfo = local.allocate(INPUT_ABSINFO_BYTES, 4L);
                     for (int axis = 0; axis < 64; axis++) {
-                        if (!LinuxEvdevGamepadMapper.testBit(absBytes, axis)) continue;
-                        if (KMSCall.ioctl.result(fd, 0x80184540L + axis, absInfo) >= 0) {
-                            int value = absInfo.get(JAVA_INT_UNALIGNED, 0L);
-                            int min = absInfo.get(JAVA_INT_UNALIGNED, 4L);
-                            int max = absInfo.get(JAVA_INT_UNALIGNED, 8L);
-                            dev.absMin[axis] = min;
-                            dev.absMax[axis] = max;
-                            dev.gamepadMapper.absolute(axis, value, min, max);
+                        if (!testBit(absBits, axis)) continue;
+                        if (KMSCall.ioctl.result(fd, eviocgabs(axis), absInfo) >= 0) {
+                            var info = parseAbsInfo(absInfo);
+                            dev.absMin[axis] = info.min();
+                            dev.absMax[axis] = info.max();
+                            dev.gamepadMapper.absolute(axis, info.value(), info.min(), info.max());
                         }
                     }
                 }
@@ -322,13 +287,6 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
         } catch (RuntimeException ignored) {
             // Unreadable or unsupported evdev nodes are skipped gracefully.
         }
-    }
-
-    /// Tests a single bit in a little-endian {@code ioctl} bitfield.
-    private static boolean testBit(MemorySegment bits, int bit) {
-        int byteIdx = bit >>> 3;
-        if (byteIdx >= bits.byteSize()) return false;
-        return (bits.get(JAVA_BYTE, byteIdx) & (1 << (bit & 7))) != 0;
     }
 
     /// Removes a disconnected device node and releases its descriptor when owned.
@@ -387,7 +345,7 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
     void pollReady() {
         if (readBuffer == null || listener == null) return;
         boolean sixtyFour = ValueLayout.ADDRESS.byteSize() == 8L;
-        long eventSize = sixtyFour ? 24L : 16L;
+        long eventSize = inputEventBytes(sixtyFour);
         for (var entry : List.copyOf(byNode.entrySet())) {
             var dev = entry.getValue();
             if (dev.fd < 0) continue;
