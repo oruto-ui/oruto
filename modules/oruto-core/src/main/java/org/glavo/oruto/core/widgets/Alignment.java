@@ -34,4 +34,14 @@ public enum Alignment {
         this.x = x;
         this.y = y;
     }
+
+    /// Horizontal anchor fraction in {@code [0, 1]}.
+    public float xFraction() {
+        return x;
+    }
+
+    /// Vertical anchor fraction in {@code [0, 1]}.
+    public float yFraction() {
+        return y;
+    }
 }

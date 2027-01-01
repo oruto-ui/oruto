@@ -75,20 +75,10 @@ public final class CoreInternalAccess {
                                @Nullable Map<Widget, ProjectedComposition> transforms, long nowNanos);
     }
 
-    /// Hook allowing internal core components to update an {@code ActivityWidget}'s mode during reconciliation.
-    @FunctionalInterface
-    @NotNullByDefault
-    public interface ActivityModeSetter {
-        /// Applies {@code visible} mode to {@code activity} without external mutation phase checks.
-        void setVisible(Widget activity, boolean visible);
-    }
-
     /// Registered {@link WidgetHost} hook.
     private static volatile @Nullable WidgetHostAccess widgetHost;
     /// Registered reactive-prop applier.
     private static volatile @Nullable ReactivePropApplier propApplier;
-    /// Registered {@code ActivityWidget} mode setter.
-    private static volatile @Nullable ActivityModeSetter activityModeSetter;
     /// Registered {@link SceneProjector} transition binder.
     private static volatile @Nullable SceneProjectorBinder projectorBinder;
     /// Registered {@link SceneProjector} transform reader.
@@ -109,17 +99,6 @@ public final class CoreInternalAccess {
     /// Registers the framework-owned reactive-prop applier.
     public static void registerReactivePropApplier(ReactivePropApplier applier) {
         propApplier = Objects.requireNonNull(applier);
-    }
-
-    /// Registers {@code ActivityWidget}'s internal mode setter.
-    public static void registerActivityModeSetter(ActivityModeSetter setter) {
-        activityModeSetter = Objects.requireNonNull(setter);
-    }
-
-    /// Updates an {@code ActivityWidget}'s visibility mode during internal reconciliation.
-    public static void setActivityVisible(Widget activity, boolean visible) {
-        Objects.requireNonNull(activityModeSetter, "ActivityModeSetter not initialized")
-                .setVisible(activity, visible);
     }
 
     /// Executes a framework-owned reactive property setter on {@code target}.

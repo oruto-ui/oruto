@@ -7,6 +7,7 @@ import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.spi.ime.IMEAnchor;
 import org.glavo.oruto.spi.ime.IMEEvent;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// A focusable editing control with a versioned native input connection.
 @NotNullByDefault
@@ -19,6 +20,32 @@ public interface TextInputClient {
 
     /// Whether this field must suppress platform learning.
     default boolean isPassword() { return false; }
+
+    /// Whether this field is read-only (allows copy and select-all, rejects cut and paste).
+    default boolean isReadOnly() { return !acceptsEdits(); }
+
+    /// Whether this client participates in host-routed primary clipboard shortcuts ({@code A/C/X/V}).
+    default boolean supportsHostClipboardShortcuts() { return false; }
+
+    /// Whether pasted text collapses line breaks to spaces (default {@code true} for single-line fields).
+    default boolean stripsNewlinesOnPaste() { return true; }
+
+    /// Returns the full plain text for host clipboard shortcuts, or {@code null} when unsupported.
+    default @Nullable String plainText() { return null; }
+
+    /// Returns the UTF-16 selection start offset.
+    default int selectionStartUTF16() { return 0; }
+
+    /// Returns the UTF-16 selection end offset.
+    default int selectionEndUTF16() { return 0; }
+
+    /// Selects {@code [start, end)} in UTF-16 code units.
+    default void select(int start, int end) {}
+
+    /// Replaces {@code [start, end)} if {@code connection}, {@code revision}, and selection still match.
+    default boolean applyClipboardReplacement(long connection, long revision, int start, int end, String text) {
+        return false;
+    }
 
     /// Whether candidate selection owns Enter, Space and Escape.
     boolean hasPreedit();

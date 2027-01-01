@@ -13,7 +13,6 @@ import org.glavo.oruto.core.WidgetSnapshot;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
-import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Path;
@@ -197,8 +196,8 @@ final class DragPreviewOverlay {
         if (root == null) return null;
         var env = root.environment();
         @Nullable FontFallbackChain chain = null;
-        if (env.containsLocal(TextWidget.FONTS)) {
-            chain = env.get(TextWidget.FONTS);
+        if (env.containsLocal(Environment.FONTS)) {
+            chain = env.get(Environment.FONTS);
         } else {
             @Nullable FontManager fm = env.get(Environment.FONT_MANAGER);
             if (fm != null) {

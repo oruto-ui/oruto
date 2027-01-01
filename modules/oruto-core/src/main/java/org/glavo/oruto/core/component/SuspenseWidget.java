@@ -9,7 +9,6 @@ import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.RedactionReasons;
-import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -301,7 +300,7 @@ public final class SuspenseWidget extends Widget {
             if (contentActivity == null) {
                 contentActivity = ActivityWidget.of(ActivityMode.VISIBLE, child);
             } else {
-                CoreInternalAccess.setActivityVisible(contentActivity, true);
+                ((ActivityModeHost) contentActivity).setActivityVisible(true);
             }
             contentActivity.restoreFocus(restoreFocus);
             initialChild = contentActivity;
@@ -351,7 +350,7 @@ public final class SuspenseWidget extends Widget {
         } else {
             var activity = Objects.requireNonNull(contentActivity);
             if (displayFallback) {
-                CoreInternalAccess.setActivityVisible(activity, false);
+                ((ActivityModeHost) activity).setActivityVisible(false);
                 if (fallbackWidget == null) {
                     var supplier = fallbackSupplier;
                     fallbackWidget = host().initialize(() -> supplier.get().materialize());
@@ -364,7 +363,7 @@ public final class SuspenseWidget extends Widget {
                     host().replace(this, List.of(activity));
                     fallbackWidget = null;
                 }
-                CoreInternalAccess.setActivityVisible(activity, displayContent);
+                ((ActivityModeHost) activity).setActivityVisible(displayContent);
             }
             if (visibilityChanged) {
                 host().markHitGeometryDirty();

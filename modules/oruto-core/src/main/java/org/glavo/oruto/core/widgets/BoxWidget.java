@@ -361,6 +361,14 @@ public final class BoxWidget extends ContainerWidget implements ContentClipHost 
                 leaf);
     }
 
+    /// Enforces single-child capacity when receiving moved content.
+    @Override
+    public void validateMovedChild(org.glavo.oruto.core.component.Widget child) {
+        if (!children().isEmpty()) {
+            throw new IllegalArgumentException("A box accepts only one child");
+        }
+    }
+
     /// Materializes and replaces the sole child from a {@link org.glavo.oruto.core.component.WidgetSource}.
     public BoxWidget child(org.glavo.oruto.core.component.WidgetSource source) {
         return children(source.materialize());

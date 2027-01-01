@@ -361,9 +361,7 @@ public final class WidgetDirectives {
                             : widget.presented(StyleKey.FOREGROUND);
                     CornerRadii radii = radiiSupplier != null
                             ? radiiSupplier.get()
-                            : widget instanceof BoxWidget box
-                                    ? box.resolvedCornerRadii(widget.environment().get(Environment.RENDER_SCALE))
-                                    : widget.presented(StyleKey.CORNER_RADII);
+                            : widget.resolvedCornerRadii(widget.environment().get(Environment.RENDER_SCALE));
                     activeInstance[0].paint(canvas, area, RoundedRect.of(area, radii), ink, null);
                 });
                 activeScope.onDispose(() -> {

@@ -62,10 +62,8 @@ public final class TextWidget extends TextBlock {
     /// Behavior when the last visible line is truncated.
     private TextOverflow overflow = TextOverflow.CLIP;
 
-    /// Inherited application fonts. No system font discovery is performed.
-    public static final EnvironmentKey<FontFallbackChain> FONTS = EnvironmentKey.of(() -> {
-        throw new IllegalStateException("TextWidget requires a font fallback chain");
-    });
+    /// Inherited application fonts (forwarding alias for {@link Environment#FONTS}).
+    public static final EnvironmentKey<FontFallbackChain> FONTS = Environment.FONTS;
 
     /// All inputs that affect immutable paragraph output.
     @NotNullByDefault
@@ -615,6 +613,12 @@ public final class TextWidget extends TextBlock {
     }
 
     private @Nullable Hyphens hyphens;
+
+    /// Marks plain text leaves so layout can apply fast text-only heuristics without type checks.
+    @Override
+    public boolean isTextOnlyLayoutLeaf() {
+        return true;
+    }
 
     /// Records the shaped paragraph directly into this widget's base display list.
     @Override

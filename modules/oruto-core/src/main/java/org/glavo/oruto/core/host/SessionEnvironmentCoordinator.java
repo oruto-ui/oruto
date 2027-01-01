@@ -14,7 +14,6 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.RedactionReason;
 import org.glavo.oruto.core.input.InputModality;
-import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
@@ -372,7 +371,7 @@ final class SessionEnvironmentCoordinator {
         environment = environment.with(Environment.LOCALE, locale)
                 .with(Environment.TEXT_DIRECTION, direction)
                 .with(Environment.WRITING_MODE, mode)
-                .with(TextWidget.FONTS, fonts);
+                .with(Environment.FONTS, fonts);
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
     }
 

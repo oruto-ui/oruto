@@ -9,7 +9,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
 import org.glavo.oruto.core.saveable.SaveableStateHolder;
 import org.glavo.oruto.core.widgets.ActivityMode;
@@ -183,10 +182,10 @@ final class KeepAliveCache<K> implements KeepAliveController.Target<K> {
     /// Keeps layout, semantics and hibernation aligned with the new selection.
     private void activate(@Nullable K next, @Nullable Widget branch) {
         if (active instanceof ActivityWidget previous && previous != branch && previous.isMounted()) {
-            CoreInternalAccess.setActivityVisible(previous, false);
+            ((ActivityModeHost) previous).setActivityVisible(false);
         }
         if (branch instanceof ActivityWidget target && branch != uncached) {
-            CoreInternalAccess.setActivityVisible(target, true);
+            ((ActivityModeHost) target).setActivityVisible(true);
         }
         key = next;
         active = branch;

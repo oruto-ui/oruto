@@ -932,6 +932,24 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Current editing hints.
     @Override public IMEInputOptions imeInputOptions() { return options; }
 
+    /// Enables host-routed {@code Ctrl/Cmd + A/C/X/V} shortcuts on single-line text inputs.
+    @Override public boolean supportsHostClipboardShortcuts() { return true; }
+
+    /// Returns the current committed text for host clipboard operations.
+    @Override public String plainText() { return text(); }
+
+    /// Applies a clipboard replacement when connection, revision, and selection still match.
+    @Override public boolean applyClipboardReplacement(long connection, long revision, int start, int end, String value) {
+        if (connection != sessionId() || revision != editRevision()
+                || start != selectionStartUTF16() || end != selectionEndUTF16()) {
+            return false;
+        }
+        int caret = start + value.length();
+        applyTextEdit(new TextEditTransaction(connection, revision, session().nextSequence(),
+                start, end, value, "", caret, caret));
+        return true;
+    }
+
     /// Returns the visible length along the caret's movement axis.
     float inlineExtent(Rect box) {
         return environment().get(Environment.WRITING_MODE).isVertical() ? box.height() : box.width();

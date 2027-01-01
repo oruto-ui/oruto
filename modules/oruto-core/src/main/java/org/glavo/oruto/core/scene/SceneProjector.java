@@ -282,19 +282,25 @@ public final class SceneProjector {
                 var translucent = new LayerNode(Long.MAX_VALUE - 3, LayerSpec.opacity(0.88f), moved);
                 node = new GroupNode(Long.MAX_VALUE - 4, List.of(node, translucent));
             }
-            if (topOverlay != null) {
-                var overlayList = recordList(topOverlay);
-                if (!overlayList.isEmpty()) {
-                    node = new GroupNode(Long.MAX_VALUE - 1, List.of(node,
-                            new DisplayListNode(Long.MAX_VALUE, new Point(0, 0), overlayList)));
-                }
-            }
-            return Scene.of(version, viewport, scale, background, node, tracks.build());
+            return wrapTopOverlay(
+                    Scene.of(version, viewport, scale, background, node, tracks.build()),
+                    topOverlay);
         } catch (RuntimeException | Error ex) {
             pendingTransforms = null;
             staged.clear();
             throw ex;
         }
+    }
+
+    /// Wraps {@code scene} with a non-hit-testable top-level overlay when {@code topOverlay} emits commands.
+    public static Scene wrapTopOverlay(Scene scene, @Nullable Consumer<Canvas> topOverlay) {
+        if (topOverlay == null) return scene;
+        var overlayList = DisplayList.record(topOverlay);
+        if (overlayList.isEmpty()) return scene;
+        var wrapped = new GroupNode(Long.MAX_VALUE - 1, List.of(scene.root(),
+                new DisplayListNode(Long.MAX_VALUE, new Point(0, 0), overlayList)));
+        return Scene.of(scene.commitVersion(), scene.viewportSize(), scene.scaleFactor(),
+                scene.backgroundColor(), wrapped, scene.compositionTracks());
     }
 
     /// Accepts cached fragments together with their scene.

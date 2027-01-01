@@ -410,10 +410,10 @@ final class SemanticProjection {
                 if (name.isEmpty()) name = value;
             }
             flags |= SemanticFlag.READ_ONLY.mask();
-        } else if (widget instanceof VirtualListWidget<?>) {
+        } else if (widget instanceof VirtualSemanticsHost) {
             role = SemanticRole.LIST;
             actions.add(SemanticAction.REALIZE_ITEM);
-        } else if (widget.parent() instanceof VirtualListWidget<?>) {
+        } else if (widget.parent() instanceof VirtualSemanticsHost) {
             role = SemanticRole.LIST_ITEM;
         } else if (hit.policy() == HitTestPolicy.MODAL_BARRIER) {
             role = SemanticRole.DIALOG;

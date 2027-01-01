@@ -1674,6 +1674,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return setProperty(WidgetPaintHintSupport.REPAINT, enabled ? Boolean.TRUE : null);
     }
 
+    /// Reports whether this widget is a plain-text layout leaf (allows fast text-only layout heuristics).
+    public boolean isTextOnlyLayoutLeaf() {
+        return false;
+    }
+
+    /// Resolves effective corner radii at {@code scale}; defaults to {@link StyleKey#CORNER_RADII}.
+    public org.glavo.oruto.base.geometry.CornerRadii resolvedCornerRadii(float scale) {
+        return presented(StyleKey.CORNER_RADII);
+    }
+
     /// Optional stateless painter drawing this widget's primary content directly into its base display list.
     /// Returning a value-equal {@code record} enables display-list reuse without extra overlay wrapper layers.
     public @Nullable Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(Rect localArea, float scale, boolean ePaper) {

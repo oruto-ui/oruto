@@ -109,15 +109,7 @@ final class VirtualSlotCoordinator {
             throw new IllegalArgumentException("Move requires two live containers in the same runtime");
         }
         if (from == destination) return;
-        if (destination instanceof BoxWidget && !destination.children.isEmpty()) {
-            throw new IllegalArgumentException("A box accepts only one child");
-        }
-        if (destination instanceof ScrollViewWidget && !destination.children.isEmpty()) {
-            throw new IllegalArgumentException("Only one scroll child is supported");
-        }
-        if (destination.isViewportClipBoundary() && !(destination instanceof ScrollViewWidget)) {
-            throw new IllegalArgumentException("Cannot move content into a virtualized viewport");
-        }
+        destination.validateMovedChild(node);
         for (@Nullable Widget p = destination; p != null; p = p.parent) {
             if (p == node) throw new IllegalArgumentException("Tree cycle");
         }

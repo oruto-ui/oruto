@@ -5,7 +5,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -167,7 +166,7 @@ public final class PortalTargetWidget extends ContainerWidget {
     /// Updates the fallback activity strictly based on {@link #hasVisibleProjected()}.
     private void syncFallback() {
         if (fallbackActivity != null && fallbackActivity.isMounted()) {
-            CoreInternalAccess.setActivityVisible(fallbackActivity, !hasVisibleProjected());
+            ((ActivityModeHost) fallbackActivity).setActivityVisible(!hasVisibleProjected());
         }
     }
 
@@ -350,8 +349,8 @@ public final class PortalTargetWidget extends ContainerWidget {
         }
         float alphabetic = Float.NaN;
         float central = Float.NaN;
-        float ax = alignX(alignment);
-        float ay = alignY(alignment);
+        float ax = alignment.xFraction();
+        float ay = alignment.yFraction();
         for (int i = 0; i < active.size(); i++) {
             var child = active.get(i);
             var m = cx.metrics(child);
@@ -364,24 +363,6 @@ public final class PortalTargetWidget extends ContainerWidget {
             }
         }
         return new LayoutMetrics(w, h, alphabetic, central);
-    }
-
-    /// Maps an {@link Alignment} anchor to its horizontal fraction in {@code [0, 1]}.
-    private static float alignX(Alignment alignment) {
-        return switch (alignment) {
-            case TOP_LEFT, CENTER_LEFT, BOTTOM_LEFT -> 0f;
-            case TOP_CENTER, CENTER, BOTTOM_CENTER -> 0.5f;
-            case TOP_RIGHT, CENTER_RIGHT, BOTTOM_RIGHT -> 1f;
-        };
-    }
-
-    /// Maps an {@link Alignment} anchor to its vertical fraction in {@code [0, 1]}.
-    private static float alignY(Alignment alignment) {
-        return switch (alignment) {
-            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> 0f;
-            case CENTER_LEFT, CENTER, CENTER_RIGHT -> 0.5f;
-            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> 1f;
-        };
     }
 
     /// Measures active children in a horizontal row or vertical column with zero gap for hidden entries.

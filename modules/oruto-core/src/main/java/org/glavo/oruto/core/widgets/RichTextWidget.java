@@ -345,7 +345,7 @@ public final class RichTextWidget extends TextBlock {
         float textScale = textScaleAware ? env.get(Environment.TEXT_SCALE) : 1.0f;
         var key = new Key(width, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                 env.get(Environment.LOCALE), manager, manager == null ? 0 : manager.revision(),
-                manager == null ? env.get(TextWidget.FONTS) : null,
+                manager == null ? env.get(Environment.FONTS) : null,
                 presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root,
                 presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), textScale,
                 wordSpacing, paragraphFormat);

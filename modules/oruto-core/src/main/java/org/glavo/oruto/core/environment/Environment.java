@@ -33,6 +33,7 @@ import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import java.util.concurrent.Executor;
+import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
 import java.util.HashMap;
@@ -83,6 +84,10 @@ public final class Environment {
     public static final EnvironmentKey<Executor> UI_EXECUTOR = EnvironmentKey.of(() -> Runnable::run);
     /// Resolves inherited family and style preferences for text widgets.
     public static final EnvironmentKey<@Nullable FontManager> FONT_MANAGER = EnvironmentKey.of(() -> null);
+    /// Inherited application font fallback chain. No system font discovery is performed.
+    public static final EnvironmentKey<FontFallbackChain> FONTS = EnvironmentKey.of(() -> {
+        throw new IllegalStateException("TextWidget requires a font fallback chain");
+    });
 
     /// Language and regional formatting.
     public static final EnvironmentKey<Locale> LOCALE = EnvironmentKey.of(() -> Locale.ROOT);

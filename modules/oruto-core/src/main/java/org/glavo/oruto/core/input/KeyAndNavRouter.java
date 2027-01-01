@@ -242,17 +242,27 @@ final class KeyAndNavRouter {
         var manager = runtime.focusManager();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
-        if (event.targetGroup() != null) {
-            return groupNavigation(event, event.targetGroup(), frame, manager, promoteTextInput);
+        return routeNavigation(event, event.targetGroup(), frame, manager, promoteTextInput);
+    }
+
+    /// Shared navigation dispatch covering both primary keyboard focus and bound device navigation groups.
+    private boolean routeNavigation(UINavigationEvent event, @Nullable NavigationGroupId group,
+                                    HitTestSnapshot frame, FocusManager manager, boolean promoteTextInput) {
+        if (group == null) {
+            manager.validateFocus();
+        } else {
+            manager.validateGroupCursors(frame);
         }
-        manager.validateFocus();
-        @Nullable var focus = manager.currentFocus();
-        @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
-        if (target == null || frame.isBlocked(target, focus == null ? null : focus.partId(), dispatcher.currentActivePose())) {
+        @Nullable FocusTarget focus = group == null ? manager.currentFocus() : manager.groupTarget(group);
+        @Nullable Widget target = focus != null ? focus.widget()
+                : (group == null ? manager.navigationRoot(frame) : manager.findGroupRoot(frame, group));
+        @Nullable PartId part = focus == null ? null : focus.partId();
+        if (target == null || (group != null && FocusManager.isInert(target))
+                || frame.isBlocked(target, part, dispatcher.currentActivePose())) {
             return false;
         }
         var context = new RoutedEventContext<UINavigationEvent>();
-        context.begin(event, target, focus == null ? null : focus.partId());
+        context.begin(event, target, part);
         try {
             boolean anyObservers = dispatcher.traverse(context, Widget::deliverNavigation);
             if (anyObservers) dispatcher.observe(context, Widget::deliverNavigationObserved);
@@ -261,52 +271,84 @@ final class KeyAndNavRouter {
             context.end();
         }
         if (!event.isPressedOrRepeat()) {
-            return switch (event.action()) {
-                case CONFIRM -> focus != null && keyEvent(new KeyEvent(KeyAction.UP, PhysicalKey.ENTER,
-                        LogicalKey.named(PhysicalKey.ENTER), null, false, null, 0, event.timestampNanos()), true);
-                case CANCEL -> focus != null && keyEvent(new KeyEvent(KeyAction.UP, PhysicalKey.ESCAPE,
-                        LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, event.timestampNanos()), true);
-                default -> false;
-            };
+            return synthesizeRelease(focus, group, event);
         }
-        manager.validateFocus();
-        focus = manager.currentFocus();
-        if (manager.isEditing()) {
+        if (group == null) {
+            manager.validateFocus();
+            focus = manager.currentFocus();
+        } else {
+            manager.validateGroupCursors(frame);
+            focus = manager.groupTarget(group);
+        }
+        boolean editing = group == null ? manager.isEditing() : manager.isGroupEditing(group);
+        if (editing) {
             @Nullable var editable = focus == null ? null : focus.widget().resolvedFocusEditable();
             if (focus != null && editable != null) {
-                return applyEditAction(editable, focus.partId(), event, manager::exitEditMode);
+                return applyEditAction(editable, focus.partId(), event,
+                        group == null ? manager::exitEditMode : () -> manager.exitGroupEditMode(group));
             }
-            manager.exitEditMode();
+            if (group == null) manager.exitEditMode();
+            else manager.exitGroupEditMode(group);
         }
         return switch (event.action()) {
-            case STEP_NEXT -> {
-                boolean moved = false;
-                for (int i = 0; i < event.stepCount(); i++) {
-                    if (manager.moveFocusNext(FocusOrigin.ENCODER)) moved = true;
-                    else break;
-                }
-                yield moved;
+            case STEP_NEXT -> stepFocus(manager, group, event.stepCount(), true);
+            case STEP_PREV -> stepFocus(manager, group, event.stepCount(), false);
+            case UP, DOWN, LEFT, RIGHT -> {
+                var dir = FocusDirection.valueOf(event.action().name());
+                yield group == null
+                        ? manager.moveFocusDirection(dir, FocusOrigin.GAMEPAD)
+                        : manager.moveGroupFocusDirection(group, dir, FocusOrigin.GAMEPAD);
             }
-            case STEP_PREV -> {
-                boolean moved = false;
-                for (int i = 0; i < event.stepCount(); i++) {
-                    if (manager.moveFocusPrevious(FocusOrigin.ENCODER)) moved = true;
-                    else break;
-                }
-                yield moved;
-            }
-            case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
             case CONFIRM -> {
-                if (focus == null) yield manager.moveFocusNext(FocusOrigin.GAMEPAD);
+                if (focus == null) {
+                    yield group == null
+                            ? manager.moveFocusNext(FocusOrigin.GAMEPAD)
+                            : manager.moveGroupFocusNext(group, FocusOrigin.GAMEPAD);
+                }
+                if (group != null && promoteTextInput && focus.widget() instanceof TextInputClient) {
+                    yield manager.requestFocus(focus, FocusOrigin.GAMEPAD);
+                }
                 @Nullable var editable = focus.widget().resolvedFocusEditable();
                 if (editable != null && shouldEnterEditMode(editable, focus.partId(), event)) {
-                    yield manager.enterEditMode();
+                    yield group == null ? manager.enterEditMode() : manager.enterGroupEditMode(group);
                 }
-                yield activate(PhysicalKey.ENTER, event);
+                yield group == null
+                        ? activate(PhysicalKey.ENTER, event)
+                        : activateTarget(focus, PhysicalKey.ENTER, event);
             }
-            case CANCEL -> activate(PhysicalKey.ESCAPE, event);
+            case CANCEL -> group == null
+                    ? activate(PhysicalKey.ESCAPE, event)
+                    : focus != null && activateTarget(focus, PhysicalKey.ESCAPE, event);
             default -> false;
         };
+    }
+
+    /// Synthesizes matching key-up events when a navigation confirm/cancel button is released.
+    private boolean synthesizeRelease(@Nullable FocusTarget focus, @Nullable NavigationGroupId group,
+                                      UINavigationEvent event) {
+        if (focus == null) return false;
+        @Nullable PhysicalKey key = switch (event.action()) {
+            case CONFIRM -> PhysicalKey.ENTER;
+            case CANCEL -> PhysicalKey.ESCAPE;
+            default -> null;
+        };
+        if (key == null) return false;
+        var up = new KeyEvent(KeyAction.UP, key, LogicalKey.named(key), null, false, null, 0, event.timestampNanos());
+        return group == null ? keyEvent(up, true) : deliverSyntheticKey(focus, up);
+    }
+
+    /// Steps primary or group focus forward or backward by {@code steps}.
+    private static boolean stepFocus(FocusManager manager, @Nullable NavigationGroupId group,
+                                     int steps, boolean forward) {
+        boolean moved = false;
+        for (int i = 0; i < steps; i++) {
+            boolean ok = group == null
+                    ? (forward ? manager.moveFocusNext(FocusOrigin.ENCODER) : manager.moveFocusPrevious(FocusOrigin.ENCODER))
+                    : (forward ? manager.moveGroupFocusNext(group, FocusOrigin.ENCODER) : manager.moveGroupFocusPrevious(group, FocusOrigin.ENCODER));
+            if (ok) moved = true;
+            else break;
+        }
+        return moved;
     }
 
     /// Returns whether {@code CONFIRM} from {@code event} should enter edit mode rather than activate directly.
@@ -328,79 +370,6 @@ final class KeyAndNavRouter {
             case STEP_NEXT -> editable.handleEditStep(part, steps);
             case STEP_PREV -> editable.handleEditStep(part, -steps);
             case CONFIRM, CANCEL -> exit.getAsBoolean();
-            default -> false;
-        };
-    }
-
-    /// Routes a navigation intent strictly inside {@code group} without disturbing primary keyboard/IME focus.
-    private boolean groupNavigation(UINavigationEvent event, NavigationGroupId group,
-                                    HitTestSnapshot frame, FocusManager manager, boolean promoteTextInput) {
-        manager.validateGroupCursors(frame);
-        @Nullable FocusTarget focus = manager.groupTarget(group);
-        @Nullable Widget target = focus != null ? focus.widget() : manager.findGroupRoot(frame, group);
-        @Nullable PartId part = focus == null ? null : focus.partId();
-        if (target == null || FocusManager.isInert(target)
-                || frame.isBlocked(target, part, dispatcher.currentActivePose())) {
-            return false;
-        }
-        var context = new RoutedEventContext<UINavigationEvent>();
-        context.begin(event, target, part);
-        try {
-            boolean anyObservers = dispatcher.traverse(context, Widget::deliverNavigation);
-            if (anyObservers) dispatcher.observe(context, Widget::deliverNavigationObserved);
-            if (context.isDefaultPrevented()) return true;
-        } finally {
-            context.end();
-        }
-        if (!event.isPressedOrRepeat()) {
-            return switch (event.action()) {
-                case CONFIRM -> focus != null && deliverSyntheticKey(focus, new KeyEvent(KeyAction.UP,
-                        PhysicalKey.ENTER, LogicalKey.named(PhysicalKey.ENTER), null, false, null, 0, event.timestampNanos()));
-                case CANCEL -> focus != null && deliverSyntheticKey(focus, new KeyEvent(KeyAction.UP,
-                        PhysicalKey.ESCAPE, LogicalKey.named(PhysicalKey.ESCAPE), null, false, null, 0, event.timestampNanos()));
-                default -> false;
-            };
-        }
-        manager.validateGroupCursors(frame);
-        focus = manager.groupTarget(group);
-        if (manager.isGroupEditing(group)) {
-            @Nullable var editable = focus == null ? null : focus.widget().resolvedFocusEditable();
-            if (focus != null && editable != null) {
-                return applyEditAction(editable, focus.partId(), event, () -> manager.exitGroupEditMode(group));
-            }
-            manager.exitGroupEditMode(group);
-        }
-        return switch (event.action()) {
-            case STEP_NEXT -> {
-                boolean moved = false;
-                for (int i = 0; i < event.stepCount(); i++) {
-                    if (manager.moveGroupFocusNext(group, FocusOrigin.ENCODER)) moved = true;
-                    else break;
-                }
-                yield moved;
-            }
-            case STEP_PREV -> {
-                boolean moved = false;
-                for (int i = 0; i < event.stepCount(); i++) {
-                    if (manager.moveGroupFocusPrevious(group, FocusOrigin.ENCODER)) moved = true;
-                    else break;
-                }
-                yield moved;
-            }
-            case UP, DOWN, LEFT, RIGHT -> manager.moveGroupFocusDirection(
-                    group, FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
-            case CONFIRM -> {
-                if (focus == null) yield manager.moveGroupFocusNext(group, FocusOrigin.GAMEPAD);
-                if (promoteTextInput && focus.widget() instanceof TextInputClient) {
-                    yield manager.requestFocus(focus, FocusOrigin.GAMEPAD);
-                }
-                @Nullable var editable = focus.widget().resolvedFocusEditable();
-                if (editable != null && shouldEnterEditMode(editable, focus.partId(), event)) {
-                    yield manager.enterGroupEditMode(group);
-                }
-                yield activateTarget(focus, PhysicalKey.ENTER, event);
-            }
-            case CANCEL -> focus != null && activateTarget(focus, PhysicalKey.ESCAPE, event);
             default -> false;
         };
     }

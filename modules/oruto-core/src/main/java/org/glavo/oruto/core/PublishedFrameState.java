@@ -111,16 +111,7 @@ final class PublishedFrameState {
                         TopLevelOverlayPainters.combine(
                                 drag.overlayPainter(),
                                 adorners.overlayPainter(geometry, pose)));
-                if (topOverlay != null) {
-                    var overlayList = DisplayList.record(topOverlay);
-                    if (!overlayList.isEmpty()) {
-                        var wrapped = new GroupNode(Long.MAX_VALUE - 1, List.of(candidate.root(),
-                                new DisplayListNode(Long.MAX_VALUE, new Point(0, 0), overlayList)));
-                        candidate = Scene.of(candidate.commitVersion(), candidate.viewportSize(),
-                                candidate.scaleFactor(), candidate.backgroundColor(), wrapped,
-                                candidate.compositionTracks());
-                    }
-                }
+                candidate = SceneProjector.wrapTopOverlay(candidate, topOverlay);
                 stagedScene = candidate;
                 stagedHits = geometry;
                 break;

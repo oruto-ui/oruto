@@ -367,7 +367,7 @@ public final class LayoutEngine {
         if (!e.dirty && input.equals(e.input) && baseline == e.baseline && scale == e.scale
                 && Objects.equals(node.fixedSize(), e.fixed)) return e.metrics;
         lastMeasuredNodes++;
-        textOnly &= node instanceof TextWidget;
+        textOnly &= node.isTextOnlyLayoutLeaf();
         e.measured = pass;
         @Nullable Size fixed = node.fixedSize();
         var constraints = fixed == null ? input : BoxConstraints.tight(input.constrain(fixed));

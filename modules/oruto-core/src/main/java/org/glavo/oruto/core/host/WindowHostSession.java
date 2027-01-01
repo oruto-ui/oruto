@@ -588,7 +588,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             popups.getLast().deliverKeyEvent(event);
             return;
         }
-        var physical = SessionIMECoordinator.physicalKey(event);
+        var physical = KeyCodeMapper.physicalKey(event);
         @Nullable var logical = event.logicalCharacter() != null && !event.logicalCharacter().isEmpty()
                 ? LogicalKey.of(event.logicalCharacter())
                 : (physical != PhysicalKey.UNKNOWN ? LogicalKey.named(physical) : null);

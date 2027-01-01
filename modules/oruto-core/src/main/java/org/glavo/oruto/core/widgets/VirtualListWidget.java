@@ -47,6 +47,7 @@ import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.scroll.VariableExtentIndex;
+import org.glavo.oruto.core.semantics.VirtualSemanticsHost;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -54,7 +55,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// A vertical list of variable-height, keyed rows. Each source value must be an immutable snapshot.
 /// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
 @NotNullByDefault
-public final class VirtualListWidget<T> extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+public final class VirtualListWidget<T> extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant, VirtualFocusHost, VirtualSemanticsHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
     /// Only the residual offset relative to the floating origin affects placed rows.
     @Override public double scrollTranslationY() { return localScrollOffset() + driver.overscrollY(); }
 

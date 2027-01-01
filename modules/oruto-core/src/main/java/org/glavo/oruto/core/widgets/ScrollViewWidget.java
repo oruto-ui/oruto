@@ -33,6 +33,14 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// A two-axis viewport. Scroll offsets are absolute logical content coordinates, without clamping.
 @NotNullByDefault
 public final class ScrollViewWidget extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+    /// Allows a single moved child inside this scroll viewport.
+    @Override
+    public void validateMovedChild(Widget child) {
+        if (!children().isEmpty()) {
+            throw new IllegalArgumentException("Only one scroll child is supported");
+        }
+    }
+
     /// Deferred deduplicated scroll-geometry observers attached on mount.
     private final java.util.List<Runnable> geometrySubscriptions = new java.util.ArrayList<>();
 

@@ -204,7 +204,7 @@ public final class SemanticsBus implements AutoCloseable {
         runtime.checkThread();
         if (current == null) return null;
         @Nullable var target = current.targets.get(listId);
-        if (target == null || !(target.widget() instanceof VirtualListWidget<?> list)) return null;
+        if (target == null || !(target.widget() instanceof VirtualSemanticsHost list)) return null;
         @Nullable Widget row = list.realizedItem(index);
         return row == null ? null : node(row, null);
     }
@@ -259,7 +259,7 @@ public final class SemanticsBus implements AutoCloseable {
         }
         boolean success = switch (request.action()) {
             case FOCUS -> runtime.focusManager().requestFocus(new FocusTarget(widget, node.partId()), FocusOrigin.ACCESSIBILITY);
-            case REALIZE_ITEM -> widget instanceof VirtualListWidget<?> list && request.argument() instanceof Integer index
+            case REALIZE_ITEM -> widget instanceof VirtualSemanticsHost list && request.argument() instanceof Integer index
                     && list.realizeItem(index);
             case SCROLL_INTO_VIEW -> reveal(hits, widget, node.bounds());
             default -> widget instanceof Control<?, ?> control

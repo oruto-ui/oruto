@@ -27,7 +27,6 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -374,8 +373,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
                                                        TextLayoutConstraints limits) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
-            if (!environment().containsLocal(TextWidget.FONTS)) return null;
-            chain = environment().get(TextWidget.FONTS);
+            if (!environment().containsLocal(Environment.FONTS)) return null;
+            chain = environment().get(Environment.FONTS);
         }
         var style = TextStyle.builder(chain, fontSize)
                 .lineHeightMultiplier(lineHeightMultiplier)

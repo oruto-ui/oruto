@@ -30,6 +30,14 @@ public class ContainerWidget extends Widget {
         return applyChildren(List.copyOf(next));
     }
 
+    /// Validates whether {@code child} may be reparented into this container via {@code MovableContent}.
+    /// Subclasses with single-child or virtualization constraints override this hook.
+    public void validateMovedChild(Widget child) {
+        if (isViewportClipBoundary()) {
+            throw new IllegalArgumentException("Cannot move content into a virtualized viewport");
+        }
+    }
+
     /// Applies validated materialized children immediately before mount or queues replacement.
     private ContainerWidget applyChildren(List<Widget> next) {
         replaceChildren(next);

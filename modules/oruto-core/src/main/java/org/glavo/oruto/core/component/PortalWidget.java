@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -130,7 +129,7 @@ public final class PortalWidget extends ContainerWidget {
         boolean projected = currentTarget != null && carrier != null && carrier.parent == currentTarget;
         boolean show = portalActive && (projected || wantsInline() || missingPolicy == PortalMissingTargetPolicy.INLINE);
         ActivityMode before = contentActivity.mode();
-        CoreInternalAccess.setActivityVisible(contentActivity, show);
+        ((ActivityModeHost) contentActivity).setActivityVisible(show);
         if (currentTarget != null && before != contentActivity.mode()) {
             currentTarget.onProjectedChanged();
         }
