@@ -1,8 +1,8 @@
 package org.glavo.oruto.core.semantics;
 
 import org.glavo.oruto.scene.composition.EvaluatedPose;
-import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountId;
@@ -11,9 +11,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.focus.FocusTarget;
-import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestSnapshot;
-import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.VirtualListWidget;
 import java.util.ArrayList;
 import java.util.List;
@@ -261,24 +259,14 @@ public final class SemanticsBus implements AutoCloseable {
             case FOCUS -> runtime.focusManager().requestFocus(new FocusTarget(widget, node.partId()), FocusOrigin.ACCESSIBILITY);
             case REALIZE_ITEM -> widget instanceof VirtualSemanticsHost list && request.argument() instanceof Integer index
                     && list.realizeItem(index);
-            case SCROLL_INTO_VIEW -> reveal(hits, widget, node.bounds());
+            case SCROLL_INTO_VIEW -> {
+                widget.bringIntoView();
+                yield true;
+            }
             default -> widget instanceof Control<?, ?> control
                     && control.performAction(node.partId(), request.action(), request.argument());
         };
         return success ? ActionDispatchStatus.EXECUTED : ActionDispatchStatus.UNSUPPORTED_ACTION;
-    }
-
-    /// Reveals the target's leading edge when it lies outside the nearest viewport.
-    private static boolean reveal(HitTestSnapshot hits, Widget widget, Rect bounds) {
-        @Nullable Widget parent = SemanticProjection.viewport(widget);
-        if (parent == null) return false;
-        @Nullable HitTestEntry entry = hits.entry(parent, null);
-        if (entry == null) return false;
-        var box = entry.worldBounds();
-        float dx = bounds.x() < box.x() ? bounds.x() - box.x() : Math.max(0, bounds.maxX() - box.maxX());
-        float dy = bounds.y() < box.y() ? bounds.y() - box.y() : Math.max(0, bounds.maxY() - box.maxY());
-        if (parent instanceof ScrollableViewport viewport) viewport.scrollByClamped(dx, dy);
-        return true;
     }
 
     /// Releases all subscriptions, mounts and command callbacks.

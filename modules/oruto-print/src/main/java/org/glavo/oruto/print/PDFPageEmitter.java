@@ -341,6 +341,16 @@ final class PDFPageEmitter implements DisplayListSink {
         currentBlendMode = pdfBlend;
     }
 
+    /// Saves state and activates a PDF 1.7 blend mode name directly (used by COLRv1 layers).
+    void pushBlendLayer(String pdfBlend) {
+        save();
+        if (!pdfBlend.equals(currentBlendMode)) {
+            String gs = shared.extGState(currentAlpha, currentAlpha, pdfBlend, pageExtGStates);
+            out.append('/').append(gs).append(" gs\n");
+        }
+        currentBlendMode = pdfBlend;
+    }
+
     @Override
     public void popLayer() {
         restore();

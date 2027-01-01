@@ -142,14 +142,21 @@ final class PDFColorGlyphEmitter {
 
     /// Emits a native PDF axial (`/ShadingType 2`) or radial (`/ShadingType 3`) gradient inside the active clip.
     void emitGradientShading(Brush brush) {
+        if (brush instanceof LinearGradient lg) {
+            emitShading(lg.stops(), lg.interpolation(), lg.spread(), false,
+                    lg.start().x(), lg.start().y(), 0f, lg.end().x(), lg.end().y(), 0f);
+        } else {
+            var rg = (RadialGradient) brush;
+            emitShading(rg.stops(), rg.interpolation(), rg.spread(), true,
+                    rg.center().x(), rg.center().y(), 0f, rg.center().x(), rg.center().y(), rg.radius());
+        }
+    }
+
+    /// Emits a native PDF axial (`/ShadingType 2`) or two-circle radial (`/ShadingType 3`) shading inside the active clip.
+    private void emitShading(List<ColorStop> stops, GradientInterpolation interp, GradientSpread spread,
+                             boolean radial, float x0, float y0, float r0, float x1, float y1, float r1) {
         var out = emitter.content();
         var shared = emitter.shared();
-        List<ColorStop> stops = brush instanceof LinearGradient lg ? lg.stops() : ((RadialGradient) brush).stops();
-        GradientInterpolation interp = brush instanceof LinearGradient lg
-                ? lg.interpolation() : ((RadialGradient) brush).interpolation();
-        GradientSpread spread = brush instanceof LinearGradient lg
-                ? lg.spread() : ((RadialGradient) brush).spread();
-
         List<ColorStop> expanded = expandStops(stops, interp);
         float minAlpha = 1f, maxAlpha = 0f;
         for (var s : expanded) {
@@ -177,18 +184,16 @@ final class PDFColorGlyphEmitter {
                     : "/DeviceRGB";
             boolean extend = spread == GradientSpread.CLAMP;
             String dict;
-            if (brush instanceof LinearGradient lg) {
+            if (!radial) {
                 dict = "<< /ShadingType 2 /ColorSpace " + colorSpaceToken + " /Coords ["
-                        + PDFObjectWriter.num(lg.start().x()) + " " + PDFObjectWriter.num(lg.start().y()) + " "
-                        + PDFObjectWriter.num(lg.end().x()) + " " + PDFObjectWriter.num(lg.end().y()) + "]"
+                        + PDFObjectWriter.num(x0) + " " + PDFObjectWriter.num(y0) + " "
+                        + PDFObjectWriter.num(x1) + " " + PDFObjectWriter.num(y1) + "]"
                         + " /Function " + PDFObjectWriter.ref(funcId)
                         + " /Extend [" + extend + " " + extend + "] >>";
             } else {
-                var rg = (RadialGradient) brush;
                 dict = "<< /ShadingType 3 /ColorSpace " + colorSpaceToken + " /Coords ["
-                        + PDFObjectWriter.num(rg.center().x()) + " " + PDFObjectWriter.num(rg.center().y()) + " 0 "
-                        + PDFObjectWriter.num(rg.center().x()) + " " + PDFObjectWriter.num(rg.center().y()) + " "
-                        + PDFObjectWriter.num(rg.radius()) + "]"
+                        + PDFObjectWriter.num(x0) + " " + PDFObjectWriter.num(y0) + " " + PDFObjectWriter.num(Math.max(0f, r0)) + " "
+                        + PDFObjectWriter.num(x1) + " " + PDFObjectWriter.num(y1) + " " + PDFObjectWriter.num(Math.max(0f, r1)) + "]"
                         + " /Function " + PDFObjectWriter.ref(funcId)
                         + " /Extend [" + extend + " " + extend + "] >>";
             }
@@ -403,7 +408,7 @@ final class PDFColorGlyphEmitter {
 
         @Override
         public void pushLayer(COLRCompositeMode mode) {
-            emitter.save();
+            emitter.pushBlendLayer(mapCompositeMode(mode));
         }
 
         @Override
@@ -424,8 +429,24 @@ final class PDFColorGlyphEmitter {
             var stops = toStops(line);
             var b = clipBounds.peek();
             if (b == null) return;
-            emitter.fillRect(b.x(), b.y(), b.width(), b.height(), new LinearGradient(p0, p1, stops,
-                    mapExtend(extend), GradientInterpolation.SRGB));
+            // Per OpenType COLRv1, p2 defines the rotation line perpendicular to the color axis.
+            // Project (p1 - p0) onto the normal of (p2 - p0) to preserve shear/rotation in PDF /ShadingType 2.
+            float rx = p2.x() - p0.x(), ry = p2.y() - p0.y();
+            float nx = -ry, ny = rx;
+            float lenSq = nx * nx + ny * ny;
+            float endX = p1.x(), endY = p1.y();
+            if (lenSq > 1e-6f) {
+                float dot = ((p1.x() - p0.x()) * nx + (p1.y() - p0.y()) * ny) / lenSq;
+                endX = p0.x() + dot * nx;
+                endY = p0.y() + dot * ny;
+            }
+            emitter.save();
+            emitter.content().append(PDFObjectWriter.num(b.x())).append(' ').append(PDFObjectWriter.num(b.y())).append(' ')
+                    .append(PDFObjectWriter.num(b.width())).append(' ').append(PDFObjectWriter.num(b.height()))
+                    .append(" re W n\n");
+            emitShading(stops, GradientInterpolation.SRGB, mapExtend(extend), false,
+                    p0.x(), p0.y(), 0f, endX, endY, 0f);
+            emitter.restore();
         }
 
         @Override
@@ -435,8 +456,35 @@ final class PDFColorGlyphEmitter {
             var stops = toStops(line);
             var b = clipBounds.peek();
             if (b == null) return;
-            emitter.fillRect(b.x(), b.y(), b.width(), b.height(), new RadialGradient(c1, Math.max(0f, r1), stops,
-                    mapExtend(extend), GradientInterpolation.SRGB));
+            emitter.save();
+            emitter.content().append(PDFObjectWriter.num(b.x())).append(' ').append(PDFObjectWriter.num(b.y())).append(' ')
+                    .append(PDFObjectWriter.num(b.width())).append(' ').append(PDFObjectWriter.num(b.height()))
+                    .append(" re W n\n");
+            emitShading(stops, GradientInterpolation.SRGB, mapExtend(extend), true,
+                    c0.x(), c0.y(), Math.max(0f, r0), c1.x(), c1.y(), Math.max(0f, r1));
+            emitter.restore();
+        }
+
+        /// Maps OpenType COLRv1 composite modes onto PDF 1.7 standard blend mode names.
+        private static String mapCompositeMode(COLRCompositeMode mode) {
+            return switch (mode) {
+                case MULTIPLY -> "Multiply";
+                case SCREEN -> "Screen";
+                case OVERLAY -> "Overlay";
+                case DARKEN -> "Darken";
+                case LIGHTEN -> "Lighten";
+                case COLOR_DODGE -> "ColorDodge";
+                case COLOR_BURN -> "ColorBurn";
+                case HARD_LIGHT -> "HardLight";
+                case SOFT_LIGHT -> "SoftLight";
+                case DIFFERENCE -> "Difference";
+                case EXCLUSION -> "Exclusion";
+                case HSL_HUE -> "Hue";
+                case HSL_SATURATION -> "Saturation";
+                case HSL_COLOR -> "Color";
+                case HSL_LUMINOSITY -> "Luminosity";
+                default -> "Normal";
+            };
         }
 
         @Override

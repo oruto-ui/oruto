@@ -13,11 +13,13 @@ import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionRepeat;
 import org.glavo.oruto.scene.composition.CompositionSpring;
 import org.glavo.oruto.scene.composition.ScalarMotion;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -199,12 +201,26 @@ public final class StyleResolver implements AutoCloseable {
     /// Monotonic sample time of the latest resolution, unaffected by UI time scaling.
     private long compositionTimeNanos;
 
-    /// Whether descendants may see different inherited samples.
-    private boolean inheritedChanged;
+    /// Inherited keys whose resolved target or presentation changed in the latest resolution.
+    private @Nullable Set<StyleKey<?>> changedInherited;
+
+    /// Whether this resolver has completed at least one resolution (survives {@link #replace}).
+    private boolean everResolved;
 
     /// Reports changed inherited targets or presentations in the latest resolution.
     public boolean inheritedChanged() {
-        return inheritedChanged;
+        return changedInherited != null && !changedInherited.isEmpty();
+    }
+
+    /// Reports whether the specified inherited key changed during the latest resolution.
+    public boolean inheritedChanged(StyleKey<?> key) {
+        return changedInherited != null && changedInherited.contains(key);
+    }
+
+    /// Records an inherited key whose effective value changed for descendants.
+    private void markInheritedChanged(StyleKey<?> key) {
+        if (changedInherited == null) changedInherited = new HashSet<>();
+        changedInherited.add(key);
     }
 
     /// Part identity, absent on the owning widget resolver.
@@ -411,10 +427,13 @@ public final class StyleResolver implements AutoCloseable {
                               @Nullable AnimationTransaction commitTx, TransactionPolicy policy, boolean reduced) {
         if (closed || owner.isDisposed()) throw new IllegalStateException("Detached style resolver");
         int mask = 0;
-        boolean firstResolution = environment == null;
-        boolean inheritedDelta = false;
+        boolean firstResolution = !everResolved;
+        everResolved = true;
+        if (part == null) changedInherited = null;
+        @Nullable StyleResolver oldParent = this.parent;
+        boolean parentChanged = oldParent != parent;
         boolean changed = environment != env && !Objects.equals(environment, env);
-        if (this.parent != parent || changed || states != pseudoStateMask) {
+        if (parentChanged || changed || states != pseudoStateMask) {
             this.parent = parent;
             environment = env;
             states = pseudoStateMask;
@@ -425,15 +444,8 @@ public final class StyleResolver implements AutoCloseable {
                 if (part == null) mask |= reconcileParts();
             }
         }
-        // Cache inherited layout and ink inputs once per node, including intermediate wrappers.
-        if (parent != null) {
-            slot(StyleKey.FONT_SIZE);
-            slot(StyleKey.FONT_WEIGHT);
-            slot(StyleKey.FOREGROUND);
-            for (var key : parent.slots.keySet()) {
-                if (key.inherited()) slot(key);
-            }
-        }
+        // Inherited properties without local declarations or transitions resolve lazily through parent,
+        // avoiding eager Slot/StyleTrack allocations on pure layout containers.
         for (var slot : slots.values()) slot.evaluate(this);
         animating = false;
         for (var entries = slots.values().iterator(); entries.hasNext();) {
@@ -444,9 +456,9 @@ public final class StyleResolver implements AutoCloseable {
             var sample = slot.track.presented;
             mask |= slot.present(this, frameTimeNanos, reduced, commitTx, policy);
             if (!slot.track.active() && slot.offloadedMotion == null) slot.implicit = null;
-            if (slot.key.inherited() && (firstResolution && slot.winner != null
+            if (part == null && slot.key.inherited() && (firstResolution && slot.winner != null
                     || !Objects.equals(target, slot.track.target) || !Objects.equals(sample, slot.track.presented))) {
-                inheritedDelta = true;
+                markInheritedChanged(slot.key);
             }
             if (part != null && present != (slot.winner != null || slot.track.active())) mask |= DirtyDomain.PAINT.mask();
             animating |= slot.track.active();
@@ -454,7 +466,49 @@ public final class StyleResolver implements AutoCloseable {
                 entries.remove();
             }
         }
-        if (part == null) inheritedChanged = inheritedDelta;
+        if (part == null) {
+            if (parent != null && parent.changedInherited != null) {
+                for (var key : parent.changedInherited) {
+                    if (!slots.containsKey(key)) {
+                        markInheritedChanged(key);
+                        mask |= key.domain().mask();
+                    }
+                }
+            }
+            if (parentChanged && oldParent != null) {
+                mask |= propagateReparentedInherited(oldParent, parent);
+            }
+        }
+        return mask;
+    }
+
+    /// Detects inherited key changes when a node moves between parents without materializing slots.
+    private int propagateReparentedInherited(StyleResolver oldParent, @Nullable StyleResolver newParent) {
+        int mask = 0;
+        for (@Nullable var ancestor = oldParent; ancestor != null; ancestor = ancestor.parent) {
+            for (var key : ancestor.slots.keySet()) {
+                if (!key.inherited() || slots.containsKey(key)) continue;
+                if (changedInherited != null && changedInherited.contains(key)) continue;
+                var before = oldParent.sample(key, true);
+                var after = newParent == null ? key.defaultValue() : newParent.sample(key, true);
+                if (!Objects.equals(before, after)) {
+                    markInheritedChanged(key);
+                    mask |= key.domain().mask();
+                }
+            }
+        }
+        for (@Nullable var ancestor = newParent; ancestor != null; ancestor = ancestor.parent) {
+            for (var key : ancestor.slots.keySet()) {
+                if (!key.inherited() || slots.containsKey(key)) continue;
+                if (changedInherited != null && changedInherited.contains(key)) continue;
+                var before = oldParent.sample(key, true);
+                var after = newParent.sample(key, true);
+                if (!Objects.equals(before, after)) {
+                    markInheritedChanged(key);
+                    mask |= key.domain().mask();
+                }
+            }
+        }
         return mask;
     }
 
@@ -518,6 +572,12 @@ public final class StyleResolver implements AutoCloseable {
                 entries.put(slot.key, new StyleInspection(slot.key, StyleOrigin.INHERITED,
                         winner != null && winner.dynamic(), slot.track.active() || local != null && local.animating(),
                         target(slot.key), presented(slot.key)));
+            }
+        }
+        if (part == null && parent != null) {
+            for (var core : List.of(StyleKey.FONT_SIZE, StyleKey.FONT_WEIGHT, StyleKey.FOREGROUND)) {
+                entries.computeIfAbsent(core, key -> new StyleInspection(key, StyleOrigin.DEFAULT,
+                        false, false, key.defaultValue(), key.defaultValue()));
             }
         }
         return List.copyOf(entries.values());
@@ -585,6 +645,7 @@ public final class StyleResolver implements AutoCloseable {
         closeParts();
         for (var slot : slots.values()) slot.detach();
         slots.clear();
+        changedInherited = null;
         animating = false;
         parent = null;
     }

@@ -347,11 +347,9 @@ public final class HitTestSnapshot {
             }
             if (isBoundary) {
                 for (var item : childBucket) {
-                    if (targetScopes != null) {
+                    if (targetScopes != null && hasAnyScope(item.scopes())) {
                         while (targetScopes.size() < targetOut.size()) targetScopes.add(null);
-                        if (item.scopes() != null) {
-                            targetScopes.addAll(item.scopes());
-                        }
+                        targetScopes.addAll(Objects.requireNonNull(item.scopes()));
                         while (targetScopes.size() < targetOut.size() + item.entries().size()) targetScopes.add(null);
                     }
                     targetOut.addAll(item.entries());
@@ -369,6 +367,15 @@ public final class HitTestSnapshot {
             parentBucket.add(new ExtractedEntries(extractRank, targetOut, targetScopes));
             extractedFlag[0] = true;
         }
+    }
+
+    /// Returns true if {@code scopes} contains at least one non-null visual geometry entry.
+    private static boolean hasAnyScope(@Nullable List<@Nullable VisualGeometry> scopes) {
+        if (scopes == null || scopes.isEmpty()) return false;
+        for (int i = 0; i < scopes.size(); i++) {
+            if (scopes.get(i) != null) return true;
+        }
+        return false;
     }
 
     /// Materializes enclosing clip shapes onto {@code visual} when a branch first enters visual space.

@@ -198,7 +198,8 @@ final class StyleResolutionPass {
                 host.compositionTimeNanos, parent,
                 resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null,
                 transaction, policy, !node.animationsEnabled());
-        if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
+        if (ink != null && (!ink.equals(resolver.presented(StyleKey.FOREGROUND))
+                || resolver.inheritedChanged(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();
         }
         if (node instanceof BoxWidget && !node.children.isEmpty()) {

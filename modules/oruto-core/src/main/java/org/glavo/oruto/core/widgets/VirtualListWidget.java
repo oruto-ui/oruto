@@ -536,6 +536,7 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
             return;
         }
         var source = items.peek();
+        if (source == indexed) return;
         applyFullSnapshot(source, List.copyOf(source));
     }
 

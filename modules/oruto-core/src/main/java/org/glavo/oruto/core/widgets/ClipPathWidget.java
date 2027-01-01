@@ -33,6 +33,8 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
     private float cachedWidth = Float.NaN;
     private float cachedHeight = Float.NaN;
     private @Nullable Path cachedLocalPath;
+    /// Cached local-space clip matching {@code cachedLocalPath} and {@code fillRule}.
+    private @Nullable PathClip cachedLocalClip;
     /// Cached world-translated clip matching the last resolved bounds origin.
     private float cachedWorldX = Float.NaN;
     private float cachedWorldY = Float.NaN;
@@ -70,6 +72,7 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
         Objects.requireNonNull(value, "value");
         if (fillRule != value) {
             fillRule = value;
+            cachedLocalClip = null;
             cachedWorldClip = null;
             markHitGeometryDirty();
             markDirty(DirtyDomain.PAINT);
@@ -102,12 +105,13 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
         cachedWidth = Float.NaN;
         cachedHeight = Float.NaN;
         cachedLocalPath = null;
+        cachedLocalClip = null;
         cachedWorldX = Float.NaN;
         cachedWorldY = Float.NaN;
         cachedWorldClip = null;
     }
 
-    /// Resolves and caches the world-space {@link PathClip} for {@code worldBounds}.
+    /// Resolves and caches the local or world-space {@link PathClip} for {@code worldBounds}.
     @Override
     public @Nullable ClipShape resolveContentClip(Rect worldBounds, float scale) {
         if (worldBounds.isEmpty()) return null;
@@ -116,14 +120,20 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
             cachedLocalPath = Objects.requireNonNull(shapeBuilder.apply(new Rect(0f, 0f, w, h)), "shape");
             cachedWidth = w;
             cachedHeight = h;
+            cachedLocalClip = null;
             cachedWorldClip = null;
         }
         float x = worldBounds.x(), y = worldBounds.y();
+        // Keep a dedicated local slot so SceneProjector (origin 0,0) and HitTestSnapshot (world origin)
+        // never evict each other inside scroll viewports.
+        if (x == 0f && y == 0f) {
+            if (cachedLocalClip == null) {
+                cachedLocalClip = new PathClip(cachedLocalPath, fillRule);
+            }
+            return cachedLocalClip;
+        }
         if (cachedWorldClip == null || cachedWorldX != x || cachedWorldY != y) {
-            Path translated = (x == 0f && y == 0f)
-                    ? cachedLocalPath
-                    : cachedLocalPath.transformed(Affine.translate(x, y));
-            cachedWorldClip = new PathClip(translated, fillRule);
+            cachedWorldClip = new PathClip(cachedLocalPath.transformed(Affine.translate(x, y)), fillRule);
             cachedWorldX = x;
             cachedWorldY = y;
         }

@@ -370,17 +370,49 @@ public final class FontManager implements AutoCloseable {
         return entry.face().hasColorArtwork();
     }
 
-    /// Ranks width, slant and weight and continues past unreadable candidates.
+    /// Ranks width, slant and weight from catalog metadata before opening any face file.
     private void addFamily(String name, Request request, Map<FontResourceId, FontEntry> entries) {
         @Nullable var group = families.get(name);
         if (group == null) return;
         var sorted = new ArrayList<>(group);
-        sorted.sort(Comparator.comparingLong(c -> rank(c, request)));
+        sorted.sort(Comparator.comparingLong(c -> rankMetadata(c, request)));
+        @Nullable Loaded bestLoaded = null;
+        long bestRank = Long.MAX_VALUE;
         for (var candidate : sorted) {
+            long metaRank = rankMetadata(candidate, request);
+            boolean alreadyOpen = candidate.bundled != null
+                    || (candidate.location != null && parsed.containsKey(candidate.location));
+            // Only probe variable or already-opened candidates when a metadata winner is not an exact match.
+            if (bestLoaded != null && !candidate.variable && !alreadyOpen && metaRank >= bestRank) {
+                continue;
+            }
+            if (bestLoaded != null && bestRank == 0L) {
+                break;
+            }
             @Nullable var loaded = open(candidate);
             if (loaded == null) continue;
-            entries.computeIfAbsent(loaded.id, ignored -> instance(loaded, request));
-            break;
+            long actualRank = rankLoaded(loaded, candidate, request);
+            if (actualRank < bestRank) {
+                bestRank = actualRank;
+                bestLoaded = loaded;
+            }
+            // Stop immediately once an exact static match is opened (unless a variable tie-break exists ahead).
+            if (actualRank == 0L) break;
+            if (!candidate.variable && metaRank == 1L && bestRank == 1L) {
+                // Keep scanning only if a variable candidate could achieve an exact variable axis match.
+                boolean hasVariable = false;
+                for (var other : sorted) {
+                    if (other.variable && other != candidate) {
+                        hasVariable = true;
+                        break;
+                    }
+                }
+                if (!hasVariable) break;
+            }
+        }
+        if (bestLoaded != null) {
+            var chosen = bestLoaded;
+            entries.computeIfAbsent(chosen.id, ignored -> instance(chosen, request));
         }
     }
 
@@ -399,13 +431,17 @@ public final class FontManager implements AutoCloseable {
         return actual == FontSlant.NORMAL ? 2 : 1;
     }
 
-    /// Reads axes only for shortlisted family members.
-    private long rank(Candidate c, Request request) {
+    /// Ranks a candidate strictly from discovery metadata without opening or mapping its font file.
+    private static long rankMetadata(Candidate c, Request request) {
+        var slant = c.italic ? FontSlant.ITALIC : FontSlant.NORMAL;
+        return distance(request, 100f, slant, c.weight, false);
+    }
+
+    /// Refines rank using parsed face style and variation axes for an already-opened candidate.
+    private static long rankLoaded(Loaded loaded, Candidate c, Request request) {
         int weight = c.weight;
         var slant = c.italic ? FontSlant.ITALIC : FontSlant.NORMAL;
         boolean variableMatch = false;
-        @Nullable var loaded = open(c);
-        if (loaded == null) return Long.MAX_VALUE;
         var face = loaded.face;
         float width = width(face.style());
         if (face.style().oblique()) slant = FontSlant.OBLIQUE;

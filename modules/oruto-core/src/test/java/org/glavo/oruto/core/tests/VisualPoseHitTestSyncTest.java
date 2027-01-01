@@ -316,6 +316,18 @@ final class VisualPoseHitTestSyncTest {
         }
     }
 
+    /// Elevated untransformed overlays (dialogs, tooltips, popovers) must not disable the static hit-test path.
+    @Test void untransformedOverlayKeepsStaticHitTestPath() {
+        var content = BoxWidget.create().size(200, 120).hitTestPolicy(HitTestPolicy.OPAQUE);
+        var overlay = BoxWidget.create().size(120, 60).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+        var nested = BoxWidget.create().size(200, 120).child(overlay);
+        try (var ui = mount(nested, content)) {
+            var snapshot = hits(ui);
+            assertFalse(snapshot.hasVisualTransforms());
+            assertEquals(overlay, snapshot.entries().getLast().widget());
+        }
+    }
+
     /// The parent's clip moves with it but does not expand with its scaled child.
     @Test void clipInsideTransform() {
         var child = BoxWidget.create().hitTestPolicy(HitTestPolicy.OPAQUE);

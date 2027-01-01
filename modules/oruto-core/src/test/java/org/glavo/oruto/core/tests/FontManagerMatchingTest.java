@@ -261,6 +261,23 @@ final class FontManagerMatchingTest {
         Files.delete(file);
     }
 
+    /// Resolving one weight in a multi-weight static family must not open unrelated static faces.
+    @Test void singleWeightOpensOnlyMatchingStaticFace(@TempDir Path dir) throws IOException {
+        var light = Files.write(dir.resolve("light.ttf"), fixture(300, NORMAL, false));
+        var regular = Files.write(dir.resolve("regular.ttf"), fixture(400, NORMAL, false));
+        var bold = Files.write(dir.resolve("bold.ttf"), fixture(700, NORMAL, false));
+        var provider = new SystemFontCatalog(List.of(
+                new SystemFontDescriptor("Family", 300, false, false, light, 0, 0, 0, 0, false, false, false, List.of()),
+                new SystemFontDescriptor("Family", 400, false, false, regular, 0, 0, 0, 0, false, false, false, List.of()),
+                new SystemFontDescriptor("Family", 700, false, false, bold, 0, 0, 0, 0, false, false, false, List.of())),
+                Map.of());
+        try (var manager = new FontManager(provider)) {
+            var chosen = manager.resolveChain(List.of("Family"), 700, NORMAL, FontSynthesis.ALL, US).entries().getFirst();
+            assertEquals(700, chosen.face().style().weightClass());
+            assertEquals(1, manager.loadedFaceCount());
+        }
+    }
+
     /// Distinct characters discovered in a single face must remain one shaping run.
     @Test void discoveredDesignIsShared(@TempDir Path dir) throws IOException {
         var path = Files.write(dir.resolve("han.ttf"), fixture(700, NORMAL, false));
