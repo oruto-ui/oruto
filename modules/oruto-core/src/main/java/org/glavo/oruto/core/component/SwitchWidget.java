@@ -17,6 +17,8 @@ import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
+import org.glavo.oruto.core.saveable.SaveableStateHolder;
 import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.core.widgets.KeepAliveController;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -56,6 +58,7 @@ public final class SwitchWidget<K> extends Widget {
         this.builder = Objects.requireNonNull(builder);
         this.keepAlive = keepAlive;
         this.deferred = deferred;
+        this.cache.retentionPolicy = keepAlive ? BranchRetentionPolicy.KEEP_ALIVE : BranchRetentionPolicy.DISPOSE;
     }
 
     /// Creates an exhaustive selector.
@@ -86,6 +89,34 @@ public final class SwitchWidget<K> extends Widget {
     public SwitchWidget<K> keepAlive(boolean enabled) {
         checkBeforeMount();
         keepAlive = enabled;
+        if (!enabled) {
+            cache.retentionPolicy = BranchRetentionPolicy.DISPOSE;
+        } else if (cache.retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            cache.retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
+        return this;
+    }
+
+    /// Selects the retention tier for inactive branches ({@code DISPOSE}, {@code SAVEABLE}, or {@code KEEP_ALIVE}).
+    public SwitchWidget<K> retentionPolicy(BranchRetentionPolicy policy) {
+        checkBeforeMount();
+        Objects.requireNonNull(policy, "policy");
+        cache.retentionPolicy = policy;
+        keepAlive = policy != BranchRetentionPolicy.DISPOSE;
+        return this;
+    }
+
+    /// Controls whether evicted or uncached branches automatically snapshot and restore saveable state.
+    public SwitchWidget<K> saveEvictedState(boolean enabled) {
+        checkBeforeMount();
+        cache.saveEvictedStateOverride = enabled;
+        return this;
+    }
+
+    /// Installs an external {@link SaveableStateHolder} persisting snapshots across remounts of this switch.
+    public SwitchWidget<K> saveableStateHolder(@Nullable SaveableStateHolder<K> holder) {
+        checkBeforeMount();
+        cache.externalHolder = holder;
         return this;
     }
 
@@ -97,6 +128,9 @@ public final class SwitchWidget<K> extends Widget {
         }
         cache.maxCached = maxCached;
         this.keepAlive = true;
+        if (cache.retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            cache.retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
         return this;
     }
 
@@ -104,7 +138,11 @@ public final class SwitchWidget<K> extends Widget {
     public SwitchWidget<K> cacheIf(Predicate<? super K> predicate) {
         checkBeforeMount();
         cache.cacheIf = Objects.requireNonNull(predicate, "predicate");
+        cache.hasCustomCacheIf = true;
         this.keepAlive = true;
+        if (cache.retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            cache.retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
         return this;
     }
 
@@ -115,6 +153,9 @@ public final class SwitchWidget<K> extends Widget {
         retainedKeys = Objects.requireNonNull(keys, "keys");
         selectionAvailable = Objects.requireNonNull(available, "available");
         keepAlive = true;
+        if (cache.retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            cache.retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
         return this;
     }
 
@@ -222,6 +263,12 @@ public final class SwitchWidget<K> extends Widget {
             }
         }
         cache.select(next, builder);
+    }
+
+    /// Snapshots live branches into an external holder before child scopes unregister their providers.
+    @Override
+    void beforeDisposeChildren() {
+        cache.saveBeforeUnmount();
     }
 
     /// Releases selection and retained content on unmount.

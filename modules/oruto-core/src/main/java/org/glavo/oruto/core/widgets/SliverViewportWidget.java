@@ -11,6 +11,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -632,8 +633,36 @@ public final class SliverViewportWidget extends ContainerWidget
     }
 
     /// Attaches descriptors and tracks both composition and current source dependencies.
+    /// Optional key used to persist {@link SliverAnchor} in {@link Environment#SAVEABLE_STATE_REGISTRY}.
+    private @Nullable String saveableKey;
+
+    /// Configures an optional key for saving and restoring {@link SliverAnchor} across branch unmounts.
+    public SliverViewportWidget saveableKey(@Nullable String key) {
+        checkBeforeMount();
+        if (key != null && key.isEmpty()) throw new IllegalArgumentException("saveableKey must not be empty");
+        saveableKey = key;
+        return this;
+    }
+
     @Override protected void onMount() {
         direction = SliverScrollDirection.IDLE;
+        if (saveableKey != null) {
+            @Nullable var registry = environment().get(Environment.SAVEABLE_STATE_REGISTRY);
+            if (registry != null) {
+                var saver = org.glavo.oruto.core.saveable.StateSavers.sliverAnchor();
+                @Nullable var restored = registry.consumeRestored(saveableKey, saver.snapshotType());
+                if (restored != null && reading == null && seekSection == null) {
+                    reading = restored;
+                    seekInset = 0;
+                    requested = true;
+                    pinned = false;
+                }
+                registry.registerProvider(mountScope(), saveableKey, () -> {
+                    @Nullable SliverAnchor current = anchor();
+                    return current == null ? null : saver.save(current);
+                });
+            }
+        }
         position.mount(runtime(), initial -> {
             if (!requested) setOffset(initial);
         });

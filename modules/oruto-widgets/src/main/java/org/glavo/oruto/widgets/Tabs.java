@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.core.widgets.KeepAliveController;
@@ -33,6 +34,10 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
     private final @Nullable Boolean scrollable;
     /// Optional keep-alive panel hibernation toggle.
     private final @Nullable Boolean keepAlive;
+    /// Optional explicit retention tier for inactive tab panels.
+    private final @Nullable BranchRetentionPolicy retentionPolicy;
+    /// Optional explicit override controlling state saving for evicted or uncached tab panels.
+    private final @Nullable Boolean saveEvictedState;
     /// Optional maximum cached panel count for LRU eviction.
     private final @Nullable Integer maxCached;
     /// Optional predicate deciding whether a tab key may occupy the keep-alive cache.
@@ -56,6 +61,8 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
                  @Nullable Consumer<K> onChange, @Nullable Consumer<K> onClose,
                  @Nullable Runnable onAdd, @Nullable Boolean scrollable,
                  @Nullable Boolean keepAlive,
+                 @Nullable BranchRetentionPolicy retentionPolicy,
+                 @Nullable Boolean saveEvictedState,
                  @Nullable Integer maxCached,
                  @Nullable Predicate<? super K> cacheIf,
                  @Nullable KeepAliveController<K> cacheController,
@@ -72,6 +79,8 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
         this.onAdd = onAdd;
         this.scrollable = scrollable;
         this.keepAlive = keepAlive;
+        this.retentionPolicy = retentionPolicy;
+        this.saveEvictedState = saveEvictedState;
         this.maxCached = maxCached;
         this.cacheIf = cacheIf;
         this.cacheController = cacheController;
@@ -84,7 +93,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
     public static <K> Tabs<K> of(List<TabItem<K>> items, K initial) {
         return new Tabs<>(WidgetModifiers.EMPTY, List.copyOf(items), null,
                 Objects.requireNonNull(initial, "initial"), null, null, null, null, null,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled tabs spec.
@@ -92,7 +101,7 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
                                          Consumer<K> onChange) {
         return new Tabs<>(WidgetModifiers.EMPTY, List.copyOf(items), null, null,
                 Objects.requireNonNull(selected, "selected"), Objects.requireNonNull(onChange, "onChange"),
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled tabs spec whose tab list updates reactively.
@@ -100,44 +109,67 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
                                       Consumer<K> onChange) {
         return new Tabs<>(WidgetModifiers.EMPTY, List.of(), Objects.requireNonNull(items, "items"), null,
                 Objects.requireNonNull(selected, "selected"), Objects.requireNonNull(onChange, "onChange"),
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected Tabs<K> withModifiers(WidgetModifiers next) {
         return new Tabs<>(next, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, keepAlive, maxCached, cacheIf, cacheController, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy attaching a selection change listener.
     public Tabs<K> onChange(Consumer<K> listener) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, Objects.requireNonNull(listener, "listener"),
-                onClose, onAdd, scrollable, keepAlive, maxCached, cacheIf, cacheController,
-                onReorder, activationMode, barTestTag);
+                onClose, onAdd, scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf,
+                cacheController, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy attaching a tab close request handler.
     public Tabs<K> onClose(@Nullable Consumer<K> handler) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, handler, onAdd,
-                scrollable, keepAlive, maxCached, cacheIf, cacheController, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy attaching a new-tab action button.
     public Tabs<K> onAdd(@Nullable Runnable action) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, action,
-                scrollable, keepAlive, maxCached, cacheIf, cacheController, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy enabling or disabling natural-width scrolling on the tab bar.
     public Tabs<K> scrollable(boolean enabled) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                enabled, keepAlive, maxCached, cacheIf, cacheController, onReorder, activationMode, barTestTag);
+                enabled, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy configuring whether visited tab panels remain mounted and hibernated when inactive.
     public Tabs<K> keepAlive(boolean enabled) {
+        BranchRetentionPolicy nextPolicy = enabled
+                ? (retentionPolicy == BranchRetentionPolicy.SAVEABLE ? BranchRetentionPolicy.SAVEABLE : BranchRetentionPolicy.KEEP_ALIVE)
+                : BranchRetentionPolicy.DISPOSE;
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, enabled, maxCached, cacheIf, cacheController, onReorder, activationMode, barTestTag);
+                scrollable, enabled, nextPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
+    }
+
+    /// Returns a copy selecting the retention tier for inactive tab panels.
+    public Tabs<K> retentionPolicy(BranchRetentionPolicy policy) {
+        Objects.requireNonNull(policy, "policy");
+        return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
+                scrollable, policy != BranchRetentionPolicy.DISPOSE, policy, saveEvictedState, maxCached, cacheIf,
+                cacheController, onReorder, activationMode, barTestTag);
+    }
+
+    /// Returns a copy controlling whether evicted or uncached tab panels save and restore snapshots.
+    public Tabs<K> saveEvictedState(boolean enabled) {
+        return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
+                scrollable, keepAlive, retentionPolicy, enabled, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy limiting cached tab panels via LRU eviction and implicitly enabling keep-alive.
@@ -146,39 +178,43 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
             throw new IllegalArgumentException("maxCached must be >= 1, got " + maxCached);
         }
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, Boolean.TRUE, maxCached, cacheIf, cacheController, onReorder, activationMode, barTestTag);
+                scrollable, Boolean.TRUE, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy filtering which tab keys may occupy the keep-alive cache and implicitly enabling keep-alive.
     public Tabs<K> cacheIf(Predicate<? super K> predicate) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, Boolean.TRUE, maxCached, Objects.requireNonNull(predicate, "predicate"),
-                cacheController, onReorder, activationMode, barTestTag);
+                scrollable, Boolean.TRUE, retentionPolicy, saveEvictedState, maxCached,
+                Objects.requireNonNull(predicate, "predicate"), cacheController, onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy binding an optional {@link KeepAliveController} for imperative eviction and inspection.
     public Tabs<K> cacheController(@Nullable KeepAliveController<K> controller) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, keepAlive, maxCached, cacheIf, controller, onReorder, activationMode, barTestTag);
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, controller,
+                onReorder, activationMode, barTestTag);
     }
 
     /// Returns a copy enabling drag reordering with callback {@code (fromIndex, toIndex)}.
     public Tabs<K> onReorder(@Nullable BiConsumer<Integer, Integer> handler) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, keepAlive, maxCached, cacheIf, cacheController, handler, activationMode, barTestTag);
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                handler, activationMode, barTestTag);
     }
 
     /// Returns a copy configuring keyboard activation mode.
     public Tabs<K> activationMode(TabActivationMode mode) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, keepAlive, maxCached, cacheIf, cacheController,
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
                 onReorder, Objects.requireNonNull(mode, "mode"), barTestTag);
     }
 
     /// Returns a copy assigning an automation test tag directly to the tab bar.
     public Tabs<K> barTestTag(@Nullable String tag) {
         return new Tabs<>(modifiers, items, dynamicItems, initial, selected, onChange, onClose, onAdd,
-                scrollable, keepAlive, maxCached, cacheIf, cacheController, onReorder, activationMode, tag);
+                scrollable, keepAlive, retentionPolicy, saveEvictedState, maxCached, cacheIf, cacheController,
+                onReorder, activationMode, tag);
     }
 
     @Override
@@ -195,8 +231,10 @@ public final class Tabs<K> extends AbstractWidgetSpec<Tabs<K>> {
         if (maxCached != null) widget.maxCached(maxCached);
         if (cacheIf != null) widget.cacheIf(cacheIf);
         if (cacheController != null) widget.cacheController(cacheController);
-        // Apply explicit keepAlive after maxCached/cacheIf so .maxCached(n).keepAlive(false) is respected.
-        if (keepAlive != null) widget.keepAlive(keepAlive);
+        if (saveEvictedState != null) widget.saveEvictedState(saveEvictedState);
+        // Apply explicit retention policy after maxCached/cacheIf so SAVEABLE and DISPOSE always win.
+        if (retentionPolicy != null) widget.retentionPolicy(retentionPolicy);
+        else if (keepAlive != null) widget.keepAlive(keepAlive);
         if (onReorder != null) widget.onReorder(onReorder);
         if (activationMode != null) widget.activationMode(activationMode);
         if (barTestTag != null) widget.bar().testTag(barTestTag);

@@ -71,6 +71,8 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
     private final @Nullable InertiaModifier inertiaModifierX;
     /// Optional vertical inertia modifier.
     private final @Nullable InertiaModifier inertiaModifierY;
+    /// Optional key persisting scroll offsets in the enclosing saveable state registry.
+    private final @Nullable String saveableKey;
     /// Registered deduplicated geometry observers.
     private final @Unmodifiable List<GeometryObserver<?>> geometryObservers;
 
@@ -119,6 +121,8 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
         @Nullable InertiaModifier inertiaModifierX;
         /// Optional vertical inertia modifier.
         @Nullable InertiaModifier inertiaModifierY;
+        /// Optional key persisting scroll offsets in the enclosing saveable state registry.
+        @Nullable String saveableKey;
         /// Registered deduplicated geometry observers.
         @Unmodifiable List<GeometryObserver<?>> geometryObservers = List.of();
 
@@ -156,6 +160,7 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
         this.snapPolicyY = b.snapPolicyY;
         this.inertiaModifierX = b.inertiaModifierX;
         this.inertiaModifierY = b.inertiaModifierY;
+        this.saveableKey = b.saveableKey;
         this.geometryObservers = b.geometryObservers;
     }
 
@@ -182,6 +187,7 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
         b.snapPolicyY = snapPolicyY;
         b.inertiaModifierX = inertiaModifierX;
         b.inertiaModifierY = inertiaModifierY;
+        b.saveableKey = saveableKey;
         b.geometryObservers = geometryObservers;
         return b;
     }
@@ -368,6 +374,14 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
         return b.build();
     }
 
+    /// Returns a copy saving and restoring scroll offsets under {@code key}.
+    public ScrollView saveableKey(@Nullable String key) {
+        if (key != null && key.isEmpty()) throw new IllegalArgumentException("saveableKey must not be empty");
+        var b = toBuilder();
+        b.saveableKey = key;
+        return b.build();
+    }
+
     /// Returns a copy registering a deduplicated scroll-geometry observer.
     public <T> ScrollView onScrollGeometryChange(Function<ScrollGeometry, T> transform,
                                                  BiConsumer<T, T> onChange) {
@@ -401,6 +415,7 @@ public final class ScrollView extends AbstractWidgetSpec<ScrollView> {
         if (snapPolicyY != null) view.snapPolicyY(snapPolicyY);
         if (inertiaModifierX != null) view.inertiaModifierX(inertiaModifierX);
         if (inertiaModifierY != null) view.inertiaModifierY(inertiaModifierY);
+        if (saveableKey != null) view.saveableKey(saveableKey);
         for (var observer : geometryObservers) observer.attach(view);
         return view;
     }

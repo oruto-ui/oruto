@@ -1327,6 +1327,32 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         }
     }
 
+    /// Registers a value with the enclosing {@link Environment#SAVEABLE_STATE_REGISTRY} (if present).
+    /// Consumes any saved snapshot on mount before invoking {@code restorer}, and registers a read-only
+    /// provider tied to this widget's mount scope. Zero overhead when no registry is installed.
+    public final <T, S> Widget registerSaveable(
+            String key,
+            org.glavo.oruto.core.saveable.StateSaver<T, S> saver,
+            Supplier<T> reader,
+            Consumer<T> restorer
+    ) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(saver, "saver");
+        Objects.requireNonNull(reader, "reader");
+        Objects.requireNonNull(restorer, "restorer");
+        attachMountEffect(scope -> {
+            @Nullable var registry = environment().get(Environment.SAVEABLE_STATE_REGISTRY);
+            if (registry == null) return;
+            @Nullable S saved = registry.consumeRestored(key, saver.snapshotType());
+            if (saved != null) {
+                @Nullable T value = saver.restore(saved);
+                if (value != null) restorer.accept(value);
+            }
+            registry.registerProvider(scope, key, () -> saver.save(reader.get()));
+        });
+        return this;
+    }
+
     /// Runs all registered dynamic property binders against the newly created mount scope.
     final void bindMountEffects(EffectScope scope) {
         @Nullable List<Consumer<EffectScope>> list = property(MOUNT_EFFECTS);

@@ -68,10 +68,36 @@ public final class ScrollViewWidget extends ContainerWidget implements Scrollabl
         return this;
     }
 
+    /// Optional key used to persist scroll offsets in {@link Environment#SAVEABLE_STATE_REGISTRY}.
+    private @Nullable String saveableKey;
+
+    /// Configures an optional key for saving and restoring scroll offsets across branch unmounts.
+    public ScrollViewWidget saveableKey(@Nullable String key) {
+        checkBeforeMount();
+        if (key != null && key.isEmpty()) throw new IllegalArgumentException("saveableKey must not be empty");
+        saveableKey = key;
+        return this;
+    }
+
     /// Attaches both axes before layout.
     @Override protected void onMount() {
         horizontalPosition.mount(runtime(), v -> scrollX = v);
         verticalPosition.mount(runtime(), v -> scrollY = v);
+        if (saveableKey != null) {
+            @Nullable var registry = environment().get(Environment.SAVEABLE_STATE_REGISTRY);
+            if (registry != null) {
+                var saver = org.glavo.oruto.core.saveable.StateSavers.scrollOffset2D();
+                @Nullable var restored = registry.consumeRestored(saveableKey, saver.snapshotType());
+                if (restored != null) {
+                    scrollX = restored.x();
+                    scrollY = restored.y();
+                    horizontalPosition.notifyMetricsChanged();
+                    verticalPosition.notifyMetricsChanged();
+                }
+                registry.registerProvider(mountScope(), saveableKey,
+                        () -> saver.save(new org.glavo.oruto.core.saveable.StateSavers.ScrollOffsetSnapshot(scrollX, scrollY)));
+            }
+        }
         for (var sub : geometrySubscriptions) sub.run();
     }
 

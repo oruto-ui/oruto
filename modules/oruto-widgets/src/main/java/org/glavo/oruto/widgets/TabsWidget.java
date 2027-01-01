@@ -22,6 +22,7 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
 import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.core.widgets.KeepAliveController;
 import org.glavo.oruto.core.control.ControlSkin;
@@ -101,10 +102,16 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
     private boolean scrollable;
     /// Whether visited tab panels remain mounted and hibernated via {@link ActivityWidget}.
     private boolean keepAlive;
+    /// Active retention tier for inactive tab panels.
+    private BranchRetentionPolicy retentionPolicy = BranchRetentionPolicy.DISPOSE;
+    /// Optional explicit override controlling state saving for evicted or uncached tab panels.
+    private @Nullable Boolean saveEvictedState;
     /// Maximum number of cached tab panels retained simultaneously (always {@code >= 1}).
     private int maxCached = Integer.MAX_VALUE;
     /// Predicate deciding whether a tab key may occupy a keep-alive cache slot.
     private Predicate<? super K> cacheIf = _ -> true;
+    /// Whether callers configured a custom {@link #cacheIf} predicate.
+    private boolean hasCustomCacheIf;
     /// Optional imperative controller attached to the keep-alive deck while mounted.
     private @Nullable KeepAliveController<K> cacheController;
     /// Local value for uncontrolled selection.
@@ -161,7 +168,9 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
             }
             return Optional.ofNullable(fallback);
         });
-        Widget panel = keepAlive ? keepAliveDeck(current) : SwitchWidget.of(current, this::createPanel);
+        Widget panel = retentionPolicy != BranchRetentionPolicy.DISPOSE
+                ? keepAliveDeck(current)
+                : SwitchWidget.of(current, this::createPanel);
         var body = FlexWidget.create(FlexDirection.BLOCK)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(workspace() ? new TabsStrip.Strip<>(this, add) : bar,
@@ -204,6 +213,25 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
     public TabsWidget<K> keepAlive(boolean enabled) {
         checkBeforeMount();
         keepAlive = enabled;
+        if (!enabled) {
+            retentionPolicy = BranchRetentionPolicy.DISPOSE;
+        } else if (retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
+        return this;
+    }
+    /// Selects the retention tier for inactive tab panels ({@code DISPOSE}, {@code SAVEABLE}, or {@code KEEP_ALIVE}).
+    public TabsWidget<K> retentionPolicy(BranchRetentionPolicy policy) {
+        checkBeforeMount();
+        Objects.requireNonNull(policy, "policy");
+        retentionPolicy = policy;
+        keepAlive = policy != BranchRetentionPolicy.DISPOSE;
+        return this;
+    }
+    /// Controls whether evicted or uncached tab panels automatically snapshot and restore saveable state.
+    public TabsWidget<K> saveEvictedState(boolean enabled) {
+        checkBeforeMount();
+        saveEvictedState = enabled;
         return this;
     }
     /// Limits cached tab panels to {@code maxCached} using LRU eviction and implicitly enables keep-alive.
@@ -214,13 +242,20 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         }
         this.maxCached = maxCached;
         this.keepAlive = true;
+        if (retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
         return this;
     }
     /// Filters which tab keys may occupy the keep-alive cache and implicitly enables keep-alive.
     public TabsWidget<K> cacheIf(Predicate<? super K> predicate) {
         checkBeforeMount();
         this.cacheIf = Objects.requireNonNull(predicate, "predicate");
+        this.hasCustomCacheIf = true;
         this.keepAlive = true;
+        if (retentionPolicy == BranchRetentionPolicy.DISPOSE) {
+            retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+        }
         return this;
     }
     /// Binds an optional {@link KeepAliveController} for imperative eviction and inspection.
@@ -289,9 +324,14 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
             for (var item : itemsSource.get()) live.add(item.key());
             return Set.copyOf(live);
         });
-        return SwitchWidget.keepAlive(key, _ -> createPanel(current.peek()))
+        var deck = SwitchWidget.keepAlive(key, _ -> createPanel(current.peek()))
                 .retainKeys(keys, Signal.computedBoolean(() -> current.get().isPresent()))
-                .maxCached(maxCached).cacheIf(cacheIf).cacheController(cacheController);
+                .maxCached(maxCached)
+                .cacheController(cacheController);
+        if (hasCustomCacheIf) deck.cacheIf(cacheIf);
+        if (saveEvictedState != null) deck.saveEvictedState(saveEvictedState);
+        deck.retentionPolicy(retentionPolicy);
+        return deck;
     }
 
     /// Creates either the selected tab panel or an empty workspace placeholder.

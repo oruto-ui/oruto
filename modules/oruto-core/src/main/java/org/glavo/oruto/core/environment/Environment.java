@@ -15,6 +15,7 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.interaction.Indication;
+import org.glavo.oruto.core.saveable.SaveableStateRegistry;
 import org.glavo.oruto.core.task.SuspenseTracker;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -106,6 +107,9 @@ public final class Environment {
             EnvironmentKey.of(() -> RedactionReasons.NONE);
     /// Nearest enclosing {@link SuspenseTracker}, or {@code null} outside a {@code Suspense} boundary.
     public static final EnvironmentKey<@Nullable SuspenseTracker> SUSPENSE_TRACKER =
+            EnvironmentKey.of(() -> null);
+    /// Active {@link SaveableStateRegistry} for the enclosing branch or navigation entry, or {@code null} if none.
+    public static final EnvironmentKey<@Nullable SaveableStateRegistry> SAVEABLE_STATE_REGISTRY =
             EnvironmentKey.of(() -> null);
     /// Enables forced color overrides.
     public static final EnvironmentKey<Boolean> HIGH_CONTRAST = EnvironmentKey.of(() -> false);

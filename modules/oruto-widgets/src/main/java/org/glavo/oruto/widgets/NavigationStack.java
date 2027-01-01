@@ -7,6 +7,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -26,6 +27,8 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
     private final @Unmodifiable Map<Class<?>, Function<Object, WidgetSpec>> typedDestinations;
     /// Optional back-stack state preservation flag.
     private final @Nullable Boolean preserveBackStackState;
+    /// Optional explicit retention tier for off-screen pages.
+    private final @Nullable BranchRetentionPolicy retentionPolicy;
     /// Optional system back handling flag.
     private final @Nullable Boolean handleSystemBack;
     /// Optional directional transition toggle.
@@ -43,6 +46,7 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
             @Nullable Function<? super R, ? extends WidgetSpec> destinationBuilder,
             @Unmodifiable Map<Class<?>, Function<Object, WidgetSpec>> typedDestinations,
             @Nullable Boolean preserveBackStackState,
+            @Nullable BranchRetentionPolicy retentionPolicy,
             @Nullable Boolean handleSystemBack,
             @Nullable Boolean transitionEnabled,
             @Nullable RouteCodec<R> historyCodec,
@@ -54,6 +58,7 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
         this.destinationBuilder = destinationBuilder;
         this.typedDestinations = typedDestinations;
         this.preserveBackStackState = preserveBackStackState;
+        this.retentionPolicy = retentionPolicy;
         this.handleSystemBack = handleSystemBack;
         this.transitionEnabled = transitionEnabled;
         this.historyCodec = historyCodec;
@@ -68,7 +73,7 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
     ) {
         return new NavigationStack<>(WidgetModifiers.EMPTY, path, rootBuilder,
                 Objects.requireNonNull(destinationBuilder, "destinationBuilder"), Map.of(),
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     /// Creates a navigation stack with registered route destinations.
@@ -77,13 +82,14 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
             Supplier<? extends WidgetSpec> rootBuilder
     ) {
         return new NavigationStack<>(WidgetModifiers.EMPTY, path, rootBuilder, null, Map.of(),
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     @Override
     protected NavigationStack<R> withModifiers(WidgetModifiers next) {
         return new NavigationStack<>(next, path, rootBuilder, destinationBuilder, typedDestinations,
-                preserveBackStackState, handleSystemBack, transitionEnabled, historyCodec, syncInitialLocation);
+                preserveBackStackState, retentionPolicy, handleSystemBack, transitionEnabled,
+                historyCodec, syncInitialLocation);
     }
 
     /// Returns a copy registering a typed route destination builder without reflection.
@@ -95,44 +101,54 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
         var next = new LinkedHashMap<>(typedDestinations);
         next.put(routeType, route -> builder.apply((T) route));
         return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, Map.copyOf(next),
-                preserveBackStackState, handleSystemBack, transitionEnabled, historyCodec, syncInitialLocation);
+                preserveBackStackState, retentionPolicy, handleSystemBack, transitionEnabled,
+                historyCodec, syncInitialLocation);
     }
 
     /// Returns a copy setting a fallback route destination builder.
     public NavigationStack<R> fallbackDestination(Function<? super R, ? extends WidgetSpec> builder) {
         return new NavigationStack<>(modifiers, path, rootBuilder, Objects.requireNonNull(builder, "builder"),
-                typedDestinations, preserveBackStackState, handleSystemBack, transitionEnabled,
+                typedDestinations, preserveBackStackState, retentionPolicy, handleSystemBack, transitionEnabled,
                 historyCodec, syncInitialLocation);
     }
 
     /// Returns a copy toggling back-stack state preservation.
     public NavigationStack<R> preserveBackStackState(boolean enabled) {
         return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, typedDestinations,
-                enabled, handleSystemBack, transitionEnabled, historyCodec, syncInitialLocation);
+                enabled, enabled ? BranchRetentionPolicy.KEEP_ALIVE : BranchRetentionPolicy.DISPOSE,
+                handleSystemBack, transitionEnabled, historyCodec, syncInitialLocation);
+    }
+
+    /// Returns a copy selecting the retention tier for off-screen stack pages.
+    public NavigationStack<R> retentionPolicy(BranchRetentionPolicy policy) {
+        Objects.requireNonNull(policy, "policy");
+        return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, typedDestinations,
+                policy != BranchRetentionPolicy.DISPOSE, policy, handleSystemBack, transitionEnabled,
+                historyCodec, syncInitialLocation);
     }
 
     /// Returns a copy toggling automatic system Back handling.
     public NavigationStack<R> handleSystemBack(boolean enabled) {
         return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, typedDestinations,
-                preserveBackStackState, enabled, transitionEnabled, historyCodec, syncInitialLocation);
+                preserveBackStackState, retentionPolicy, enabled, transitionEnabled, historyCodec, syncInitialLocation);
     }
 
     /// Returns a copy toggling directional transitions.
     public NavigationStack<R> transitionEnabled(boolean enabled) {
         return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, typedDestinations,
-                preserveBackStackState, handleSystemBack, enabled, historyCodec, syncInitialLocation);
+                preserveBackStackState, retentionPolicy, handleSystemBack, enabled, historyCodec, syncInitialLocation);
     }
 
     /// Returns a copy installing a browser history codec.
     public NavigationStack<R> historyCodec(@Nullable RouteCodec<R> codec) {
         return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, typedDestinations,
-                preserveBackStackState, handleSystemBack, transitionEnabled, codec, syncInitialLocation);
+                preserveBackStackState, retentionPolicy, handleSystemBack, transitionEnabled, codec, syncInitialLocation);
     }
 
     /// Returns a copy controlling initial browser location synchronization.
     public NavigationStack<R> syncInitialLocation(boolean enabled) {
         return new NavigationStack<>(modifiers, path, rootBuilder, destinationBuilder, typedDestinations,
-                preserveBackStackState, handleSystemBack, transitionEnabled, historyCodec, enabled);
+                preserveBackStackState, retentionPolicy, handleSystemBack, transitionEnabled, historyCodec, enabled);
     }
 
     @Override
@@ -146,7 +162,8 @@ public final class NavigationStack<R> extends AbstractWidgetSpec<NavigationStack
             var fn = entry.getValue();
             stack.destination((Class<R>) entry.getKey(), r -> fn.apply(r).materialize());
         }
-        if (preserveBackStackState != null) stack.preserveBackStackState(preserveBackStackState);
+        if (retentionPolicy != null) stack.retentionPolicy(retentionPolicy);
+        else if (preserveBackStackState != null) stack.preserveBackStackState(preserveBackStackState);
         if (handleSystemBack != null) stack.handleSystemBack(handleSystemBack);
         if (transitionEnabled != null) stack.transitionEnabled(transitionEnabled);
         if (historyCodec != null) stack.historyCodec(historyCodec);

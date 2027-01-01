@@ -3,15 +3,22 @@ package org.glavo.oruto.widgets.tests;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.BuildContext;
+import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -207,5 +214,83 @@ final class NavigationPathAndStackTest {
         assertThrows(IllegalArgumentException.class,
                 () -> NavigationHistoryCapability.sanitizeRelativeLocation("javascript:alert(1)"));
         assertEquals("/ok?a=1#b", NavigationHistoryCapability.sanitizeRelativeLocation("/ok?a=1#b"));
+    }
+
+    /// SAVEABLE stacks keep only the top page mounted, restore below-top pages, clear popped pages,
+    /// and isolate duplicate route values on the same stack.
+    @Test void saveablePolicyKeepsOnlyTopMountedRestoresBelowAndClearsPopped() {
+        var path = NavigationPath.<AppRoute>empty();
+        var activeDraft = new AtomicReference<@Nullable Signal<String>>();
+        var activeScroll = new AtomicReference<@Nullable ScrollViewWidget>();
+        var allWidgets = new ArrayList<Component>();
+
+        var stack = NavigationStackWidget.of(
+                path,
+                () -> makePage("root", activeDraft, activeScroll, allWidgets),
+                route -> makePage(route.toString(), activeDraft, activeScroll, allWidgets))
+                .retentionPolicy(BranchRetentionPolicy.SAVEABLE);
+
+        try (var ui = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE)) {
+            ui.mount(stack);
+            ui.commit();
+            ui.commit();
+            var rootPage = allWidgets.getLast();
+            activeDraft.get().set("root-draft");
+            activeScroll.get().scrollTo(0.0, 90.0);
+
+            // Push Item(1) #1.
+            path.push(new Item(1));
+            ui.commit();
+            ui.commit();
+            assertFalse(rootPage.isMounted());
+            assertEquals(1, stack.savedStateCount());
+            var item1First = allWidgets.getLast();
+            assertTrue(item1First.isMounted());
+            activeDraft.get().set("item1-first");
+            activeScroll.get().scrollTo(0.0, 150.0);
+
+            // Push an identical Item(1) #2 onto the stack: must have independent saveable state.
+            path.push(new Item(1));
+            ui.commit();
+            ui.commit();
+            assertFalse(item1First.isMounted());
+            assertEquals(2, stack.savedStateCount());
+            assertEquals("Item[id=1]", activeDraft.get().peek(), "Duplicate route must not share state");
+            activeDraft.get().set("item1-second");
+
+            // Pop Item(1) #2: clears #2 and restores #1.
+            path.pop();
+            ui.commit();
+            ui.commit();
+            assertEquals(1, stack.savedStateCount());
+            assertEquals("item1-first", activeDraft.get().peek());
+            assertEquals(150.0, activeScroll.get().scrollY(), 0.5);
+
+            // Pop Item(1) #1: clears #1 and restores root.
+            path.pop();
+            ui.commit();
+            ui.commit();
+            assertEquals(0, stack.savedStateCount());
+            assertEquals("root-draft", activeDraft.get().peek());
+            assertEquals(90.0, activeScroll.get().scrollY(), 0.5);
+        }
+    }
+
+    /// Creates a saveable navigation page recording mounted component instances, draft, and scroll view.
+    private static Component makePage(String initial,
+                                      AtomicReference<@Nullable Signal<String>> activeDraft,
+                                      AtomicReference<@Nullable ScrollViewWidget> activeScroll,
+                                      List<Component> allWidgets) {
+        var page = new Component() {
+            @Override
+            protected WidgetSource build(BuildContext cx) {
+                activeDraft.set(cx.saveableString("draft", initial));
+                var sv = ScrollViewWidget.of(BoxWidget.create().fixedSize(320f, 1000f)).saveableKey("scroll");
+                activeScroll.set(sv);
+                return sv;
+            }
+        };
+        allWidgets.add(page);
+        return page;
     }
 }

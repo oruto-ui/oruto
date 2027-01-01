@@ -9,12 +9,15 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
+import org.glavo.oruto.core.saveable.SaveableStateHolder;
 import org.glavo.oruto.core.widgets.ActivityMode;
 import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
@@ -38,8 +41,18 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
     private @Nullable Function<R, Widget> fallbackBuilder;
     /// Whether this stack automatically pops on system Back navigation.
     private boolean handleSystemBack = true;
-    /// Whether popped-above pages stay mounted as inactive children to preserve scroll/form state.
-    private boolean preserveBackStackState = true;
+    /// Retention tier governing whether off-screen stack pages stay mounted, save snapshots, or dispose.
+    private BranchRetentionPolicy retentionPolicy = BranchRetentionPolicy.KEEP_ALIVE;
+    /// Saveable state holder keyed by unique per-stack-entry identifiers (never raw route equality).
+    private final SaveableStateHolder<Long> saveableHolder = SaveableStateHolder.create();
+    /// Identifier reserved for the root stack entry.
+    private static final long ROOT_ENTRY_ID = 0L;
+    /// Monotonic sequence generating unique identifiers for pushed stack entries.
+    private long nextEntryId = 1L;
+    /// Active stack-entry identifier in {@link BranchRetentionPolicy#SAVEABLE} mode (`-1L` before first build).
+    private long activeEntryId = -1L;
+    /// Stack entry identities mirrored in {@link BranchRetentionPolicy#SAVEABLE} mode.
+    private final List<StackSlot<R>> savedStack = new ArrayList<>();
     /// Whether directional transitions are enabled when not suppressed by {@link Environment#REDUCED_MOTION}.
     private boolean transitionEnabled = true;
     /// Optional codec synchronizing stack state with {@link Environment#NAVIGATION_HISTORY}.
@@ -68,6 +81,10 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
     /// Associates a route value with its retained destination widget and optional hibernating wrapper.
     @NotNullByDefault
     private record PageEntry<R>(R route, Widget widget, @Nullable ActivityWidget activity) {}
+
+    /// Associates a route value with its unique stack entry identifier for {@link BranchRetentionPolicy#SAVEABLE}.
+    @NotNullByDefault
+    private record StackSlot<R>(long entryId, R route) {}
 
     /// Creates a stack bound to {@code path} and {@code rootBuilder}.
     private NavigationStackWidget(NavigationPath<R> path, Supplier<Widget> rootBuilder,
@@ -114,10 +131,21 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
     }
 
     /// Controls whether off-screen pages in the back stack retain state via {@link Widget#activeChildren()}.
+    /// Maps {@code true} to {@link BranchRetentionPolicy#KEEP_ALIVE} and {@code false} to {@link BranchRetentionPolicy#DISPOSE}.
     public NavigationStackWidget<R> preserveBackStackState(boolean enabled) {
+        return retentionPolicy(enabled ? BranchRetentionPolicy.KEEP_ALIVE : BranchRetentionPolicy.DISPOSE);
+    }
+
+    /// Selects the retention tier for off-screen pages on the back stack.
+    public NavigationStackWidget<R> retentionPolicy(BranchRetentionPolicy policy) {
         checkMutation();
-        preserveBackStackState = enabled;
+        retentionPolicy = Objects.requireNonNull(policy, "policy");
         return this;
+    }
+
+    /// Returns the number of stack entries currently holding saved state snapshots.
+    public int savedStateCount() {
+        return saveableHolder.savedCount();
     }
 
     /// Enables or disables directional transition metadata (automatically suppressed under reduced motion).
@@ -181,67 +209,127 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
 
     /// Reconciles retained pages against the current {@link NavigationPath} snapshot.
     private void reconcileStack(@Unmodifiable List<R> entries) {
-        if (preserveBackStackState) {
-            if (rootPage == null) {
-                rootPage = Objects.requireNonNull(rootBuilder.get(), "root widget");
-                rootActivity = ActivityWidget.of(ActivityMode.HIDDEN, rootPage);
-            } else if (rootActivity == null) {
-                rootActivity = ActivityWidget.of(ActivityMode.HIDDEN, rootPage);
-            }
-            int common = 0;
-            int min = Math.min(retainedStack.size(), entries.size());
-            while (common < min && retainedStack.get(common).route.equals(entries.get(common))) {
-                common++;
-            }
-            // Dispose popped/replaced suffixes.
-            while (retainedStack.size() > common) {
-                retainedStack.removeLast();
-            }
-            for (int i = common; i < entries.size(); i++) {
-                R route = entries.get(i);
-                Widget destination = buildDestination(route);
-                retainedStack.add(new PageEntry<>(route, destination,
-                        ActivityWidget.of(ActivityMode.HIDDEN, destination)));
-            }
-            var all = new ArrayList<Widget>(1 + retainedStack.size());
-            boolean rootActive = retainedStack.isEmpty();
-            rootActivity.mode(rootActive ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
-            all.add(rootActivity);
-            for (int i = 0; i < retainedStack.size(); i++) {
-                var page = retainedStack.get(i);
-                var wrapper = Objects.requireNonNull(page.activity);
-                wrapper.mode(i == retainedStack.size() - 1 ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
-                all.add(wrapper);
-            }
-            if (rootActive) {
-                activePage = rootPage;
-                activeSlot = rootActivity;
-            } else {
-                var top = retainedStack.getLast();
-                activePage = top.widget;
-                activeSlot = top.activity;
-            }
-            children(all.toArray(Widget[]::new));
-        } else {
-            retainedStack.clear();
-            rootActivity = null;
-            if (entries.isEmpty()) {
-                rootPage = Objects.requireNonNull(rootBuilder.get(), "root widget");
-                activePage = rootPage;
-                activeSlot = rootPage;
-                children(rootPage);
-            } else {
-                R top = entries.getLast();
-                Widget page = buildDestination(top);
-                retainedStack.add(new PageEntry<>(top, page, null));
-                activePage = page;
-                activeSlot = page;
-                children(page);
-            }
+        switch (retentionPolicy) {
+            case KEEP_ALIVE -> reconcileKeepAlive(entries);
+            case SAVEABLE -> reconcileSaveable(entries);
+            case DISPOSE -> reconcileDispose(entries);
         }
         updateSlideSign(path.lastDirection());
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Keeps visited stack pages mounted and hibernated inside {@link ActivityWidget} wrappers.
+    private void reconcileKeepAlive(@Unmodifiable List<R> entries) {
+        savedStack.clear();
+        activeEntryId = -1L;
+        if (rootPage == null) {
+            rootPage = Objects.requireNonNull(rootBuilder.get(), "root widget");
+            rootActivity = ActivityWidget.of(ActivityMode.HIDDEN, rootPage);
+        } else if (rootActivity == null) {
+            rootActivity = ActivityWidget.of(ActivityMode.HIDDEN, rootPage);
+        }
+        int common = 0;
+        int min = Math.min(retainedStack.size(), entries.size());
+        while (common < min && retainedStack.get(common).route.equals(entries.get(common))) {
+            common++;
+        }
+        // Dispose popped/replaced suffixes.
+        while (retainedStack.size() > common) {
+            retainedStack.removeLast();
+        }
+        for (int i = common; i < entries.size(); i++) {
+            R route = entries.get(i);
+            Widget destination = buildDestination(route);
+            retainedStack.add(new PageEntry<>(route, destination,
+                    ActivityWidget.of(ActivityMode.HIDDEN, destination)));
+        }
+        var all = new ArrayList<Widget>(1 + retainedStack.size());
+        boolean rootActive = retainedStack.isEmpty();
+        rootActivity.mode(rootActive ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+        all.add(rootActivity);
+        for (int i = 0; i < retainedStack.size(); i++) {
+            var page = retainedStack.get(i);
+            var wrapper = Objects.requireNonNull(page.activity);
+            wrapper.mode(i == retainedStack.size() - 1 ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+            all.add(wrapper);
+        }
+        if (rootActive) {
+            activePage = rootPage;
+            activeSlot = rootActivity;
+        } else {
+            var top = retainedStack.getLast();
+            activePage = top.widget;
+            activeSlot = top.activity;
+        }
+        children(all.toArray(Widget[]::new));
+    }
+
+    /// Mounts only the active top page while saving below-top snapshots and discarding popped entries.
+    private void reconcileSaveable(@Unmodifiable List<R> entries) {
+        retainedStack.clear();
+        rootActivity = null;
+        int oldDepth = savedStack.size();
+        int common = 0;
+        int min = Math.min(oldDepth, entries.size());
+        while (common < min && savedStack.get(common).route.equals(entries.get(common))) {
+            common++;
+        }
+        if (activePage != null && entries.size() == oldDepth && common == oldDepth) {
+            return;
+        }
+        // Save the outgoing top only when it survived below the newly pushed top page.
+        boolean topSurvived = activeEntryId >= 0L && common == oldDepth && entries.size() > oldDepth;
+        if (topSurvived) {
+            saveableHolder.saveAndClose(activeEntryId);
+        }
+        // Discard popped or replaced suffix states immediately so removed routes never leak snapshots.
+        while (savedStack.size() > common) {
+            saveableHolder.removeState(savedStack.removeLast().entryId);
+        }
+        for (int i = common; i < entries.size(); i++) {
+            savedStack.add(new StackSlot<>(nextEntryId++, entries.get(i)));
+        }
+        long nextId = savedStack.isEmpty() ? ROOT_ENTRY_ID : savedStack.getLast().entryId;
+        var registry = saveableHolder.openRegistry(nextId);
+        Widget destination;
+        try {
+            destination = savedStack.isEmpty()
+                    ? Objects.requireNonNull(rootBuilder.get(), "root widget")
+                    : buildDestination(savedStack.getLast().route);
+        } catch (RuntimeException | Error ex) {
+            saveableHolder.closeWithoutSave(nextId);
+            throw ex;
+        }
+        var scoped = new EnvironmentProvider(
+                Environment.empty().with(Environment.SAVEABLE_STATE_REGISTRY, registry), destination);
+        rootPage = savedStack.isEmpty() ? destination : null;
+        activePage = destination;
+        activeSlot = scoped;
+        activeEntryId = nextId;
+        children(scoped);
+        saveableHolder.commitOpen(nextId);
+    }
+
+    /// Mounts only the active top page and discards all inactive state.
+    private void reconcileDispose(@Unmodifiable List<R> entries) {
+        retainedStack.clear();
+        savedStack.clear();
+        activeEntryId = -1L;
+        rootActivity = null;
+        if (entries.isEmpty()) {
+            rootPage = Objects.requireNonNull(rootBuilder.get(), "root widget");
+            activePage = rootPage;
+            activeSlot = rootPage;
+            children(rootPage);
+        } else {
+            R top = entries.getLast();
+            Widget page = buildDestination(top);
+            retainedStack.add(new PageEntry<>(top, page, null));
+            activePage = page;
+            activeSlot = page;
+            children(page);
+        }
     }
 
     /// Only the active top page participates in layout, painting, hit-testing, focus, and semantics.
@@ -340,6 +428,9 @@ public final class NavigationStackWidget<R> extends ContainerWidget {
             attachedHistory.setLocationListener(null);
             attachedHistory = null;
         }
+        saveableHolder.clear();
+        savedStack.clear();
+        activeEntryId = -1L;
         super.onUnmount();
     }
 

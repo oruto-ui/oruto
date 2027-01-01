@@ -10,6 +10,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
@@ -452,9 +453,36 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
     }
 
     /// Subscribes for the lifetime of this mount.
+    /// Optional key used to persist {@link ScrollAnchor} in {@link Environment#SAVEABLE_STATE_REGISTRY}.
+    private @Nullable String saveableKey;
+
+    /// Configures an optional key for saving and restoring the leading {@link ScrollAnchor} across branch unmounts.
+    public VirtualListWidget<T> saveableKey(@Nullable String key) {
+        checkBeforeMount();
+        if (key != null && key.isEmpty()) throw new IllegalArgumentException("saveableKey must not be empty");
+        saveableKey = key;
+        return this;
+    }
+
     @Override
     protected void onMount() {
         verticalPosition.mount(runtime(), this::setOffset);
+        if (saveableKey != null) {
+            @Nullable var registry = environment().get(Environment.SAVEABLE_STATE_REGISTRY);
+            if (registry != null) {
+                var saver = org.glavo.oruto.core.saveable.StateSavers.scrollAnchor();
+                @Nullable var restored = registry.consumeRestored(saveableKey, saver.snapshotType());
+                if (restored != null && seek == null) {
+                    seek = restored;
+                    requested = false;
+                    pinned = false;
+                }
+                registry.registerProvider(mountScope(), saveableKey, () -> {
+                    @Nullable ScrollAnchor current = anchor();
+                    return current == null ? null : saver.save(current);
+                });
+            }
+        }
         for (var sub : geometrySubscriptions) sub.run();
         if (deltaSource != null) {
             var src = deltaSource;

@@ -5,15 +5,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.BuildContext;
+import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.KeepAliveController;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.Themes;
@@ -23,6 +30,7 @@ import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -322,6 +330,139 @@ final class TabsKeepAliveCacheTest {
             ui.mount(tabs, testEnv());
             ui.commitFrame(1_000_000L);
             assertEquals(1, ui.root().children().size());
+        }
+    }
+
+    /// Ten dynamic tabs with maxCached(2) restore evicted drafts and scroll offsets, and drop state on close.
+    @Test
+    void tabsTenTabsMaxCachedTwoRestoresEvictedAndDropsClosedTabState() {
+        var drafts = new HashMap<String, AtomicReference<@Nullable Signal<String>>>();
+        var scrolls = new HashMap<String, AtomicReference<@Nullable ScrollViewWidget>>();
+        var stats = new HashMap<String, PanelStats>();
+        var list = new ArrayList<TabItem<String>>();
+        for (int i = 0; i < 10; i++) {
+            String id = "t" + i;
+            var dRef = drafts.computeIfAbsent(id, _ -> new AtomicReference<>());
+            var sRef = scrolls.computeIfAbsent(id, _ -> new AtomicReference<>());
+            var pStats = statsFor(stats, id);
+            list.add(TabItem.of(id, "Tab " + i, () -> new Component() {
+                @Override protected WidgetSource build(BuildContext cx) {
+                    pStats.mounts.incrementAndGet();
+                    cx.scope().onDispose(pStats.unmounts::incrementAndGet);
+                    dRef.set(cx.saveableString("draft", "init-" + id));
+                    var sv = ScrollViewWidget.of(BoxWidget.create().fixedSize(320f, 1000f)).saveableKey("scroll");
+                    sRef.set(sv);
+                    return sv;
+                }
+            }));
+        }
+        var items = Signal.of(List.copyOf(list));
+        var selected = Signal.of("t0");
+        var controller = new KeepAliveController<String>();
+        @SuppressWarnings("unchecked")
+        var tabs = (TabsWidget<String>) Tabs.dynamic(items, selected, selected::set)
+                .maxCached(2)
+                .cacheController(controller)
+                .materialize();
+        tabs.bar().animationsEnabled(false);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(420f, 240f), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            long t = 1_000_000L;
+            ui.commitFrame(t++);
+            ui.commitFrame(t++);
+
+            drafts.get("t0").get().set("draft-t0");
+            scrolls.get("t0").get().scrollTo(0.0, 240.0);
+            drafts.get("t0").get();
+            ui.commitFrame(t++);
+
+            for (int i = 1; i < 10; i++) {
+                selected.set("t" + i);
+                ui.commitFrame(t += 16_000_000L);
+                ui.commitFrame(t + 1_000_000L);
+                if (i == 1) {
+                    drafts.get("t1").get().set("draft-t1");
+                    scrolls.get("t1").get().scrollTo(0.0, 120.0);
+                }
+                assertTrue(controller.cachedCount() <= 2);
+            }
+            assertEquals(1, stats.get("t0").unmounts.get());
+            assertEquals(1, stats.get("t1").unmounts.get());
+            assertEquals(List.of("t8", "t9"), controller.cachedKeys());
+
+            // Revisiting evicted t0 restores its draft and scroll offset.
+            selected.set("t0");
+            ui.commitFrame(t += 16_000_000L);
+            ui.commitFrame(t + 1_000_000L);
+            assertEquals(2, stats.get("t0").mounts.get());
+            assertEquals("draft-t0", drafts.get("t0").get().peek());
+            assertEquals(240.0, scrolls.get("t0").get().scrollY(), 0.5);
+
+            // Closing t1 drops its saved snapshot so reopening t1 starts fresh.
+            var withoutT1 = list.stream().filter(it -> !"t1".equals(it.key())).toList();
+            items.set(withoutT1);
+            ui.commitFrame(t += 16_000_000L);
+            items.set(List.copyOf(list));
+            selected.set("t1");
+            ui.commitFrame(t += 16_000_000L);
+            ui.commitFrame(t + 1_000_000L);
+            assertEquals("init-t1", drafts.get("t1").get().peek());
+            assertEquals(0.0, scrolls.get("t1").get().scrollY(), 0.5);
+        }
+    }
+
+    /// Tabs with SAVEABLE policy unmount inactive panels while restoring their drafts.
+    @Test
+    void tabsSaveablePolicyKeepsOnlyActivePanelMounted() {
+        var drafts = new HashMap<String, AtomicReference<@Nullable Signal<String>>>();
+        var stats = new HashMap<String, PanelStats>();
+        var items = List.of(
+                TabItem.of("a", "A", () -> {
+                    var ref = drafts.computeIfAbsent("a", _ -> new AtomicReference<>());
+                    var p = statsFor(stats, "a");
+                    return new Component() {
+                        @Override protected WidgetSource build(BuildContext cx) {
+                            p.mounts.incrementAndGet();
+                            cx.scope().onDispose(p.unmounts::incrementAndGet);
+                            ref.set(cx.saveableString("d", "init-a"));
+                            return BoxWidget.create().fixedSize(100f, 50f);
+                        }
+                    };
+                }),
+                TabItem.of("b", "B", () -> {
+                    var p = statsFor(stats, "b");
+                    return panelProbe(p);
+                }));
+        var selected = Signal.of("a");
+        var controller = new KeepAliveController<String>();
+        @SuppressWarnings("unchecked")
+        var tabs = (TabsWidget<String>) Tabs.controlled(items, selected, selected::set)
+                .retentionPolicy(BranchRetentionPolicy.SAVEABLE)
+                .cacheController(controller)
+                .materialize();
+        tabs.bar().animationsEnabled(false);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(320f, 180f), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            ui.commitFrame(1_000_000L);
+            ui.commitFrame(2_000_000L);
+            assertEquals(0, controller.cachedCount());
+            drafts.get("a").get().set("saved-a");
+
+            selected.set("b");
+            ui.commitFrame(16_000_000L);
+            ui.commitFrame(17_000_000L);
+            assertEquals(1, stats.get("a").unmounts.get());
+            assertEquals(0, controller.cachedCount());
+
+            selected.set("a");
+            ui.commitFrame(32_000_000L);
+            ui.commitFrame(33_000_000L);
+            assertEquals(2, stats.get("a").mounts.get());
+            assertEquals("saved-a", drafts.get("a").get().peek());
         }
     }
 }

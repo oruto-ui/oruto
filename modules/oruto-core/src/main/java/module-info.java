@@ -31,4 +31,5 @@ module org.glavo.oruto.core {
     exports org.glavo.oruto.core.task;
     exports org.glavo.oruto.core.data;
     exports org.glavo.oruto.core.interaction;
+    exports org.glavo.oruto.core.saveable;
 }

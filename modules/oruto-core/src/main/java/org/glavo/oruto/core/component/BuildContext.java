@@ -6,12 +6,14 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.LatestTaskSlot;
 import org.glavo.oruto.base.reactive.OptimisticSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.base.reactive.WatchCallback;
 import org.glavo.oruto.base.reactive.WatchOptions;
@@ -21,6 +23,8 @@ import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.StateOwner;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.saveable.StateSaver;
+import org.glavo.oruto.core.saveable.StateSavers;
 import org.glavo.oruto.core.task.OptimisticTasks;
 import org.glavo.oruto.core.task.ProgressDeliveryPolicy;
 import org.glavo.oruto.core.task.RestartableTask;
@@ -392,5 +396,50 @@ public final class BuildContext {
     /// Unboxed persistent counter.
     public IntSignal intState(String key, int initialValue) {
         return owner.intState(key, initialValue);
+    }
+
+    /// Persistent state automatically restored from and saved to {@link Environment#SAVEABLE_STATE_REGISTRY}
+    /// across branch unmounts and LRU evictions. Adds zero overhead when no registry is installed.
+    public <T, S> T saveable(String key, StateSaver<T, S> saver, Supplier<T> initializer) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(saver, "saver");
+        Objects.requireNonNull(initializer, "initializer");
+        @Nullable var registry = environment.get(Environment.SAVEABLE_STATE_REGISTRY);
+        T value = owner.state(key, () -> {
+            if (registry != null) {
+                @Nullable S saved = registry.consumeRestored(key, saver.snapshotType());
+                if (saved != null) {
+                    @Nullable T restored = saver.restore(saved);
+                    if (restored != null) return restored;
+                }
+            }
+            return initializer.get();
+        });
+        if (registry != null) {
+            registry.registerProvider(scope, key, () -> saver.save(value));
+        }
+        return value;
+    }
+
+    /// Saveable {@link Signal} backed by {@link StateSavers#signal(StateSaver)}.
+    public <T, S> Signal<T> saveableSignal(String key, StateSaver<T, S> saver, Supplier<T> initialValue) {
+        Objects.requireNonNull(initialValue, "initialValue");
+        return saveable(key, StateSavers.signal(saver), () -> Signal.of(initialValue.get()));
+    }
+
+    /// Saveable {@link String} signal.
+    public Signal<String> saveableString(String key, String initial) {
+        Objects.requireNonNull(initial, "initial");
+        return saveable(key, StateSavers.stringSignal(), () -> Signal.of(initial));
+    }
+
+    /// Saveable unboxed {@link IntSignal}.
+    public IntSignal saveableInt(String key, int initial) {
+        return saveable(key, StateSavers.intSignal(), () -> Signal.ofInt(initial));
+    }
+
+    /// Saveable unboxed {@link BooleanSignal}.
+    public BooleanSignal saveableBoolean(String key, boolean initial) {
+        return saveable(key, StateSavers.booleanSignal(), () -> Signal.ofBoolean(initial));
     }
 }

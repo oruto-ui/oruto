@@ -22,6 +22,21 @@ public final class KeepAliveController<K> {
         /// drops it from cache and schedules a fresh remount. Returns {@code true} if present.
         boolean evict(K key);
 
+        /// Evicts {@code key}, optionally clearing its saved snapshot state as well.
+        default boolean evict(K key, boolean clearSavedState) {
+            return evict(key);
+        }
+
+        /// Removes any dormant saved state stored for {@code key}. Returns {@code true} if removed.
+        default boolean clearSavedState(K key) {
+            return false;
+        }
+
+        /// Returns the number of keys currently holding saved snapshot maps.
+        default int savedStateCount() {
+            return 0;
+        }
+
         /// Disposes every cached inactive branch without disturbing the currently active branch.
         int evictInactive();
 
@@ -57,12 +72,34 @@ public final class KeepAliveController<K> {
         return attachment.isAttached();
     }
 
-    /// Evicts {@code key} from the attached cache. Returns {@code false} when detached or absent.
+    /// Evicts {@code key} from the attached cache (retaining saved snapshot state when enabled).
+    /// Returns {@code false} when detached or absent.
     public boolean evict(K key) {
+        return evict(key, false);
+    }
+
+    /// Evicts {@code key} from the attached cache, optionally discarding its saved snapshot state.
+    /// Returns {@code false} when detached or absent.
+    public boolean evict(K key, boolean clearSavedState) {
         Objects.requireNonNull(key, "key");
         attachment.checkThread();
         var target = attachment.target();
-        return target != null && target.evict(key);
+        return target != null && target.evict(key, clearSavedState);
+    }
+
+    /// Clears saved snapshot state stored for {@code key}. Returns {@code false} when detached or absent.
+    public boolean clearSavedState(K key) {
+        Objects.requireNonNull(key, "key");
+        attachment.checkThread();
+        var target = attachment.target();
+        return target != null && target.clearSavedState(key);
+    }
+
+    /// Returns the number of keys currently holding saved snapshot maps, or {@code 0} when detached.
+    public int savedStateCount() {
+        attachment.checkThread();
+        var target = attachment.target();
+        return target == null ? 0 : target.savedStateCount();
     }
 
     /// Disposes all cached inactive branches without disturbing the active branch.

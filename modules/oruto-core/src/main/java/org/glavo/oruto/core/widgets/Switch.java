@@ -11,6 +11,8 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
+import org.glavo.oruto.core.saveable.SaveableStateHolder;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,13 +35,22 @@ public final class Switch<K> extends AbstractWidgetSpec<Switch<K>> {
     private final @Nullable Predicate<? super K> cacheIf;
     /// Optional imperative controller bound while the switch is mounted.
     private final @Nullable KeepAliveController<K> cacheController;
+    /// Optional explicit retention tier override.
+    private final @Nullable BranchRetentionPolicy retentionPolicy;
+    /// Optional explicit override controlling state saving for evicted/uncached branches.
+    private final @Nullable Boolean saveEvictedState;
+    /// Optional external holder surviving remounts of this switch.
+    private final @Nullable SaveableStateHolder<K> saveableStateHolder;
 
     /// Constructs a switch spec.
     private Switch(WidgetModifiers modifiers, ReadableSignal<K> selector,
                    Function<? super K, ? extends WidgetSpec> builder,
                    boolean keepAlive, boolean deferred, @Nullable Consumer<Boolean> onStale,
                    int maxCached, @Nullable Predicate<? super K> cacheIf,
-                   @Nullable KeepAliveController<K> cacheController) {
+                   @Nullable KeepAliveController<K> cacheController,
+                   @Nullable BranchRetentionPolicy retentionPolicy,
+                   @Nullable Boolean saveEvictedState,
+                   @Nullable SaveableStateHolder<K> saveableStateHolder) {
         super(modifiers);
         this.selector = Objects.requireNonNull(selector, "selector");
         this.builder = Objects.requireNonNull(builder, "builder");
@@ -49,32 +60,58 @@ public final class Switch<K> extends AbstractWidgetSpec<Switch<K>> {
         this.maxCached = maxCached;
         this.cacheIf = cacheIf;
         this.cacheController = cacheController;
+        this.retentionPolicy = retentionPolicy;
+        this.saveEvictedState = saveEvictedState;
+        this.saveableStateHolder = saveableStateHolder;
     }
 
     /// Creates a switch spec selecting branches by {@code selector}.
     public static <K> Switch<K> of(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSpec> builder) {
         return new Switch<>(WidgetModifiers.EMPTY, selector, builder, false, false, null,
-                Integer.MAX_VALUE, null, null);
+                Integer.MAX_VALUE, null, null, null, null, null);
     }
 
     /// Creates a switch spec that keeps visited branches mounted and hibernated when unselected.
     public static <K> Switch<K> keepAlive(ReadableSignal<K> selector,
                                           Function<? super K, ? extends WidgetSpec> builder) {
         return new Switch<>(WidgetModifiers.EMPTY, selector, builder, true, false, null,
-                Integer.MAX_VALUE, null, null);
+                Integer.MAX_VALUE, null, null, BranchRetentionPolicy.KEEP_ALIVE, null, null);
     }
 
     /// Creates a switch spec whose branch reconciliation yields to urgent work and runs next frame.
     public static <K> Switch<K> deferred(ReadableSignal<K> selector,
                                          Function<? super K, ? extends WidgetSpec> builder) {
         return new Switch<>(WidgetModifiers.EMPTY, selector, builder, false, true, null,
-                Integer.MAX_VALUE, null, null);
+                Integer.MAX_VALUE, null, null, null, null, null);
     }
 
     /// Returns a copy configuring whether visited branches remain mounted and hibernated.
     public Switch<K> keepAlive(boolean enabled) {
+        BranchRetentionPolicy nextPolicy = enabled
+                ? (retentionPolicy == BranchRetentionPolicy.SAVEABLE ? BranchRetentionPolicy.SAVEABLE : BranchRetentionPolicy.KEEP_ALIVE)
+                : BranchRetentionPolicy.DISPOSE;
         return new Switch<>(modifiers, selector, builder, enabled, deferred, onStale,
-                maxCached, cacheIf, cacheController);
+                maxCached, cacheIf, cacheController, nextPolicy, saveEvictedState, saveableStateHolder);
+    }
+
+    /// Returns a copy selecting the retention tier for inactive branches.
+    public Switch<K> retentionPolicy(BranchRetentionPolicy policy) {
+        Objects.requireNonNull(policy, "policy");
+        return new Switch<>(modifiers, selector, builder, policy != BranchRetentionPolicy.DISPOSE,
+                deferred, onStale, maxCached, cacheIf, cacheController, policy, saveEvictedState,
+                saveableStateHolder);
+    }
+
+    /// Returns a copy controlling whether evicted or uncached branches save and restore snapshots.
+    public Switch<K> saveEvictedState(boolean enabled) {
+        return new Switch<>(modifiers, selector, builder, keepAlive, deferred, onStale,
+                maxCached, cacheIf, cacheController, retentionPolicy, enabled, saveableStateHolder);
+    }
+
+    /// Returns a copy installing an external {@link SaveableStateHolder}.
+    public Switch<K> saveableStateHolder(@Nullable SaveableStateHolder<K> holder) {
+        return new Switch<>(modifiers, selector, builder, keepAlive, deferred, onStale,
+                maxCached, cacheIf, cacheController, retentionPolicy, saveEvictedState, holder);
     }
 
     /// Returns a copy limiting cached branches via LRU eviction and implicitly enabling keep-alive.
@@ -83,37 +120,38 @@ public final class Switch<K> extends AbstractWidgetSpec<Switch<K>> {
             throw new IllegalArgumentException("maxCached must be >= 1, got " + maxCached);
         }
         return new Switch<>(modifiers, selector, builder, true, deferred, onStale,
-                maxCached, cacheIf, cacheController);
+                maxCached, cacheIf, cacheController, retentionPolicy, saveEvictedState, saveableStateHolder);
     }
 
     /// Returns a copy filtering which keys may occupy the keep-alive cache and implicitly enabling keep-alive.
     public Switch<K> cacheIf(Predicate<? super K> predicate) {
         return new Switch<>(modifiers, selector, builder, true, deferred, onStale,
-                maxCached, Objects.requireNonNull(predicate, "predicate"), cacheController);
+                maxCached, Objects.requireNonNull(predicate, "predicate"), cacheController,
+                retentionPolicy, saveEvictedState, saveableStateHolder);
     }
 
     /// Returns a copy binding an optional {@link KeepAliveController} for imperative eviction and inspection.
     public Switch<K> cacheController(@Nullable KeepAliveController<K> controller) {
         return new Switch<>(modifiers, selector, builder, keepAlive, deferred, onStale,
-                maxCached, cacheIf, controller);
+                maxCached, cacheIf, controller, retentionPolicy, saveEvictedState, saveableStateHolder);
     }
 
     /// Returns a copy configuring whether selector transitions defer branch reconciliation to the next frame.
     public Switch<K> deferred(boolean enabled) {
         return new Switch<>(modifiers, selector, builder, keepAlive, enabled, onStale,
-                maxCached, cacheIf, cacheController);
+                maxCached, cacheIf, cacheController, retentionPolicy, saveEvictedState, saveableStateHolder);
     }
 
     /// Returns a copy attaching a listener notified when deferred selector staleness changes.
     public Switch<K> onStale(@Nullable Consumer<Boolean> listener) {
         return new Switch<>(modifiers, selector, builder, keepAlive, deferred, listener,
-                maxCached, cacheIf, cacheController);
+                maxCached, cacheIf, cacheController, retentionPolicy, saveEvictedState, saveableStateHolder);
     }
 
     @Override
     protected Switch<K> withModifiers(WidgetModifiers next) {
         return new Switch<>(next, selector, builder, keepAlive, deferred, onStale,
-                maxCached, cacheIf, cacheController);
+                maxCached, cacheIf, cacheController, retentionPolicy, saveEvictedState, saveableStateHolder);
     }
 
     @Override
@@ -124,8 +162,11 @@ public final class Switch<K> extends AbstractWidgetSpec<Switch<K>> {
         if (maxCached != Integer.MAX_VALUE) widget.maxCached(maxCached);
         if (cacheIf != null) widget.cacheIf(cacheIf);
         if (cacheController != null) widget.cacheController(cacheController);
-        // Apply explicit keepAlive after maxCached/cacheIf so .maxCached(n).keepAlive(false) is respected.
-        if (!keepAlive) widget.keepAlive(false);
+        if (saveEvictedState != null) widget.saveEvictedState(saveEvictedState);
+        if (saveableStateHolder != null) widget.saveableStateHolder(saveableStateHolder);
+        // Apply explicit retention policy after maxCached/cacheIf so SAVEABLE and DISPOSE always win.
+        if (retentionPolicy != null) widget.retentionPolicy(retentionPolicy);
+        else if (!keepAlive) widget.keepAlive(false);
         if (deferred) widget.deferred(true);
         if (onStale != null) widget.onStale(onStale);
         return widget;
