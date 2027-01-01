@@ -85,4 +85,57 @@ final class PaginatedEditorAndRulerTest {
             assertFalse(stops.positions().isEmpty());
         }
     }
+
+    /// Ruler and editor must resolve pointer hits in local coordinates when mounted below a 48dp toolbar offset.
+    @Test void pointerCoordinatesWorkBelowToolbarOffset() {
+        var doc = RichDocument.of(
+                DocumentBlock.ParagraphBlock.ofText("Alpha line"),
+                DocumentBlock.ParagraphBlock.ofText("Beta line"));
+        var controller = new RichDocumentEditorController(doc);
+        controller.pageSetup().set(PageSetup.DEFAULT);
+        controller.viewMode().set(RichDocumentViewMode.PAGINATED);
+
+        try (var platform = HeadlessTestPlatform.create(new Size(960f, 900f), 1f, Color.WHITE)) {
+            var toolbar = org.glavo.oruto.core.widgets.Box.create().size(960f, 48f);
+            var root = Flex.block(
+                    toolbar,
+                    DocumentRuler.of(controller).unit(RulerUnit.CENTIMETERS),
+                    Flex.grow(1f, RichDocumentEditor.of(controller)))
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .materialize();
+            var env = Themes.light().environment()
+                    .with(TextWidget.FONTS, DocumentTestFonts.chain())
+                    .with(Environment.LOCALE, Locale.ENGLISH);
+            platform.mount(root, env);
+            platform.commit();
+
+            float pageW = PageSetup.DEFAULT.pageWidthPx();
+            float trackStart = Math.max(0f, (960f - pageW) * 0.5f) + PageSetup.DEFAULT.marginLeftPx();
+            // Ruler starts at y = 48dp below the toolbar.
+            platform.drag(trackStart, 48f + 6f, trackStart + 40f, 48f + 6f, 4, PointerKind.MOUSE);
+            platform.commit();
+            assertTrue(controller.activeParagraphStyle().peek().firstLineIndent() > 20f,
+                    "Dragging ruler handle below a 48dp toolbar must update firstLineIndent");
+
+            // Click on the editor below the toolbar + ruler.
+            var editorBounds = root.children().get(2).layoutGeometry().logicalBounds();
+            platform.click(trackStart + 10f, editorBounds.y() + PageSetup.DEFAULT.marginTopPx() + 8f);
+            platform.commit();
+            assertEquals(0, controller.selection().peek().focus().rootIndex(),
+                    "Clicking first line of editor below a 48dp toolbar must hit block 0");
+            assertTrue(controller.selection().peek().focus().inlineOffset() >= 0);
+
+            // Disabled ruler must ignore pointer clicks.
+            var ruler = root.children().get(1);
+            int beforeTabs = controller.activeParagraphStyle().peek().tabStops() == null
+                    ? 0 : controller.activeParagraphStyle().peek().tabStops().positions().size();
+            ruler.disabled(true);
+            platform.commit();
+            platform.click(trackStart + 140f, 48f + 14f);
+            platform.commit();
+            int afterTabs = controller.activeParagraphStyle().peek().tabStops() == null
+                    ? 0 : controller.activeParagraphStyle().peek().tabStops().positions().size();
+            assertEquals(beforeTabs, afterTabs, "Disabled ruler must ignore pointer clicks");
+        }
+    }
 }

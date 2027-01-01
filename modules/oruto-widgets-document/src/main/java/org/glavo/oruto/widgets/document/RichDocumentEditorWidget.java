@@ -732,8 +732,8 @@ public final class RichDocumentEditorWidget
     /// Handles pointer press, double/triple-click, drag selection, task checkboxes, links, and table column resizing.
     private void onEditorPointer(RoutedEventContext<PointerEvent> cx) {
         var ev = cx.event();
-        float lx = ev.x();
-        float ly = ev.y();
+        float lx = cx.localX();
+        float ly = cx.localY();
         switch (ev.action()) {
             case MOVE -> {
                 if (activeColumnResize != null) {

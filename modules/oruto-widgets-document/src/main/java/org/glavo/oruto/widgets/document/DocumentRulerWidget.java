@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
@@ -198,34 +199,46 @@ public final class DocumentRulerWidget
         drawUpTriangle(canvas, endX, bounds.maxY() - 3f, 5.5f, handleBrush);
     }
 
+    /// Returns true when this ruler or any ancestor widget is disabled.
+    private boolean isEffectivelyDisabled() {
+        for (@Nullable Widget w = this; w != null; w = w.parent()) {
+            if (w.isDisabled()) return true;
+        }
+        return false;
+    }
+
     /// Handles clicking to add tab stops and dragging indent/tab handles.
     private void onRulerPointer(RoutedEventContext<PointerEvent> cx) {
+        if (isEffectivelyDisabled()) return;
         var ev = cx.event();
+        float lx = cx.localX();
+        float ly = cx.localY();
         float[] g = trackGeometry(lastWidth);
         float trackStart = g[2];
         float trackW = g[3];
         float zoom = g[4];
-        float localLogicalX = (ev.x() - trackStart) / Math.max(0.1f, zoom);
+        float localLogicalX = (lx - trackStart) / Math.max(0.1f, zoom);
         float maxLogicalX = trackW / Math.max(0.1f, zoom);
 
         switch (ev.action()) {
             case MOVE -> {
                 if (activeDrag != null) {
-                    applyDrag(localLogicalX, maxLogicalX, ev.y());
+                    applyDrag(localLogicalX, maxLogicalX, ly);
                     cx.preventDefault();
                     return;
                 }
-                hoverCursor = hitTestHandle(ev.x(), ev.y(), g) != null ? CursorShape.RESIZE_EW : CursorShape.DEFAULT;
+                hoverCursor = hitTestHandle(lx, ly, g) != null ? CursorShape.RESIZE_EW : CursorShape.DEFAULT;
             }
             case DOWN -> {
+                if (ev.button() > 1) return;
                 var style = controller.activeParagraphStyle().peek();
-                @Nullable var hit = hitTestHandle(ev.x(), ev.y(), g);
+                @Nullable var hit = hitTestHandle(lx, ly, g);
                 if (hit != null) {
                     activeDrag = hit.kind();
                     draggedTabIndex = hit.tabIndex();
                     dragStartStyle = style;
                     liveDragStyle = style;
-                } else if (ev.x() >= trackStart && ev.x() <= trackStart + trackW) {
+                } else if (lx >= trackStart && lx <= trackStart + trackW) {
                     // Clicking on the track adds a new tab stop at that horizontal position.
                     float snapped = Math.max(0f, Math.round(localLogicalX));
                     var updated = addTabStop(style.tabStops(), snapped);
