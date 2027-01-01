@@ -3,6 +3,7 @@ package org.glavo.oruto.devtools.ui;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
@@ -14,6 +15,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
@@ -48,20 +50,28 @@ import static org.glavo.oruto.core.style.StyleKey.*;
 public final class DevToolsDrawerWidget extends ContainerWidget implements OverlayPainter {
     /// Session shared by controls and diagnostics.
     private final DevToolsSession session;
-    /// Index of the currently mounted page.
-    private int page = -1;
+    /// Navigation buttons in inspector page order.
+    private final @Unmodifiable List<ActionButtonWidget> tabs;
     /// Toolbar toggle buttons updated in place.
-    private @Nullable ActionButtonWidget pickButton;
+    private final ActionButtonWidget pickButton;
     /// Dirty-flash toolbar toggle button.
-    private @Nullable ActionButtonWidget flashButton;
+    private final ActionButtonWidget flashButton;
     /// Performance-HUD toolbar toggle button.
-    private @Nullable ActionButtonWidget hudButton;
+    private final ActionButtonWidget hudButton;
 
     /// Creates the panel in its own environment, independent of app simulation.
     public DevToolsDrawerWidget(DevToolsSession session) {
         this.session = session;
         hitTestPolicy(HitTestPolicy.OPAQUE);
         style(s -> s.bind(BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surface())));
+        pickButton = button("Pick", () -> session.setPickerActive(!session.isPickerActive()));
+        flashButton = button("Flash", () -> session.setDirtyFlashEnabled(!session.isDirtyFlashEnabled()));
+        hudButton = button("HUD", () -> session.setHudVisible(!session.isHudVisible()));
+        var toolbar = row(pickButton, flashButton, hudButton,
+                button("Reload", session::triggerHotRemount), button("Close", () -> session.setOpen(false)));
+        tabs = List.of(tab(0, "Tree"), tab(1, "Styles"), tab(2, "Signals"), tab(3, "Simulate"));
+        children(toolbar, row(tabs.toArray(Widget[]::new)),
+                SwitchWidget.keepAlive(session.state().activeTab(), this::buildPage));
         refresh();
     }
 
@@ -70,7 +80,7 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         applyToggle(pickButton, session.isPickerActive());
         applyToggle(flashButton, session.isDirtyFlashEnabled());
         applyToggle(hudButton, session.isHudVisible());
-        syncSimulators();
+        if (session.activeTab() == 3) syncSimulators();
     }
 
     /// Pairs simulator buttons with live predicates for active-state styling.
@@ -93,8 +103,7 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
     }
 
     /// Switches a button between quiet and filled accent appearance.
-    private static void applyToggle(@Nullable ActionButtonWidget button, boolean active) {
-        if (button == null) return;
+    private static void applyToggle(ActionButtonWidget button, boolean active) {
         button.variant(active ? ControlVariant.ACCENT : ControlVariant.PRIMARY)
                 .controlStyle(active ? ControlStyle.FILL : ControlStyle.QUIET);
     }
@@ -105,39 +114,27 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         canvas.fillRect(new Rect(0, 0, 1, area.height()), Brush.solid(palette.borderSubtle()));
     }
 
-    /// Replaces controls only on a tab transition, preserving hover, focus and scroll between frames.
+    /// Refreshes button states without recreating the inspector pages.
     public void refresh() {
-        if (page == session.activeTab()) {
-            syncToggles();
-            return;
-        }
-        page = session.activeTab();
-        simButtons.clear();
-        pickButton = button("Pick", () -> {
-            session.setPickerActive(!session.isPickerActive());
-            syncToggles();
-        });
-        flashButton = button("Flash", () -> {
-            session.setDirtyFlashEnabled(!session.isDirtyFlashEnabled());
-            syncToggles();
-        });
-        hudButton = button("HUD", () -> {
-            session.setHudVisible(!session.isHudVisible());
-            syncToggles();
-        });
         syncToggles();
-        var toolbar = row(pickButton, flashButton, hudButton,
-                button("Reload", session::triggerHotRemount), button("Close", () -> session.setOpen(false)));
-        var tabs = row(tab(0, "Tree"), tab(1, "Styles"), tab(2, "Signals"), tab(3, "Simulate"));
-        if (page == 3) children(toolbar, tabs, simulators());
-        else if (page == 2) {
-            var rows = new Rows(page);
-            children(toolbar, tabs, row(button("Clear", () -> {
-                session.telemetry().clear();
-                rows.resetScrollWidth();
-                markDirty(DirtyDomain.PAINT);
-            })), rows);
-        } else children(toolbar, tabs, new Rows(page));
+        for (int i = 0; i < tabs.size(); i++) applyToggle(tabs.get(i), session.activeTab() == i);
+    }
+
+    /// Builds each page on first visit. Hidden pages retain their scroll offsets.
+    private Widget buildPage(int page) {
+        if (page == 3) {
+            simButtons.clear();
+            return simulators();
+        }
+        var rows = new Rows(page);
+        if (page != 2) return rows;
+        var clear = row(button("Clear", () -> {
+            session.telemetry().clear();
+            rows.resetScrollWidth();
+            rows.markDirty(DirtyDomain.PAINT);
+        }));
+        return ColumnWidget.create().gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(clear, FlexLayoutData.grow(1).applyTo(rows));
     }
 
     /// Compact command with an accessible label.
@@ -152,14 +149,9 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         return btn;
     }
 
-    /// Distinguishes the active page from navigation commands.
+    /// Selects a retained inspector page.
     private ActionButtonWidget tab(int index, String label) {
-        var button = button(label, () -> {
-            session.setActiveTab(index);
-            refresh();
-        });
-        if (index == page) button.variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
-        return button;
+        return button(label, () -> session.setActiveTab(index));
     }
 
     /// Distributes actions across a single row.

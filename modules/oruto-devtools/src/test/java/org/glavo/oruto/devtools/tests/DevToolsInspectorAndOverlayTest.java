@@ -8,7 +8,11 @@ import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.StylusTool;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleOrigin;
 import org.glavo.oruto.core.widgets.ColumnWidget;
@@ -48,6 +52,33 @@ final class DevToolsInspectorAndOverlayTest {
             app.commit();
             assertEquals(.75f, row.presentedValue());
             assertEquals(.25f, slider.inspectPartStyles().get(RangeSlider.UPPER_THUMB).getFirst().presentedValue());
+        }
+    }
+
+    /// Clicking a scrolled tree row after visiting Simulate selects the same application node.
+    @Test void inspectorPagesRetainScrollWithoutTickers() {
+        var items = new BoxWidget[40];
+        for (int i = 0; i < items.length; i++) items[i] = BoxWidget.create().height(6);
+        var root = ColumnWidget.create().children(items);
+        try (var app = HeadlessTestPlatform.create(new Size(960, 400), 1, Color.WHITE);
+             var tools = DevToolsSession.attach(app.runtime(), (_, _, _, _, _) -> true, root)) {
+            app.mount(tools.rootWidget());
+            tools.setOpen(true);
+            app.commit();
+            var ui = app.runtime();
+            // Skip the title, root and first eight children at a pitch of 21 pixels.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE,
+                    PointerAction.SCROLL, 900, 94, 0, 0, 210, false, 0, 0, 0,
+                    1, ui.surfaceGeneration(), ui.commitVersion()));
+            app.commit();
+            tools.setActiveTab(3);
+            app.commit();
+            tools.setActiveTab(0);
+            app.commit();
+            assertEquals(0, ui.activeTickers());
+            app.click(900, 94);
+            assertSame(items[8], tools.selected());
+            assertNull(ui.lastFailure());
         }
     }
 
