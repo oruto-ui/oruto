@@ -5,6 +5,8 @@ import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.output.SharedTextureDescriptor;
 import org.glavo.oruto.spi.output.SharedTextureHandleKind;
+import org.glavo.oruto.win32.abi.Win32COM;
+import org.glavo.oruto.win32.abi.Win32COM.D3D11Slots;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
 import java.util.ArrayDeque;
@@ -48,12 +50,12 @@ final class WebView2Textures implements AutoCloseable {
         var protection = query(context, "9b7e4e00-342c-4106-a19f-4f2704f689f0");
         if (protection.address() != 0) {
             try {
-                com("ipi", protection, 5, 1);
-                sharing = com("ip", protection, 6) != 0;
+                com("ipi", protection, D3D11Slots.MULTITHREAD_SET_PROTECTED, 1);
+                sharing = com("ip", protection, D3D11Slots.MULTITHREAD_GET_PROTECTED) != 0;
             } finally { release(protection); }
         }
-        com("ip", device, 1);
-        com("ip", context, 1);
+        com("ip", device, Win32COM.SLOT_ADD_REF);
+        com("ip", context, Win32COM.SLOT_ADD_REF);
     }
 
     /// Allocates either a shared shader resource or a CPU-readable staging image.
@@ -61,7 +63,7 @@ final class WebView2Textures implements AutoCloseable {
         var desc = arena.allocateFrom(JAVA_INT, width, height, 1, 1, BGRA, 1, 0,
                 shared ? 0 : 3, shared ? 0x28 : 0, shared ? 0 : 0x20000, shared ? 2 : 0);
         var out = arena.allocate(ADDRESS);
-        check(com("ipppp", device, 5, desc, NULL, out));
+        check(com("ipppp", device, D3D11Slots.DEVICE_CREATE_TEXTURE_2D, desc, NULL, out));
         return out.get(ADDRESS, 0);
     }
 
@@ -82,13 +84,13 @@ final class WebView2Textures implements AutoCloseable {
                 try {
                     var resource = query(image, RESOURCE);
                     var out = arena.allocate(ADDRESS);
-                    try { check(com("ipp", resource, 8, out)); }
+                    try { check(com("ipp", resource, D3D11Slots.DXGI_RESOURCE_GET_SHARED_HANDLE, out)); }
                     finally { release(resource); }
                     long handle = out.get(ADDRESS, 0).address();
                     if (handle == 0) throw new IllegalStateException("Missing WebView2 shared handle");
                     descriptor = new SharedTextureDescriptor(SharedTextureHandleKind.DXGI_SHARED_HANDLE,
                             handle, width, height, GPUTextureFormat.BGRA8_UNORM, BGRA, 0);
-                    check(com("ippp", device, 24, arena.allocateFrom(JAVA_INT, 0, 0), out));
+                    check(com("ippp", device, D3D11Slots.DEVICE_CREATE_QUERY, arena.allocateFrom(JAVA_INT, 0, 0), out));
                     completion = out.get(ADDRESS, 0);
                 } catch (RuntimeException | Error failure) {
                     release(image);
@@ -100,9 +102,9 @@ final class WebView2Textures implements AutoCloseable {
         /// Enqueues one GPU copy before Windows reclaims the capture frame.
         void copy(MemorySegment source) {
             ready = false;
-            com("vppp", context, 47, image, source);
-            com("vpp", context, 28, completion);
-            com("vp", context, 111);
+            com("vppp", context, D3D11Slots.CONTEXT_COPY_RESOURCE, image, source);
+            com("vpp", context, D3D11Slots.CONTEXT_END, completion);
+            com("vp", context, D3D11Slots.CONTEXT_FLUSH);
         }
 
         /// Waits only on demand. Flush alone cannot prevent a second device reading a partial copy.
@@ -110,7 +112,7 @@ final class WebView2Textures implements AutoCloseable {
             if (!ready) {
                 long start = System.nanoTime();
                 for (;;) {
-                    int status = com("ipppii", context, 29, completion, NULL, 0, 1);
+                    int status = com("ipppii", context, D3D11Slots.CONTEXT_GET_DATA, completion, NULL, 0, 1);
                     check(status);
                     if (status == 0) break;
                     if (System.nanoTime() - start > 5_000_000_000L)
@@ -175,8 +177,8 @@ final class WebView2Textures implements AutoCloseable {
         try (var arena = Arena.ofConfined()) {
             if (staging.address() == 0) staging = texture(arena, false);
             var mapped = arena.allocate(16, 8);
-            com("vppp", context, 47, staging, source);
-            check(com("ippiiip", context, 14, staging, 0, 1, 0, mapped));
+            com("vppp", context, D3D11Slots.CONTEXT_COPY_RESOURCE, staging, source);
+            check(com("ippiiip", context, D3D11Slots.CONTEXT_MAP, staging, 0, 1, 0, mapped));
             try {
                 int pitch = mapped.get(JAVA_INT, 8);
                 var rows = mapped.get(ADDRESS, 0).reinterpret((long) pitch * height);
@@ -187,7 +189,7 @@ final class WebView2Textures implements AutoCloseable {
                     MemorySegment.copy(rows, row * pitch, pixels, row * stride, stride);
                 return new ExternalPixelFrame(revision, width, height, stride,
                         GPUTextureFormat.BGRA8_UNORM, true, pixels, List.of());
-            } finally { com("vppi", context, 15, staging, 0); }
+            } finally { com("vppi", context, D3D11Slots.CONTEXT_UNMAP, staging, 0); }
         }
     }
 

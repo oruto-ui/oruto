@@ -51,7 +51,7 @@ configureExampleMessages(exampleApp.i18nPackage, exampleApp.i18nClass, exampleAp
 val appClasspath = files(tasks.jar, configurations.runtimeClasspath)
 val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
 val nativeAccessArg = "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.sdl3," +
-    "org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl"
+    "org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl"
 
 val shadowJar = registerOrutoShadowJar(
     archiveFileName = exampleApp.archiveName,

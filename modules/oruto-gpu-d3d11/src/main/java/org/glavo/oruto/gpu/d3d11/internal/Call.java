@@ -170,7 +170,7 @@ public enum Call {
             try (var arena = Arena.ofConfined()) {
                 for (var call : values()) {
                     if (call.binding instanceof String dll && SymbolLookup.libraryLookup(
-                            Path.of(systemRoot(), "System32", dll), arena).find(call.name()).isEmpty()) return false;
+                            org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll), arena).find(call.name()).isEmpty()) return false;
                 }
                 return true;
             } catch (RuntimeException | LinkageError missing) {
@@ -194,7 +194,7 @@ public enum Call {
             for (Call call : calls) {
                 if (call == D3DCompile) continue;
                 if (call.binding instanceof String dll) {
-                    var path = Path.of(systemRoot(), "System32", dll);
+                    var path = org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll);
                     var symbol = SymbolLookup.libraryLookup(path, Arena.global()).find(call.name()).orElseThrow();
                     handles[call.ordinal()] = linker.downcallHandle(symbol, call.signature);
                 } else handles[call.ordinal()] = linker.downcallHandle(call.signature);
@@ -231,14 +231,8 @@ public enum Call {
         /// System compiler entry point.
         @SuppressWarnings("restricted")
         static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(SymbolLookup.libraryLookup(
-                Path.of(systemRoot(), "System32", "d3dcompiler_47.dll"), Arena.global())
+                org.glavo.oruto.win32.abi.Win32Libraries.system32Dll("d3dcompiler_47.dll"), Arena.global())
                 .find("D3DCompile").orElseThrow(), D3DCompile.signature);
-    }
-
-    /// Resolves %SystemRoot% with a safe fallback when stripped from the environment.
-    private static String systemRoot() {
-        @Nullable String root = System.getenv("SystemRoot");
-        return root == null || root.isBlank() ? "C:\\Windows" : root;
     }
 
     /// Typed dispatch for D3D11CreateDevice.

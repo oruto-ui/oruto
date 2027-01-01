@@ -8,6 +8,7 @@ val mongolianFont = configurations.create("mongolianFont") {
 
 dependencies {
     implementation(project(":oruto-native-abi"))
+    implementation(project(":oruto-win32-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-shader"))
     mongolianFont(project(path = ":examples:common", configuration = "mongolianFontAsset"))
@@ -31,7 +32,7 @@ val precompileDxbc = tasks.register<JavaExec>("precompileDxbc") {
 sourceSets.main { resources.srcDir(precompileDxbc) }
 
 tasks.test {
-    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32")
+    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi")
     jvmArgumentProviders.add(objects.newInstance<MongolianFontArgumentProvider>().apply {
         font.fileProvider(mongolianFont.elements.map { it.single().asFile })
     })

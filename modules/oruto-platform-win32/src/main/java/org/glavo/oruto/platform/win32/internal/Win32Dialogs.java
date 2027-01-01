@@ -58,14 +58,7 @@ record Win32Dialogs(Win32EventLoop loop) implements FileDialogCapability {
 
     /// Encodes a COM GUID with little-endian integer fields and an ordered byte tail.
     private static MemorySegment guid(Arena arena, String text) {
-        var id = UUID.fromString(text);
-        var result = arena.allocate(16, 8);
-        long high = id.getMostSignificantBits();
-        result.set(JAVA_INT, 0, (int) (high >>> 32));
-        result.set(JAVA_SHORT, 4, (short) (high >>> 16));
-        result.set(JAVA_SHORT, 6, (short) high);
-        result.set(JAVA_LONG, 8, Long.reverseBytes(id.getLeastSignificantBits()));
-        return result;
+        return org.glavo.oruto.win32.abi.Win32GUID.encode(arena, text);
     }
 
     /// Returns selected filesystem items, or an empty list after cancellation.

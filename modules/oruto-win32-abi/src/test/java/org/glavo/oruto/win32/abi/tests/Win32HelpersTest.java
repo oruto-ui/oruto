@@ -1,0 +1,83 @@
+package org.glavo.oruto.win32.abi.tests;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.util.UUID;
+import org.glavo.oruto.win32.abi.Win32COM;
+import org.glavo.oruto.win32.abi.Win32Downcalls;
+import org.glavo.oruto.win32.abi.Win32GUID;
+import org.glavo.oruto.win32.abi.Win32Libraries;
+import org.junit.jupiter.api.Test;
+
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies {@link Win32GUID}, {@link Win32COM.ComCallbackHost}, {@link Win32Libraries}, and {@link Win32Downcalls}.
+final class Win32HelpersTest {
+    @Test void guidMixedEndianRoundTripAndFieldConsistency() {
+        var sample = UUID.fromString("fee7c112-e776-42b5-9bbf-0048524e2bd5");
+        try (var arena = Arena.ofConfined()) {
+            var encoded = Win32GUID.encode(arena, sample);
+            assertEquals(sample, Win32GUID.decode(encoded));
+            assertEquals((int) 0xFEE7C112L, encoded.get(JAVA_INT, 0L));
+
+            var byFields = Win32GUID.encode(arena, 0xFEE7C112, 0xE776, 0x42B5,
+                    0x9B, 0xBF, 0x00, 0x48, 0x52, 0x4E, 0x2B, 0xD5);
+            assertTrue(Win32GUID.matches(encoded, byFields));
+
+            var bytes = Win32GUID.encodeBytes(0xFEE7C112, 0xE776, 0x42B5,
+                    0x9B, 0xBF, 0x00, 0x48, 0x52, 0x4E, 0x2B, 0xD5);
+            assertTrue(Win32GUID.matches(encoded, MemorySegment.ofArray(bytes)));
+            assertFalse(Win32GUID.matches(encoded, Win32GUID.IID_IUNKNOWN));
+        }
+    }
+
+    @Test void comCallbackHostRefCountAndQueryInterfaceLifecycle() {
+        int baseline = Win32COM.ComCallbackHost.liveCount();
+        try (var arena = Arena.ofConfined()) {
+            var iid = Win32GUID.encode(arena, "c60381b8-83a4-41f8-a3d0-de05076849a9");
+            var vtable = arena.allocate(ADDRESS, 4);
+            var out = arena.allocate(ADDRESS);
+            var host = new Win32COM.ComCallbackHost(vtable, iid, "payload");
+            assertEquals(baseline + 1, Win32COM.ComCallbackHost.liveCount());
+            assertEquals(1, host.refCount());
+            assertSame(host, Win32COM.ComCallbackHost.find(host.object()));
+
+            // Unknown IID returns E_NOINTERFACE and writes NULL without bumping refcount.
+            var bogus = Win32GUID.encode(arena, "11111111-2222-3333-4444-555555555555");
+            assertEquals(Win32COM.E_NOINTERFACE,
+                    Win32COM.ComCallbackHost.queryInterface(host.object(), bogus, out));
+            assertEquals(0L, out.get(ADDRESS, 0L).address());
+            assertEquals(1, host.refCount());
+
+            // Supported IID and IUnknown increment refcount.
+            assertEquals(Win32COM.S_OK,
+                    Win32COM.ComCallbackHost.queryInterface(host.object(), iid, out));
+            assertEquals(host.object().address(), out.get(ADDRESS, 0L).address());
+            assertEquals(2, host.refCount());
+
+            assertEquals(Win32COM.S_OK,
+                    Win32COM.ComCallbackHost.queryInterface(host.object(), Win32COM.IID_IUNKNOWN, out));
+            assertEquals(3, host.refCount());
+
+            assertEquals(2, Win32COM.ComCallbackHost.release(host.object()));
+            assertEquals(1, Win32COM.ComCallbackHost.release(host.object()));
+            assertEquals(0, Win32COM.ComCallbackHost.release(host.object()));
+            assertNull(Win32COM.ComCallbackHost.find(host.object()));
+            assertEquals(baseline, Win32COM.ComCallbackHost.liveCount());
+        }
+    }
+
+    @Test void system32DllPathAndDowncallDescriptor() {
+        var path = Win32Libraries.system32Dll("d3d11.dll");
+        assertTrue(path.toString().endsWith("d3d11.dll"));
+        assertTrue(path.toString().contains("System32"));
+
+        var desc = Win32Downcalls.descriptor("ippp");
+        assertEquals(3, desc.argumentLayouts().size());
+        assertTrue(desc.returnLayout().isPresent());
+        assertTrue(Win32Downcalls.descriptor("vpp").returnLayout().isEmpty());
+        assertSame(Win32Downcalls.handle("ipp"), Win32Downcalls.handle("IPP"));
+    }
+}

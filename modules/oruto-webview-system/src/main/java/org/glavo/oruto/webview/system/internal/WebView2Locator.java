@@ -61,8 +61,7 @@ public final class WebView2Locator {
     public static @Nullable Path locateRuntime() {
         if (!System.getProperty("os.name").startsWith("Windows") || ADDRESS.byteSize() != 8) return null;
         String arch = System.getProperty("os.arch").equals("aarch64") ? "arm64" : "x64";
-        @Nullable String root = System.getenv("SystemRoot");
-        var system = Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32");
+        var system = org.glavo.oruto.win32.abi.Win32Libraries.system32Dir();
         try (var arena = Arena.ofConfined()) {
             if (SymbolLookup.libraryLookup(system.resolve("shlwapi.dll"), arena).find("SHCreateMemStream").isEmpty())
                 return null;

@@ -32,11 +32,10 @@ final class Win32XInput {
 
     /// Avoids loading from the process working directory.
     static @Nullable Win32XInput load() {
-        @Nullable String root = System.getenv("SystemRoot");
-        if (root == null) return null;
         for (String dll : List.of("xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll")) {
             try {
-                return new Win32XInput(SymbolLookup.libraryLookup(Path.of(root, "System32", dll), Arena.global()));
+                return new Win32XInput(SymbolLookup.libraryLookup(
+                        org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll), Arena.global()));
             } catch (IllegalArgumentException | java.util.NoSuchElementException | UnsatisfiedLinkError ignored) {
                 // Try the next system runtime.
             }

@@ -366,8 +366,7 @@ final class WGLPlatform implements GLPlatform {
 
     /// Resolves a system DLL under System32 with a safe fallback if SystemRoot is absent.
     private static Path systemDll(String name) {
-        @Nullable String root = System.getenv("SystemRoot");
-        return Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", name);
+        return org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(name);
     }
 
     /// Queries the pixel format already selected on an HDC, or 0 if unset.

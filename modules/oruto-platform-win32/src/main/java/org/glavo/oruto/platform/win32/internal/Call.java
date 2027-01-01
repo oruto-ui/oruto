@@ -406,8 +406,7 @@ enum Call {
                     .or(SymbolLookup.libraryLookup("ole32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("advapi32.dll", Arena.global()))
                     .or(SymbolLookup.libraryLookup("kernel32.dll", Arena.global()));
-            @Nullable String root = System.getenv("SystemRoot");
-            var system = java.nio.file.Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32");
+            var system = org.glavo.oruto.win32.abi.Win32Libraries.system32Dir();
             for (var dll : java.util.List.of("dwmapi.dll", "uiautomationcore.dll", "shcore.dll", "hid.dll", "comdlg32.dll")) {
                 try {
                     symbols = symbols.or(SymbolLookup.libraryLookup(system.resolve(dll), Arena.global()));

@@ -27,8 +27,7 @@ public final class Spout2OutputProvider implements SharedTextureOutputProvider {
 
         /// XP x64 has the pointer width but lacks DXGI.
         private static boolean available() {
-            @Nullable String root = System.getenv("SystemRoot");
-            var system = Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32");
+            var system = org.glavo.oruto.win32.abi.Win32Libraries.system32Dir();
             return Files.isRegularFile(system.resolve("dxgi.dll")) && Files.isRegularFile(system.resolve("d3d11.dll"));
         }
     }

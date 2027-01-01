@@ -1,6 +1,7 @@
 /// System browser adapters for native child views and composited surfaces.
 module org.glavo.oruto.webview.system {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.win32.abi;
     requires transitive org.glavo.oruto.webview;
     exports org.glavo.oruto.webview.system;
     provides org.glavo.oruto.webview.spi.WebViewEngineProvider with

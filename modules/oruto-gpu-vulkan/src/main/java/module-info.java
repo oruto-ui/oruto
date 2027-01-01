@@ -2,6 +2,7 @@
 module org.glavo.oruto.gpu.vulkan {
     requires static org.jetbrains.annotations;
     requires org.glavo.oruto.nativeabi;
+    requires org.glavo.oruto.win32.abi;
     requires org.glavo.oruto.shader;
     requires transitive org.glavo.oruto.spi;
 

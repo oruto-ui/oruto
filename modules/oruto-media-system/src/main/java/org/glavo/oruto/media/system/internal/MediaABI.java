@@ -1,12 +1,11 @@
 package org.glavo.oruto.media.system.internal;
 
 import org.glavo.oruto.media.MediaErrorCode;
+import org.glavo.oruto.win32.abi.Win32GUID;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.nio.ByteOrder;
-import java.util.UUID;
 
 import static java.lang.foreign.ValueLayout.*;
 
@@ -25,16 +24,9 @@ public final class MediaABI {
     /// Static ABI utilities.
     private MediaABI() {}
 
-    /// Marshals the three little-endian fields and eight network-order bytes of a Windows GUID.
+    /// Marshals the three little-endian fields and eight network-order bytes of a Windows GUID via {@link Win32GUID}.
     public static MemorySegment guid(Arena arena, String string) {
-        var value = UUID.fromString(string);
-        var data = arena.allocate(16, 8);
-        long high = value.getMostSignificantBits();
-        data.set(JAVA_INT.withOrder(ByteOrder.LITTLE_ENDIAN), 0, (int) (high >>> 32));
-        data.set(JAVA_SHORT.withOrder(ByteOrder.LITTLE_ENDIAN), 4, (short) (high >>> 16));
-        data.set(JAVA_SHORT.withOrder(ByteOrder.LITTLE_ENDIAN), 6, (short) high);
-        data.set(JAVA_LONG.withOrder(ByteOrder.BIG_ENDIAN), 8, value.getLeastSignificantBits());
-        return data;
+        return Win32GUID.encode(arena, string);
     }
 
     /// Maps MF_MEDIA_ENGINE_ERR values.

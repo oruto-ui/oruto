@@ -5,6 +5,7 @@ plugins {
 description = "Optional zero-bundle OS-native FFM audio output backends (WASAPI, PulseAudio/PipeWire, ALSA, CoreAudio, AAudio)"
 
 dependencies {
+    implementation(project(":oruto-win32-abi"))
     api(project(":oruto-audio"))
 }
 
@@ -13,5 +14,5 @@ useModularMainJarInTests()
 
 tasks.test {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    jvmArgs("--enable-native-access=org.glavo.oruto.audio.system")
+    jvmArgs("--enable-native-access=org.glavo.oruto.audio.system,org.glavo.oruto.win32.abi")
 }

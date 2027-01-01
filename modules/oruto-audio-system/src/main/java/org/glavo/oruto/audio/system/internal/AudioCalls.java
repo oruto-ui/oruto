@@ -21,16 +21,14 @@ public final class AudioCalls {
     /// Utility class.
     private AudioCalls() {}
 
-    /// Reads a function pointer from a 64-bit COM interface vtable.
+    /// Reads a function pointer from a COM interface vtable via {@link org.glavo.oruto.win32.abi.Win32COM#slot}.
     public static MemorySegment vtableSlot(MemorySegment comObject, int index) {
-        return comObject.reinterpret(8).get(ADDRESS, 0)
-                .reinterpret(8L * (index + 1))
-                .getAtIndex(ADDRESS, index);
+        return org.glavo.oruto.win32.abi.Win32COM.slot(comObject, index);
     }
 
-    /// Resolves a required exported symbol or throws [UnsatisfiedLinkError].
+    /// Resolves a required exported symbol via {@link org.glavo.oruto.win32.abi.Win32Downcalls#symbol}.
     public static MemorySegment symbol(SymbolLookup library, String name) {
-        return library.find(name).orElseThrow(() -> new UnsatisfiedLinkError(name));
+        return org.glavo.oruto.win32.abi.Win32Downcalls.symbol(library, name);
     }
 
     /// Attempts to load a system shared library without throwing on absence.

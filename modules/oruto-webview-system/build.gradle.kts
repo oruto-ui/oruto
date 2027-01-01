@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-win32-abi"))
     api(project(":oruto-webview"))
     for (module in listOf("platform-win32", "platform-macos", "platform-xdg", "render-cpu", "render-gpu", "gpu-d3d11")) {
         testImplementation(project(":oruto-$module"))
@@ -17,7 +18,7 @@ useModularMainJarInTests()
 
 tasks.test {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    jvmArgs("--enable-native-access=org.glavo.oruto.webview.system,org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg")
+    jvmArgs("--enable-native-access=org.glavo.oruto.webview.system,org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg")
 }
 
 val livePath = files(tasks.jar, sourceSets.test.get().output, configurations.testRuntimeClasspath)

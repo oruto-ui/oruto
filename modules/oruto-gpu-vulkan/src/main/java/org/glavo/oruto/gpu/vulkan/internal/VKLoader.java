@@ -78,9 +78,7 @@ final class VKLoader implements AutoCloseable {
     /// Restricts DLL resolution to System32.
     private SymbolLookup windows(String name) {
         try {
-            @Nullable String root = System.getenv("SystemRoot");
-            return SymbolLookup.libraryLookup(
-                    Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", name), arena);
+            return SymbolLookup.libraryLookup(org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(name), arena);
         } catch (IllegalArgumentException missing) {
             throw new UnsupportedOperationException("Missing system library " + name, missing);
         }

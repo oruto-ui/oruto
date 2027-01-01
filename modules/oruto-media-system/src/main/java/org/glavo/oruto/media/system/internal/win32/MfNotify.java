@@ -2,15 +2,15 @@ package org.glavo.oruto.media.system.internal.win32;
 
 import org.jetbrains.annotations.NotNullByDefault;
 import org.glavo.oruto.media.system.internal.MediaABI;
+import org.glavo.oruto.win32.abi.Win32COM;
 
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandles;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.lang.foreign.ValueLayout.*;
 
-/// Process-lifetime COM vtable. Each object stays reachable until the engine releases its final reference.
+/// Process-lifetime COM vtable backed by {@link Win32COM.ComCallbackHost}.
+/// Each object stays reachable until the engine releases its final reference.
 @NotNullByDefault
 @SuppressWarnings("restricted")
 final class MfNotify {
@@ -21,25 +21,22 @@ final class MfNotify {
         void event(int event, long parameter);
     }
 
-    /// Live COM identities including any still shutting down asynchronously.
-    private static final ConcurrentHashMap<Long, MfNotify> LIVE = new ConcurrentHashMap<>();
-    /// IUnknown identity.
-    private static final MemorySegment UNKNOWN = MediaABI.guid(Arena.global(), "00000000-0000-0000-c000-000000000046");
     /// IMFMediaEngineNotify identity.
     private static final MemorySegment NOTIFY = MediaABI.guid(Arena.global(), "fee7c112-e776-42b5-9bbf-0048524e2bd5");
     /// Stable stubs independent of individual session lifetimes.
     private static final MemorySegment TABLE = table();
+    /// Managed COM callback host keeping this instance alive until refcount hits zero.
+    private final Win32COM.ComCallbackHost host;
     /// Owning native pointer.
-    final MemorySegment object = Arena.ofAuto().allocateFrom(ADDRESS, TABLE);
-    /// Reference owned by the caller until CreateInstance returns.
-    private final AtomicInteger refs = new AtomicInteger(1);
+    final MemorySegment object;
     /// Per-source recipient.
     private final Listener listener;
 
     /// Registers the object before publishing its address.
     MfNotify(Listener listener) {
         this.listener = listener;
-        LIVE.put(object.address(), this);
+        this.host = new Win32COM.ComCallbackHost(TABLE, NOTIFY, this);
+        this.object = this.host.object();
     }
 
     /// Creates the four standard entries of IMFMediaEngineNotify.
@@ -68,45 +65,30 @@ final class MfNotify {
 
     /// Supports only IUnknown and the notification interface.
     private static int query(MemorySegment self, MemorySegment id, MemorySegment result) {
-        try {
-            var iid = id.reinterpret(16);
-            var out = result.reinterpret(8);
-            if (iid.mismatch(UNKNOWN) != -1 && iid.mismatch(NOTIFY) != -1) {
-                out.set(ADDRESS, 0, MemorySegment.NULL);
-                return 0x80004002;
-            }
-            add(self);
-            out.set(ADDRESS, 0, self);
-            return 0;
-        } catch (Throwable ignored) { return 0x80004005; }
+        return Win32COM.ComCallbackHost.queryInterface(self, id, result);
     }
 
     /// Retains one native reference.
     private static int add(MemorySegment self) {
-        try {
-            return LIVE.get(self.address()).refs.incrementAndGet();
-        } catch (Throwable ignored) { return 0; }
+        return Win32COM.ComCallbackHost.addRef(self);
     }
 
     /// Retires the native identity on the last release.
     private static int drop(MemorySegment self) {
-        try {
-            return LIVE.get(self.address()).release();
-        } catch (Throwable ignored) { return 0; }
+        return Win32COM.ComCallbackHost.release(self);
     }
 
     /// Balances an owned reference.
     int release() {
-        int count = refs.decrementAndGet();
-        if (count == 0) LIVE.remove(object.address());
-        return count;
+        return host.release();
     }
 
     /// Returns immediately without making any media or graphics calls.
     private static int notify(MemorySegment self, int event, long param, int detail) {
         try {
-            LIVE.get(self.address()).listener.event(event, param);
-            return 0;
-        } catch (Throwable ignored) { return 0x80004005; }
+            var entry = Win32COM.ComCallbackHost.find(self);
+            if (entry != null) ((MfNotify) entry.target()).listener.event(event, param);
+            return Win32COM.S_OK;
+        } catch (Throwable ignored) { return Win32COM.E_FAIL; }
     }
 }

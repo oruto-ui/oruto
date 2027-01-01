@@ -17,14 +17,14 @@ public final class Calls {
     /// Static dispatch.
     private Calls() {}
 
-    /// Reads a function pointer from a COM interface.
+    /// Reads a function pointer from a COM interface via {@link org.glavo.oruto.win32.abi.Win32COM#slot}.
     public static MemorySegment slot(MemorySegment object, int index) {
-        return object.reinterpret(8).get(ADDRESS, 0).reinterpret(8L * (index + 1)).getAtIndex(ADDRESS, index);
+        return org.glavo.oruto.win32.abi.Win32COM.slot(object, index);
     }
 
-    /// Resolves a required native function.
+    /// Resolves a required native function via {@link org.glavo.oruto.win32.abi.Win32Downcalls#symbol}.
     public static MemorySegment symbol(SymbolLookup library, String name) {
-        return library.find(name).orElseThrow(() -> new UnsatisfiedLinkError(name));
+        return org.glavo.oruto.win32.abi.Win32Downcalls.symbol(library, name);
     }
 
     /// Cached CPPT downcall.

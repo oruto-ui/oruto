@@ -87,9 +87,7 @@ public abstract class WebView2Engine implements WebViewEngine {
 
     /// Uses an absolute system library path.
     static SymbolLookup library(String name) {
-        String root = System.getenv("SystemRoot");
-        if (root == null || root.isBlank()) root = "C:\\Windows";
-        return SymbolLookup.libraryLookup(Path.of(root, "System32", name), Arena.global());
+        return SymbolLookup.libraryLookup(org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(name), Arena.global());
     }
     /// Calls a fixed COM method on a borrowed interface.
     static int com(String code, MemorySegment obj, int index, Object... args) {

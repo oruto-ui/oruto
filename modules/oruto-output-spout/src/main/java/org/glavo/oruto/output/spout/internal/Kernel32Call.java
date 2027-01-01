@@ -48,9 +48,8 @@ public enum Kernel32Call {
         static final MethodHandle @Unmodifiable [] METHODS = bind();
         /// Loads the system library only on first use.
         private static MethodHandle @Unmodifiable [] bind() {
-            @Nullable String root = System.getenv("SystemRoot");
             var lib = SymbolLookup.libraryLookup(
-                    Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", "kernel32.dll"),
+                    org.glavo.oruto.win32.abi.Win32Libraries.system32Dll("kernel32.dll"),
                     Arena.global());
             var linker = Linker.nativeLinker();
             return Arrays.stream(values()).map(c -> c == ReleaseSemaphore

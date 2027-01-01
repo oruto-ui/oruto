@@ -514,21 +514,9 @@ public final class WasapiAudioBackend {
         return seg;
     }
 
-    /// Allocates a 16-byte Windows GUID in the global arena.
+    /// Allocates a 16-byte Windows GUID in the global arena via {@link org.glavo.oruto.win32.abi.Win32GUID}.
     private static MemorySegment guid(int d1, int d2, int d3, int b0, int b1, int b2, int b3, int b4, int b5, int b6, int b7) {
-        MemorySegment seg = GUID_ARENA.allocate(16, 4);
-        seg.set(JAVA_INT, 0, d1);
-        seg.set(JAVA_SHORT, 4, (short) d2);
-        seg.set(JAVA_SHORT, 6, (short) d3);
-        seg.set(JAVA_BYTE, 8, (byte) b0);
-        seg.set(JAVA_BYTE, 9, (byte) b1);
-        seg.set(JAVA_BYTE, 10, (byte) b2);
-        seg.set(JAVA_BYTE, 11, (byte) b3);
-        seg.set(JAVA_BYTE, 12, (byte) b4);
-        seg.set(JAVA_BYTE, 13, (byte) b5);
-        seg.set(JAVA_BYTE, 14, (byte) b6);
-        seg.set(JAVA_BYTE, 15, (byte) b7);
-        return seg;
+        return org.glavo.oruto.win32.abi.Win32GUID.encode(GUID_ARENA, d1, d2, d3, b0, b1, b2, b3, b4, b5, b6, b7);
     }
 
     /// Allocates a 20-byte Windows `PROPERTYKEY` in the global arena.

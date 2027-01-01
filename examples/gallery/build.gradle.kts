@@ -378,7 +378,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             if (name == "runWebGallery") {
                 jvmArgs("--enable-native-access=org.glavo.oruto.terminal.pty")
             } else if (platform != "web" && platform != "headless") {
-                jvmArgs("--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.sdl3,org.glavo.oruto.platform.kms,org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl,org.glavo.oruto.output.spout,org.glavo.oruto.webview.system,org.glavo.oruto.media.mpv,org.glavo.oruto.media.system,org.glavo.oruto.terminal.pty")
+                jvmArgs("--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.sdl3,org.glavo.oruto.platform.kms,org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl,org.glavo.oruto.output.spout,org.glavo.oruto.webview.system,org.glavo.oruto.media.mpv,org.glavo.oruto.media.system,org.glavo.oruto.terminal.pty")
             }
         }
         args("--platform=$platform", "--backend=$backend")
