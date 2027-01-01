@@ -22,6 +22,8 @@ final class LauncherShell {
     final LauncherUI ui;
     /// Retains scroll offsets and editing state.
     final KeepAliveController<LauncherSection> pages = new KeepAliveController<>();
+    /// Retains the orbit across language changes.
+    final AccountSkinView studio;
     /// Pinned procedural artwork.
     private final LauncherAssets assets;
 
@@ -29,6 +31,7 @@ final class LauncherShell {
     LauncherShell(LauncherStore store) {
         ui = new LauncherUI(store);
         assets = new LauncherAssets(store.context.images());
+        studio = new AccountSkinView(ui, assets);
     }
 
     /// Builds the window and binds the startup clock to its lifetime.
@@ -73,8 +76,7 @@ final class LauncherShell {
         return switch (section) {
             case HOME -> new LauncherHomeView(ui).build();
             case INSTANCES -> page(ui.card(ui.heading(ui.m().instances()), ui.instancePicker(), ui.launchButton()));
-            case ACCOUNTS -> page(ui.card(ui.heading(ui.m().accounts()), Switch.of(Signal.computed(s::account),
-                    a -> row(assets.avatar(a.skin()), ui.heading(a.name())))));
+            case ACCOUNTS -> studio.build();
             case SETTINGS -> page(ui.card(ui.heading(ui.m().settings()), ui.familyPicker()));
             case DOWNLOAD -> page(ui.card(ui.heading(ui.m().download()), ui.note(ui.m().news()),
                     ActionButton.of(ui.m().instances(), () -> s.selectSection(LauncherSection.INSTANCES))));

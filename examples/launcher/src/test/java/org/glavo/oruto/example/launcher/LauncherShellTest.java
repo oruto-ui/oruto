@@ -1,6 +1,9 @@
 package org.glavo.oruto.example.launcher;
 
 import java.io.IOException;
+import org.glavo.oruto.scene3d.OrbitCameraController;
+import org.glavo.oruto.scene3d.Software3DRasterizer;
+import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,53 @@ final class LauncherShellTest {
             assertEquals(2, store.instance().id());
             assertTrue(shell.pages.cachedCount() >= 5);
             assertEquals(0, session.runtime().activeTickers());
+        });
+    }
+
+    /// Checks every pose and model against real software-rasterized pixels.
+    @Test
+    void articulatedSkins() {
+        var rig = new VoxelCharacterRig3D();
+        var raster = new Software3DRasterizer(1);
+        var camera = new OrbitCameraController(Vec3.ZERO, 56, 0.3f, 0.1f, 39).camera();
+        for (var skin : CharacterSkinPreset.values()) {
+            for (var model : ArmModel.values()) {
+                for (var pose : CharacterPose.values()) {
+                    var scene = rig.buildScene(camera, skin, model, true, true, pose, 0.31f);
+                    assertEquals(9, scene.nodes().size());
+                    int[] pixels = raster.render(scene, 96, 96);
+                    assertTrue(java.util.Arrays.stream(pixels).filter(pixel -> pixel != pixels[0]).count() > 300);
+                }
+            }
+        }
+    }
+
+    /// The camera persists while off-screen animation work ceases.
+    @Test
+    void studioActivity() throws IOException {
+        LauncherFixture.run(shell -> {
+            var s = shell.ui.store;
+            var session = s.context.session();
+            s.selectSection(LauncherSection.ACCOUNTS);
+            session.commit();
+            assertEquals(0, session.runtime().activeTickers());
+            shell.studio.camera.azimuthRad(1);
+            shell.studio.setPose(CharacterPose.WALK);
+            session.commit();
+            assertEquals(1, session.runtime().activeTickers());
+            s.selectSection(LauncherSection.HOME);
+            session.commit();
+            assertEquals(0, session.runtime().activeTickers());
+            s.selectSection(LauncherSection.ACCOUNTS);
+            session.commit();
+            assertEquals(1f, shell.studio.camera.azimuthRad());
+            shell.studio.setPose(CharacterPose.STATIC);
+            session.commit();
+            assertEquals(0, session.runtime().activeTickers());
+            s.addAccount("Pilot", AccountKind.OFFLINE, "");
+            assertEquals("Pilot", s.account().name());
+            s.removeAccount();
+            assertEquals(3, s.accounts.get().size());
         });
     }
 
