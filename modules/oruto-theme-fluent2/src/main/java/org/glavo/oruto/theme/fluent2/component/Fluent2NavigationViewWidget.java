@@ -104,8 +104,8 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
     private @Nullable K settingsKey;
     /// Display mode policy.
     private Fluent2PaneDisplayMode displayMode = Fluent2PaneDisplayMode.AUTO;
-    /// Breakpoint below which `AUTO` switches to `LEFT_MINIMAL`.
-    private float compactThreshold = 640f;
+    /// Breakpoint below which `AUTO` switches to `LEFT_MINIMAL` (aligned with {@link org.glavo.oruto.theme.AdaptivePolicy#FLUENT_2}).
+    private float compactThreshold = 641f;
     /// Breakpoint at or above which `AUTO` switches to `LEFT`.
     private float expandedThreshold = 1008f;
     /// Width of expanded left pane in logical dp.
@@ -388,7 +388,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
             return displayMode;
         }
         if (outerWidth >= expandedThreshold) return Fluent2PaneDisplayMode.LEFT;
-        if (outerWidth > compactThreshold) return Fluent2PaneDisplayMode.LEFT_COMPACT;
+        if (outerWidth >= compactThreshold) return Fluent2PaneDisplayMode.LEFT_COMPACT;
         return Fluent2PaneDisplayMode.LEFT_MINIMAL;
     }
 

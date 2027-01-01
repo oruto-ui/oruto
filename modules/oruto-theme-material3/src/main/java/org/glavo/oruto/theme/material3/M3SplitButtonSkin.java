@@ -7,6 +7,7 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
@@ -31,8 +32,8 @@ import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
 import static org.glavo.oruto.widgets.SkinDrawing.slot;
 import static org.glavo.oruto.widgets.SkinDrawing.span;
 
-/// Material Design 3 Expressive split-button skin featuring `2dp` separated pill segments
-/// with asymmetric inner corners and per-part ripple state layers.
+/// Material Design 3 Expressive split-button skin featuring `2dp` separated pill segments,
+/// all 5 Expressive size tiers, asymmetric inner corners, optional elevation, and per-part ripple state layers.
 @NotNullByDefault
 final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
         implements SplitButtonWidget.BarSkin {
@@ -48,16 +49,20 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
         if (bar.isEffectivelyDisabled()) {
             return withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA);
         }
-        if (o.isChecked() || (o.variant() == ControlVariant.ACCENT && o.controlStyle() == ControlStyle.FILL)) {
+        if (o.isChecked() || (o.variant() == ControlVariant.ACCENT && o.controlStyle() == ControlStyle.FILL && !o.isElevated())) {
             return colors.onPrimary();
         }
         if (o.variant() == ControlVariant.NEGATIVE && o.controlStyle() == ControlStyle.FILL) {
             return colors.onError();
         }
-        if (o.controlStyle() == ControlStyle.FILL) {
+        if (o.controlStyle() == ControlStyle.FILL && !o.isElevated()) {
             return o.variant() == ControlVariant.PRIMARY ? colors.onSecondaryContainer() : colors.primary();
         }
-        return o.variant() == ControlVariant.NEGATIVE ? colors.error() : colors.primary();
+        if (o.isElevated()) {
+            return colors.primary();
+        }
+        return o.variant() == ControlVariant.NEGATIVE ? colors.error()
+                : o.controlStyle() == ControlStyle.OUTLINE ? colors.onSurfaceVariant() : colors.primary();
     }
 
     @Override
@@ -65,12 +70,63 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
         return Math.min(box.width(), box.height()) * 0.5f;
     }
 
+    private static float resolveHeight(SplitButtonWidget.Bar bar) {
+        var o = bar.owner();
+        @Nullable var m = o.segmentMetrics();
+        return m != null ? m.height() : height(bar.theme(), o.size());
+    }
+
+    private static float resolveOuterPadding(SplitButtonWidget.Bar bar, float h) {
+        @Nullable var m = bar.owner().segmentMetrics();
+        return m != null ? m.outerPadding() : (h >= 48f ? 20f : 16f);
+    }
+
+    private static float resolveInnerRadius(SplitButtonWidget.Bar bar, float outerR) {
+        @Nullable var m = bar.owner().segmentMetrics();
+        return Math.min(outerR, m != null ? m.innerRadius() : 4f);
+    }
+
+    private static float resolveIconSize(SplitButtonWidget.Bar bar) {
+        @Nullable var m = bar.owner().segmentMetrics();
+        return m != null ? m.iconSize() : 18f;
+    }
+
+    private static @Nullable TextLayoutResult shapeCaption(SplitButtonWidget.Bar bar, Material3Tokens tokens) {
+        var o = bar.owner();
+        @Nullable var m = o.segmentMetrics();
+        if (m == null) {
+            return label(bar, o.label(), tokens.typography().labelLarge());
+        }
+        var base = tokens.typography().labelLarge();
+        var custom = new Material3TypeScale.TypeRole(m.fontSize(), m.fontSize() * 1.25f, base.fontWeight(), base.letterSpacing());
+        return label(bar, o.label(), custom);
+    }
+
+    private static Size naturalSize(SplitButtonWidget.Bar bar, @Nullable TextLayoutResult shaped) {
+        var o = bar.owner();
+        float h = resolveHeight(bar);
+        float pad = resolveOuterPadding(bar, h);
+        float menuW = Math.max(24f, Math.round(h * 0.85f));
+        float iconEdge = resolveIconSize(bar);
+        float contentW = span(advance(bar, shaped, o.label()), o.leadingIcon(), null, iconEdge, ICON_GAP);
+        float primaryW = Math.max(h, contentW + pad * 2f);
+        return bar.isVerticalWriting() ? new Size(h, primaryW + menuW) : new Size(primaryW + menuW, h);
+    }
+
+    @Override
+    public float intrinsic(SplitButtonWidget.Bar bar, IntrinsicKind kind, float crossExtent) {
+        var shaped = bar.contentSlot() == null ? shapeCaption(bar, tokens(bar)) : null;
+        var natural = naturalSize(bar, shaped);
+        boolean inlineKind = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        return inlineKind == bar.isVerticalWriting() ? natural.height() : natural.width();
+    }
+
     @Override
     public LayoutMetrics measure(SplitButtonWidget.Bar bar, LayoutContext cx, BoxConstraints limits) {
         var tokens = tokens(bar);
         var o = bar.owner();
-        float h = height(bar.theme(), o.size());
-        float pad = h >= 48f ? 20f : 16f;
+        float h = resolveHeight(bar);
+        float pad = resolveOuterPadding(bar, h);
         float menuW = Math.max(24f, Math.round(h * 0.85f));
         @Nullable Widget slotWidget = bar.contentSlot();
         if (slotWidget != null) {
@@ -85,11 +141,9 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
             cx.place(slotWidget, pb.centerX() - cm.width() * 0.5f, pb.centerY() - cm.height() * 0.5f);
             return LayoutMetrics.of(size.width(), size.height());
         }
-        caption = label(bar, o.label(), tokens.typography().labelLarge());
-        float iconEdge = 18f;
-        float contentW = span(advance(bar, caption, o.label()), o.leadingIcon(), null, iconEdge, ICON_GAP);
-        float primaryW = Math.max(h, contentW + pad * 2f);
-        var metrics = measureBox(bar, limits, primaryW + menuW, h);
+        caption = shapeCaption(bar, tokens);
+        var natural = naturalSize(bar, caption);
+        var metrics = measureBox(bar, limits, natural.width(), natural.height());
         split(bar, new Rect(0f, 0f, metrics.width(), metrics.height()));
         return metrics;
     }
@@ -107,17 +161,10 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
         boolean menuOpen = o.isMenuOpen();
         float h = SkinDrawing.thickness(bar, box);
         float outerR = h * 0.5f;
-        float innerR = Math.min(outerR, 4f);
+        float innerR = resolveInnerRadius(bar, outerR);
 
-        Rect pb = bar.primaryBounds();
-        Rect mb = bar.menuBounds();
-        // Inset inner facing edges by half the gap so visual separation is exactly 2dp.
-        Rect pDraw = vertical ? new Rect(pb.x(), pb.y(), pb.width(), Math.max(0f, pb.height() - GAP * 0.5f))
-                : rtl ? new Rect(pb.x() + GAP * 0.5f, pb.y(), Math.max(0f, pb.width() - GAP * 0.5f), pb.height())
-                : new Rect(pb.x(), pb.y(), Math.max(0f, pb.width() - GAP * 0.5f), pb.height());
-        Rect mDraw = vertical ? new Rect(mb.x(), mb.y() + GAP * 0.5f, mb.width(), Math.max(0f, mb.height() - GAP * 0.5f))
-                : rtl ? new Rect(mb.x(), mb.y(), Math.max(0f, mb.width() - GAP * 0.5f), mb.height())
-                : new Rect(mb.x() + GAP * 0.5f, mb.y(), Math.max(0f, mb.width() - GAP * 0.5f), mb.height());
+        Rect pDraw = bar.primaryBounds();
+        Rect mDraw = bar.menuBounds();
 
         CornerRadii pRadii = vertical
                 ? new CornerRadii(outerR, outerR, innerR, innerR)
@@ -132,12 +179,28 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
         var pShape = RoundedRect.of(pDraw, pRadii);
         var mShape = RoundedRect.of(mDraw, mRadii);
 
+        boolean pHover = !disabled && bar.hasPartPseudoState(SplitButtonWidget.PRIMARY_PART, PseudoState.HOVERED);
+        boolean pFocus = !disabled && bar.hasPartPseudoState(SplitButtonWidget.PRIMARY_PART, PseudoState.FOCUS_VISIBLE);
+        boolean pPress = !disabled && bar.hasPartPseudoState(SplitButtonWidget.PRIMARY_PART, PseudoState.PRESSED);
+        boolean mHover = !disabled && bar.hasPartPseudoState(SplitButtonWidget.MENU_PART, PseudoState.HOVERED);
+        boolean mFocus = !disabled && bar.hasPartPseudoState(SplitButtonWidget.MENU_PART, PseudoState.FOCUS_VISIBLE);
+        boolean mPress = !disabled && (bar.hasPartPseudoState(SplitButtonWidget.MENU_PART, PseudoState.PRESSED) || menuOpen);
+
+        if (o.isElevated() && !disabled) {
+            Material3Elevation.drawElevation(canvas, pShape, colors,
+                    pHover && !pPress ? Material3Elevation.LEVEL_2 : Material3Elevation.LEVEL_1, 1f);
+            Material3Elevation.drawElevation(canvas, mShape, colors,
+                    mHover && !mPress ? Material3Elevation.LEVEL_2 : Material3Elevation.LEVEL_1, 1f);
+        }
+
         Color container = Color.TRANSPARENT;
         boolean outline = o.controlStyle() == ControlStyle.OUTLINE && !o.isChecked();
         if (disabled) {
-            if (o.controlStyle() == ControlStyle.FILL || o.isChecked()) {
+            if (o.controlStyle() == ControlStyle.FILL || o.isChecked() || o.isElevated()) {
                 container = withAlpha(colors.onSurface(), M3StateLayer.EXPRESSIVE_DISABLED_CONTAINER_ALPHA);
             }
+        } else if (o.isElevated()) {
+            container = colors.surfaceContainerLow();
         } else if (o.isChecked() || (o.variant() == ControlVariant.ACCENT && o.controlStyle() == ControlStyle.FILL)) {
             container = colors.primary();
         } else if (o.variant() == ControlVariant.NEGATIVE && o.controlStyle() == ControlStyle.FILL) {
@@ -160,21 +223,15 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
 
         Color ink = primaryInk(bar);
         if (!disabled) {
-            boolean pHover = bar.hasPartPseudoState(SplitButtonWidget.PRIMARY_PART, PseudoState.HOVERED);
-            boolean pFocus = bar.hasPartPseudoState(SplitButtonWidget.PRIMARY_PART, PseudoState.FOCUS_VISIBLE);
-            boolean pPress = bar.hasPartPseudoState(SplitButtonWidget.PRIMARY_PART, PseudoState.PRESSED);
             feedback.paint(bar, canvas, pDraw, pShape, ink, pHover, pFocus, pPress, SplitButtonWidget.PRIMARY_PART);
-
-            boolean mHover = bar.hasPartPseudoState(SplitButtonWidget.MENU_PART, PseudoState.HOVERED);
-            boolean mFocus = bar.hasPartPseudoState(SplitButtonWidget.MENU_PART, PseudoState.FOCUS_VISIBLE);
-            boolean mPress = bar.hasPartPseudoState(SplitButtonWidget.MENU_PART, PseudoState.PRESSED) || menuOpen;
             feedback.paint(bar, canvas, mDraw, mShape, ink, mHover, mFocus, mPress, SplitButtonWidget.MENU_PART);
         }
 
+        float iconEdge = resolveIconSize(bar);
         if (bar.contentSlot() == null) {
-            content(bar, canvas, pDraw, caption, o.leadingIcon(), null, 18f, ICON_GAP, ICON_STROKE, ink);
+            content(bar, canvas, pDraw, caption, o.leadingIcon(), null, iconEdge, ICON_GAP, ICON_STROKE, ink);
         }
-        float chevronEdge = 16f;
+        float chevronEdge = Math.min(20f, Math.max(14f, iconEdge * 0.85f));
         var chevronBox = new Rect(mDraw.centerX() - chevronEdge * 0.5f, mDraw.centerY() - chevronEdge * 0.5f,
                 chevronEdge, chevronEdge);
         VectorIcons.paint(canvas, menuOpen ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN,
@@ -183,13 +240,19 @@ final class M3SplitButtonSkin extends M3InteractiveSkin<SplitButtonWidget.Bar>
         outerFocusRing(bar, canvas, box, mDraw, mRadii, SplitButtonWidget.MENU_PART, tokens);
     }
 
+    @Override
+    public void updateParts(SplitButtonWidget.Bar bar, Rect box) {
+        split(bar, box);
+    }
+
     private static void split(SplitButtonWidget.Bar bar, Rect box) {
         float h = SkinDrawing.thickness(bar, box);
         float len = SkinDrawing.length(bar, box);
         float menuExtent = Math.min(len * 0.5f, Math.max(24f, Math.round(h * 0.85f)));
         float primaryExtent = Math.max(0f, len - menuExtent);
+        float halfGap = Math.min(GAP * 0.5f, Math.min(primaryExtent, menuExtent) * 0.25f);
         bar.setPartBounds(
-                slot(bar, box, 0f, primaryExtent, h),
-                slot(bar, box, primaryExtent, menuExtent, h));
+                slot(bar, box, 0f, primaryExtent - halfGap, h),
+                slot(bar, box, primaryExtent + halfGap, menuExtent - halfGap, h));
     }
 }

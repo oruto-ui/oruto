@@ -9,9 +9,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
-import org.glavo.oruto.core.animation.Easing;
-import org.glavo.oruto.core.animation.Edge;
-import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -19,25 +16,14 @@ import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.FocusScopeConfig;
-import org.glavo.oruto.core.focus.FocusTarget;
-import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HitTestPolicy;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.UnderlayPainter;
-import org.glavo.oruto.core.scroll.AnchoredDragState;
-import org.glavo.oruto.core.scroll.DraggableAnchors;
-import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.AnimatedSizeWidget;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
@@ -52,18 +38,19 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.theme.ThemeContrast;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.DrawerSide;
-import org.glavo.oruto.widgets.OverlayFocusRestorer;
+import org.glavo.oruto.widgets.DrawerWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.ModalWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Material Design 3 side sheet supporting Standard (co-planar animated pane) and Modal
-/// (asymmetric `16dp` rounded overlay with `32%` scrim, focus trap, Escape/backdrop dismissal, and veto).
+/// presentation delegated to {@link ModalWidget} and {@link DrawerWidget#attachSwipeToDismiss}.
 @NotNullByDefault
 public final class M3SideSheetWidget extends Component {
     /// Presentation mode.
@@ -87,6 +74,8 @@ public final class M3SideSheetWidget extends Component {
     private final @Nullable Widget primaryContent;
     /// Sheet body content.
     private final Widget sheetContent;
+    /// Shared modal presentation host (non-null only in {@link Mode#MODAL}).
+    private final @Nullable ModalWidget modalHost;
     /// Docking edge (`START` or `END`).
     private DrawerSide side = DrawerSide.END;
     /// Requested sheet width in dp (clamped `256..400dp`).
@@ -101,10 +90,6 @@ public final class M3SideSheetWidget extends Component {
     private @Nullable BooleanSupplier onCloseRequest;
     /// Optional explicit swipe-to-dismiss toggle (defaults to {@code true} in {@link Mode#MODAL}).
     private @Nullable Boolean swipeToDismissOverride;
-    /// Focus held before the overlay opened.
-    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
-    /// Fallback modal stage focus target when sheet body lacks tab stops.
-    private @Nullable ModalStage activeStage;
 
     /// Constructs a side sheet widget.
     public M3SideSheetWidget(Mode mode, String title, ReadableBooleanSignal open,
@@ -116,6 +101,9 @@ public final class M3SideSheetWidget extends Component {
         this.onOpenChange = Objects.requireNonNull(onOpenChange, "onOpenChange");
         this.primaryContent = primaryContent;
         this.sheetContent = Objects.requireNonNull(sheetContent, "sheetContent");
+        this.modalHost = mode == Mode.MODAL
+                ? ModalWidget.controlled(open, onOpenChange, this::buildModalCard).title(title)
+                : null;
         semanticName(title);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
     }
@@ -177,6 +165,7 @@ public final class M3SideSheetWidget extends Component {
     public M3SideSheetWidget onCloseRequest(@Nullable BooleanSupplier allow) {
         checkMutation();
         onCloseRequest = allow;
+        if (modalHost != null) modalHost.onCloseRequest(allow != null ? allow : () -> true);
         return this;
     }
 
@@ -190,16 +179,22 @@ public final class M3SideSheetWidget extends Component {
     /// Requests opening the side sheet.
     public void open() {
         checkMutation();
-        if (!isOpen()) onOpenChange.accept(true);
+        if (modalHost != null) modalHost.open();
+        else if (!isOpen()) onOpenChange.accept(true);
     }
 
     /// Attempts to close the side sheet while honoring {@link #onCloseRequest}.
     public boolean close() {
         checkMutation();
+        if (modalHost != null) return modalHost.close();
         if (!isOpen()) return false;
-        if (onCloseRequest != null && !onCloseRequest.getAsBoolean()) return false;
+        if (!allowsClose()) return false;
         onOpenChange.accept(false);
         return true;
+    }
+
+    private boolean allowsClose() {
+        return onCloseRequest == null || onCloseRequest.getAsBoolean();
     }
 
     /// Reports whether the sheet is currently open.
@@ -228,45 +223,11 @@ public final class M3SideSheetWidget extends Component {
     }
 
     @Override
-    public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        if (mode == Mode.MODAL && isOpen()
-                && Float.isFinite(limits.maxWidth()) && Float.isFinite(limits.maxHeight())) {
-            limits = BoxConstraints.tightFor(limits.maxWidth(), limits.maxHeight());
-        }
-        return super.measure(cx, limits);
-    }
-
-    /// Releases focus backup references on unmount.
-    @Override
-    protected void onUnmount() {
-        activeStage = null;
-        focusRestorer.clear();
-    }
-
-    /// Builds either the modal overlay stack or the co-planar standard layout.
-    @Override
     protected Widget build(BuildContext cx) {
         watchPaint(open::get);
-        if (mode == Mode.MODAL) {
-            var ui = cx.runtime();
-            var focus = ui.focusManager();
-            cx.scope().effect(() -> {
-                if (open.get()) {
-                    focusRestorer.capture(this);
-                    ui.scheduleAfterCommit(() -> {
-                        if (isMounted() && isOpen()) {
-                            var overlayOrigin = focus.initialOverlayFocusOrigin();
-                            if (!focus.focusInitial(this, overlayOrigin) && activeStage != null) {
-                                focus.requestFocus(new FocusTarget(activeStage), overlayOrigin);
-                            }
-                        }
-                    });
-                } else {
-                    activeStage = null;
-                    focusRestorer.restoreAfterCommit(this, () -> !isOpen());
-                }
-            });
-            return ShowWidget.when(open, this::buildModalStage);
+        if (modalHost != null) {
+            modalHost.dock(side, width, true);
+            return modalHost;
         }
         var animatedPane = AnimatedSizeWidget.create()
                 .spring(Material3Tokens.from(environment()).motion().defaultSpatial())
@@ -318,7 +279,7 @@ public final class M3SideSheetWidget extends Component {
                 .style(s -> s.paddingInline(24f).paddingBlock(8f));
         rows.add(FlexLayoutData.grow(1f).applyTo(ScrollViewWidget.of(bodyBox).fitWidth(true)));
         if (footer != null) {
-            rows.add(org.glavo.oruto.widgets.DividerWidget.horizontal());
+            rows.add(DividerWidget.horizontal());
             rows.add(BoxWidget.create().child(footer)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f)));
         }
@@ -327,90 +288,35 @@ public final class M3SideSheetWidget extends Component {
                 .children(rows.toArray(Widget[]::new));
     }
 
-    /// Attaches RTL-aware edge swipe-to-dismiss backed by {@link AnchoredDragState}.
-    private void attachSwipeToDismiss(Widget surface, boolean rightEdge) {
+    private void attachSwipe(Widget surface) {
         boolean swipeEnabled = swipeToDismissOverride != null ? swipeToDismissOverride : mode == Mode.MODAL;
-        if (!swipeEnabled) return;
-        float sign = rightEdge ? -1f : 1f;
-        var dragState = new AnchoredDragState<>(Boolean.TRUE);
-        dragState.updateAnchors(DraggableAnchors.<Boolean>builder()
-                .at(Boolean.FALSE, 0f)
-                .at(Boolean.TRUE, width)
-                .build());
-        dragState.confirmValueChange(next -> Boolean.TRUE.equals(next)
-                || onCloseRequest == null || onCloseRequest.getAsBoolean());
-        dragState.onTargetCommit(next -> {
-            if (Boolean.FALSE.equals(next)) close();
-        });
-        surface.use(WidgetDirectives.anchoredDraggable(dragState, ScrollAxis.HORIZONTAL, sign, null, null));
-        surface.style(s -> s.bind(StyleKey.TRANSLATE_X, () -> {
-            float cur = dragState.offset().get();
-            float shift = Float.isFinite(cur) ? Math.max(0f, width - cur) : 0f;
-            return shift == 0f ? 0f : (rightEdge ? shift : -shift);
-        }));
+        if (swipeEnabled) {
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            DrawerWidget.attachSwipeToDismiss(surface, side, width, rtl, this::allowsClose, this::close);
+        }
     }
 
     /// Builds the co-planar standard sheet pane with `0dp` elevation and inner `1dp` divider.
     private Widget buildStandardPane() {
-        boolean right = isRightEdge();
-        var body = buildSheetBody();
-        var pane = new StandardSurface(this, body, width, right);
-        attachSwipeToDismiss(pane, right);
+        var pane = new StandardSurface(buildSheetBody(), width, isRightEdge());
+        attachSwipe(pane);
         return pane;
     }
 
-    /// Builds the modal overlay stage with `32%` scrim, asymmetric `16dp` corners, and spring slide transition.
-    private Widget buildModalStage() {
-        boolean right = isRightEdge();
-        Edge slideEdge = right ? Edge.RIGHT : Edge.LEFT;
-        var tokens = Material3Tokens.from(environment());
-        var card = new ModalSurface(buildSheetBody(), right);
-        attachSwipeToDismiss(card, right);
-        var slide = PresenceTransition.slideRelative(slideEdge).withSpring(tokens.motion().defaultSpatial());
-        card.transition(slide, slide);
-        var stage = new ModalStage(this, card, width, right);
-        var scrimFade = PresenceTransition.fade()
-                .withTransition(new TweenTransition(160_000_000L, Easing.EASE_OUT));
-        stage.transition(scrimFade, scrimFade);
-        stage.focusable(true);
-        stage.focusScope(new FocusScopeConfig(true, 0));
-        stage.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
-        stage.semanticName(title);
-        stage.onPointer(EventPhase.AT_TARGET, cx -> {
-            if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
-                cx.preventDefault();
-                cx.stopPropagation();
-                close();
-            }
-        });
-        stage.onKey(EventPhase.BUBBLING, this::handleEscape);
-        stage.onKey(EventPhase.AT_TARGET, this::handleEscape);
-        activeStage = stage;
-        return stage;
-    }
-
-    /// Dismisses the modal sheet on unhandled Escape.
-    private void handleEscape(org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> cx) {
-        if (!cx.isDefaultPrevented() && cx.event().action() == KeyAction.DOWN
-                && cx.event().physicalKey() == PhysicalKey.ESCAPE) {
-            cx.preventDefault();
-            cx.stopPropagation();
-            close();
-        }
+    /// Builds the elevated MD3 modal card hosted inside {@link ModalWidget}.
+    private Widget buildModalCard() {
+        var card = new ModalSurface(buildSheetBody(), isRightEdge());
+        attachSwipe(card);
+        return card;
     }
 
     /// Co-planar standard side sheet surface painting `surface()` and a `1dp` inner `outlineVariant` rule.
     @NotNullByDefault
     private static final class StandardSurface extends ContainerWidget implements UnderlayPainter {
-        /// Owning sheet.
-        private final M3SideSheetWidget owner;
-        /// Target sheet width in dp.
         private final float targetWidth;
-        /// Whether docked on the right physical edge (divider placed on left edge).
         private final boolean rightEdge;
 
-        StandardSurface(M3SideSheetWidget owner, Widget content, float targetWidth, boolean rightEdge) {
-            this.owner = owner;
+        StandardSurface(Widget content, float targetWidth, boolean rightEdge) {
             this.targetWidth = targetWidth;
             this.rightEdge = rightEdge;
             children(content);
@@ -442,7 +348,6 @@ public final class M3SideSheetWidget extends Component {
     /// Elevated modal side sheet surface with asymmetric `16dp` inner-edge corners and Level 1 elevation.
     @NotNullByDefault
     private static final class ModalSurface extends ContainerWidget implements UnderlayPainter {
-        /// Whether docked on the right physical edge (rounds top-left and bottom-left).
         private final boolean rightEdge;
 
         ModalSurface(Widget content, boolean rightEdge) {
@@ -467,47 +372,6 @@ public final class M3SideSheetWidget extends Component {
             var m = cx.layout(children().getFirst(), limits, false);
             cx.place(children().getFirst(), 0f, 0f);
             return m;
-        }
-    }
-
-    /// Full-viewport modal barrier positioning the side sheet card at its physical edge.
-    @NotNullByDefault
-    private static final class ModalStage extends ContainerWidget implements UnderlayPainter {
-        /// Owning sheet.
-        private final M3SideSheetWidget owner;
-        /// Target sheet width in dp.
-        private final float targetWidth;
-        /// Whether docked on the physical right edge.
-        private final boolean rightEdge;
-
-        ModalStage(M3SideSheetWidget owner, Widget card, float targetWidth, boolean rightEdge) {
-            this.owner = owner;
-            this.targetWidth = targetWidth;
-            this.rightEdge = rightEdge;
-            children(card);
-        }
-
-        @Override
-        public boolean isTabStop(@Nullable PartId part) {
-            return false;
-        }
-
-        @Override
-        public void paintUnderlay(Canvas canvas, Rect bounds) {
-            if (bounds.isEmpty()) return;
-            var scrim = ThemeContrast.withAlpha(Material3Tokens.from(environment()).colors().scrim(), 0.32f);
-            canvas.fillRect(bounds, Brush.solid(scrim));
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : targetWidth;
-            float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 600f;
-            float cw = Math.min(w * 0.9f, targetWidth);
-            var card = children().getFirst();
-            cx.layout(card, BoxConstraints.tightFor(cw, h), false);
-            cx.place(card, rightEdge ? w - cw : 0f, 0f);
-            return LayoutMetrics.of(w, h);
         }
     }
 }

@@ -94,10 +94,27 @@ public final class SplitButtonWidget extends ContainerWidget {
     private @Nullable ReadableBooleanSignal checkedSignal;
     /// Optional toggleable primary state change callback.
     private @Nullable Consumer<Boolean> onCheckedChange;
+    /// Lookless optional Expressive segment geometry overriding skin defaults when set.
+    @NotNullByDefault
+    public record SegmentMetrics(float height, float outerPadding, float innerRadius, float iconSize, float fontSize) {
+        /// Rejects non-finite or non-positive geometry.
+        public SegmentMetrics {
+            if (!(height > 0f && Float.isFinite(height))) throw new IllegalArgumentException("Invalid height");
+            if (!(outerPadding >= 0f && Float.isFinite(outerPadding))) throw new IllegalArgumentException("Invalid outerPadding");
+            if (!(innerRadius >= 0f && Float.isFinite(innerRadius))) throw new IllegalArgumentException("Invalid innerRadius");
+            if (!(iconSize > 0f && Float.isFinite(iconSize))) throw new IllegalArgumentException("Invalid iconSize");
+            if (!(fontSize > 0f && Float.isFinite(fontSize))) throw new IllegalArgumentException("Invalid fontSize");
+        }
+    }
+
     /// Color intent.
     private ControlVariant variant = ControlVariant.SECONDARY;
     /// Surface treatment.
     private ControlStyle treatment = ControlStyle.FILL;
+    /// Whether the segments render with elevated container styling and drop shadow.
+    private boolean elevated;
+    /// Optional explicit segment metrics overriding the theme's {@link ControlSize} defaults.
+    private @Nullable SegmentMetrics segmentMetrics;
     /// Density-relative size tier.
     private ControlSize size = ControlSize.M;
     /// Optional leading icon on the primary segment.
@@ -248,6 +265,34 @@ public final class SplitButtonWidget extends ContainerWidget {
         checkMutation();
         treatment = Objects.requireNonNull(value, "value");
         bar.syncContentInk();
+        bar.markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Returns whether elevated container styling is requested.
+    public boolean isElevated() {
+        return elevated;
+    }
+
+    /// Enables or disables elevated container styling and drop shadow.
+    public SplitButtonWidget elevated(boolean value) {
+        checkMutation();
+        elevated = value;
+        bar.syncContentInk();
+        bar.markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Returns optional explicit segment metrics overriding {@link ControlSize} defaults.
+    public @Nullable SegmentMetrics segmentMetrics() {
+        return segmentMetrics;
+    }
+
+    /// Overrides explicit segment height, outer padding, inner radius, icon size, and font size.
+    public SplitButtonWidget segmentMetrics(@Nullable SegmentMetrics value) {
+        checkMutation();
+        segmentMetrics = value;
+        bar.markDirty(DirtyDomain.LAYOUT);
         bar.markDirty(DirtyDomain.PAINT);
         return this;
     }

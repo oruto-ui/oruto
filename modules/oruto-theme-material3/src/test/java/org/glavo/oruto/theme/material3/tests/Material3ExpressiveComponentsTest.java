@@ -42,7 +42,7 @@ import org.glavo.oruto.theme.material3.component.M3LoadingIndicatorWidget;
 import org.glavo.oruto.theme.material3.component.M3SplitButton;
 import org.glavo.oruto.theme.material3.component.M3SplitButtonSize;
 import org.glavo.oruto.theme.material3.component.M3SplitButtonVariant;
-import org.glavo.oruto.theme.material3.component.M3SplitButtonWidget;
+import org.glavo.oruto.widgets.SplitButtonWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -77,7 +77,7 @@ final class Material3ExpressiveComponentsTest {
         var primaryClicks = new AtomicInteger();
         var menuClicks = new AtomicInteger();
         try (var p = HeadlessTestPlatform.create(new Size(640f, 360f), 1f, theme.palette().canvas())) {
-            var split = (M3SplitButtonWidget) M3SplitButton.of(StandardIcon.PLUS, "Create",
+            var split = (SplitButtonWidget) M3SplitButton.of(StandardIcon.PLUS, "Create",
                             primaryClicks::incrementAndGet,
                             List.of(MenuItem.of("Duplicate", menuClicks::incrementAndGet),
                                     MenuItem.of("Archive", () -> {})))

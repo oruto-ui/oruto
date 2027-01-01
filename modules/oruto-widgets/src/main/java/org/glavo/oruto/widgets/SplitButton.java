@@ -42,6 +42,10 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
     private final @Nullable ControlVariant variant;
     /// Optional surface treatment.
     private final @Nullable ControlStyle controlStyle;
+    /// Optional elevated surface flag.
+    private final boolean elevated;
+    /// Optional explicit segment metrics overriding {@link ControlSize} defaults.
+    private final @Nullable SplitButtonWidget.SegmentMetrics segmentMetrics;
     /// Optional control size.
     private final @Nullable ControlSize size;
     /// Optional leading icon.
@@ -63,6 +67,8 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
             @Nullable WidgetSpec content,
             @Nullable ControlVariant variant,
             @Nullable ControlStyle controlStyle,
+            boolean elevated,
+            @Nullable SplitButtonWidget.SegmentMetrics segmentMetrics,
             @Nullable ControlSize size,
             @Nullable StandardIcon leadingIcon,
             String trailingAccessibleName
@@ -79,6 +85,8 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
         this.content = content;
         this.variant = variant;
         this.controlStyle = controlStyle;
+        this.elevated = elevated;
+        this.segmentMetrics = segmentMetrics;
         this.size = size;
         this.leadingIcon = leadingIcon;
         this.trailingAccessibleName = trailingAccessibleName;
@@ -90,7 +98,7 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
                 Objects.requireNonNull(label, "label"),
                 Objects.requireNonNull(onPrimaryAction, "onPrimaryAction"),
                 Objects.requireNonNull(menuItems, "menuItems"),
-                null, null, null, null, null, null, null, null, null, null, "More options");
+                null, null, null, null, null, null, null, null, false, null, null, null, "More options");
     }
 
     /// Creates an uncontrolled split button spec with a custom anchored flyout supplier.
@@ -100,7 +108,7 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
                 Objects.requireNonNull(onPrimaryAction, "onPrimaryAction"),
                 List.of(),
                 Objects.requireNonNull(menuContent, "menuContent"),
-                null, null, null, null, null, null, null, null, null, "More options");
+                null, null, null, null, null, null, null, false, null, null, null, "More options");
     }
 
     /// Creates a split button spec with controlled dropdown expanded state.
@@ -118,13 +126,14 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
                 null,
                 Objects.requireNonNull(expanded, "expanded"),
                 Objects.requireNonNull(onExpandedChange, "onExpandedChange"),
-                null, null, null, null, null, null, null, "More options");
+                null, null, null, null, null, false, null, null, null, "More options");
     }
 
     @Override
     protected SplitButton withModifiers(WidgetModifiers next) {
         return new SplitButton(next, label, onPrimaryAction, menuItems, menuContent, expandedSignal, onExpandedChange,
-                checkedSignal, onCheckedChange, content, variant, controlStyle, size, leadingIcon, trailingAccessibleName);
+                checkedSignal, onCheckedChange, content, variant, controlStyle, elevated, segmentMetrics,
+                size, leadingIcon, trailingAccessibleName);
     }
 
     /// Enables toggleable primary-segment behavior (`ToggleSplitButton`).
@@ -132,56 +141,71 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
                 onExpandedChange, Objects.requireNonNull(checked, "checked"),
                 Objects.requireNonNull(onChange, "onChange"),
-                content, variant, controlStyle, size, leadingIcon, trailingAccessibleName);
+                content, variant, controlStyle, elevated, segmentMetrics, size, leadingIcon, trailingAccessibleName);
     }
 
     /// Returns a copy replacing the custom flyout content supplier.
     public SplitButton menuContent(@Nullable Supplier<WidgetSpec> supplier) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, supplier, expandedSignal,
-                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle, size,
-                leadingIcon, trailingAccessibleName);
+                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle, elevated, segmentMetrics,
+                size, leadingIcon, trailingAccessibleName);
     }
 
     /// Returns a copy attaching custom non-interactive content inside the primary segment.
     public SplitButton content(@Nullable WidgetSpec widget) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
-                onExpandedChange, checkedSignal, onCheckedChange, widget, variant, controlStyle, size,
-                leadingIcon, trailingAccessibleName);
+                onExpandedChange, checkedSignal, onCheckedChange, widget, variant, controlStyle, elevated, segmentMetrics,
+                size, leadingIcon, trailingAccessibleName);
     }
 
     /// Returns a copy setting color intent.
     public SplitButton variant(ControlVariant variant) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
                 onExpandedChange, checkedSignal, onCheckedChange, content,
-                Objects.requireNonNull(variant, "variant"), controlStyle, size, leadingIcon, trailingAccessibleName);
+                Objects.requireNonNull(variant, "variant"), controlStyle, elevated, segmentMetrics,
+                size, leadingIcon, trailingAccessibleName);
     }
 
     /// Returns a copy setting surface treatment.
     public SplitButton controlStyle(ControlStyle style) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
                 onExpandedChange, checkedSignal, onCheckedChange, content, variant,
-                Objects.requireNonNull(style, "style"), size, leadingIcon, trailingAccessibleName);
+                Objects.requireNonNull(style, "style"), elevated, segmentMetrics, size, leadingIcon, trailingAccessibleName);
+    }
+
+    /// Returns a copy enabling or disabling elevated surface styling.
+    public SplitButton elevated(boolean value) {
+        return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
+                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle,
+                value, segmentMetrics, size, leadingIcon, trailingAccessibleName);
+    }
+
+    /// Returns a copy setting explicit segment metrics overriding {@link ControlSize} defaults.
+    public SplitButton segmentMetrics(@Nullable SplitButtonWidget.SegmentMetrics metrics) {
+        return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
+                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle,
+                elevated, metrics, size, leadingIcon, trailingAccessibleName);
     }
 
     /// Returns a copy setting density-relative size tier.
     public SplitButton size(ControlSize size) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
                 onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle,
-                Objects.requireNonNull(size, "size"), leadingIcon, trailingAccessibleName);
+                elevated, segmentMetrics, Objects.requireNonNull(size, "size"), leadingIcon, trailingAccessibleName);
     }
 
     /// Returns a copy setting optional leading icon.
     public SplitButton leadingIcon(@Nullable StandardIcon icon) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
-                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle, size,
-                icon, trailingAccessibleName);
+                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle,
+                elevated, segmentMetrics, size, icon, trailingAccessibleName);
     }
 
     /// Returns a copy setting the trailing trigger's accessible name.
     public SplitButton trailingAccessibleName(String name) {
         return new SplitButton(modifiers, label, onPrimaryAction, menuItems, menuContent, expandedSignal,
-                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle, size,
-                leadingIcon, Objects.requireNonNull(name, "name"));
+                onExpandedChange, checkedSignal, onCheckedChange, content, variant, controlStyle,
+                elevated, segmentMetrics, size, leadingIcon, Objects.requireNonNull(name, "name"));
     }
 
     @Override
@@ -200,6 +224,8 @@ public final class SplitButton extends AbstractWidgetSpec<SplitButton> {
         if (content != null) widget.content(content.materialize());
         if (variant != null) widget.variant(variant);
         if (controlStyle != null) widget.controlStyle(controlStyle);
+        if (elevated) widget.elevated(true);
+        if (segmentMetrics != null) widget.segmentMetrics(segmentMetrics);
         if (size != null) widget.size(size);
         if (leadingIcon != null) widget.leadingIcon(leadingIcon);
         widget.trailingAccessibleName(trailingAccessibleName);

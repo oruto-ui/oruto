@@ -9,9 +9,11 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.WindowSizeClass;
+import org.glavo.oruto.core.focus.GamepadHint;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.widgets.AdaptiveContext;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
@@ -19,12 +21,15 @@ import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.SafeAreaWidget;
-import org.glavo.oruto.theme.material3.component.M3FabElevationMode;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.text.TextDirection;
+import org.glavo.oruto.theme.AdaptiveNavigationMode;
+import org.glavo.oruto.theme.AdaptivePolicy;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Adaptive Material Design 3 navigation scaffold using core {@link WindowSizeClass} breakpoints directly.
+/// Adaptive Material Design 3 navigation scaffold driven by {@link AdaptivePolicy#MATERIAL_3}
+/// (preserving landscape-phone rail mode) with gamepad `PAGE_PREV` / `PAGE_NEXT` / `MENU` navigation.
 @NotNullByDefault
 public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
     /// Active destination ID signal.
@@ -39,8 +44,12 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
     private @Nullable Supplier<Widget> topBarFactory;
     /// Optional factory supplying a floating action button.
     private @Nullable Supplier<Widget> fabFactory;
-    /// Internal switching container.
-    private final BreakpointSwitchWidget<WindowSizeClass> host;
+    /// Latest resolved destination list for gamepad paging.
+    private List<M3NavigationItem> activeItems = List.of();
+    /// Latest window size class observed during adaptive classification.
+    private WindowSizeClass lastSizeClass = WindowSizeClass.COMPACT;
+    /// Internal switching container keyed by {@link AdaptiveNavigationMode}.
+    private final BreakpointSwitchWidget<AdaptiveNavigationMode> host;
 
     /// Constructs an adaptive scaffold over a reusable destination list (recommended when icons are {@code WidgetSpec}s).
     public M3AdaptiveNavigationScaffoldWidget(List<M3NavigationItem> items,
@@ -59,11 +68,46 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
         this.selectedId = Objects.requireNonNull(selectedId);
         this.onSelect = Objects.requireNonNull(onSelect);
         this.bodyFactory = Objects.requireNonNull(bodyFactory);
-        this.host = BreakpointSwitchWidget.ofSizeClass(this::buildForSizeClass);
+        this.host = BreakpointSwitchWidget.ofContext(AdaptiveNavigationMode.BOTTOM_BAR, this::resolveMode, this::buildForMode);
         children(host);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                GamepadHint.of(UINavigationAction.PAGE_PREV, "Prev Section"),
+                GamepadHint.of(UINavigationAction.PAGE_NEXT, "Next Section")));
+        onNavigation(cx -> {
+            if (cx.isDefaultPrevented() || !cx.event().isPressedOrRepeat()) return;
+            switch (cx.event().action()) {
+                case PAGE_PREV -> {
+                    if (stepDestination(-1)) { cx.preventDefault(); cx.stopPropagation(); }
+                }
+                case PAGE_NEXT -> {
+                    if (stepDestination(1)) { cx.preventDefault(); cx.stopPropagation(); }
+                }
+                default -> {}
+            }
+        });
     }
 
-    /// Configures an optional factory creating the top app bar for each size class.
+    private AdaptiveNavigationMode resolveMode(AdaptiveContext ctx) {
+        lastSizeClass = ctx.widthSizeClass();
+        var policy = AdaptivePolicy.from(ctx.environment());
+        return policy.navigationModeResolver().apply(ctx);
+    }
+
+    private boolean stepDestination(int delta) {
+        var items = activeItems.isEmpty() ? itemsFactory.get() : activeItems;
+        if (items.isEmpty()) return false;
+        String current = selectedId.peek();
+        int idx = 0;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).id().equals(current)) { idx = i; break; }
+        }
+        int next = Math.clamp(idx + delta, 0, items.size() - 1);
+        if (next == idx) return false;
+        onSelect.accept(items.get(next).id());
+        return true;
+    }
+
+    /// Configures an optional factory creating the top app bar for each mode.
     public M3AdaptiveNavigationScaffoldWidget topBar(@Nullable Supplier<Widget> factory) {
         checkBeforeMount();
         topBarFactory = factory;
@@ -77,15 +121,19 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
         return this;
     }
 
+    /// Current resolved adaptive navigation mode.
+    public AdaptiveNavigationMode activeMode() { return host.activeKey().peek(); }
+
     /// Current resolved window size class.
-    public WindowSizeClass activeSizeClass() { return host.activeKey().peek(); }
+    public WindowSizeClass activeSizeClass() { return lastSizeClass; }
 
-    /// Reactive signal reporting window size class transitions.
-    public ReadableSignal<WindowSizeClass> sizeClassSignal() { return host.activeKey(); }
+    /// Reactive signal reporting adaptive navigation mode transitions.
+    public ReadableSignal<AdaptiveNavigationMode> modeSignal() { return host.activeKey(); }
 
-    /// Constructs the fresh navigation chrome appropriate for {@code cls}, applying {@link Environment#SAFE_INSETS}.
-    private Widget buildForSizeClass(WindowSizeClass cls) {
+    /// Constructs the fresh navigation chrome appropriate for {@code mode}, applying {@link Environment#SAFE_INSETS}.
+    private Widget buildForMode(AdaptiveNavigationMode mode) {
         var items = itemsFactory.get();
+        activeItems = items;
         var body = bodyFactory.get();
         FlexLayoutData.grow(1f).applyTo(body);
 
@@ -95,8 +143,8 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
                 : body;
         FlexLayoutData.grow(1f).applyTo(mainArea);
 
-        return switch (cls) {
-            case COMPACT -> {
+        return switch (mode) {
+            case BOTTOM_BAR, DRAWER -> {
                 var navBar = M3NavigationBarWidget.controlled(items, selectedId, onSelect);
                 var stacked = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(mainArea, navBar);
@@ -105,7 +153,7 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
                 }
                 yield SafeAreaWidget.of(new FloatingFabLayer(stacked, navBar, fabFactory.get())).bottom(false);
             }
-            case MEDIUM -> {
+            case RAIL -> {
                 var rail = M3NavigationRailWidget.controlled(items, selectedId, onSelect);
                 if (fabFactory != null) {
                     var fab = fabFactory.get();
@@ -120,7 +168,7 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
                         .children(rail, mainArea);
                 yield SafeAreaWidget.of(row);
             }
-            case EXPANDED, LARGE, EXTRA_LARGE -> {
+            case SIDEBAR, TOP_BAR -> {
                 var drawer = M3NavigationDrawerWidget.standard(items, selectedId, onSelect);
                 if (fabFactory != null) {
                     drawer.header(BoxWidget.create().style(s -> s.paddingBlock(8f)).child(fabFactory.get()));

@@ -5,18 +5,22 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
-import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.widgets.MenuItem;
+import org.glavo.oruto.widgets.SplitButton;
+import org.glavo.oruto.widgets.SplitButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable declarative specification for {@link M3SplitButtonWidget}.
+/// Thin Material Design 3 Expressive preset factory delegating to {@link SplitButton} and {@link SplitButtonWidget}.
 @NotNullByDefault
 public final class M3SplitButton extends AbstractWidgetSpec<M3SplitButton> {
     /// Primary segment label.
@@ -121,25 +125,30 @@ public final class M3SplitButton extends AbstractWidgetSpec<M3SplitButton> {
 
     @Override
     protected Widget createWidget() {
-        ReadableBooleanSignal openSignal;
-        Consumer<Boolean> handler;
-        if (expanded != null && onExpandedChange != null) {
-            openSignal = expanded;
-            handler = onExpandedChange;
-        } else {
-            var local = Signal.ofBoolean(false);
-            openSignal = local;
-            handler = local::set;
+        SplitButton spec = expanded != null && onExpandedChange != null
+                ? SplitButton.controlled(expanded, onExpandedChange, label, onPrimaryAction, menuItems)
+                : SplitButton.of(label, onPrimaryAction, menuItems);
+        switch (variant) {
+            case FILLED -> spec = spec.variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
+            case TONAL -> spec = spec.variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL);
+            case ELEVATED -> spec = spec.variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.FILL).elevated(true);
+            case OUTLINED -> spec = spec.variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.OUTLINE);
         }
-        var widget = new M3SplitButtonWidget(label, onPrimaryAction, menuItems, openSignal, handler)
-                .variant(variant)
-                .size(buttonSize)
+        ControlSize mappedSize = switch (buttonSize) {
+            case EXTRA_SMALL, SMALL -> ControlSize.S;
+            case MEDIUM -> ControlSize.M;
+            case LARGE -> ControlSize.L;
+            case EXTRA_LARGE -> ControlSize.XL;
+        };
+        spec = spec.size(mappedSize)
+                .segmentMetrics(new SplitButtonWidget.SegmentMetrics(
+                        buttonSize.height, buttonSize.outerPadding, buttonSize.innerRadius,
+                        buttonSize.iconSize, buttonSize.fontSize))
                 .leadingIcon(leadingIcon)
                 .trailingAccessibleName(trailingName);
         if (customMenuContent != null) {
-            var supplier = customMenuContent;
-            widget.customMenuContent(() -> supplier.get().materialize());
+            spec = spec.menuContent(customMenuContent);
         }
-        return widget;
+        return spec.materialize();
     }
 }

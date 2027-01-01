@@ -132,31 +132,44 @@ public final class DrawerWidget extends Component {
         boolean swipeEnabled = swipeToDismissOverride != null ? swipeToDismissOverride : blocking;
         if (swipeEnabled) {
             boolean horizontal = edge == DrawerSide.START || edge == DrawerSide.END;
-            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            boolean rightEdge = horizontal && ((edge == DrawerSide.END) != rtl);
             float resolvedExtent = extent > 0 ? extent : (horizontal ? 360f : 280f);
-            float sign = horizontal ? (rightEdge ? -1f : 1f) : (edge == DrawerSide.BOTTOM ? -1f : 1f);
-            var dragState = new AnchoredDragState<>(Boolean.TRUE);
-            dragState.updateAnchors(DraggableAnchors.<Boolean>builder()
-                    .at(Boolean.FALSE, 0f)
-                    .at(Boolean.TRUE, resolvedExtent)
-                    .build());
-            dragState.confirmValueChange(next -> Boolean.TRUE.equals(next) || surface.allowsClose());
-            dragState.onTargetCommit(next -> {
-                if (Boolean.FALSE.equals(next)) close();
-            });
-            card.use(WidgetDirectives.anchoredDraggable(
-                    dragState, horizontal ? ScrollAxis.HORIZONTAL : ScrollAxis.VERTICAL, sign, null, null));
-            card.style(s -> s.bind(horizontal ? StyleKey.TRANSLATE_X : StyleKey.TRANSLATE_Y, () -> {
-                float cur = dragState.offset().get();
-                float shift = Float.isFinite(cur) ? Math.max(0f, resolvedExtent - cur) : 0f;
-                if (shift == 0f) return 0f;
-                return horizontal
-                        ? (rightEdge ? shift : -shift)
-                        : (edge == DrawerSide.BOTTOM ? shift : -shift);
-            }));
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            attachSwipeToDismiss(card, edge, resolvedExtent, rtl, surface::allowsClose, this::close);
         }
         return card;
+    }
+
+    /// Attaches RTL-aware edge swipe-to-dismiss backed by {@link AnchoredDragState} to {@code surface}.
+    public static void attachSwipeToDismiss(
+            Widget surface,
+            DrawerSide edge,
+            float resolvedExtent,
+            boolean rtl,
+            BooleanSupplier allowsClose,
+            Runnable onDismiss
+    ) {
+        boolean horizontal = edge == DrawerSide.START || edge == DrawerSide.END;
+        boolean rightEdge = horizontal && ((edge == DrawerSide.END) != rtl);
+        float sign = horizontal ? (rightEdge ? -1f : 1f) : (edge == DrawerSide.BOTTOM ? -1f : 1f);
+        var dragState = new AnchoredDragState<>(Boolean.TRUE);
+        dragState.updateAnchors(DraggableAnchors.<Boolean>builder()
+                .at(Boolean.FALSE, 0f)
+                .at(Boolean.TRUE, resolvedExtent)
+                .build());
+        dragState.confirmValueChange(next -> Boolean.TRUE.equals(next) || allowsClose.getAsBoolean());
+        dragState.onTargetCommit(next -> {
+            if (Boolean.FALSE.equals(next)) onDismiss.run();
+        });
+        surface.use(WidgetDirectives.anchoredDraggable(
+                dragState, horizontal ? ScrollAxis.HORIZONTAL : ScrollAxis.VERTICAL, sign, null, null));
+        surface.style(s -> s.bind(horizontal ? StyleKey.TRANSLATE_X : StyleKey.TRANSLATE_Y, () -> {
+            float cur = dragState.offset().get();
+            float shift = Float.isFinite(cur) ? Math.max(0f, resolvedExtent - cur) : 0f;
+            if (shift == 0f) return 0f;
+            return horizontal
+                    ? (rightEdge ? shift : -shift)
+                    : (edge == DrawerSide.BOTTOM ? shift : -shift);
+        }));
     }
 
     /// Delegates system Back to the owning navigation container.

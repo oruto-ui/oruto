@@ -111,7 +111,8 @@ public final class ModalWidget extends Component {
     /// Reports whether the active close guard currently allows dismissal.
     boolean allowsClose() { return allowClose.getAsBoolean(); }
     /// Shares presentation and focus management with edge sheets.
-    void dock(DrawerSide side, float size, boolean modal) {
+    /// Configures edge-docked sheet presentation with optional modal scrim and focus trap.
+    public void dock(DrawerSide side, float size, boolean modal) {
         edge = side;
         extent = size;
         blocking = modal;
