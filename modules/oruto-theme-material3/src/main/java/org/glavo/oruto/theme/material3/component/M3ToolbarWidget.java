@@ -302,7 +302,7 @@ public final class M3ToolbarWidget extends ContainerWidget {
                     if (item.accelerator() != null) {
                         btn.accelerator(item.accelerator(), Objects.requireNonNullElse(item.action(), () -> {}));
                     }
-                    nodes.add(M3TooltipWidget.plain(btn, item.label()));
+                    nodes.add(M3Tooltip.plainWidget(btn, item.label()));
                 } else {
                     var btn = ActionButtonWidget.of(item.label(),
                                     Objects.requireNonNullElse(item.action(), () -> {}))

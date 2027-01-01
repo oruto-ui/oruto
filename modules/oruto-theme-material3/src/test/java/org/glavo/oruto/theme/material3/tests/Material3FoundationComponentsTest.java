@@ -37,7 +37,6 @@ import org.glavo.oruto.theme.material3.component.M3ToolbarStyle;
 import org.glavo.oruto.theme.material3.component.M3ToolbarWidget;
 import org.glavo.oruto.theme.material3.component.M3Tooltip;
 import org.glavo.oruto.theme.material3.component.M3TooltipAction;
-import org.glavo.oruto.theme.material3.component.M3TooltipWidget;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CommandBarItem;
@@ -117,7 +116,7 @@ final class Material3FoundationComponentsTest {
         try (var p = HeadlessTestPlatform.create(new Size(480, 200), 1f, Color.WHITE)) {
             var standard = TooltipWidget.of(ActionButtonWidget.of("First", () -> {}), "Standard")
                     .openDelayMillis(400).closeDelayMillis(100);
-            var material = (M3TooltipWidget) M3Tooltip.plain(ActionButton.of("Second", () -> {}), "Material")
+            var material = (TooltipWidget) M3Tooltip.plain(ActionButton.of("Second", () -> {}), "Material")
                     .openDelayMillis(400).closeDelayMillis(100).materialize();
             var row = FlexWidget.create(org.glavo.oruto.core.widgets.FlexDirection.ROW)
                     .gap(40).children(standard, material);
@@ -150,13 +149,13 @@ final class Material3FoundationComponentsTest {
     @Test void plainAndRichTooltipsHoverBridgeAndEscape() {
         var theme = Material3Theme.light();
         try (var p = HeadlessTestPlatform.create(new Size(640f, 320f), 1f, theme.palette().canvas())) {
-            var plainTip = (M3TooltipWidget) M3Tooltip.plain(ActionButton.of("Save", () -> {}), "Save document")
+            var plainTip = (TooltipWidget) M3Tooltip.plain(ActionButton.of("Save", () -> {}), "Save document")
                     .shortcut("Ctrl+S")
                     .openDelayMillis(200)
                     .closeDelayMillis(80)
                     .materialize();
             var actionClicked = new AtomicInteger();
-            var richTip = (M3TooltipWidget) M3Tooltip.rich(
+            var richTip = (TooltipWidget) M3Tooltip.rich(
                             ActionButton.of("Info", () -> {}),
                             "Detailed description explaining the control.")
                     .subhead("Rich Tooltip")
