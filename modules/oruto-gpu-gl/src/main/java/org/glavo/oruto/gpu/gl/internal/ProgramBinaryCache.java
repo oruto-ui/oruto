@@ -4,12 +4,16 @@ import org.glavo.oruto.gpu.gl.GLProfile;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.zip.CRC32;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,7 +57,7 @@ public final class ProgramBinaryCache {
         return directory != null;
     }
 
-    /// Loads a cached binary if present and structurally valid, returning `null` otherwise.
+    /// Loads a cached binary if present and passes structural and CRC32 checks, returning `null` otherwise.
     public @Nullable Entry load(String key) {
         if (directory == null) return null;
         var file = directory.resolve(key);
@@ -64,31 +68,55 @@ public final class ProgramBinaryCache {
             int len = in.readInt();
             if (len <= 0 || len > MAX_BYTES) return null;
             byte[] bytes = in.readNBytes(len);
-            if (bytes.length != len || in.read() != -1) return null;
+            if (bytes.length != len) return null;
+            byte[] crcBytes = in.readNBytes(4);
+            if (crcBytes.length != 4 || in.read() != -1) return null;
+            int storedCrc = ByteBuffer.wrap(crcBytes).getInt();
+            var crc = new CRC32();
+            crc.update(formatBytes(format, len));
+            crc.update(bytes);
+            if ((int) crc.getValue() != storedCrc) return null;
             return new Entry(format, bytes);
         } catch (IOException ignored) {
             return null;
         }
     }
 
-    /// Writes a driver-produced program binary atomically when caching is enabled.
+    /// Writes a driver-produced program binary with a CRC32 trailer using a unique temp file and atomic move.
     public void save(String key, int format, byte[] bytes) {
         if (directory == null || bytes.length == 0 || bytes.length > MAX_BYTES) return;
         try {
             Files.createDirectories(directory);
             var target = directory.resolve(key);
-            var temp = directory.resolve(key + ".tmp");
-            try (var out = new DataOutputStream(Files.newOutputStream(temp))) {
-                out.writeInt(MAGIC);
-                out.writeInt(VERSION);
-                out.writeInt(format);
-                out.writeInt(bytes.length);
-                out.write(bytes);
+            var temp = Files.createTempFile(directory, "gl-program-", ".tmp");
+            try {
+                var crc = new CRC32();
+                byte[] header = formatBytes(format, bytes.length);
+                crc.update(header);
+                crc.update(bytes);
+                try (var out = new DataOutputStream(Files.newOutputStream(temp))) {
+                    out.writeInt(MAGIC);
+                    out.writeInt(VERSION);
+                    out.write(header);
+                    out.write(bytes);
+                    out.writeInt((int) crc.getValue());
+                }
+                try {
+                    Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temp);
             }
-            Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ignored) {
             // Cache failures never abort rendering.
         }
+    }
+
+    /// Serializes format and payload length for CRC32 hashing.
+    private static byte[] formatBytes(int format, int length) {
+        return ByteBuffer.allocate(8).putInt(format).putInt(length).array();
     }
 
     /// Checks whether program binary caching is enabled via system property.

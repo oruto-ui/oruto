@@ -65,6 +65,15 @@ class GLBackendTest {
             assertNotNull(loaded);
             assertEquals(0x8E21, loaded.format());
             assertArrayEquals(payload, loaded.bytes());
+
+            // Corrupt one payload byte and verify CRC32 validation rejects the entry.
+            var file = dir.resolve(k1);
+            byte[] disk = java.nio.file.Files.readAllBytes(file);
+            disk[16] ^= 0x01;
+            java.nio.file.Files.write(file, disk);
+            assertNull(cache.load(k1));
+        } catch (java.io.IOException ex) {
+            fail(ex);
         } finally {
             restore("oruto.gl.pipelineCacheDir", oldDir);
             restore("oruto.gl.pipelineCache", oldEnabled);

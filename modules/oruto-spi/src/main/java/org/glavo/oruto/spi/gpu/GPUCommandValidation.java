@@ -116,6 +116,30 @@ public final class GPUCommandValidation {
         }
     }
 
+    /// Clamps a half-open scissor rectangle to {@code [0, targetWidth) x [0, targetHeight)} without allocation.
+    /// Writes clamped {@code x, y, width, height} into {@code out[0..3]} and returns {@code true} when non-empty.
+    /// Returns {@code false} (writing all zeros) when the clamped rectangle is empty or outside the target.
+    public static boolean clampScissor(int x, int y, int width, int height,
+                                       int targetWidth, int targetHeight, int[] out) {
+        if (width <= 0 || height <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+            out[0] = out[1] = out[2] = out[3] = 0;
+            return false;
+        }
+        long x0 = Math.max(0L, x);
+        long y0 = Math.max(0L, y);
+        long x1 = Math.min(targetWidth, (long) x + width);
+        long y1 = Math.min(targetHeight, (long) y + height);
+        if (x1 <= x0 || y1 <= y0) {
+            out[0] = out[1] = out[2] = out[3] = 0;
+            return false;
+        }
+        out[0] = (int) x0;
+        out[1] = (int) y0;
+        out[2] = (int) (x1 - x0);
+        out[3] = (int) (y1 - y0);
+        return true;
+    }
+
     /// Validates upload or readback bounds and returns the number of bytes per unpadded row.
     /// Padding after the final row is optional.
     public static int validateTextureRegion(GPUTexture texture, int x, int y, int width, int height,

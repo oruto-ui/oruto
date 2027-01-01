@@ -209,6 +209,14 @@ export class WebGpuRenderer {
             }
             return screen;
         };
+        const clampScissor = rect => {
+            const w = target.texture.width, h = target.texture.height;
+            const x0 = Math.max(0, Math.min(w, rect[0]));
+            const y0 = Math.max(0, Math.min(h, rect[1]));
+            const x1 = Math.max(x0, Math.min(w, rect[0] + rect[2]));
+            const y1 = Math.max(y0, Math.min(h, rect[1] + rect[3]));
+            return [x0, y0, x1 - x0, y1 - y0];
+        };
         const start = (loadOp, clearValue = [0, 0, 0, 0]) => {
             pass = commands.beginRenderPass({colorAttachments: [
                 {view: target.view, loadOp, storeOp: "store", clearValue}
@@ -263,6 +271,7 @@ export class WebGpuRenderer {
             const {buffer} = buffers.get(reader.uint()), first = reader.uint(), instances = reader.uint();
             const tex0 = reader.uint(), filter0 = reader.byte(), tex1 = reader.uint(), filter1 = reader.byte();
             const params = reader.vec();
+            if (scissor[2] === 0 || scissor[3] === 0) return;
             const advanced = params[2] > 0;
             // Clip masks often sample the canvas from a different attachment. Only feedback
             // against the current write target needs a copy, shared by all three bindings.
@@ -332,7 +341,7 @@ export class WebGpuRenderer {
                     break;
                 }
                 case 8:
-                    scissor = reader.rect();
+                    scissor = clampScissor(reader.rect());
                     pass.setScissorRect(...scissor);
                     break;
                 case 9: draw(); break;
@@ -362,7 +371,7 @@ export class WebGpuRenderer {
                     break;
                 }
                 case 14:
-                    scissor = reader.rect();
+                    scissor = clampScissor(reader.rect());
                     pass.setScissorRect(...scissor);
                     break;
                 case 15: {
@@ -373,6 +382,7 @@ export class WebGpuRenderer {
                     const ibId = reader.uint(), ibOff = reader.uint(), iCount = reader.uint();
                     const ubId = reader.uint(), ubOff = reader.uint();
                     const texId = reader.uint(), filter = reader.byte();
+                    if (scissor[2] === 0 || scissor[3] === 0) break;
                     const vb = buffers.get(vbId).buffer;
                     const ub = buffers.get(ubId).buffer;
                     const texView = texId === 0 ? this.empty

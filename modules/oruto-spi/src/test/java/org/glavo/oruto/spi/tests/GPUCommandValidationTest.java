@@ -83,6 +83,28 @@ final class GPUCommandValidationTest {
         assertThrows(IllegalArgumentException.class, () -> validateViewport(target, new GPUViewport(12, 7, 20, 10)));
     }
 
+    /// Scissor clamping handles negative origins, oversized extents, overflow, and disjoint rects.
+    @Test void scissorClamping() {
+        int[] out = new int[4];
+        assertTrue(clampScissor(-5, -3, 20, 10, 32, 16, out));
+        assertArrayEquals(new int[]{0, 0, 15, 7}, out);
+
+        assertTrue(clampScissor(20, 10, 50, 50, 32, 16, out));
+        assertArrayEquals(new int[]{20, 10, 12, 6}, out);
+
+        assertTrue(clampScissor(4, 2, Integer.MAX_VALUE, Integer.MAX_VALUE, 32, 16, out));
+        assertArrayEquals(new int[]{4, 2, 28, 14}, out);
+
+        assertFalse(clampScissor(32, 0, 10, 10, 32, 16, out));
+        assertArrayEquals(new int[]{0, 0, 0, 0}, out);
+
+        assertFalse(clampScissor(-20, 0, 10, 10, 32, 16, out));
+        assertArrayEquals(new int[]{0, 0, 0, 0}, out);
+
+        assertFalse(clampScissor(0, 0, 0, 10, 32, 16, out));
+        assertFalse(clampScissor(0, 0, 10, -1, 32, 16, out));
+    }
+
     /// The stride covers a complete row, but the last row need not include trailing padding.
     @Test void textureRegion() {
         var target = new Texture(4, 3);

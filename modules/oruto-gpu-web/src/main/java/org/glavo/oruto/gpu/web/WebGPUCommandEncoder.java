@@ -13,6 +13,12 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     boolean inPass;
     /// Whether the active pass is a 3D depth pass.
     private boolean in3dPass;
+    /// Active render target dimensions used for scissor clamping.
+    private int targetWidth, targetHeight;
+    /// True when the clamped scissor rectangle is empty so draws can be skipped cleanly.
+    private boolean scissorEmpty;
+    /// Reused scratch array for zero-allocation scissor clamping.
+    private final int[] scissorScratch = new int[4];
     /// Submission or cancellation permanently ends recording.
     boolean ended;
 
@@ -48,12 +54,22 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
                 .scalar(c.c0() * a).scalar(c.c1() * a).scalar(c.c2() * a).scalar(a)
                 .word(vp.x()).word(vp.y()).word(vp.width()).word(vp.height());
         inPass = true;
+        targetWidth = target.width();
+        targetHeight = target.height();
+        scissorEmpty = vp.width() <= 0 || vp.height() <= 0;
     }
 
-    /// Physical attachment scissor.
+    /// Physical attachment scissor clamped to the active target bounds.
     @Override public void setScissor(int x, int y, int width, int height) {
         require(true);
-        device.commands.op(8).word(x).word(y).word(width).word(height);
+        if (!GPUCommandValidation.clampScissor(x, y, width, height, targetWidth, targetHeight, scissorScratch)) {
+            scissorEmpty = true;
+            return;
+        }
+        scissorEmpty = false;
+        device.commands.op(8)
+                .word(scissorScratch[0]).word(scissorScratch[1])
+                .word(scissorScratch[2]).word(scissorScratch[3]);
     }
 
     /// Uses the same isolated blend and texture sampling flags as the native backends.
@@ -65,7 +81,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
             throw new IllegalArgumentException("Invalid instance span");
         }
         GPUCommandValidation.validateInstanceSpan(in3dPass, buffer.byteSize(), offset, count, stride);
-        if (count == 0) return;
+        if (count == 0 || scissorEmpty) return;
         if (pipeline == GPUPipelineKind.GLYPH_LCD || blend == GPUBlendState.DUAL_SOURCE_LCD)
             throw new UnsupportedOperationException("WebGPU requires grayscale glyphs");
         int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
@@ -102,13 +118,23 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
                 .word(vp.x()).word(vp.y()).word(vp.width()).word(vp.height());
         inPass = true;
         in3dPass = true;
+        targetWidth = colorTarget.width();
+        targetHeight = colorTarget.height();
+        scissorEmpty = vp.width() <= 0 || vp.height() <= 0;
     }
 
-    /// Clips the active depth-tested pass to a physical rectangle.
+    /// Clips the active depth-tested pass to a physical rectangle clamped to the target bounds.
     @Override public void set3DScissor(int x, int y, int width, int height) {
         require(true);
         if (!in3dPass) throw new IllegalStateException("No active 3D pass");
-        device.commands.op(14).word(x).word(y).word(width).word(height);
+        if (!GPUCommandValidation.clampScissor(x, y, width, height, targetWidth, targetHeight, scissorScratch)) {
+            scissorEmpty = true;
+            return;
+        }
+        scissorEmpty = false;
+        device.commands.op(14)
+                .word(scissorScratch[0]).word(scissorScratch[1])
+                .word(scissorScratch[2]).word(scissorScratch[3]);
     }
 
     /// Encodes a mesh with optional indices and albedo texture.
@@ -133,7 +159,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         @Nullable WebGPUBuffer ib = (WebGPUBuffer) indexBuffer;
         long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
                 ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
-        if (vBytes == 0) return;
+        if (vBytes == 0 || scissorEmpty) return;
         int texId = texture(albedoTexture);
         device.commands.op(15)
                 .octet(pipeline.ordinal()).octet(blendState.ordinal())

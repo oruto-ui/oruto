@@ -507,7 +507,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
             case BGRA8_UNORM -> 44;
             case RGBA8_UNORM -> 37;
             case RGBA16_FLOAT -> 97;
-            default -> throw new UnsupportedOperationException();
+            default -> throw new UnsupportedOperationException("Unsupported DMA-BUF import format: " + source.format());
         };
         if (!VulkanSharedRenderTarget.supports(this, code, 4)) {
             throw new UnsupportedOperationException("Unsupported DMA-BUF import format");

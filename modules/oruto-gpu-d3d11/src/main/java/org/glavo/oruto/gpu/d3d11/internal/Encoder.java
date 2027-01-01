@@ -97,18 +97,25 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         }
     }
 
-    /// Sets the physical half-open scissor.
+    /// Sets the physical half-open scissor clamped to the active render target.
     @Override public void setScissor(int x, int y, int width, int height) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
-        if (sx == x && sy == y && scissorWidth == width && sh == height) return;
-        sx = x;
-        sy = y;
-        scissorWidth = width;
-        sh = height;
-        scratch.set(JAVA_INT, 0, x);
-        scratch.set(JAVA_INT, 4, y);
-        scratch.set(JAVA_INT, 8, Math.addExact(x, width));
-        scratch.set(JAVA_INT, 12, Math.addExact(y, height));
+        if (!GPUCommandValidation.clampScissor(x, y, width, height, target.width(), target.height(), scissorScratch)) {
+            scissorEmpty = true;
+            sx = sy = scissorWidth = sh = 0;
+            return;
+        }
+        scissorEmpty = false;
+        int cx = scissorScratch[0], cy = scissorScratch[1], cw = scissorScratch[2], ch = scissorScratch[3];
+        if (sx == cx && sy == cy && scissorWidth == cw && sh == ch) return;
+        sx = cx;
+        sy = cy;
+        scissorWidth = cw;
+        sh = ch;
+        scratch.set(JAVA_INT, 0, cx);
+        scratch.set(JAVA_INT, 4, cy);
+        scratch.set(JAVA_INT, 8, cx + cw);
+        scratch.set(JAVA_INT, 12, cy + ch);
         RSSetScissorRects.run(ctx, 1, scratch);
     }
 
@@ -153,6 +160,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
             throw new IllegalArgumentException("Invalid instance span");
         }
         GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
+        if (count == 0 || scissorEmpty) return;
         var p = device.pipelines;
         int index = pipeline.ordinal();
         int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
@@ -279,7 +287,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         @Nullable D3D11Buffer ib = (D3D11Buffer) indexBuffer;
         long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
                 ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
-        if (vBytes == 0) return;
+        if (vBytes == 0 || scissorEmpty) return;
         var p = device.pipelines;
         IASetInputLayout.run(ctx, p.meshLayout());
         IASetPrimitiveTopology.run(ctx, topology == GPUTopology.LINES ? 2 : 4);
@@ -399,4 +407,8 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
     private float a, b, c, d, vw, vh;
     /// True after the first uniform update.
     private boolean uniformValid;
+    /// True when the active scissor clamped to an empty rectangle.
+    private boolean scissorEmpty;
+    /// Reused scratch array for zero-allocation scissor clamping.
+    private final int[] scissorScratch = new int[4];
 }
