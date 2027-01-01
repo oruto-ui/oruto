@@ -16,7 +16,7 @@ This document summarizes real platform capabilities, rendering paths, input sema
 | **App Menu / Tray / Notifications** | Tray | `AppMenuRole` relocation + Tray | SNI Tray + Portal | SNI Tray + Portal | No | No | Driver-dependent | Browser title | Browser title | Host JFrame | No |
 | **File Dialogs** | Win32 IFileDialog | `NSOpenPanel` / `NSSavePanel` | XDG Portal | XDG Portal | No | No | Driver-dependent | Browser picker | Browser picker | Host JFrame | No |
 | **Native Views / WebView** | WebView2 / OSR | `WKWebView` | — | WebKitGTK | No | No | No | Sandboxed `<iframe>` | Sandboxed `<iframe>` | No | No |
-| **Controllers / Gamepad** | XInput / RawInput / GameInput | GameController | `evdev` / `inotify` | `evdev` / `inotify` | `evdev` / `libinput` | No | On-demand SDL3 | Gamepad API | Gamepad API | No | No |
+| **Controllers / Gamepad** | XInput / RawInput / GameInput | GameController | `evdev` / `inotify` | `evdev` / `inotify` | `evdev` / `libinput` | Gamepad / TV remote / rotary encoder | On-demand SDL3 | Gamepad API | Gamepad API | No | No |
 | **Wake Lock (`DISPLAY`/`SYSTEM`)** | Distinct | Distinct | Idle inhibit | Idle inhibit | No | No | SDL idle inhibit | Screen Wake Lock | Screen Wake Lock | No | No |
 | **Pointer Lock** | Yes | Yes | `zwp_pointer_constraints_v1` | Yes | No | No | Driver-dependent | Pointer Lock API | Pointer Lock API | No | No |
 

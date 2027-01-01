@@ -1,6 +1,6 @@
 # Gallery application fonts
 
-The `SYSTEM_PREFERRED` and `BUNDLED_ONLY` distributions include these subsets and [Noto Sans Mongolian](../../main/resources/org/glavo/oruto/example/gallery/fonts) with their licenses. The `SYSTEM_REQUIRED` distribution contains no font files. Tests use the same files to simulate local font access.
+The `SYSTEM_PREFERRED` and `BUNDLED_ONLY` distributions include these subsets and [Noto Sans Mongolian](../../../../common/src/main/resources/org/glavo/oruto/example/common/fonts) with their licenses. The `SYSTEM_REQUIRED` distribution contains no font files. Tests use the same files to simulate local font access.
 
 These static 400-weight TrueType subsets come from [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl).
 Distribute each subset with its SIL Open Font License 1.1 file.

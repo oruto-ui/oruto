@@ -67,6 +67,8 @@ JPMS closure boundaries are enforced by `ModuleShrinkabilityGuardrailsTest`. See
 | **Wasm / Android Mobile** | `oruto-app-wasm` (or `oruto-app` + `oruto-platform-android`), one renderer, core `oruto-widgets` | Unused renderer, `oruto-svg`, `oruto-widgets-editor`, `oruto-widgets-collection`, `oruto-charts*` |
 | **Full Desktop Studio** | Full suite (as in `:examples:gallery`) | None |
 
+The gallery also demonstrates two optional modules. `oruto-widgets-document` adds structured rich-text editing, pagination and PDF export. `oruto-particles` adds 2D particle effects through `ParticleLayer` and `ParticleSystemController`.
+
 ## Documentation
 
 - [Architecture & Module Graph](docs/architecture.md)
