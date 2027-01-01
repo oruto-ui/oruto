@@ -463,7 +463,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
                 .children(rail, FlexLayoutData.grow(1f).applyTo(stage))
                 .style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().canvas())));
         var overlay = ShowWidget.when(paneOpen, () -> buildOverlayPane(true));
-        var shell = new OverlayHost(base, overlay);
+        var shell = new Fluent2OverlayHost(base, overlay);
         shell.onKey(EventPhase.BUBBLING, cx -> {
             if (!cx.isDefaultPrevented() && paneOpen.peek()
                     && cx.event().action() == KeyAction.DOWN
@@ -489,7 +489,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
                 }, paneTitle != null ? paneTitle : "Navigation", () -> buildExpandedPane(true))
                 .side(DrawerSide.START)
                 .extent(openPaneLength);
-        return new OverlayHost(body, minimalDrawer);
+        return new Fluent2OverlayHost(body, minimalDrawer);
     }
 
     /// Builds the `TOP` horizontal navigation shell with bottom Accent indicator pills and overflow menu.
@@ -887,29 +887,6 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
         if (currentResolvedMode == Fluent2PaneDisplayMode.LEFT_MINIMAL
                 || currentResolvedMode == Fluent2PaneDisplayMode.LEFT_COMPACT) {
             closePane();
-        }
-    }
-
-    /// Simple two-layer host placing an overlay panel cleanly above the base shell layout.
-    @NotNullByDefault
-    private static final class OverlayHost extends ContainerWidget {
-        private final Widget base;
-        private final Widget overlay;
-
-        OverlayHost(Widget base, Widget overlay) {
-            this.base = base;
-            this.overlay = overlay;
-            children(base, overlay);
-            hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var baseMetrics = cx.layout(base, limits, false);
-            cx.place(base, 0f, 0f);
-            cx.layout(overlay, BoxConstraints.tightFor(baseMetrics.width(), baseMetrics.height()), false);
-            cx.place(overlay, 0f, 0f);
-            return baseMetrics;
         }
     }
 

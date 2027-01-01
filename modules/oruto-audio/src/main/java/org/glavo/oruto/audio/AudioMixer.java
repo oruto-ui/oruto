@@ -147,12 +147,8 @@ final class AudioMixer implements AudioRenderCallback {
     private final AtomicLong nextGeneration = new AtomicLong(1L);
     /// Pre-allocated interleaved float mixing buffer.
     private float[] mixBuffer;
-    /// Fixed 64-bucket log2 histogram of render callback durations in nanoseconds.
-    private final long[] durationHistogram = new long[64];
-    /// Total callbacks counted since warmup reset.
-    private final AtomicLong callbackCount = new AtomicLong();
-    /// Maximum single render duration in nanoseconds.
-    private final AtomicLong callbackMaxNanos = new AtomicLong();
+    /// Zero-allocation log2 histogram of render callback durations in nanoseconds.
+    private final AudioLatencyHistogram latencyHistogram = new AudioLatencyHistogram();
     /// Snapshot of currently active voices updated on the audio thread.
     private final AtomicInteger activeVoiceCount = new AtomicInteger();
     /// Master volume multiplier.
@@ -165,8 +161,6 @@ final class AudioMixer implements AudioRenderCallback {
     private final AtomicBoolean resetSilence = new AtomicBoolean();
     /// Last output sample rate used to convert fade-out durations to frames.
     private volatile int nominalSampleRate;
-    /// Flag guarding telemetry histogram reads during rare `telemetry()` calls.
-    private volatile long p99SnapshotNanos;
     /// Whether this mixer is running during silent JIT warmup.
     private boolean warmingUp;
 
@@ -199,10 +193,7 @@ final class AudioMixer implements AudioRenderCallback {
             }
         } finally {
             warmingUp = false;
-            Arrays.fill(durationHistogram, 0L);
-            callbackCount.set(0L);
-            callbackMaxNanos.set(0L);
-            p99SnapshotNanos = 0L;
+            latencyHistogram.reset();
             silentFrames = 0L;
             activeVoiceCount.set(0);
         }
@@ -369,17 +360,17 @@ final class AudioMixer implements AudioRenderCallback {
 
     /// Returns the cumulative render callback count.
     long callbackCount() {
-        return callbackCount.get();
+        return latencyHistogram.count();
     }
 
     /// Returns the longest single render callback execution time in nanoseconds.
     long callbackMaxNanos() {
-        return callbackMaxNanos.get();
+        return latencyHistogram.maxNanos();
     }
 
     /// Returns the approximate 99th-percentile render callback time in nanoseconds.
     long callbackP99Nanos() {
-        return p99SnapshotNanos;
+        return latencyHistogram.p99Nanos();
     }
 
     /// Pushes a command into the bounded lock-free MPSC ring without blocking or allocating.
@@ -806,27 +797,7 @@ final class AudioMixer implements AudioRenderCallback {
 
     /// Records callback duration in the fixed 64-bucket log2 histogram with zero allocations.
     private void recordDuration(long elapsedNanos) {
-        long clamped = Math.max(0L, elapsedNanos);
-        long count = callbackCount.incrementAndGet();
-        long prevMax = callbackMaxNanos.get();
-        while (clamped > prevMax && !callbackMaxNanos.compareAndSet(prevMax, clamped)) {
-            prevMax = callbackMaxNanos.get();
-        }
-        int bucket = clamped <= 0L ? 0 : Math.min(63, 63 - Long.numberOfLeadingZeros(clamped));
-        durationHistogram[bucket]++;
-        // Refresh p99 snapshot cheaply on the audio thread without extra locks.
-        long target = (count * 99L + 99L) / 100L;
-        long cumulative = 0L;
-        long p99 = clamped;
-        for (int b = 0; b < durationHistogram.length; b++) {
-            cumulative += durationHistogram[b];
-            if (cumulative >= target) {
-                long upper = b >= 62 ? Long.MAX_VALUE : (1L << (b + 1));
-                p99 = Math.min(callbackMaxNanos.get(), upper);
-                break;
-            }
-        }
-        p99SnapshotNanos = p99;
+        latencyHistogram.record(elapsedNanos);
     }
 
     /// Clamps gain multipliers to `[0, 4]`.
