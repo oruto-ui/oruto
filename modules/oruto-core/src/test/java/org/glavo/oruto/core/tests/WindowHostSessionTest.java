@@ -169,7 +169,13 @@ final class WindowHostSessionTest {
                         50, 50, 0, 0, 0, 0, 0, host.nanoTime(), HostScrollSource.TRACKPAD, HostScrollPhase.CHANGED,
                         true, false, scale, radians, HostStylusTool.NONE, 0f, 0f, 0f, 0f, 0f, 0f));
                 var gesture = received.getLast().snapshot().withPredictedScrollEpoch(13);
-                assertEquals(PointerAction.valueOf(action.name()), gesture.action());
+                PointerAction expected = switch (action) {
+                    case MAGNIFY -> PointerAction.MAGNIFY;
+                    case ROTATE -> PointerAction.ROTATE;
+                    case SCROLL -> PointerAction.SCROLL;
+                    default -> throw new AssertionError("Unexpected action: " + action);
+                };
+                assertEquals(expected, gesture.action());
                 assertEquals(ScrollSource.TRACKPAD, gesture.scrollSource());
                 assertEquals(ScrollPhase.CHANGED, gesture.scrollPhase());
                 assertEquals(scale, gesture.gestureScale());

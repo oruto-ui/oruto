@@ -55,8 +55,15 @@ final class RegionStreamingCPURenderTest {
     private byte[] reference(Scene scene, @Nullable EvaluatedPose pose, SoftwarePixelLayout layout) {
         int w = (int) scene.viewportSize().width(), h = (int) scene.viewportSize().height();
         var image = new byte[w * h * layout.bytesPerPixel()];
+        ScenePixelFormat format = switch (layout) {
+            case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
+            case RGB565 -> ScenePixelFormat.RGB565;
+            case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
+            case L8_UNORM -> ScenePixelFormat.L8_UNORM;
+        };
         var target = CPURenderTarget.of(MemorySegment.ofArray(image), w, h, w * layout.bytesPerPixel(),
-                ScenePixelFormat.valueOf(layout.name()), layout.hasAlpha() ? SceneAlphaMode.PREMULTIPLIED : SceneAlphaMode.OPAQUE,
+                format, layout.hasAlpha() ? SceneAlphaMode.PREMULTIPLIED : SceneAlphaMode.OPAQUE,
                 ColorSpace.SRGB, true);
         renderer.render(scene, pose, target, SceneRenderResources.EMPTY, null);
         return image;

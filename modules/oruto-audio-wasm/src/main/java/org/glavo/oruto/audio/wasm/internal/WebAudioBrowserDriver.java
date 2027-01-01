@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.wasm.internal;
+package org.glavo.oruto.audio.wasm.internal;
 
 import org.graalvm.webimage.api.JS;
 import org.graalvm.webimage.api.JSObject;

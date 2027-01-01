@@ -1,8 +1,8 @@
-package org.glavo.oruto.platform.wasm.tests;
+package org.glavo.oruto.audio.wasm.tests;
 
 import java.io.IOException;
 import org.glavo.oruto.audio.AudioConfig;
-import org.glavo.oruto.platform.wasm.WebAudioBackendProvider;
+import org.glavo.oruto.audio.wasm.WebAudioBackendProvider;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 

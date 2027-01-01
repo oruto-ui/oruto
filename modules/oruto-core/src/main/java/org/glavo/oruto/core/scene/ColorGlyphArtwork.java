@@ -100,11 +100,20 @@ public final class ColorGlyphArtwork implements COLRPainter {
     /// Uses the corresponding scene compositing operator when available.
     public void pushLayer(COLRCompositeMode mode) {
         BlendMode blend = switch (mode) {
-            case DEST_IN -> BlendMode.DST_IN;
-            case DEST_OUT -> BlendMode.DST_OUT;
+            case CLEAR -> BlendMode.CLEAR;
+            case SRC -> BlendMode.SRC;
             case DEST_OVER -> BlendMode.DST_OVER;
-            case SRC, CLEAR, SRC_IN, SRC_OUT, SRC_ATOP, MULTIPLY, PLUS, SCREEN, OVERLAY, DARKEN, LIGHTEN ->
-                    BlendMode.valueOf(mode.name());
+            case SRC_IN -> BlendMode.SRC_IN;
+            case DEST_IN -> BlendMode.DST_IN;
+            case SRC_OUT -> BlendMode.SRC_OUT;
+            case DEST_OUT -> BlendMode.DST_OUT;
+            case SRC_ATOP -> BlendMode.SRC_ATOP;
+            case MULTIPLY -> BlendMode.MULTIPLY;
+            case PLUS -> BlendMode.PLUS;
+            case SCREEN -> BlendMode.SCREEN;
+            case OVERLAY -> BlendMode.OVERLAY;
+            case DARKEN -> BlendMode.DARKEN;
+            case LIGHTEN -> BlendMode.LIGHTEN;
             default -> BlendMode.SRC_OVER;
         };
         push((c, body) -> c.withLayer(LayerSpec.blend(blend), body));

@@ -683,7 +683,13 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends VirtualView
     /// Preserves the column when stepping across row boundaries.
     @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
         int current = focusKey.value() == null ? active() : keys.indexOf(focusKey.value());
-        int next = current < 0 ? 0 : destination(PhysicalKey.valueOf(direction.name()), current);
+        PhysicalKey key = switch (direction) {
+            case UP -> PhysicalKey.UP;
+            case DOWN -> PhysicalKey.DOWN;
+            case LEFT -> PhysicalKey.LEFT;
+            case RIGHT -> PhysicalKey.RIGHT;
+        };
+        int next = current < 0 ? 0 : destination(key, current);
         if (next < 0 || next >= keys.size()) return false;
         Object id = keys.get(next);
         if (focusKey.value() == null) {

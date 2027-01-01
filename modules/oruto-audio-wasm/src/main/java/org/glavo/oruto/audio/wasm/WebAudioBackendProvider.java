@@ -1,4 +1,4 @@
-package org.glavo.oruto.platform.wasm;
+package org.glavo.oruto.audio.wasm;
 
 import java.io.IOException;
 import java.lang.foreign.Arena;
@@ -15,7 +15,7 @@ import org.glavo.oruto.audio.AudioShareMode;
 import org.glavo.oruto.audio.spi.AudioBackendProvider;
 import org.glavo.oruto.audio.spi.AudioOutputSession;
 import org.glavo.oruto.audio.spi.AudioRenderCallback;
-import org.glavo.oruto.platform.wasm.internal.WebAudioBrowserDriver;
+import org.glavo.oruto.audio.wasm.internal.WebAudioBrowserDriver;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

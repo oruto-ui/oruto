@@ -149,11 +149,20 @@ public final class M3Carousel<T> extends AbstractWidgetSpec<M3Carousel<T>> {
     }
 
     private static CarouselStrategy mapStrategy(M3CarouselStrategy s) {
-        return CarouselStrategy.valueOf(s.name());
+        return switch (s) {
+            case MULTI_BROWSE -> CarouselStrategy.MULTI_BROWSE;
+            case HERO -> CarouselStrategy.HERO;
+            case CENTER_ALIGNED_HERO -> CarouselStrategy.CENTER_ALIGNED_HERO;
+            case UNCONTAINED -> CarouselStrategy.UNCONTAINED;
+            case FULL_SCREEN -> CarouselStrategy.FULL_SCREEN;
+        };
     }
 
     private static CarouselOrientation mapOrientation(M3CarouselOrientation o) {
-        return CarouselOrientation.valueOf(o.name());
+        return switch (o) {
+            case HORIZONTAL -> CarouselOrientation.HORIZONTAL;
+            case VERTICAL -> CarouselOrientation.VERTICAL;
+        };
     }
 
     private static M3CarouselItemInfo mapInfo(CarouselItemInfo i) {

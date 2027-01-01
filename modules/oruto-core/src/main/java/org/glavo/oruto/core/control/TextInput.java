@@ -512,7 +512,11 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     public IMEAnchor imeAnchor() {
         var box = hitEntry().worldBounds();
         var mode = environment().get(Environment.WRITING_MODE);
-        var orientation = mode.isVertical() ? IMETextOrientation.valueOf(mode.name()) : IMETextOrientation.HORIZONTAL;
+        var orientation = switch (mode) {
+            case VERTICAL_LR -> IMETextOrientation.VERTICAL_LR;
+            case VERTICAL_RL -> IMETextOrientation.VERTICAL_RL;
+            case HORIZONTAL_TB -> IMETextOrientation.HORIZONTAL;
+        };
         if (layout == null) {
             var caret = mode.isVertical() ? new Rect(box.x(), box.y(), box.width(), 1)
                     : new Rect(box.x() + TextInputSkin.INSET, box.y(), 1, box.height());
