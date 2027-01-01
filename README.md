@@ -52,6 +52,7 @@ public record CounterView(IntSignal count) implements View {
 ./gradlew :examples:gallery:runGallery
 ./gradlew :examples:gallery:runWebGallery
 ./gradlew :examples:chat:run
+./gradlew :examples:launcher:run
 ./gradlew :examples:tui-demo:runTuiDemo
 ./gradlew :examples:android-demo:run
 ./gradlew :examples:benchmark:run
@@ -83,6 +84,7 @@ The repository also includes focused optional modules that stay outside the core
 - [Oruto on Android (API 26+)](docs/android.md)
 - [Software Rasterizer Performance](docs/software-rasterizer-performance.md)
 - [Oruto Gallery Example](examples/gallery/README.md)
+- [Oruto Launcher Example](examples/launcher/README.md) with a voxel skin studio, virtual mod library and live diagnostics.
 - [Localization (`oruto-i18n`)](modules/oruto-i18n/README.md)
 - [Wasm Applications (`oruto-app-wasm`)](modules/oruto-app-wasm/README.md)
 - [Font Conformance Suite (`oruto-font-conformance`)](internal/oruto-font-conformance/README.md)
