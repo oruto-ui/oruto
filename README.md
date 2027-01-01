@@ -4,17 +4,20 @@
 
 ## Highlights
 
-- **Pure Java, Zero Bundled Native Libraries**: The engine is written in pure Java and binds OS and GPU APIs directly via Java 25 FFM—no `.dll`, `.so`, or `.dylib` binaries to ship, naturally portable across CPU architectures, and effortless to bundle with Shadow JAR or `jlink`.
-- **Compact & Modular**: The minimal core runtime is only a few MiB with no `java.desktop` dependency. Heavy subsystems (charts, 3D, rich document editing, WebView, terminal, audio/media, extra themes) live in isolated JPMS modules—pay only for what you use.
-- **Low Footprint & Zero Idle Cost**: Built for low CPU and memory overhead with steady-state zero-allocation render paths and fine-grained damage updates. Idle and occluded windows schedule zero periodic wakeups, and hibernated windows release GPU resources down to 0 B of framework VRAM.
-- **Rich Controls & Customizable Themes**: Ships with a Spectrum 2 default visual baseline plus optional theme modules providing comprehensive coverage of **Spectrum 2**, **Material Design 3**, and **Fluent 2**, alongside built-in support for embedded WebViews, rich text and code editors, virtualized tables/trees, charts, 3D viewports, file choosers, and embedded terminals.
-- **AOT & GraalVM Ready**: Reflection-free `ServiceLoader` discovery and bundled GraalVM reachability metadata make compiling standalone `native-image` binaries straightforward.
-- **Broad Cross-Platform & Embedding Support**: Consistent visuals across every target with full access to native platform capabilities:
-  - **Desktop**: **Windows XP – Windows 11+** (32- and 64-bit, including Encore `stdcall` FFM support, D3D11/Vulkan/OpenGL, and classic Win32 fallbacks), **macOS 10.10+** (Apple Silicon & Intel, Metal 10.11+ and `CALayer` CPU fallback), **Linux & BSD** (FreeBSD, OpenBSD, NetBSD via native Wayland and X11), and **Haiku** (via SDL3).
-  - **Mobile**: **Android** (API 26+) compiled natively via GraalVM `native-image`.
-  - **Web & PWA**: Compile to browser-local **WebAssembly** (experimental, no client JVM required—runs in modern browsers including HarmonyOS and installs as an offline **PWA**), or run on any Java 25 host and render full native-backed apps to the browser via **JVM Web** (also PWA-ready).
-  - **Embedded & Terminal**: Direct Linux/FreeBSD **DRM/KMS** full-screen GUI without a desktop environment, plus native **TUI** rendering inside terminals.
-  - **Host Embedding**: Embed into existing **Swing** applications (`oruto-platform-swing`) or integrate into games (such as Minecraft) and external renderers via headless and shared-texture surfaces.
+- **Pure Java, Zero Native Binaries**: Pure-Java engine with no bundled native libraries—portable across architectures and easy to package with Shadow JAR or `jlink`.
+- **Compact & Modular**: A few-MiB core with no `java.desktop` dependency. Heavy features live in optional JPMS modules, so you only ship what you use.
+- **High-Performance Rendering**: Hardware GPU acceleration across desktop, mobile, and Web, paired with a fast multi-threaded CPU rasterizer and fine-grained dirty-region updates.
+- **Low Footprint & Zero Idle Cost**: Low CPU and memory usage, zero wakeups when idle, and automatic resource release when backgrounded.
+- **Rich Controls**: Complete set of everyday UI controls alongside optional advanced components—WebView, rich text and code editors, virtualized tables and trees, docking workspaces, file choosers, and embedded terminals.
+- **Customizable Themes & Appearance**: Lookless, customizable styling with built-in **Spectrum 2**, **Material Design 3**, and **Fluent 2** themes, plus light, dark, high-contrast, and adaptive appearance support.
+- **Typography, Graphics & Media**: International typography (RTL, CJK, vertical scripts, color emoji, and web fonts), 2D/3D graphics, charts, particle systems, SVG, interactive canvas, vector PDF export, and audio/media playback.
+- **AOT Ready**: Built for GraalVM `native-image` without runtime reflection.
+- **Cross-Platform & Embeddable**: Consistent visuals across every target while keeping native OS integration:
+  - **Desktop**: Windows (XP–11+), macOS (10.10+), Linux & BSD (Wayland / X11), and Haiku.
+  - **Mobile**: Android via `native-image`.
+  - **Web & PWA**: Browser-local WebAssembly (experimental, no client JVM required—works in modern browsers including HarmonyOS) or JVM-hosted Web rendering, both installable as PWAs.
+  - **Embedded & Terminal**: Direct Linux/FreeBSD DRM/KMS GUI with no desktop environment, plus terminal TUI.
+  - **Host Embedding**: Embed into Swing apps, games (such as Minecraft), or custom renderers.
 
 ## Minimal Example
 
