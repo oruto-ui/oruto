@@ -208,6 +208,8 @@ public final class AAudioBackend {
         private final AtomicBoolean running = new AtomicBoolean();
         /// Closed flag.
         private final AtomicBoolean closed = new AtomicBoolean();
+        /// Latest xrun count snapshot updated on the audio thread during {@link #pump()} to avoid close() TOCTOU UAF.
+        private final java.util.concurrent.atomic.AtomicLong cachedXruns = new java.util.concurrent.atomic.AtomicLong();
 
         /// Initializes the AAudio session state.
         AAudioSession(
@@ -281,6 +283,7 @@ public final class AAudioBackend {
                 blockBuffer.asSlice(writtenBytes, blockBuffer.byteSize() - writtenBytes).fill((byte) 0);
             }
             int result = callIPPIL(WRITE, stream, blockBuffer, burstFrames, WRITE_TIMEOUT_NANOS);
+            cachedXruns.set(Math.max(0L, callIP(GET_XRUN_COUNT, stream)));
             if (result < 0) {
                 throw new IOException("AAudioStream_write failed with status " + result);
             }
@@ -293,7 +296,7 @@ public final class AAudioBackend {
 
         @Override
         public long xrunCount() {
-            return closed.get() ? 0L : Math.max(0, callIP(GET_XRUN_COUNT, stream));
+            return cachedXruns.get();
         }
 
         @Override

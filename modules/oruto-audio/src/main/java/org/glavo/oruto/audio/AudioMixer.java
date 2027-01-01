@@ -302,8 +302,14 @@ final class AudioMixer implements AudioRenderCallback {
     }
 
     /// Marks stream activity so the engine exits idle-suspend tracking.
+    /// Marks pending playback activity so the audio loop resets silence tracking on the next render block.
     void markActivity() {
         resetSilence.set(true);
+    }
+
+    /// Reports whether new playback activity is queued and awaiting the next render block.
+    boolean hasPendingActivity() {
+        return resetSilence.get();
     }
 
     /// Detaches a stream slot without blocking or risking use-after-free of its off-heap arena.

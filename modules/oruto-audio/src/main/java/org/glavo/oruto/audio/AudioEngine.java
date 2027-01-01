@@ -44,7 +44,8 @@ public final class AudioEngine implements AutoCloseable {
     /// Guards initial close sequencing cleanly.
     private final boolean externallyDriven;
 
-    /// Initializes the mixer, runs silent warmup, opens the output session, and starts the platform thread.
+    /// Initializes the mixer, runs silent warmup, starts the platform thread, and opens the output session on it
+    /// so backends with thread-affine COM/MMCSS state (such as WASAPI) initialize and close on the same thread.
     private AudioEngine(AudioConfig config, AudioBackendProvider provider) throws IOException {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(provider, "provider");
@@ -54,7 +55,61 @@ public final class AudioEngine implements AutoCloseable {
         this.mixer = new AudioMixer(config.maxVoices(), preferred, preferredBuffer);
         this.mixer.warmup(preferred, preferredBuffer, WARMUP_BLOCKS);
 
-        this.session = provider.openOutput(config, this::renderBlock);
+        var initDone = new java.util.concurrent.CountDownLatch(1);
+        var startGate = new java.util.concurrent.CountDownLatch(1);
+        var initSession = new java.util.concurrent.atomic.AtomicReference<@Nullable AudioOutputSession>();
+        var initFailure = new java.util.concurrent.atomic.AtomicReference<@Nullable Throwable>();
+        this.audioThread = Thread.ofPlatform()
+                .name("Oruto-Audio-Output")
+                .priority(Thread.MAX_PRIORITY)
+                .daemon(true)
+                .start(() -> {
+                    AudioOutputSession opened;
+                    try {
+                        opened = provider.openOutput(config, this::renderBlock);
+                        if (!opened.isExternallyDriven()) {
+                            // Non-push sessions start immediately so deterministic test drivers can step synchronously.
+                            opened.start();
+                        }
+                        initSession.set(opened);
+                    } catch (Throwable ex) {
+                        initFailure.set(ex);
+                        initDone.countDown();
+                        return;
+                    }
+                    initDone.countDown();
+                    boolean gateInterrupted = false;
+                    while (true) {
+                        try {
+                            startGate.await();
+                            break;
+                        } catch (InterruptedException ignored) {
+                            gateInterrupted = true;
+                        }
+                    }
+                    if (gateInterrupted) Thread.currentThread().interrupt();
+                    runAudioLoop(opened);
+                });
+
+        boolean interrupted = false;
+        while (true) {
+            try {
+                initDone.await();
+                break;
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+
+        @Nullable Throwable failure = initFailure.get();
+        if (failure != null) {
+            if (failure instanceof IOException io) throw io;
+            if (failure instanceof RuntimeException re) throw re;
+            if (failure instanceof Error err) throw err;
+            throw new IOException("Failed to open audio backend", failure);
+        }
+        this.session = Objects.requireNonNull(initSession.get());
         AudioFormat actual = session.actualFormat();
         if (config.idleSuspendDelay().isZero()) {
             this.suspendThresholdFrames = Long.MAX_VALUE;
@@ -63,15 +118,8 @@ public final class AudioEngine implements AutoCloseable {
             this.suspendThresholdFrames = Math.max(1L, Math.round(seconds * actual.sampleRate()));
         }
         this.externallyDriven = session.isExternallyDriven();
-        if (!this.externallyDriven) {
-            // Non-push sessions start immediately so deterministic test drivers can step blocks synchronously.
-            this.session.start();
-        }
-        this.audioThread = Thread.ofPlatform()
-                .name("Oruto-Audio-Output")
-                .priority(Thread.MAX_PRIORITY)
-                .daemon(true)
-                .start(this::runAudioLoop);
+        // Release the audio thread only after all final fields are initialized.
+        startGate.countDown();
     }
 
     /// Opens an engine using the default [AudioConfig] and highest-priority available backend.
@@ -121,17 +169,18 @@ public final class AudioEngine implements AutoCloseable {
         return written;
     }
 
-    /// Dedicated `MAX_PRIORITY` daemon platform thread loop.
-    private void runAudioLoop() {
-        boolean started = !externallyDriven;
+    /// Dedicated `MAX_PRIORITY` daemon platform thread loop owning `opened` start/pump/stop/close lifecycle.
+    private void runAudioLoop(AudioOutputSession opened) {
+        boolean push = opened.isExternallyDriven();
+        boolean started = !push;
         try {
-            if (externallyDriven && !closed.get()) {
+            if (push && !closed.get()) {
                 // Start push backends on the audio thread so COM/MMCSS affinity applies to this thread.
-                session.start();
+                opened.start();
                 started = true;
             }
             while (!closed.get()) {
-                if (!externallyDriven) {
+                if (!push) {
                     // Non-push backends (NullAudioBackendProvider) sleep at 0% CPU until woken or closed.
                     synchronized (wakeMonitor) {
                         while (!closed.get() && !wakeRequested.getAndSet(false)) {
@@ -146,6 +195,7 @@ public final class AudioEngine implements AutoCloseable {
                 }
 
                 if (suspended.get()) {
+                    boolean shouldStart = false;
                     synchronized (wakeMonitor) {
                         while (!closed.get() && suspended.get() && !wakeRequested.get()) {
                             try {
@@ -154,38 +204,56 @@ public final class AudioEngine implements AutoCloseable {
                                 // Re-check state cleanly.
                             }
                         }
+                        if (closed.get()) {
+                            break;
+                        }
+                        if (wakeRequested.getAndSet(false) || !suspended.get()) {
+                            suspended.set(false);
+                            shouldStart = true;
+                        }
                     }
-                    if (closed.get()) {
-                        break;
-                    }
-                    if (wakeRequested.getAndSet(false) || !suspended.get()) {
-                        suspended.set(false);
-                        session.start();
+                    if (shouldStart) {
+                        opened.start();
                     }
                     continue;
                 }
 
-                if (suspendThresholdFrames != Long.MAX_VALUE && mixer.silentFrames() >= suspendThresholdFrames) {
-                    session.stop();
-                    suspended.set(true);
-                    continue;
+                if (suspendThresholdFrames != Long.MAX_VALUE
+                        && !mixer.hasPendingActivity()
+                        && mixer.silentFrames() >= suspendThresholdFrames) {
+                    boolean didSuspend;
+                    // Serialize silence-suspend with wakeIfSuspended() so concurrent play() wakeups are never lost.
+                    synchronized (wakeMonitor) {
+                        if (closed.get() || wakeRequested.getAndSet(false)
+                                || mixer.hasPendingActivity()
+                                || mixer.silentFrames() < suspendThresholdFrames) {
+                            didSuspend = false;
+                        } else {
+                            opened.stop();
+                            suspended.set(true);
+                            didSuspend = true;
+                        }
+                    }
+                    if (didSuspend) {
+                        continue;
+                    }
                 }
 
                 try {
-                    session.pump();
+                    opened.pump();
                 } catch (IOException ex) {
                     // Back off briefly without spinning on transient device errors.
                     LockSupport.parkNanos(5_000_000L);
                 }
             }
         } finally {
-            if (externallyDriven) {
+            if (push) {
                 try {
                     if (started) {
-                        session.stop();
+                        opened.stop();
                     }
                 } finally {
-                    session.close();
+                    opened.close();
                 }
             }
         }
@@ -196,16 +264,18 @@ public final class AudioEngine implements AutoCloseable {
         if (closed.get()) {
             return;
         }
-        mixer.markActivity();
         if (externallyDriven) {
-            if (suspended.getAndSet(false)) {
+            synchronized (wakeMonitor) {
+                mixer.markActivity();
+                suspended.set(false);
                 wakeRequested.set(true);
-                synchronized (wakeMonitor) {
-                    wakeMonitor.notifyAll();
-                }
+                wakeMonitor.notifyAll();
             }
-        } else if (suspended.compareAndSet(true, false)) {
-            session.start();
+        } else {
+            mixer.markActivity();
+            if (suspended.compareAndSet(true, false)) {
+                session.start();
+            }
         }
     }
 

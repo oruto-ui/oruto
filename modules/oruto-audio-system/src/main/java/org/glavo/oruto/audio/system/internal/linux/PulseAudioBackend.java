@@ -257,8 +257,9 @@ final class PulseAudioBackend {
                 return;
             }
             running.set(false);
-            if (!PA_SIMPLE_DRAIN.equals(NULL)) {
-                callIPP(PA_SIMPLE_DRAIN, handle, errBuf);
+            // Flush rather than blocking pa_simple_drain so shutdown completes promptly within AudioEngine's timeout.
+            if (!PA_SIMPLE_FLUSH.equals(NULL)) {
+                callIPP(PA_SIMPLE_FLUSH, handle, errBuf);
             }
             callVP(PA_SIMPLE_FREE, handle);
             arena.close();
