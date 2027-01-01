@@ -102,7 +102,7 @@ public final class FontDirectoryScanner {
                 try {
                     long directory = fonts.directory(i);
                     @Nullable MemorySegment names = FontFace.table(data, directory, NAME);
-                    @Nullable String family = FontFace.familyName(names);
+                    @Nullable String family = NameTable.familyName(names);
                     if (family == null || family.isBlank()) continue;
                     @Nullable MemorySegment head = FontFace.table(data, directory, HEAD);
                     if (head == null) continue;
@@ -116,7 +116,7 @@ public final class FontDirectoryScanner {
                                     && FontFace.table(data, directory, CPAL) != null,
                             FontFace.table(data, directory, SBIX) != null ||
                                     FontFace.table(data, directory, CBDT) != null && FontFace.table(data, directory, CBLC) != null,
-                            FontFace.localizedFamilies(names)));
+                            NameTable.localizedFamilies(names)));
                 } catch (FontException ignored) {
                     // One damaged face need not exclude its siblings.
                 }

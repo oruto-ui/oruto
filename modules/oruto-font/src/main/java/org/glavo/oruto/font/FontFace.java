@@ -1,25 +1,28 @@
 package org.glavo.oruto.font;
 
-import org.glavo.oruto.font.internal.hint.*;
-import org.glavo.oruto.font.internal.autohint.*;
-
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.glavo.oruto.font.color.*;
+import org.glavo.oruto.font.internal.SFNT;
+import org.glavo.oruto.font.internal.hint.TrueTypeHintState;
 import org.glavo.oruto.font.table.GdefTable;
 import org.glavo.oruto.font.table.GposTable;
-import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.glavo.oruto.font.table.GsubTable;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashSet;
-import java.util.Objects;
-import java.util.List;
-import org.jetbrains.annotations.Unmodifiable;
-import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+import java.lang.foreign.MemorySegment;
+import java.nio.ByteBuffer;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalInt;
+
+import static org.glavo.oruto.font.COLR.find;
 import static org.glavo.oruto.font.TableTag.*;
 import static org.glavo.oruto.font.internal.Bytes.*;
 
@@ -27,19 +30,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 /// Share only storage accessible to all reader threads and use one scratch per active outline.
 @NotNullByDefault
 public final class FontFace {
-    /// Script classification shared by all coordinates of this font.
-    private volatile int @Nullable @Unmodifiable [] hintScripts;
-    /// TrueType alignment metrics indexed by writing system.
-    private volatile @Nullable AtomicReferenceArray<@Nullable LightMetrics> lightMetrics;
-    /// Shared lazy bytecode definitions and per-instance size cache.
-    private volatile @Nullable TrueTypeFontProgram fontProgram;
-    /// Prepared sizes for this variation instance.
-    private volatile @Nullable TrueTypeProgramCache hintCache;
-    /// Unknown, absent or present instruction status on the origin.
-    private volatile int instructionStatus;
-    /// Optional grid-fitting ranges.
-    private final @Nullable MemorySegment gasp;
-
     /// Original file, including any TTC prefix.
     private final MemorySegment data;
     /// Offset table within the file.
@@ -66,14 +56,18 @@ public final class FontFace {
     private final @Nullable MemorySegment svg;
     /// Parsed document ranges shared by all variations.
     private volatile @Nullable SVGTable svgTable;
-    /// Optional vertical metrics, legacy kerning, color, and bitmap tables.
-    final @Nullable MemorySegment vertical, kern, vorg, colr, cpal, sbix, cbdt, cblc;
+    /// Optional vertical metrics and legacy kerning.
+    private final @Nullable MemorySegment vertical, kern;
+    /// Explicit vertical origin overrides.
+    private final @Nullable VerticalOriginTable vorg;
+    /// Optional color and bitmap tables.
+    final @Nullable MemorySegment colr, cpal, sbix, cbdt, cblc;
     /// Cached palette view populated lazily so parse tolerates stub CPAL tables.
     private volatile @Nullable ColorPalette cachedPalette;
     /// Long metric counts.
     private final int hCount, vCount;
-    /// Borrowed compact outlines, interpreted only on demand.
-    private final @Nullable MemorySegment cff;
+    /// Outline selection and device hinting for this instance.
+    private final OutlineEmitter emitter;
     /// TrueType outline reader.
     private final @Nullable TrueType outlines;
     /// Glyph properties.
@@ -118,18 +112,8 @@ public final class FontFace {
         var hhea = required(HHEA);
         horizontal = required(HMTX);
         hCount = metricCount(hhea, horizontal);
-        vorg = tableData(VORG);
-        if (vorg != null) {
-            if (vorg.byteSize() < 8 || u16(vorg, 0) != 1 || u16(vorg, 2) != 0
-                    || vorg.byteSize() < 8 + 4L * u16(vorg, 6))
-                throw new CorruptFontException("Invalid VORG header");
-            int previous = -1;
-            for (int i = 0; i < u16(vorg, 6); i++) {
-                int id = u16(vorg, 8 + i * 4);
-                if (id <= previous || id >= glyphCount) throw new CorruptFontException("Invalid VORG glyph index");
-                previous = id;
-            }
-        }
+        @Nullable var origins = tableData(VORG);
+        vorg = origins == null ? null : new VerticalOriginTable(origins, glyphCount);
         vertical = hasVerticalMetrics() ? required(VMTX) : null;
         vCount = vertical == null ? 0 : metricCount(required(VHEA), vertical);
         @Nullable MemorySegment os = tableData(OS2);
@@ -158,8 +142,8 @@ public final class FontFace {
         cblc = tableData(CBLC);
         require(hasTable(GLYF) == hasTable(LOCA));
         outlines = hasTable(GLYF) ? new TrueType(required(GLYF), required(LOCA), s16(head, 50), glyphCount) : null;
-        gasp = outlines == null ? null : tableData(GASP);
-        cff = hasTable(CFF2) ? required(CFF2) : tableData(CFF);
+        emitter = new OutlineEmitter(this, outlines, outlines == null ? null : tableData(GASP),
+                hasTable(CFF2) ? required(CFF2) : tableData(CFF));
         definition = tableData(GDEF);
         gdef = definition == null ? null : new GdefTable(definition);
         gsub = hasTable(GSUB) ? new GsubTable(required(GSUB)) : null;
@@ -198,15 +182,14 @@ public final class FontFace {
         cachedPalette = source.cachedPalette;
         hCount = source.hCount;
         vCount = source.vCount;
-        cff = source.cff;
-        gasp = source.gasp;
         definition = source.definition;
         gdef = source.gdef;
         gsub = source.gsub;
         gpos = source.gpos == null ? null : new GposTable(required(GPOS), this);
         metrics = design.global == null ? source.metrics : VariationStore.metrics(design.global,source.metrics,coords);
         outlines = source.outlines == null || design.outlines == null ? source.outlines
-                : new TrueType(source.outlines,design.outlines,coords);
+                : new TrueType(source.outlines, design.outlines, coords);
+        emitter = new OutlineEmitter(this, outlines, source.emitter);
     }
 
     /// Whether the face declares design axes.
@@ -330,7 +313,7 @@ public final class FontFace {
     }
 
     /// Rejects missing mandatory data.
-    private MemorySegment required(TableTag tag) {
+    MemorySegment required(TableTag tag) {
         @Nullable MemorySegment table = tableData(tag);
         if (table == null) throw new CorruptFontException("Missing " + tag);
         return table;
@@ -398,8 +381,8 @@ public final class FontFace {
     /// Returns the unhinted {@code BASE} coordinate in design units at this instance's variation settings,
     /// relative to the axis origin ({@code y = 0} for horizontal {@code HorizAxis}; left em-box edge {@code x = 0}
     /// for vertical {@code VertAxis}), rather than relative to {@link #defaultBaseline(String, boolean)}.
-    public java.util.OptionalInt baselineOffset(BaselineTag baseline, String openTypeScriptTag, boolean vertical) {
-        return baseData == null ? java.util.OptionalInt.empty()
+    public OptionalInt baselineOffset(BaselineTag baseline, String openTypeScriptTag, boolean vertical) {
+        return baseData == null ? OptionalInt.empty()
                 : baselines().baseline(baseline, openTypeScriptTag, vertical, coords);
     }
 
@@ -465,36 +448,12 @@ public final class FontFace {
 
     /// Typographic family, falling back to the legacy family.
     public @Nullable String familyName() {
-        return familyName(tableData(NAME));
-    }
-
-    /// Both scanners and full faces prefer the typographic family.
-    static @Nullable String familyName(@Nullable MemorySegment names) {
-        @Nullable String value = name(names, 16);
-        return value == null || value.isBlank() ? name(names, 1) : value;
+        return NameTable.familyName(tableData(NAME));
     }
 
     /// Distinct typographic and legacy family names in name-table order.
     public @Unmodifiable List<String> localizedFamilies() {
-        return localizedFamilies(tableData(NAME));
-    }
-
-    /// Malformed alternate records do not disqualify an otherwise usable family.
-    static @Unmodifiable List<String> localizedFamilies(@Nullable MemorySegment names) {
-        if (names == null) return List.of();
-        int count = u16(names, 2), storage = u16(names, 4);
-        range(names, 6, 12L * count);
-        var families = new LinkedHashSet<String>();
-        for (int i = 0; i < count; i++) {
-            int p = 6 + i * 12;
-            int id = u16(names, p + 6);
-            if ((id != 1 && id != 16) || nameRank(names, p) == 0) continue;
-            int length = u16(names, p + 8), start = storage + u16(names, p + 10);
-            if ((length & 1) != 0 || start + length > names.byteSize()) continue;
-            var text = decodeName(names, start, length);
-            if (!text.isBlank()) families.add(text);
-        }
-        return List.copyOf(families);
+        return NameTable.localizedFamilies(tableData(NAME));
     }
 
     /// Typographic style, falling back to the legacy subfamily.
@@ -515,41 +474,7 @@ public final class FontFace {
 
     /// Decodes the best Windows Unicode or Unicode record, preferring US English within a platform.
     public @Nullable String name(int nameId) {
-        return name(tableData(NAME), nameId);
-    }
-
-    /// Shared name decoder used by metadata-only scans.
-    static @Nullable String name(@Nullable MemorySegment names, int nameId) {
-        if (names == null) return null;
-        int count = u16(names, 2), storage = u16(names, 4), best = -1, score = 0;
-        range(names, 6, 12L * count);
-        for (int i = 0; i < count; i++) {
-            int p = 6 + i * 12;
-            if (u16(names, p + 6) != nameId) continue;
-            int rank = nameRank(names, p);
-            if (rank == 0) continue;
-            if (u16(names, p + 4) == 0x409) rank++;
-            if (rank > score) {
-                score = rank;
-                best = p;
-            }
-        }
-        if (best < 0) return null;
-        int length = u16(names, best + 8);
-        require(length % 2 == 0);
-        return decodeName(names, storage + u16(names, best + 10), length);
-    }
-
-    /// Windows Unicode records outrank generic Unicode records.
-    private static int nameRank(MemorySegment names, int p) {
-        int platform = u16(names, p), encoding = u16(names, p + 2);
-        return platform == 3 && (encoding == 1 || encoding == 10) ? 3 : platform == 0 ? 1 : 0;
-    }
-
-    /// Detaches only the selected string from the file mapping.
-    private static String decodeName(MemorySegment names, int start, int length) {
-        var text = slice(names, start, length);
-        return new String(text.toArray(ValueLayout.JAVA_BYTE), StandardCharsets.UTF_16BE);
+        return NameTable.name(tableData(NAME), nameId);
     }
 
     /// Returns zero for invalid or unmapped Unicode scalars.
@@ -558,13 +483,13 @@ public final class FontFace {
     }
 
     /// Resolves the first mapped Unicode scalar value for each requested glyph ID using this face's character map.
-    public java.util.@Unmodifiable Map<Integer, Integer> unicodeMappingsForGlyphs(java.util.Collection<Integer> glyphIds) {
-        if (glyphIds.isEmpty()) return java.util.Map.of();
-        var wanted = new java.util.HashSet<Integer>();
+    public @Unmodifiable Map<Integer, Integer> unicodeMappingsForGlyphs(Collection<Integer> glyphIds) {
+        if (glyphIds.isEmpty()) return Map.of();
+        var wanted = new HashSet<Integer>();
         for (int gid : glyphIds) {
             if (gid > 0 && gid < glyphCount) wanted.add(gid);
         }
-        return java.util.Map.copyOf(cmap.unicodeMappingsForGlyphs(wanted, glyphCount));
+        return Map.copyOf(cmap.unicodeMappingsForGlyphs(wanted, glyphCount));
     }
 
     /// Uses the default mapping for unknown variation sequences.
@@ -635,38 +560,7 @@ public final class FontFace {
     public int kerning(int leftGlyphId, int rightGlyphId) {
         Objects.checkIndex(leftGlyphId, glyphCount);
         Objects.checkIndex(rightGlyphId, glyphCount);
-        if (kern == null || u16(kern, 0) != 0) return 0;
-        int target = leftGlyphId << 16 | rightGlyphId;
-        int count = u16(kern, 2), result = 0;
-        long p = 4;
-        for (int i = 0; i < count; i++) {
-            int length = u16(kern, p + 2), coverage = u16(kern, p + 4);
-            boolean horizontalPairs = (coverage & 0xff07) == 1;
-            int pairs = horizontalPairs ? u16(kern, p + 6) : 0;
-            int required = horizontalPairs ? 14 + 6 * pairs : 6;
-            // Some fonts wrap or saturate the final subtable's 16-bit length.
-            if (required > 0xffff && i + 1 == count && (length == (required & 0xffff) || length == 0xffff)) {
-                length = required;
-            }
-            require(length >= required);
-            range(kern, p, length);
-            if (horizontalPairs) {
-                int lo = 0, hi = pairs;
-                while (lo < hi) {
-                    int mid = (lo + hi) >>> 1;
-                    long pair = p + 14 + mid * 6;
-                    int order = Integer.compareUnsigned(word(kern, pair), target);
-                    if (order < 0) lo = mid + 1;
-                    else if (order > 0) hi = mid;
-                    else {
-                        result = ((coverage & 8) == 0 ? result : 0) + s16(kern, pair + 4);
-                        break;
-                    }
-                }
-            }
-            p += length;
-        }
-        return result;
+        return KernTable.kerning(kern, leftGlyphId, rightGlyphId);
     }
 
     /// Number of named or unnamed color palettes.
@@ -689,7 +583,7 @@ public final class FontFace {
     /// Whether a vector paint graph or legacy layer list exists.
     public boolean hasColorGlyph(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return colr != null && org.glavo.oruto.font.COLR.find(colr, glyphId) != 0;
+        return colr != null && find(colr, glyphId) != 0;
     }
 
     /// Streams design-space paints, preferring version one over legacy layers.
@@ -720,71 +614,12 @@ public final class FontFace {
     /// Reuse scratch across sequential calls to avoid allocations after capacity warmup.
     public boolean emitOutline(int glyphId, float fontSize, boolean flipY, GlyphOutlineSink sink,
                                GlyphOutlineScratch scratch) {
-        Objects.checkIndex(glyphId, glyphCount);
-        float scale = metrics.factor(fontSize);
-        if (outlines == null) {
-            if (cff == null) throw new UnsupportedFontException("No supported outlines");
-            if (scratch.cff == null) scratch.cff = new CFF();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE, 0);
-        }
-        return outlines.emit(glyphId, scale, flipY, sink, scratch);
-    }
-
-    /// Emits an unhinted raster outline in screen pixels relative to the design pen.
-    /// Use emitOutline for geometry without device quantization.
-    private boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
-        Objects.checkIndex(glyphId, glyphCount);
-        metrics.factor(ppem);
-        long size26Dot6 = Math.round((double) ppem * 64);
-        int scale = size26Dot6 <= 0 || size26Dot6 > Integer.MAX_VALUE
-                ? 0 : FixedMath.divFix((int) size26Dot6, unitsPerEm());
-        if (scale <= 0) return emitOutline(glyphId, ppem, true, sink, scratch);
-        if (outlines == null) {
-            if (cff == null) throw new UnsupportedFontException("No supported outlines");
-            if (scratch.cff == null) scratch.cff = new CFF();
-            return scratch.cff.emit(cff, glyphId, unitsPerEm(), true, sink, coords, null, OutlineHinting.NONE, scale);
-        }
-        return outlines.emitUnhintedRasterOutline(this, glyphId, scale, sink, scratch);
-    }
-
-    /// Associates each glyph with the closest available calibration profile.
-    private int hintScript(int glyph) {
-        int @Nullable @Unmodifiable [] scripts = origin.hintScripts;
-        if (scripts == null) synchronized (origin) {
-            scripts = origin.hintScripts;
-            if (scripts == null) {
-                scripts = AutoHintScript.classify(origin, cp -> AccentFitter.adjustment(cp) != 0);
-                origin.hintScripts = scripts;
-            }
-        }
-        return scripts[glyph];
-    }
-
-    /// Calibrates original vertices once for each variation instance and script.
-    private LightMetrics lightMetrics(TrueType data, int script) {
-        @Nullable var cache = lightMetrics;
-        if (cache == null) synchronized (this) {
-            cache = lightMetrics;
-            if (cache == null) lightMetrics = cache = new AtomicReferenceArray<>(AutoHintScript.PROFILE_COUNT);
-        }
-        @Nullable var profile = cache.get(script);
-        if (profile == null) synchronized (cache) {
-            profile = cache.get(script);
-            if (profile == null) {
-                profile = switch (AutoHintScript.script(script)) {
-                    case CJK -> CjkMetrics.measure(data, this, true);
-                    case INDIC -> CjkMetrics.measure(data, this, false);
-                    default -> LatinMetrics.measure(data, this, script);
-                };
-                cache.set(script, profile);
-            }
-        }
-        return profile;
+        return emitter.emitOutline(glyphId, fontSize, flipY, sink, scratch);
     }
 
     /// Identifies the fitting engine used by the light rendering policy.
     public OutlineHinting lightHinting() {
-        return outlines == null && cff != null ? OutlineHinting.SMOOTH : OutlineHinting.AUTO_LIGHT;
+        return emitter.lightHinting();
     }
 
     /// Whether the face supports embedded TrueType programs or CFF stem hints.
@@ -792,46 +627,13 @@ public final class FontFace {
 
     /// Whether this TrueType face carries global or glyph-specific hinting data.
     public boolean hasTrueTypeInstructions() {
-        if (outlines == null) return false;
-        if (origin.instructionStatus == 0)
-            origin.instructionStatus = hasTable(FPGM) || hasTable(PREP) || hasTable(CVT)
-                    || outlines.hasInstructions() ? 1 : -1;
-        return origin.instructionStatus > 0;
+        return emitter.hasTrueTypeInstructions();
     }
 
     /// Uses legacy grid fitting for gasp v0 and symmetric grid fitting for v1.
     /// Missing or unusable ranges leave grid fitting available.
     public boolean shouldGridFit(float ppem) {
-        if (gasp == null || gasp.byteSize() < 4) return true;
-        int version = u16(gasp, 0);
-        int count = u16(gasp, 2);
-        if (version > 1 || gasp.byteSize() < 4L + 4L * count) return true;
-
-        int gridFitMask = version == 0 ? 0x01 : 0x04;
-        int size = Math.round(ppem);
-        for (int i = 0; i < count; i++) {
-            if (size <= u16(gasp, 4 + 4 * i)) {
-                return (u16(gasp, 6 + 4 * i) & gridFitMask) != 0;
-            }
-        }
-        return true;
-    }
-
-    /// Builds definitions only on the origin and only on first requested use.
-    private synchronized TrueTypeFontProgram program() {
-        if (fontProgram == null) fontProgram = new TrueTypeFontProgram(this,
-                TrueTypeLimits.read(required(MAXP), unitsPerEm(), u16(required(HEAD), 16)));
-        return fontProgram;
-    }
-
-    /// Obtains the bounded cache without allocating on hits.
-    private TrueTypeProgramCache cache() {
-        @Nullable var cache = hintCache;
-        if (cache == null) synchronized (this) {
-            cache = hintCache;
-            if (cache == null) hintCache = cache = new TrueTypeProgramCache(origin.program());
-        }
-        return cache;
+        return emitter.shouldGridFit(ppem);
     }
 
     /// Initializes unvaried metric points with gvar displacements applied exactly once.
@@ -859,54 +661,13 @@ public final class FontFace {
     /// Emits Y-down mask geometry at physical ppem. Unhinted and rejected programs retain the design pen.
     public boolean emitRasterOutline(int glyphId, float ppem, OutlineHinting hinting,
                                      GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
-        return emitOutline(glyphId, ppem, true, hinting, sink, scratch, true);
+        return emitter.emitOutline(glyphId, ppem, true, hinting, sink, scratch, true);
     }
 
     /// Fits outlines at physical ppem. Unsupported or failed programs use the design outline.
     public boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
                                GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
-        return emitOutline(glyphId, fontSize, flipY, hinting, sink, scratch, false);
-    }
-
-    /// Selects the fallback geometry before exposing any points to the sink.
-    private boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
-                                GlyphOutlineSink sink, GlyphOutlineScratch scratch, boolean raster) {
-        Objects.requireNonNull(hinting);
-        if (hinting != OutlineHinting.NONE && outlines == null && cff != null) {
-            Objects.checkIndex(glyphId, glyphCount);
-            metrics.factor(fontSize);
-            if (scratch.cff == null) scratch.cff = new CFF();
-            if (scratch.cffHints == null) scratch.cffHints = new CFFHintMap();
-            // Native smooth masks and LIGHT share the device grid even without declared stems.
-            var mode = raster && hinting == OutlineHinting.SMOOTH ? OutlineHinting.AUTO_LIGHT : hinting;
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, mode, 0);
-        }
-        if (hinting == OutlineHinting.AUTO_LIGHT) {
-            Objects.checkIndex(glyphId, glyphCount);
-            metrics.factor(fontSize);
-            if (outlines == null) return false;
-            int mapping = hintScript(glyphId);
-            var profile = lightMetrics(outlines, mapping & AutoHintScript.PROFILE_MASK);
-            int cp = mapping >>> 11;
-            if ((mapping & AutoHintScript.INFERRED) != 0) cp = -cp;
-            return outlines.emitLight(origin, glyphId, cp, fontSize, profile, flipY, sink, scratch);
-        }
-        if (hinting != OutlineHinting.NONE && outlines != null && (raster || hasTrueTypeInstructions())) {
-            Objects.checkIndex(glyphId, glyphCount);
-            metrics.factor(fontSize);
-            if (scratch.hintState == null) scratch.hintState = new TrueTypeHintState(GlyphOutlineScratch.MAX_DEPTH);
-            scratch.hintState.fitted = false;
-            if (cache().begin(this, Math.round(fontSize * 64), hinting, scratch.hintState)) {
-                int status = outlines.tryEmitHinted(this, glyphId, flipY, raster, sink, scratch);
-                if (status >= 0) return status > 0;
-            }
-        }
-        if (raster) {
-            float fallbackSize = hinting != OutlineHinting.NONE && outlines != null
-                    && (u16(required(HEAD), 16) & 8) != 0 ? Math.max(1f, Math.round(fontSize)) : fontSize;
-            return emitUnhintedRasterOutline(glyphId, fallbackSize, sink, scratch);
-        }
-        return emitOutline(glyphId, fontSize, flipY, sink, scratch);
+        return emitter.emitOutline(glyphId, fontSize, flipY, hinting, sink, scratch, false);
     }
 
     /// Evaluates a GPOS variation index at this face's normalized coordinates.
@@ -938,13 +699,13 @@ public final class FontFace {
 
     /// Supplies blank-line metrics for a family consisting solely of unloaded CSS slices.
     public static FontFace missingGlyphFace() {
-        var head = java.nio.ByteBuffer.allocate(54).putShort(18, (short)1000);
-        var hhea = java.nio.ByteBuffer.allocate(36).putShort(4, (short)800)
+        var head = ByteBuffer.allocate(54).putShort(18, (short)1000);
+        var hhea = ByteBuffer.allocate(36).putShort(4, (short)800)
                 .putShort(6, (short)-200).putShort(34, (short)1);
-        var face = new org.glavo.oruto.font.internal.SFNT.Face(0x10000, java.util.Map.of(
+        var face = new SFNT.Face(0x10000, Map.of(
                 HEAD.value(), head.array(), HHEA.value(), hhea.array(),
                 HMTX.value(), new byte[]{2, 0, 0, 0}, MAXP.value(), new byte[]{0, 1, 0, 0, 0, 1}));
-        return parse(MemorySegment.ofArray(org.glavo.oruto.font.internal.SFNT.write(0, java.util.List.of(face))));
+        return parse(MemorySegment.ofArray(SFNT.write(0, List.of(face))));
     }
 
     /// Whether vertical origins are explicit or derivable from vertical metrics.
@@ -954,27 +715,7 @@ public final class FontFace {
     /// Without vertical metrics, centers TrueType ink in the line height or uses ascent for empty glyphs.
     public int verticalOriginY(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        if (vorg != null) {
-            int base = s16(vorg, 4);
-            int lo = 0, hi = u16(vorg, 6);
-            while (lo < hi) {
-                int mid = (lo + hi) >>> 1;
-                int offset = 8 + mid * 4;
-                int id = u16(vorg, offset);
-                if (glyphId == id) {
-                    base = s16(vorg, offset + 2);
-                    break;
-                }
-                if (glyphId < id) hi = mid;
-                else lo = mid + 1;
-            }
-            if (design != null && !coords.isDefault() && design.vertical != null
-                    && design.vertical.byteSize() >= 24 && u32(design.vertical, 20) != 0) {
-                base += VariationStore.mappedDelta(design.vertical, u32(design.vertical, 4),
-                        u32(design.vertical, 20), glyphId, coords);
-            }
-            return base;
-        }
+        if (vorg != null) return vorg.originY(glyphId, design == null ? null : design.vertical, coords);
         if (vertical == null) {
             return outlines == null ? metrics.ascent()
                     : outlines.centeredOrigin(glyphId, metrics.ascent() - metrics.descent(), metrics.ascent());
