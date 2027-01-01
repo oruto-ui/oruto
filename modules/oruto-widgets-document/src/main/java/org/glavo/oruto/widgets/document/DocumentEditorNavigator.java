@@ -1,7 +1,6 @@
 package org.glavo.oruto.widgets.document;
 
 import java.util.Arrays;
-import java.util.List;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.text.CaretAffinity;
 import org.glavo.oruto.text.TextPosition;
