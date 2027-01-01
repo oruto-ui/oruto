@@ -41,13 +41,16 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
     private final @Nullable WidgetSpec footer;
     /// Optional dismissal veto predicate.
     private final @Nullable BooleanSupplier onCloseRequest;
+    /// Optional swipe-to-dismiss override.
+    private final @Nullable Boolean swipeToDismiss;
 
     private M3SideSheet(WidgetModifiers modifiers, @Nullable M3SideSheetController controller,
                         M3SideSheetWidget.Mode mode, String title, ReadableBooleanSignal open,
                         Consumer<Boolean> onOpenChange, @Nullable WidgetSpec primaryContent,
                         WidgetSpec sheetContent, @Nullable DrawerSide side, @Nullable Float width,
                         @Nullable Runnable onBack, boolean showCloseButton,
-                        @Nullable WidgetSpec footer, @Nullable BooleanSupplier onCloseRequest) {
+                        @Nullable WidgetSpec footer, @Nullable BooleanSupplier onCloseRequest,
+                        @Nullable Boolean swipeToDismiss) {
         super(modifiers);
         this.controller = controller;
         this.mode = Objects.requireNonNull(mode, "mode");
@@ -62,6 +65,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
         this.showCloseButton = showCloseButton;
         this.footer = footer;
         this.onCloseRequest = onCloseRequest;
+        this.swipeToDismiss = swipeToDismiss;
     }
 
     /// Creates a modal MD3 side sheet spec bound to {@code controller}.
@@ -69,7 +73,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
         Objects.requireNonNull(controller, "controller");
         return new M3SideSheet(WidgetModifiers.EMPTY, controller, M3SideSheetWidget.Mode.MODAL,
                 title, controller.openSignal(), controller::setOpen, null, content,
-                null, null, null, true, null, null);
+                null, null, null, true, null, null, null);
     }
 
     /// Creates a controlled modal MD3 side sheet spec.
@@ -77,7 +81,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
                                     Consumer<Boolean> onOpenChange, WidgetSpec content) {
         return new M3SideSheet(WidgetModifiers.EMPTY, null, M3SideSheetWidget.Mode.MODAL,
                 title, open, onOpenChange, null, content,
-                null, null, null, true, null, null);
+                null, null, null, true, null, null, null);
     }
 
     /// Creates a standard co-planar MD3 side sheet spec beside {@code primaryContent}.
@@ -86,7 +90,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
                                        WidgetSpec primaryContent, WidgetSpec sheetContent) {
         return new M3SideSheet(WidgetModifiers.EMPTY, null, M3SideSheetWidget.Mode.STANDARD,
                 title, open, onOpenChange, Objects.requireNonNull(primaryContent, "primaryContent"),
-                sheetContent, null, null, null, true, null, null);
+                sheetContent, null, null, null, true, null, null, null);
     }
 
     /// Creates a standalone standard co-planar MD3 side sheet pane bound to {@code controller}.
@@ -94,50 +98,56 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
         Objects.requireNonNull(controller, "controller");
         return new M3SideSheet(WidgetModifiers.EMPTY, controller, M3SideSheetWidget.Mode.STANDARD,
                 title, controller.openSignal(), controller::setOpen, null, sheetContent,
-                null, null, null, true, null, null);
+                null, null, null, true, null, null, null);
     }
 
     /// Returns a copy docking the sheet at {@code START} or {@code END}.
     public M3SideSheet side(DrawerSide value) {
         return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
                 sheetContent, Objects.requireNonNull(value, "value"), width, onBack, showCloseButton,
-                footer, onCloseRequest);
+                footer, onCloseRequest, swipeToDismiss);
     }
 
     /// Returns a copy requesting a preferred width in dp (`256..400dp`).
     public M3SideSheet width(float dp) {
         return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
-                sheetContent, side, dp, onBack, showCloseButton, footer, onCloseRequest);
+                sheetContent, side, dp, onBack, showCloseButton, footer, onCloseRequest, swipeToDismiss);
     }
 
     /// Returns a copy adding a leading back button in the header.
     public M3SideSheet onBack(@Nullable Runnable action) {
         return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
-                sheetContent, side, width, action, showCloseButton, footer, onCloseRequest);
+                sheetContent, side, width, action, showCloseButton, footer, onCloseRequest, swipeToDismiss);
     }
 
     /// Returns a copy toggling the trailing close button.
     public M3SideSheet showCloseButton(boolean show) {
         return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
-                sheetContent, side, width, onBack, show, footer, onCloseRequest);
+                sheetContent, side, width, onBack, show, footer, onCloseRequest, swipeToDismiss);
     }
 
     /// Returns a copy pinning a footer bar at the bottom of the sheet.
     public M3SideSheet footer(@Nullable WidgetSpec value) {
         return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
-                sheetContent, side, width, onBack, showCloseButton, value, onCloseRequest);
+                sheetContent, side, width, onBack, showCloseButton, value, onCloseRequest, swipeToDismiss);
     }
 
     /// Returns a copy installing a dismissal veto predicate.
     public M3SideSheet onCloseRequest(@Nullable BooleanSupplier allow) {
         return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
-                sheetContent, side, width, onBack, showCloseButton, footer, allow);
+                sheetContent, side, width, onBack, showCloseButton, footer, allow, swipeToDismiss);
+    }
+
+    /// Returns a copy enabling or disabling edge swipe-to-dismiss.
+    public M3SideSheet swipeToDismiss(boolean enabled) {
+        return new M3SideSheet(modifiers, controller, mode, title, open, onOpenChange, primaryContent,
+                sheetContent, side, width, onBack, showCloseButton, footer, onCloseRequest, enabled);
     }
 
     @Override
     protected M3SideSheet withModifiers(WidgetModifiers next) {
         return new M3SideSheet(next, controller, mode, title, open, onOpenChange, primaryContent,
-                sheetContent, side, width, onBack, showCloseButton, footer, onCloseRequest);
+                sheetContent, side, width, onBack, showCloseButton, footer, onCloseRequest, swipeToDismiss);
     }
 
     @Override
@@ -151,6 +161,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
         sheet.showCloseButton(showCloseButton);
         if (footer != null) sheet.footer(footer.materialize());
         if (onCloseRequest != null) sheet.onCloseRequest(onCloseRequest);
+        if (swipeToDismiss != null) sheet.swipeToDismiss(swipeToDismiss);
         if (controller != null) {
             var ctrl = controller;
             sheet.attachMountEffect(scope -> {

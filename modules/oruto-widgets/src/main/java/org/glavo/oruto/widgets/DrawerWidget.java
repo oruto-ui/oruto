@@ -3,10 +3,16 @@ package org.glavo.oruto.widgets;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.*;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.scroll.AnchoredDragState;
+import org.glavo.oruto.core.scroll.DraggableAnchors;
+import org.glavo.oruto.core.scroll.ScrollAxis;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.*;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.*;
 import java.util.ArrayList;
@@ -31,6 +37,8 @@ public final class DrawerWidget extends Component {
     private @Nullable Widget footer;
     /// Optional translucent material.
     private @Nullable OpticalGlassSpec glass;
+    /// Optional explicit swipe-to-dismiss toggle (defaults to modal state).
+    private @Nullable Boolean swipeToDismissOverride;
 
     /// Shares the modal lifetime with both controlled and local visibility.
     private DrawerWidget(String title, ReadableBooleanSignal open, Consumer<Boolean> change, Supplier<Widget> content) {
@@ -80,6 +88,8 @@ public final class DrawerWidget extends Component {
     public DrawerWidget dismissOnBackdropClick(boolean value) { surface.dismissOnBackdropClick(value); return this; }
     /// Enables unhandled Escape dismissal.
     public DrawerWidget dismissOnEscape(boolean value) { surface.dismissOnEscape(value); return this; }
+    /// Enables or disables edge swipe-to-dismiss (defaults to {@code true} for modal drawers).
+    public DrawerWidget swipeToDismiss(boolean value) { checkBeforeMount(); swipeToDismissOverride = value; return this; }
     /// Registers a close guard.
     public DrawerWidget onCloseRequest(BooleanSupplier value) { surface.onCloseRequest(value); return this; }
 
@@ -119,6 +129,33 @@ public final class DrawerWidget extends Component {
                     () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()));
             else s.set(StyleKey.OPTICAL_GLASS, java.util.Optional.of(glass));
         });
+        boolean swipeEnabled = swipeToDismissOverride != null ? swipeToDismissOverride : blocking;
+        if (swipeEnabled) {
+            boolean horizontal = edge == DrawerSide.START || edge == DrawerSide.END;
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            boolean rightEdge = horizontal && ((edge == DrawerSide.END) != rtl);
+            float resolvedExtent = extent > 0 ? extent : (horizontal ? 360f : 280f);
+            float sign = horizontal ? (rightEdge ? -1f : 1f) : (edge == DrawerSide.BOTTOM ? -1f : 1f);
+            var dragState = new AnchoredDragState<>(Boolean.TRUE);
+            dragState.updateAnchors(DraggableAnchors.<Boolean>builder()
+                    .at(Boolean.FALSE, 0f)
+                    .at(Boolean.TRUE, resolvedExtent)
+                    .build());
+            dragState.confirmValueChange(next -> Boolean.TRUE.equals(next) || surface.allowsClose());
+            dragState.onTargetCommit(next -> {
+                if (Boolean.FALSE.equals(next)) close();
+            });
+            card.use(WidgetDirectives.anchoredDraggable(
+                    dragState, horizontal ? ScrollAxis.HORIZONTAL : ScrollAxis.VERTICAL, sign, null, null));
+            card.style(s -> s.bind(horizontal ? StyleKey.TRANSLATE_X : StyleKey.TRANSLATE_Y, () -> {
+                float cur = dragState.offset().get();
+                float shift = Float.isFinite(cur) ? Math.max(0f, resolvedExtent - cur) : 0f;
+                if (shift == 0f) return 0f;
+                return horizontal
+                        ? (rightEdge ? shift : -shift)
+                        : (edge == DrawerSide.BOTTOM ? shift : -shift);
+            }));
+        }
         return card;
     }
 

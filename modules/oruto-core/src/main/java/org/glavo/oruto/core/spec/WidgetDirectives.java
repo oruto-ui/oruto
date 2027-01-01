@@ -12,19 +12,24 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.WatchOptions;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
 import org.glavo.oruto.core.input.LongPressEvent;
 import org.glavo.oruto.core.input.LongPressGestureRecognizer;
 import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.interaction.DragInteraction;
 import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.core.interaction.IndicationInstance;
 import org.glavo.oruto.core.interaction.InteractionSource;
 import org.glavo.oruto.core.interaction.MutableInteractionSource;
 import org.glavo.oruto.core.layout.EffectiveViewport;
+import org.glavo.oruto.core.scroll.AnchoredDragState;
 import org.glavo.oruto.core.scroll.NestedScrollConnection;
+import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -361,6 +366,82 @@ public final class WidgetDirectives {
     public static WidgetDirective nestedScroll(NestedScrollConnection connection) {
         Objects.requireNonNull(connection, "connection");
         return widget -> widget.nestedScrollConnection(connection);
+    }
+
+    /// Attaches a multi-anchor drag gesture recognizer driving {@code state} along {@code axis}.
+    public static WidgetDirective anchoredDraggable(AnchoredDragState<?> state, ScrollAxis axis) {
+        return anchoredDraggable(state, axis, 1f, null, null);
+    }
+
+    /// Attaches a multi-anchor drag gesture recognizer with custom direction polarity, optional enablement,
+    /// and optional {@link MutableInteractionSource} emitting paired {@link DragInteraction} events.
+    public static WidgetDirective anchoredDraggable(
+            AnchoredDragState<?> state,
+            ScrollAxis axis,
+            float directionSign,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable MutableInteractionSource interactionSource
+    ) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(axis, "axis");
+        if (!Float.isFinite(directionSign) || directionSign == 0f) {
+            throw new IllegalArgumentException("directionSign must be finite and non-zero: " + directionSign);
+        }
+        return widget -> {
+            @Nullable DragInteraction.Start[] activeDrag = new DragInteraction.Start[1];
+            Runnable cancelDragInteraction = () -> {
+                if (interactionSource != null && activeDrag[0] != null) {
+                    var start = activeDrag[0];
+                    activeDrag[0] = null;
+                    interactionSource.emit(new DragInteraction.Cancel(start));
+                }
+            };
+            var builder = axis == ScrollAxis.HORIZONTAL
+                    ? DirectionalDragGestureRecognizer.horizontal()
+                    : DirectionalDragGestureRecognizer.vertical();
+            widget.addGestureRecognizer(builder
+                    .canStart(_ -> !widget.isDisabled() && (enabled == null || enabled.peek()))
+                    .onStart(start -> {
+                        state.dragStart();
+                        if (interactionSource != null) {
+                            cancelDragInteraction.run();
+                            var dragStart = new DragInteraction.Start(start.x(), start.y(), null);
+                            activeDrag[0] = dragStart;
+                            interactionSource.emit(dragStart);
+                        }
+                    })
+                    .onUpdate(update -> {
+                        float delta = (axis == ScrollAxis.HORIZONTAL ? update.deltaX() : update.deltaY()) * directionSign;
+                        state.dispatchRawDelta(delta);
+                    })
+                    .onEnd(end -> {
+                        if (interactionSource != null && activeDrag[0] != null) {
+                            var start = activeDrag[0];
+                            activeDrag[0] = null;
+                            interactionSource.emit(end.cancelled()
+                                    ? new DragInteraction.Cancel(start)
+                                    : new DragInteraction.Stop(start));
+                        }
+                        if (end.cancelled()) {
+                            state.cancelDrag();
+                        } else {
+                            float velocity = (axis == ScrollAxis.HORIZONTAL ? end.velocityX() : end.velocityY()) * directionSign;
+                            state.settle(velocity);
+                        }
+                    })
+                    .build());
+            widget.onSlotRecycle(() -> {
+                cancelDragInteraction.run();
+                state.cancelDrag();
+            });
+            widget.whenActive(activeScope -> {
+                state.attach(widget, DirtyDomain.LAYOUT);
+                activeScope.onDispose(() -> {
+                    cancelDragInteraction.run();
+                    state.detach();
+                });
+            });
+        };
     }
 
     /// Compares two sizes using a {@code 1e-2} logical pixel tolerance to suppress float jitter.

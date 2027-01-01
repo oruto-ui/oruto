@@ -30,8 +30,12 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.UnderlayPainter;
+import org.glavo.oruto.core.scroll.AnchoredDragState;
+import org.glavo.oruto.core.scroll.DraggableAnchors;
+import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.AnimatedSizeWidget;
@@ -95,6 +99,8 @@ public final class M3SideSheetWidget extends Component {
     private @Nullable Widget footer;
     /// Optional close veto predicate.
     private @Nullable BooleanSupplier onCloseRequest;
+    /// Optional explicit swipe-to-dismiss toggle (defaults to {@code true} in {@link Mode#MODAL}).
+    private @Nullable Boolean swipeToDismissOverride;
     /// Focus held before the overlay opened.
     private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
     /// Fallback modal stage focus target when sheet body lacks tab stops.
@@ -171,6 +177,13 @@ public final class M3SideSheetWidget extends Component {
     public M3SideSheetWidget onCloseRequest(@Nullable BooleanSupplier allow) {
         checkMutation();
         onCloseRequest = allow;
+        return this;
+    }
+
+    /// Enables or disables edge swipe-to-dismiss (defaults to {@code true} for {@link Mode#MODAL}).
+    public M3SideSheetWidget swipeToDismiss(boolean enabled) {
+        checkBeforeMount();
+        swipeToDismissOverride = enabled;
         return this;
     }
 
@@ -314,11 +327,35 @@ public final class M3SideSheetWidget extends Component {
                 .children(rows.toArray(Widget[]::new));
     }
 
+    /// Attaches RTL-aware edge swipe-to-dismiss backed by {@link AnchoredDragState}.
+    private void attachSwipeToDismiss(Widget surface, boolean rightEdge) {
+        boolean swipeEnabled = swipeToDismissOverride != null ? swipeToDismissOverride : mode == Mode.MODAL;
+        if (!swipeEnabled) return;
+        float sign = rightEdge ? -1f : 1f;
+        var dragState = new AnchoredDragState<>(Boolean.TRUE);
+        dragState.updateAnchors(DraggableAnchors.<Boolean>builder()
+                .at(Boolean.FALSE, 0f)
+                .at(Boolean.TRUE, width)
+                .build());
+        dragState.confirmValueChange(next -> Boolean.TRUE.equals(next)
+                || onCloseRequest == null || onCloseRequest.getAsBoolean());
+        dragState.onTargetCommit(next -> {
+            if (Boolean.FALSE.equals(next)) close();
+        });
+        surface.use(WidgetDirectives.anchoredDraggable(dragState, ScrollAxis.HORIZONTAL, sign, null, null));
+        surface.style(s -> s.bind(StyleKey.TRANSLATE_X, () -> {
+            float cur = dragState.offset().get();
+            float shift = Float.isFinite(cur) ? Math.max(0f, width - cur) : 0f;
+            return shift == 0f ? 0f : (rightEdge ? shift : -shift);
+        }));
+    }
+
     /// Builds the co-planar standard sheet pane with `0dp` elevation and inner `1dp` divider.
     private Widget buildStandardPane() {
         boolean right = isRightEdge();
         var body = buildSheetBody();
         var pane = new StandardSurface(this, body, width, right);
+        attachSwipeToDismiss(pane, right);
         return pane;
     }
 
@@ -328,6 +365,7 @@ public final class M3SideSheetWidget extends Component {
         Edge slideEdge = right ? Edge.RIGHT : Edge.LEFT;
         var tokens = Material3Tokens.from(environment());
         var card = new ModalSurface(buildSheetBody(), right);
+        attachSwipeToDismiss(card, right);
         var slide = PresenceTransition.slideRelative(slideEdge).withSpring(tokens.motion().defaultSpatial());
         card.transition(slide, slide);
         var stage = new ModalStage(this, card, width, right);

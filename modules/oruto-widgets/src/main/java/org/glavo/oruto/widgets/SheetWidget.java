@@ -12,9 +12,9 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountGuard;
-import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
@@ -29,9 +29,15 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicContext;
+import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scroll.AnchoredDragConfig;
+import org.glavo.oruto.core.scroll.AnchoredDragState;
+import org.glavo.oruto.core.scroll.DraggableAnchors;
+import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.scene.Brush;
@@ -43,9 +49,32 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Design-system-agnostic bottom sheet with custom {@link PresentationDetent} stops,
 /// undimmed background pass-through, dismissal veto with rubber-band snap-back,
-/// spring snapping, Escape, and LIFO system Back integration.
+/// {@link AnchoredDragState}-driven multi-stop gestures, nested scroll handoff,
+/// Escape, and LIFO system Back integration.
 @NotNullByDefault
 public final class SheetWidget extends ContainerWidget {
+    /// Non-null anchor key distinguishing dismissal from concrete {@link PresentationDetent} stops.
+    private sealed interface SheetStop permits Dismissed, DetentStop {
+        /// Closed stop anchored at height {@code 0f}.
+        Dismissed DISMISSED = new Dismissed();
+    }
+
+    /// Closed anchor key.
+    private record Dismissed() implements SheetStop {}
+
+    /// Open anchor key wrapping a {@link PresentationDetent}.
+    private record DetentStop(PresentationDetent detent) implements SheetStop {}
+
+    /// Maps a nullable detent to its non-null anchor stop key.
+    private static SheetStop toStop(@Nullable PresentationDetent detent) {
+        return detent == null ? SheetStop.DISMISSED : new DetentStop(detent);
+    }
+
+    /// Unwraps an anchor stop key back to its nullable detent.
+    private static @Nullable PresentationDetent fromStop(SheetStop stop) {
+        return stop instanceof DetentStop ds ? ds.detent() : null;
+    }
+
     /// Local detent storage for uncontrolled sheets.
     private final Signal<@Nullable PresentationDetent> localDetent = Signal.of(null);
     /// Authoritative active detent source (`null` means dismissed).
@@ -54,12 +83,14 @@ public final class SheetWidget extends ContainerWidget {
     private final Consumer<@Nullable PresentationDetent> onDetentChange;
     /// Sheet body content widget.
     private final Widget content;
-    /// Scrim backdrop layer allowing pass-through when below {@link #largestUndimmedDetent}.
+    /// Scrim backdrop layer allowing pass-through when below {@link #largestUndimmed}.
     private final Scrim scrim;
     /// Rounded surface panel hosting the drag handle and body content.
     private final Panel panel;
     /// Interactive drag handle pill.
     private final Handle handle;
+    /// Shared multi-stop drag and spring-settling engine.
+    private final AnchoredDragState<SheetStop> dragState;
     /// Configured ordered detent options.
     private @Unmodifiable List<PresentationDetent> detents = List.of(PresentationDetent.MEDIUM, PresentationDetent.LARGE);
     /// Optional threshold detent at or below which the backdrop remains transparent and translucent.
@@ -70,20 +101,10 @@ public final class SheetWidget extends ContainerWidget {
     private boolean showDragHandle = true;
     /// Whether tapping/activating the drag handle toggles between detents.
     private boolean dragHandleTogglesDetents = true;
-    /// Spring specification driving height transitions.
-    private SpringSpec springSpec = new SpringSpec(360f, 34f, 1f, 0.5f);
-    /// Reusable zero-idle spring driver animating sheet height.
-    private final SpringDriver heightSpring = new SpringDriver(DirtyDomain.LAYOUT).onStep(this::syncFromSpring);
-    /// Current animated sheet height in logical units.
-    private float currentHeight;
     /// Last measured viewport height.
     private float viewportHeight = 800f;
-    /// Last measured viewport width.
-    private float viewportWidth = 640f;
     /// Last measured intrinsic/natural content height.
     private float contentHeight = 240f;
-    /// Whether the user is actively dragging the sheet.
-    private boolean dragging;
     /// Optional top corner radius override, or negative to use {@code theme.metrics().radiusLg()}.
     private float surfaceCornerRadius = -1f;
     /// Focus held before the overlay opened.
@@ -95,11 +116,12 @@ public final class SheetWidget extends ContainerWidget {
 
     /// Constructs a sheet using the provided reactive detent binding.
     private SheetWidget(Widget content, ReadableSignal<@Nullable PresentationDetent> activeDetent,
-                  Consumer<@Nullable PresentationDetent> onDetentChange) {
+                        Consumer<@Nullable PresentationDetent> onDetentChange) {
         this.content = Objects.requireNonNull(content, "content");
         this.activeDetent = Objects.requireNonNull(activeDetent, "activeDetent");
         this.onDetentChange = Objects.requireNonNull(onDetentChange, "onDetentChange");
-
+        this.dragState = new AnchoredDragState<>(toStop(activeDetent.peek()),
+                AnchoredDragConfig.DEFAULT.withVelocityThreshold(400f));
         scrim = new Scrim();
         handle = new Handle();
         panel = new Panel();
@@ -116,22 +138,26 @@ public final class SheetWidget extends ContainerWidget {
         this.content = Objects.requireNonNull(content, "content");
         this.activeDetent = localDetent;
         this.onDetentChange = localDetent::set;
-
+        this.dragState = new AnchoredDragState<>(SheetStop.DISMISSED,
+                AnchoredDragConfig.DEFAULT.withVelocityThreshold(400f));
         scrim = new Scrim();
         handle = new Handle();
         panel = new Panel();
         initInteractions();
     }
 
-    /// Wires scrim dismissal, keyboard Escape, drag gestures, and child attachment.
+    /// Wires scrim dismissal, keyboard Escape, anchored drag, and nested scroll handoff.
     private void initInteractions() {
+        dragState.confirmValueChange(stop -> stop != SheetStop.DISMISSED || allowClose.getAsBoolean());
+        dragState.onTargetCommit(stop -> commitDetent(fromStop(stop)));
         scrim.onPointer(EventPhase.AT_TARGET, cx -> {
-            if (!isUndimmed() && currentHeight > 0.5f && cx.event().action() == PointerAction.DOWN) {
+            if (!isUndimmed() && currentHeight() > 0.5f && cx.event().action() == PointerAction.DOWN) {
                 attemptClose();
                 cx.stopPropagation();
             }
         });
         panel.hitTestPolicy(HitTestPolicy.OPAQUE);
+        panel.nestedScrollConnection(dragState.nestedScrollConnection(ScrollAxis.VERTICAL, 1f, true));
         panel.children(handle, content);
         scrim.children(panel);
         panel.onKey(EventPhase.BUBBLING, cx -> {
@@ -143,24 +169,11 @@ public final class SheetWidget extends ContainerWidget {
             }
         });
         panel.addGestureRecognizer(DirectionalDragGestureRecognizer.vertical()
-                .onStart(ignored -> {
-                    dragging = true;
-                    heightSpring.stop();
-                })
-                .onUpdate(update -> {
-                    float minH = minResolvedHeight();
-                    float maxH = maxResolvedHeight();
-                    boolean vetoClose = !allowClose.getAsBoolean();
-                    float raw = currentHeight - update.deltaY();
-                    currentHeight = Math.max(0f, PresentationDetent.applyRubberBand(
-                            raw, vetoClose ? minH : 0f, maxH, vetoClose, true));
-                    scrim.markDirty(DirtyDomain.LAYOUT);
-                    markDirty(DirtyDomain.LAYOUT);
-                    markDirty(DirtyDomain.PAINT);
-                })
+                .onStart(_ -> dragState.dragStart())
+                .onUpdate(update -> dragState.dispatchRawDelta(-update.deltaY()))
                 .onEnd(end -> {
-                    dragging = false;
-                    resolveDragEnd(end.velocityY());
+                    if (end.cancelled()) dragState.cancelDrag();
+                    else dragState.settle(-end.velocityY());
                 })
                 .build());
         children(scrim);
@@ -170,8 +183,8 @@ public final class SheetWidget extends ContainerWidget {
 
     /// Creates a controlled sheet whose open/detent state is owned externally.
     public static SheetWidget controlled(Widget content,
-                                   ReadableSignal<@Nullable PresentationDetent> activeDetent,
-                                   Consumer<@Nullable PresentationDetent> onDetentChange) {
+                                         ReadableSignal<@Nullable PresentationDetent> activeDetent,
+                                         Consumer<@Nullable PresentationDetent> onDetentChange) {
         return new SheetWidget(content, activeDetent, onDetentChange);
     }
 
@@ -181,6 +194,7 @@ public final class SheetWidget extends ContainerWidget {
         Objects.requireNonNull(values, "detents");
         if (values.isEmpty()) throw new IllegalArgumentException("Sheet requires at least one detent");
         detents = List.copyOf(values);
+        rebuildAnchors();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -226,7 +240,7 @@ public final class SheetWidget extends ContainerWidget {
     /// Sets the spring physics used for detent transitions.
     public SheetWidget spring(SpringSpec spec) {
         checkMutation();
-        springSpec = Objects.requireNonNull(spec, "spec");
+        dragState.config(dragState.config().withSpring(Objects.requireNonNull(spec, "spec")));
         return this;
     }
 
@@ -267,8 +281,7 @@ public final class SheetWidget extends ContainerWidget {
     /// Attempts dismissal through {@link #allowClose}.
     private boolean attemptClose() {
         if (!isOpen() || !allowClose.getAsBoolean()) {
-            // Snap back to lowest detent if vetoed.
-            if (isOpen()) startSpring(resolveHeight(activeDetent.peek()));
+            if (isOpen()) dragState.animateTo(toStop(activeDetent.peek()));
             return false;
         }
         requestDetent(null);
@@ -277,7 +290,18 @@ public final class SheetWidget extends ContainerWidget {
 
     /// Current animated logical height of the sheet panel.
     public float currentHeight() {
-        return currentHeight;
+        float offset = dragState.peekOffset();
+        return Math.max(0f, Float.isFinite(offset) ? offset : resolveHeight(activeDetent.peek()));
+    }
+
+    /// Recomputes {@link DraggableAnchors} from the current viewport and content heights.
+    private void rebuildAnchors() {
+        var builder = DraggableAnchors.<SheetStop>builder()
+                .at(SheetStop.DISMISSED, 0f);
+        for (var detent : sortedDetents()) {
+            builder.at(new DetentStop(detent), detent.resolveHeight(viewportHeight, contentHeight));
+        }
+        dragState.updateAnchors(builder.build());
     }
 
     /// Sorts configured detents by their resolved logical height ascending.
@@ -292,16 +316,6 @@ public final class SheetWidget extends ContainerWidget {
         return target == null ? 0f : target.resolveHeight(viewportHeight, contentHeight);
     }
 
-    /// Returns the smallest resolved detent height.
-    private float minResolvedHeight() {
-        return sortedDetents().getFirst().resolveHeight(viewportHeight, contentHeight);
-    }
-
-    /// Returns the largest resolved detent height.
-    private float maxResolvedHeight() {
-        return sortedDetents().getLast().resolveHeight(viewportHeight, contentHeight);
-    }
-
     /// Reports whether the current active detent or height qualifies as undimmed pass-through.
     public boolean isUndimmed() {
         if (largestUndimmed == null) return false;
@@ -310,7 +324,7 @@ public final class SheetWidget extends ContainerWidget {
         if (active != null && active.resolveHeight(viewportHeight, contentHeight) <= threshold + 0.5f) {
             return true;
         }
-        return currentHeight <= threshold + 0.5f && active == null;
+        return currentHeight() <= threshold + 0.5f && active == null;
     }
 
     /// Synchronizes scrim pass-through and focus-trap policy with the active detent.
@@ -321,46 +335,8 @@ public final class SheetWidget extends ContainerWidget {
         panel.focusScope(open && !undimmed ? FocusScopeConfig.trap() : FocusScopeConfig.DEFAULT);
     }
 
-    /// Chooses the nearest detent or dismissal target after a drag release.
-    private void resolveDragEnd(float velocityY) {
-        var sorted = sortedDetents();
-        float minH = sorted.getFirst().resolveHeight(viewportHeight, contentHeight);
-        boolean canClose = allowClose.getAsBoolean();
-        if (canClose && (velocityY > 400f && currentHeight <= minH + 40f || currentHeight < minH * 0.5f)) {
-            attemptClose();
-            return;
-        }
-        PresentationDetent best = sorted.getFirst();
-        if (velocityY > 400f) {
-            for (int i = sorted.size() - 1; i >= 0; i--) {
-                if (sorted.get(i).resolveHeight(viewportHeight, contentHeight) < currentHeight - 8f) {
-                    best = sorted.get(i);
-                    break;
-                }
-            }
-        } else if (velocityY < -400f) {
-            best = sorted.getLast();
-            for (var d : sorted) {
-                if (d.resolveHeight(viewportHeight, contentHeight) > currentHeight + 8f) {
-                    best = d;
-                    break;
-                }
-            }
-        } else {
-            float bestDist = Float.POSITIVE_INFINITY;
-            for (var d : sorted) {
-                float dist = Math.abs(d.resolveHeight(viewportHeight, contentHeight) - currentHeight);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    best = d;
-                }
-            }
-        }
-        requestDetent(best);
-    }
-
-    /// Emits a detent transition request and updates the spring target.
-    private void requestDetent(@Nullable PresentationDetent target) {
+    /// Updates external detent state and overlay chrome without restarting an active drag-state spring.
+    private void commitDetent(@Nullable PresentationDetent target) {
         if (isMounted() && target != null && !wasOpen) {
             float targetH = resolveHeight(target);
             boolean targetUndimmed = largestUndimmed != null
@@ -370,7 +346,15 @@ public final class SheetWidget extends ContainerWidget {
         onDetentChange.accept(target);
         updateBarrierPolicy();
         syncBackRegistration();
-        startSpring(resolveHeight(target));
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Emits a detent transition request and animates {@link #dragState} toward the target stop.
+    private void requestDetent(@Nullable PresentationDetent target) {
+        rebuildAnchors();
+        commitDetent(target);
+        dragState.animateTo(toStop(target));
     }
 
     /// Registers or releases the LIFO window Back handler matching open state.
@@ -387,40 +371,14 @@ public final class SheetWidget extends ContainerWidget {
         }
     }
 
-    /// Starts or snaps the spring toward {@code targetHeight}.
-    private void startSpring(float targetHeight) {
-        float clamped = Math.max(0f, targetHeight);
-        if (!isMounted() || !animationsEnabled()) {
-            heightSpring.snap(clamped);
-            currentHeight = clamped;
-            if (isMounted()) {
-                scrim.markDirty(DirtyDomain.LAYOUT);
-                markDirty(DirtyDomain.LAYOUT);
-                markDirty(DirtyDomain.PAINT);
-            }
-            return;
-        }
-        heightSpring.snap(currentHeight);
-        markDirty(DirtyDomain.LAYOUT);
-        markDirty(DirtyDomain.PAINT);
-        heightSpring.animateTo(this, clamped, springSpec);
-    }
-
-    /// Synchronizes local height and barrier policy after each {@link SpringDriver} step.
-    private void syncFromSpring() {
-        currentHeight = Math.max(0f, heightSpring.value());
-        updateBarrierPolicy();
-        scrim.markDirty(DirtyDomain.LAYOUT);
-        markDirty(DirtyDomain.LAYOUT);
-        markDirty(DirtyDomain.PAINT);
-    }
-
-    /// Subscribes to detent updates using the zero-idle {@link SpringDriver}.
+    /// Attaches {@link #dragState} and subscribes to external detent changes.
     @Override
     protected void onMount() {
         super.onMount();
-        currentHeight = resolveHeight(activeDetent.peek());
-        heightSpring.snap(currentHeight);
+        // Invalidate scrim directly so its tight full-viewport relayout boundary re-measures panel height.
+        dragState.attach(this, scrim, DirtyDomain.LAYOUT);
+        rebuildAnchors();
+        dragState.snapTo(toStop(activeDetent.peek()));
         updateBarrierPolicy();
         syncBackRegistration();
         // Ensure layout runs in the same commit that activeDetent changes so activeChildren()
@@ -428,18 +386,21 @@ public final class SheetWidget extends ContainerWidget {
         watchLayout(activeDetent::get);
         mountScope().effect(() -> {
             @Nullable var next = activeDetent.get();
+            var nextStop = toStop(next);
             boolean open = next != null;
-            float target = resolveHeight(next);
-            boolean shouldStart = !dragging && Math.abs(currentHeight - target) > 0.5f;
+            boolean shouldAnimate = !dragState.peekDragging() && !nextStop.equals(dragState.peekTargetValue());
             var guard = mountGuard();
             Runnable apply = () -> {
                 if (!guard.isAlive()) return;
                 updateBarrierPolicy();
                 syncBackRegistration();
-                if (shouldStart) startSpring(target);
-                syncFocusTransition(open, guard, shouldStart);
+                if (shouldAnimate) {
+                    rebuildAnchors();
+                    dragState.animateTo(nextStop);
+                }
+                syncFocusTransition(open, guard, shouldAnimate);
             };
-            if (runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) apply.run();
+            if (runtime().currentPhase() == CommitPhase.IDLE) apply.run();
             else runtime().scheduleAfterCommit(apply);
         });
     }
@@ -456,7 +417,6 @@ public final class SheetWidget extends ContainerWidget {
                         focus.focusInitial(panel, focus.initialOverlayFocusOrigin());
                     }
                 };
-                // When layout just snapped/started opening, defer focus lookup until the updated snapshot lands.
                 if (layoutPending) runtime().scheduleAfterCommit(moveFocus);
                 else moveFocus.run();
             }
@@ -466,7 +426,7 @@ public final class SheetWidget extends ContainerWidget {
         }
     }
 
-    /// Releases any registered Back handler, restores saved focus, and stops spring animation on unmount.
+    /// Releases any registered Back handler, restores saved focus, and detaches drag state on unmount.
     @Override
     protected void onUnmount() {
         if (unregisterBack != null) {
@@ -476,19 +436,19 @@ public final class SheetWidget extends ContainerWidget {
         if (wasOpen) focusRestorer.restoreAfterCommit(this, () -> !isMounted());
         else focusRestorer.clear();
         wasOpen = false;
-        heightSpring.detach();
+        dragState.detach();
         super.onUnmount();
     }
 
     /// Reports whether the detent spring is currently animating.
     public boolean isActive() {
-        return heightSpring.isRunning();
+        return dragState.peekSettling();
     }
 
     /// Reports overlay membership while open or animating closed.
     @Override
     public boolean isOverlay() {
-        return currentHeight > 0.5f || isOpen();
+        return currentHeight() > 0.5f || isOpen();
     }
 
     /// Lets the sheet's LIFO Back handler run directly before Escape synthesis.
@@ -506,13 +466,13 @@ public final class SheetWidget extends ContainerWidget {
     /// Sets the `MODAL` semantic flag when dimmed.
     @Override
     public int semanticFlags(@Nullable PartId part) {
-        return !isUndimmed() && currentHeight > 0.5f ? SemanticFlag.MODAL.mask() : 0;
+        return !isUndimmed() && currentHeight() > 0.5f ? SemanticFlag.MODAL.mask() : 0;
     }
 
     /// Excludes scrim and panel when fully closed.
     @Override
     public @Unmodifiable List<Widget> activeChildren() {
-        if (currentHeight <= 0.5f && !isOpen()) return List.of();
+        if (currentHeight() <= 0.5f && !isOpen()) return List.of();
         return List.of(scrim);
     }
 
@@ -521,10 +481,9 @@ public final class SheetWidget extends ContainerWidget {
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
         float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 800f;
-        viewportWidth = Math.max(1f, w);
         viewportHeight = Math.max(1f, h);
 
-        if (currentHeight <= 0.5f && !isOpen()) {
+        if (currentHeight() <= 0.5f && !isOpen()) {
             return LayoutMetrics.of(w, h);
         }
 
@@ -543,17 +502,14 @@ public final class SheetWidget extends ContainerWidget {
         /// Resolved panel width for this layout pass.
         float panelWidth;
 
-        /// Fills assigned constraints, resolves natural panel height, and anchors the panel at bottom center.
+        /// Fills assigned constraints, updates detent anchors, and anchors the panel at bottom center.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 0f;
             float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 0f;
-            float naturalContent = cx.intrinsic(panel, org.glavo.oruto.core.layout.IntrinsicKind.MAX_BLOCK, panelWidth);
-            contentHeight = naturalContent;
-            if (!dragging && !heightSpring.isRunning() && isOpen()) {
-                currentHeight = resolveHeight(activeDetent.peek());
-            }
-            float sheetH = Math.max(0f, Math.min(h, currentHeight));
+            contentHeight = cx.intrinsic(panel, IntrinsicKind.MAX_BLOCK, panelWidth);
+            rebuildAnchors();
+            float sheetH = Math.max(0f, Math.min(h, currentHeight()));
             boolean undimmed = isUndimmed();
             alpha = undimmed ? 0f : Math.clamp(sheetH / Math.max(1f, h * 0.5f), 0f, 1f) * 0.36f;
             cx.layout(panel, new BoxConstraints(panelWidth, panelWidth, sheetH, sheetH), false);
@@ -578,7 +534,8 @@ public final class SheetWidget extends ContainerWidget {
             focusable(true);
             semanticName("Sheet drag handle");
             onPointer(EventPhase.AT_TARGET, cx -> {
-                if (showDragHandle && dragHandleTogglesDetents && cx.event().action() == PointerAction.UP && !dragging) {
+                if (showDragHandle && dragHandleTogglesDetents && cx.event().action() == PointerAction.UP
+                        && !dragState.peekDragging()) {
                     toggleDetent();
                     cx.stopPropagation();
                 }
@@ -649,12 +606,10 @@ public final class SheetWidget extends ContainerWidget {
 
         /// Computes natural sheet panel height including the drag handle and safe-area inset.
         @Override
-        public float computeIntrinsic(org.glavo.oruto.core.layout.IntrinsicContext cx,
-                                      org.glavo.oruto.core.layout.IntrinsicKind kind, float crossExtent) {
+        public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
             float handleH = showDragHandle ? 36f : 0f;
             float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
-            if (kind == org.glavo.oruto.core.layout.IntrinsicKind.MIN_BLOCK
-                    || kind == org.glavo.oruto.core.layout.IntrinsicKind.MAX_BLOCK) {
+            if (kind == IntrinsicKind.MIN_BLOCK || kind == IntrinsicKind.MAX_BLOCK) {
                 return cx.intrinsic(content) + handleH + bottomInset;
             }
             return cx.intrinsic(content);

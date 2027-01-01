@@ -954,4 +954,86 @@ final class Material3ComponentsTest {
             assertEquals(-28f, exitState.peekHeightOffset(), 0.5f);
         }
     }
+
+    /// Monotonic synthetic event timestamp for horizontal drag helpers.
+    private long nextPointerTimeNanos;
+
+    /// Simulates a horizontal touch drag against the current hit-test snapshot.
+    private void dragHorizontal(HeadlessTestPlatform h, float x0, float x1, float y, int steps) {
+        var hits = h.runtime().lastHitTestSnapshot();
+        long gen = hits == null ? 1L : hits.surfaceGeneration();
+        long ver = hits == null ? 0L : hits.commitVersion();
+        long t = nextPointerTimeNanos;
+        h.runtime().inputDispatcher().dispatch(new org.glavo.oruto.core.input.PointerEvent(1,
+                org.glavo.oruto.core.input.PointerKind.TOUCH, org.glavo.oruto.core.input.StylusTool.NONE,
+                org.glavo.oruto.core.input.PointerAction.DOWN, x0, y, 1f, 0f, 0f, false, 1, 1, 0, t, gen, ver));
+        h.commit();
+        for (int i = 1; i <= steps; i++) {
+            float x = x0 + (x1 - x0) * (i / (float) steps);
+            t += 16_000_000L;
+            h.runtime().inputDispatcher().dispatch(new org.glavo.oruto.core.input.PointerEvent(1,
+                    org.glavo.oruto.core.input.PointerKind.TOUCH, org.glavo.oruto.core.input.StylusTool.NONE,
+                    org.glavo.oruto.core.input.PointerAction.MOVE, x, y, 1f, 0f, 0f, false, 0, 1, 0, t, gen, ver));
+            h.commit();
+        }
+        t += 16_000_000L;
+        h.runtime().inputDispatcher().dispatch(new org.glavo.oruto.core.input.PointerEvent(1,
+                org.glavo.oruto.core.input.PointerKind.TOUCH, org.glavo.oruto.core.input.StylusTool.NONE,
+                org.glavo.oruto.core.input.PointerAction.UP, x1, y, 0f, 0f, 0f, false, 1, 0, 0, t, gen, ver));
+        h.commit();
+        nextPointerTimeNanos = t + 32_000_000L;
+    }
+
+    /// Modal M3SideSheetWidget supports swipe-to-dismiss in LTR/RTL, respects veto, and restores focus.
+    @Test void sideSheetSwipeToDismissHonorsRtlVetoAndFocusRestore() {
+        var open = Signal.ofBoolean(false);
+        var allowClose = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var trigger = org.glavo.oruto.widgets.ActionButtonWidget.of("Open", () -> open.set(true));
+        var sheet = org.glavo.oruto.theme.material3.component.M3SideSheetWidget
+                .modal("Filters", open, open::set, BoxWidget.create().size(200, 100))
+                .side(org.glavo.oruto.widgets.DrawerSide.END)
+                .width(280f)
+                .onCloseRequest(allowClose::get);
+        var root = StackWidget.create().children(trigger, sheet);
+
+        try (var h = HeadlessTestPlatform.create(new Size(480, 400), 1f, Color.WHITE)) {
+            h.mount(root, env().with(Environment.REDUCED_MOTION, true));
+            h.pressKey(PhysicalKey.TAB, 0, null);
+            assertSame(trigger, h.runtime().focusManager().currentFocus().widget());
+
+            h.runtime().runEventBatch(() -> open.set(true));
+            h.commit();
+            assertTrue(open.peek());
+
+            // Short swipe stays open.
+            dragHorizontal(h, 240f, 290f, 200f, 4);
+            assertTrue(open.peek());
+
+            // Long swipe while vetoed keeps sheet open.
+            dragHorizontal(h, 240f, 460f, 200f, 6);
+            assertTrue(open.peek());
+
+            // Long swipe with close allowed dismisses and restores focus to trigger.
+            allowClose.set(true);
+            dragHorizontal(h, 240f, 460f, 200f, 6);
+            h.advanceTime(Duration.ofMillis(200));
+            assertFalse(open.peek());
+            assertSame(trigger, h.runtime().focusManager().currentFocus().widget());
+        }
+
+        // RTL END side sheet docks on left edge and dismisses on swipe left.
+        var rtlOpen = Signal.ofBoolean(true);
+        var rtlSheet = org.glavo.oruto.theme.material3.component.M3SideSheetWidget
+                .modal("Filters", rtlOpen, rtlOpen::set, BoxWidget.create().size(200, 100))
+                .side(org.glavo.oruto.widgets.DrawerSide.END)
+                .width(280f);
+        try (var h = HeadlessTestPlatform.create(new Size(480, 400), 1f, Color.WHITE)) {
+            h.mount(rtlSheet, env()
+                    .with(Environment.REDUCED_MOTION, true)
+                    .with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
+            dragHorizontal(h, 220f, 20f, 200f, 6);
+            h.advanceTime(Duration.ofMillis(200));
+            assertFalse(rtlOpen.peek());
+        }
+    }
 }

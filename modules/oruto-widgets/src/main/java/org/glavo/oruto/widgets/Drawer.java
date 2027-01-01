@@ -42,6 +42,8 @@ public final class Drawer extends AbstractWidgetSpec<Drawer> {
     private final @Nullable Boolean dismissOnBackdropClick;
     /// Optional Escape-key dismissal override.
     private final @Nullable Boolean dismissOnEscape;
+    /// Optional swipe-to-dismiss override.
+    private final @Nullable Boolean swipeToDismiss;
     /// Optional close veto callback.
     private final @Nullable BooleanSupplier onCloseRequest;
 
@@ -61,6 +63,7 @@ public final class Drawer extends AbstractWidgetSpec<Drawer> {
             @Nullable OpticalGlassSpec opticalGlass,
             @Nullable Boolean dismissOnBackdropClick,
             @Nullable Boolean dismissOnEscape,
+            @Nullable Boolean swipeToDismiss,
             @Nullable BooleanSupplier onCloseRequest
     ) {
         super(modifiers);
@@ -77,6 +80,7 @@ public final class Drawer extends AbstractWidgetSpec<Drawer> {
         this.opticalGlass = opticalGlass;
         this.dismissOnBackdropClick = dismissOnBackdropClick;
         this.dismissOnEscape = dismissOnEscape;
+        this.swipeToDismiss = swipeToDismiss;
         this.onCloseRequest = onCloseRequest;
     }
 
@@ -84,84 +88,91 @@ public final class Drawer extends AbstractWidgetSpec<Drawer> {
     public static Drawer of(DrawerController controller, String title, Supplier<? extends WidgetSpec> content) {
         Objects.requireNonNull(controller, "controller");
         return new Drawer(WidgetModifiers.EMPTY, controller, controller.isOpenSignal(),
-                controller::setOpen, title, content, null, null, null, null, null, null, null, null, null);
+                controller::setOpen, title, content, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled drawer driven by external open state (state first).
     public static Drawer controlled(ReadableBooleanSignal open, Consumer<Boolean> onOpenChange,
                                     String title, Supplier<? extends WidgetSpec> content) {
         return new Drawer(WidgetModifiers.EMPTY, null, open, onOpenChange, title, content,
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected Drawer withModifiers(WidgetModifiers next) {
         return new Drawer(next, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy docking the drawer to {@code side}.
     public Drawer side(DrawerSide side) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 Objects.requireNonNull(side, "side"), extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy setting the requested logical width or height.
     public Drawer extent(float extent) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy enabling or disabling the modal scrim and focus trap.
     public Drawer modal(boolean modal) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy showing or hiding the default title bar header.
     public Drawer showHeader(boolean showHeader) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy pinning {@code footer} below the scrolling body.
     public Drawer footer(@Nullable WidgetSpec footer) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy replacing the opaque panel surface with optical glass.
     public Drawer opticalGlass(@Nullable OpticalGlassSpec glass) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, glass,
-                dismissOnBackdropClick, dismissOnEscape, onCloseRequest);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy toggling dismissal on backdrop clicks.
     public Drawer dismissOnBackdropClick(boolean enabled) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                enabled, dismissOnEscape, onCloseRequest);
+                enabled, dismissOnEscape, swipeToDismiss, onCloseRequest);
     }
 
     /// Returns a copy toggling dismissal on Escape.
     public Drawer dismissOnEscape(boolean enabled) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, enabled, onCloseRequest);
+                dismissOnBackdropClick, enabled, swipeToDismiss, onCloseRequest);
+    }
+
+    /// Returns a copy enabling or disabling edge swipe-to-dismiss.
+    public Drawer swipeToDismiss(boolean enabled) {
+        return new Drawer(modifiers, controller, open, onOpenChange, title, content,
+                side, extent, modal, showHeader, footer, opticalGlass,
+                dismissOnBackdropClick, dismissOnEscape, enabled, onCloseRequest);
     }
 
     /// Returns a copy registering a close veto callback.
     public Drawer onCloseRequest(@Nullable BooleanSupplier allowClose) {
         return new Drawer(modifiers, controller, open, onOpenChange, title, content,
                 side, extent, modal, showHeader, footer, opticalGlass,
-                dismissOnBackdropClick, dismissOnEscape, allowClose);
+                dismissOnBackdropClick, dismissOnEscape, swipeToDismiss, allowClose);
     }
 
     @Override
@@ -175,6 +186,7 @@ public final class Drawer extends AbstractWidgetSpec<Drawer> {
         if (opticalGlass != null) drawer.opticalGlass(opticalGlass);
         if (dismissOnBackdropClick != null) drawer.dismissOnBackdropClick(dismissOnBackdropClick);
         if (dismissOnEscape != null) drawer.dismissOnEscape(dismissOnEscape);
+        if (swipeToDismiss != null) drawer.swipeToDismiss(swipeToDismiss);
         if (onCloseRequest != null) drawer.onCloseRequest(onCloseRequest);
         if (controller != null) {
             var ctrl = controller;

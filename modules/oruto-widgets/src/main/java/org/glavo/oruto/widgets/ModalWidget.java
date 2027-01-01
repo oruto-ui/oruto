@@ -108,6 +108,8 @@ public final class ModalWidget extends Component {
     public ModalWidget scrimColor(@Nullable Color value) { checkBeforeMount(); scrim = value; return this; }
     /// Supplies a close guard.
     public ModalWidget onCloseRequest(BooleanSupplier value) { checkMutation(); allowClose = value; return this; }
+    /// Reports whether the active close guard currently allows dismissal.
+    boolean allowsClose() { return allowClose.getAsBoolean(); }
     /// Shares presentation and focus management with edge sheets.
     void dock(DrawerSide side, float size, boolean modal) {
         edge = side;
