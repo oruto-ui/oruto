@@ -101,6 +101,9 @@ public final class SliverSection extends Sliver {
     /// Requests follow-up layout for corrected windows inside the group.
     @Override protected boolean needsContinuation(SliverConstraints constraints) { return flow.needsContinuation(); }
 
+    /// Detects missing slots strictly inside {@code constraints} across nested sections.
+    @Override protected boolean hasMissingIn(SliverConstraints constraints) { return flow.hasMissingIn(constraints); }
+
     /// Preserves local elevation for the header and nested body descriptors.
     @Override protected int paintPriority(Widget slot) {
         for (var part : parts) {

@@ -6,6 +6,9 @@ import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.scroll.VirtualPrefetchController;
+import org.glavo.oruto.core.scroll.VirtualPrefetchPolicy;
+import org.glavo.oruto.core.scroll.VirtualPrefetchStats;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
 import org.glavo.oruto.core.component.WidgetSource;
@@ -455,6 +458,28 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
     /// Subscribes for the lifetime of this mount.
     /// Optional key used to persist {@link ScrollAnchor} in {@link Environment#SAVEABLE_STATE_REGISTRY}.
     private @Nullable String saveableKey;
+    /// Direction-aware velocity-weighted idle prefetch coordinator.
+    private final VirtualPrefetchController prefetch = new VirtualPrefetchController();
+    /// Whether a deferred prefetch turn was pending when this viewport hibernated.
+    private boolean resumePrefetchOnActivate;
+
+    /// Returns the active {@link VirtualPrefetchPolicy}.
+    public VirtualPrefetchPolicy prefetchPolicy() {
+        return prefetch.policy();
+    }
+
+    /// Configures direction-aware idle prefetching (defaults to {@link VirtualPrefetchPolicy#DISABLED}).
+    public VirtualListWidget<T> prefetchPolicy(VirtualPrefetchPolicy policy) {
+        checkMutation();
+        prefetch.policy(Objects.requireNonNull(policy, "policy"));
+        if (isMounted()) markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns read-only prefetch telemetry for this viewport.
+    public VirtualPrefetchStats prefetchStats() {
+        return prefetch.stats();
+    }
 
     /// Configures an optional key for saving and restoring the leading {@link ScrollAnchor} across branch unmounts.
     public VirtualListWidget<T> saveableKey(@Nullable String key) {
@@ -671,9 +696,27 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         });
     }
 
+    /// Cancels any pending deferred prefetch while hibernated in {@link ActivityMode#HIDDEN}.
+    @Override
+    protected void onDeactivate() {
+        resumePrefetchOnActivate = prefetch.isDeferredPending();
+        prefetch.cancel();
+    }
+
+    /// Resumes interrupted deferred prefetch after returning from hibernation.
+    @Override
+    protected void onActivate(org.glavo.oruto.base.reactive.EffectScope activeScope) {
+        if (resumePrefetchOnActivate) {
+            resumePrefetchOnActivate = false;
+            prefetch.scheduleIdlePrefetch(this);
+        }
+    }
+
     /// Drops the old slot descriptions after their lifetimes have ended.
     @Override
     protected void onUnmount() {
+        resumePrefetchOnActivate = false;
+        prefetch.reset();
         driver.onUnmount();
         verticalPosition.unmount();
         bars.reset();
@@ -753,6 +796,93 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         if (focusedRow != null) focusKey.realized(runtime(), focusedRow.widget());
     }
 
+    /// Exclusive upper bound corresponding to a logical bottom coordinate.
+    private int endFor(double bottom) {
+        if (viewport == 0 || values.isEmpty()) return 0;
+        return bottom >= contentExtent() ? values.size() : Math.min(values.size(), extents.indexAt(Math.nextDown(bottom)) + 1);
+    }
+
+    /// Checks whether any row index in {@code [start, end)} is not currently realized.
+    private boolean hasMissingIn(int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (!active.containsKey(extents.keyAt(i))) return true;
+        }
+        return false;
+    }
+
+    /// Realizes visible rows urgently and optionally spends {@code idleBudgetPerFrame} on directional prefetch.
+    private void realizePrefetch(VirtualizationScope scope, int visStart, int visEnd,
+                                 int keepStart, int keepEnd, int dir, boolean deferredPass, int[] outcome) {
+        int remaining = budget;
+        var additions = new HashMap<Object, Row<T>>();
+        for (int i = visStart; i < visEnd && remaining > 0; i++) {
+            Object id = extents.keyAt(i);
+            if (active.containsKey(id)) continue;
+            var binding = bindRow(values.get(i), i);
+            var widget = builder.apply(binding.value(), binding.index());
+            additions.put(id, new Row<>(binding, binding.realize(widget)));
+            remaining--;
+        }
+        int prefetchedNow = 0;
+        if (deferredPass) {
+            int idleBudget = prefetch.policy().idleBudgetPerFrame();
+            if (dir >= 0) {
+                for (int i = visEnd; i < keepEnd && idleBudget > 0; i++) {
+                    prefetchedNow += tryPrefetchRow(i, additions);
+                    if (prefetchedNow > 0) idleBudget = prefetch.policy().idleBudgetPerFrame() - prefetchedNow;
+                }
+                for (int i = visStart - 1; i >= keepStart && idleBudget > 0; i--) {
+                    int before = prefetchedNow;
+                    prefetchedNow += tryPrefetchRow(i, additions);
+                    if (prefetchedNow > before) idleBudget--;
+                }
+            } else {
+                for (int i = visStart - 1; i >= keepStart && idleBudget > 0; i--) {
+                    int before = prefetchedNow;
+                    prefetchedNow += tryPrefetchRow(i, additions);
+                    if (prefetchedNow > before) idleBudget--;
+                }
+                for (int i = visEnd; i < keepEnd && idleBudget > 0; i++) {
+                    int before = prefetchedNow;
+                    prefetchedNow += tryPrefetchRow(i, additions);
+                    if (prefetchedNow > before) idleBudget--;
+                }
+            }
+        }
+        var next = new LinkedHashMap<Object, Row<T>>();
+        for (int i = keepStart; i < keepEnd; i++) {
+            Object id = extents.keyAt(i);
+            @Nullable Row<T> row = active.get(id);
+            if (row == null) row = additions.get(id);
+            if (row != null) next.put(id, row);
+        }
+        var slots = new Widget[next.size()];
+        int n = 0;
+        boolean changed = slots.length != children().size();
+        for (var row : next.values()) {
+            slots[n] = row.widget();
+            changed |= n >= children().size() || children().get(n) != row.widget();
+            n++;
+        }
+        if (changed) scope.slots(slots);
+        active = next;
+        prefetch.retainPrefetched(active::containsKey);
+        var focusedRow = focusKey.value() == null ? null : active.get(focusKey.value());
+        if (focusedRow != null) focusKey.realized(runtime(), focusedRow.widget());
+        outcome[0] = prefetchedNow;
+    }
+
+    /// Realizes a single off-screen prefetch row when missing, returning {@code 1} if created.
+    private int tryPrefetchRow(int index, Map<Object, Row<T>> additions) {
+        Object id = extents.keyAt(index);
+        if (active.containsKey(id) || additions.containsKey(id)) return 0;
+        var binding = bindRow(values.get(index), index);
+        var widget = builder.apply(binding.value(), binding.index());
+        additions.put(id, new Row<>(binding, binding.realize(widget)));
+        prefetch.markPrefetched(id);
+        return 1;
+    }
+
     /// Measures each row once. Any newly exposed rows are scheduled for the next commit.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
@@ -763,9 +893,42 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         requested = false;
         clamp();
         @Nullable ScrollAnchor lock = pinned ? null : anchor();
-        int start = first();
-        int limit = end();
-        runtime().withVirtualization(this, scope -> realize(scope, start, limit));
+        boolean prefetchEnabled = prefetch.policy().enabled();
+        boolean deferredPass = prefetch.consumeDeferredPass();
+        prefetch.observeScroll(offset, runtime().frameTimeNanos());
+        if (!prefetchEnabled) {
+            int start = first();
+            int limit = end();
+            runtime().withVirtualization(this, scope -> realize(scope, start, limit));
+            var rowConstraints = new BoxConstraints(size.width(), size.width(), 0, Float.POSITIVE_INFINITY);
+            for (var row : active.values()) {
+                var metrics = cx.layout(row.widget(), rowConstraints, false);
+                extents.setMeasuredExtent(row.binding().index().peek(), metrics.height());
+            }
+            if (lock != null) restore(lock);
+            clamp();
+            pinned = gravity == AnchorGravity.END && offset >= contentExtent() - viewport;
+            origin = Math.floor(offset * cx.scaleFactor()) / cx.scaleFactor();
+            for (var row : active.values()) {
+                double top = extents.top(row.binding().index().peek());
+                cx.place(row.widget(), 0, (float) (top - origin));
+            }
+            if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
+            verticalPosition.notifyMetricsChanged();
+            return size;
+        }
+        var window = prefetch.computeWindow(offset, viewport, overscan, contentExtent());
+        int visStart = viewport == 0 || values.isEmpty() ? 0 : extents.indexAt(window.visibleStart());
+        int visEnd = endFor(window.visibleEnd());
+        int keepStart = viewport == 0 || values.isEmpty() ? 0 : extents.indexAt(window.leadingKeepStart());
+        int keepEnd = endFor(window.trailingKeepEnd());
+        for (int i = visStart; i < visEnd; i++) {
+            Object id = extents.keyAt(i);
+            if (active.containsKey(id)) prefetch.recordVisibleHit(id);
+        }
+        int[] outcome = new int[1];
+        runtime().withVirtualization(this, scope ->
+                realizePrefetch(scope, visStart, visEnd, keepStart, keepEnd, window.direction(), deferredPass, outcome));
         var rowConstraints = new BoxConstraints(size.width(), size.width(), 0, Float.POSITIVE_INFINITY);
         for (var row : active.values()) {
             var metrics = cx.layout(row.widget(), rowConstraints, false);
@@ -779,7 +942,16 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
             double top = extents.top(row.binding().index().peek());
             cx.place(row.widget(), 0, (float) (top - origin));
         }
-        if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
+        var afterWindow = prefetch.computeWindow(offset, viewport, overscan, contentExtent());
+        int newVisStart = viewport == 0 || values.isEmpty() ? 0 : extents.indexAt(afterWindow.visibleStart());
+        int newVisEnd = endFor(afterWindow.visibleEnd());
+        int newKeepStart = viewport == 0 || values.isEmpty() ? 0 : extents.indexAt(afterWindow.leadingKeepStart());
+        int newKeepEnd = endFor(afterWindow.trailingKeepEnd());
+        if (hasMissingIn(newVisStart, newVisEnd)) {
+            cx.requestNextLayout();
+        } else if (hasMissingIn(newKeepStart, newKeepEnd) && (!deferredPass || outcome[0] > 0)) {
+            prefetch.scheduleIdlePrefetch(this);
+        }
         verticalPosition.notifyMetricsChanged();
         return size;
     }

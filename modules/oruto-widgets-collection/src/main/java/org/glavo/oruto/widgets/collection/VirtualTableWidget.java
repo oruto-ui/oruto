@@ -60,6 +60,10 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
     private @Nullable VariableExtentIndex rowExtents;
     /// Extra vertical realization distance beyond the viewport in variable-height mode.
     private float overscanExtent;
+    /// Direction-aware velocity-weighted idle prefetch coordinator.
+    private final VirtualPrefetchController prefetch = new VirtualPrefetchController();
+    /// Whether a deferred prefetch turn was queued when this table hibernated.
+    private boolean resumePrefetchOnActivate;
     /// True after a column width change in variable mode so wrapped heights re-measure.
     private boolean variableWidthsDirty;
     /// Three-zone column layout and auto-fit state.
@@ -440,6 +444,24 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
         return this;
     }
 
+    /// Returns the active {@link VirtualPrefetchPolicy}.
+    public VirtualPrefetchPolicy prefetchPolicy() {
+        return prefetch.policy();
+    }
+
+    /// Configures direction-aware idle prefetching (defaults to {@link VirtualPrefetchPolicy#DISABLED}).
+    public VirtualTableWidget<T> prefetchPolicy(VirtualPrefetchPolicy policy) {
+        checkMutation();
+        prefetch.policy(Objects.requireNonNull(policy, "policy"));
+        if (isMounted()) markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns read-only prefetch telemetry for this table.
+    public VirtualPrefetchStats prefetchStats() {
+        return prefetch.stats();
+    }
+
     /// Reports whether this table allocated a {@link VariableExtentIndex} (false for fixed-height mode).
     public boolean hasVariableExtentIndex() {
         return rowExtents != null;
@@ -544,8 +566,24 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
         });
     }
 
+    /// Cancels any pending deferred prefetch while hibernated.
+    @Override protected void onDeactivate() {
+        resumePrefetchOnActivate = prefetch.isDeferredPending();
+        prefetch.cancel();
+    }
+
+    /// Resumes interrupted deferred prefetch when returning to visibility.
+    @Override protected void onActivate(EffectScope activeScope) {
+        if (resumePrefetchOnActivate) {
+            resumePrefetchOnActivate = false;
+            prefetch.scheduleIdlePrefetch(this);
+        }
+    }
+
     /// Forgets retired slots and releases any held edit lock safely on unmount.
     @Override protected void onUnmount() {
+        resumePrefetchOnActivate = false;
+        prefetch.reset();
         driver.onUnmount();
         rowModel.onUnmount();
         headerSection.resetOnUnmount();
@@ -782,11 +820,25 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
         limit = columnLayout.visibleCenterLimit(x, centerViewportWidth, first);
         int start;
         int end;
+        int visStart;
+        int visEnd;
+        boolean prefetchEnabled = prefetch.policy().enabled();
+        boolean deferredPass = prefetch.consumeDeferredPass();
+        prefetch.observeScroll(y, runtime().frameTimeNanos());
+        double contentH = rowExtents == null ? order.size() * (double) fixedRowHeight : rowExtents.totalExtent();
+        var prefetchWindow = prefetchEnabled ? prefetch.computeWindow(y, body, overscanExtent, contentH) : null;
         @Nullable Object anchorKey = null;
         double anchorOffset = 0d;
         if (rowExtents == null) {
-            start = (int) (y / fixedRowHeight);
-            end = body == 0 || w == 0 ? start : Math.min(order.size(), (int) Math.ceil((y + body) / fixedRowHeight));
+            visStart = (int) (y / fixedRowHeight);
+            visEnd = body == 0 || w == 0 ? visStart : Math.min(order.size(), (int) Math.ceil((y + body) / fixedRowHeight));
+            if (prefetchWindow == null) {
+                start = visStart;
+                end = visEnd;
+            } else {
+                start = body == 0 || w == 0 ? 0 : Math.clamp((int) (prefetchWindow.leadingKeepStart() / fixedRowHeight), 0, order.size());
+                end = body == 0 || w == 0 ? 0 : Math.min(order.size(), (int) Math.ceil(prefetchWindow.trailingKeepEnd() / fixedRowHeight));
+            }
         } else {
             int anchorIdx = order.isEmpty() ? 0 : Math.min(order.size() - 1, rowExtents.indexAt(y));
             if (!order.isEmpty()) {
@@ -794,31 +846,74 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
                 anchorOffset = rowExtents.top(anchorIdx) - y;
             }
             if (body == 0 || w == 0 || order.isEmpty()) {
-                start = 0;
-                end = 0;
+                start = end = visStart = visEnd = 0;
             } else {
-                start = rowExtents.indexAt(Math.max(0d, y - overscanExtent));
-                double bottomLimit = y + body + overscanExtent;
-                double cursor = rowExtents.top(start);
-                end = start;
-                while (end < order.size() && cursor < bottomLimit) {
-                    cursor += rowExtents.extentAt(end);
-                    end++;
-                }
+                visStart = rowExtents.indexAt(y);
+                visEnd = rowEndFor(y + body, visStart);
+                double lead = prefetchWindow == null ? Math.max(0d, y - overscanExtent) : prefetchWindow.leadingKeepStart();
+                double trail = prefetchWindow == null ? y + body + overscanExtent : prefetchWindow.trailingKeepEnd();
+                start = rowExtents.indexAt(lead);
+                end = rowEndFor(trail, start);
             }
         }
         final int winStart = start;
         final int winEnd = end;
+        final int visibleStart = visStart;
+        final int visibleEnd = visEnd;
+        final int travelDir = prefetchWindow == null ? 1 : prefetchWindow.direction();
+        final int[] prefetchedNow = new int[1];
+        final boolean[] prefetchMissing = new boolean[1];
         var nextRows = new LinkedHashMap<Object, Row>();
         var nextHeaders = new LinkedHashMap<Integer, Slot>();
         runtime().withVirtualization(this, scope -> {
             var slots = new ArrayList<Widget>();
-            for (int i = winStart; i < winEnd; i++) {
-                var id = order.get(i);
-                @Nullable Row row = rows.get(id);
-                if (row == null) row = new Row(i);
-                nextRows.put(id, row);
-                slots.add(row);
+            if (prefetchWindow == null) {
+                for (int i = winStart; i < winEnd; i++) {
+                    var id = order.get(i);
+                    @Nullable Row row = rows.get(id);
+                    if (row == null) row = new Row(i);
+                    nextRows.put(id, row);
+                    slots.add(row);
+                }
+            } else {
+                for (int i = visibleStart; i < visibleEnd; i++) {
+                    var id = order.get(i);
+                    if (rows.containsKey(id)) prefetch.recordVisibleHit(id);
+                }
+                var additions = new HashMap<Object, Row>();
+                for (int i = visibleStart; i < visibleEnd; i++) {
+                    var id = order.get(i);
+                    if (!rows.containsKey(id)) additions.put(id, new Row(i));
+                }
+                if (deferredPass) {
+                    int idleBudget = prefetch.policy().idleBudgetPerFrame();
+                    if (travelDir >= 0) {
+                        for (int i = visibleEnd; i < winEnd && idleBudget > 0; i++) {
+                            if (tryPrefetchTableRow(i, additions)) { idleBudget--; prefetchedNow[0]++; }
+                        }
+                        for (int i = visibleStart - 1; i >= winStart && idleBudget > 0; i--) {
+                            if (tryPrefetchTableRow(i, additions)) { idleBudget--; prefetchedNow[0]++; }
+                        }
+                    } else {
+                        for (int i = visibleStart - 1; i >= winStart && idleBudget > 0; i--) {
+                            if (tryPrefetchTableRow(i, additions)) { idleBudget--; prefetchedNow[0]++; }
+                        }
+                        for (int i = visibleEnd; i < winEnd && idleBudget > 0; i++) {
+                            if (tryPrefetchTableRow(i, additions)) { idleBudget--; prefetchedNow[0]++; }
+                        }
+                    }
+                }
+                for (int i = winStart; i < winEnd; i++) {
+                    var id = order.get(i);
+                    @Nullable Row row = rows.get(id);
+                    if (row == null) row = additions.get(id);
+                    if (row != null) {
+                        nextRows.put(id, row);
+                        slots.add(row);
+                    } else if (i < visibleStart || i >= visibleEnd) {
+                        prefetchMissing[0] = true;
+                    }
+                }
             }
             for (int k = first; k < limit; k++) {
                 int col = columnLayout.centerCols[k];
@@ -843,23 +938,23 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
         });
         headers = nextHeaders;
         rows = nextRows;
+        if (prefetchEnabled) prefetch.retainPrefetched(rows::containsKey);
         if (focusKey.value() != null) focusKey.realized(runtime(), rows.get(focusKey.value()));
         if (rowExtents == null) {
             double visualY = verticalPosition.visualOffset();
-            int i = start;
             for (var row : rows.values()) {
+                int idx = row.binding.index().peek();
                 cx.layout(row, BoxConstraints.tightFor(w, fixedRowHeight), false);
-                cx.place(row, 0, (float) (height + (i++) * (double) fixedRowHeight - visualY));
+                cx.place(row, 0, (float) (height + idx * (double) fixedRowHeight - visualY));
             }
         } else {
             var varPolicy = (RowExtentPolicy.Variable<T>) rowExtentPolicy;
             float minH = varPolicy.minRowHeight();
             float maxH = varPolicy.maxRowHeight();
-            int i = start;
             for (var row : rows.values()) {
+                int idx = row.binding.index().peek();
                 var m = cx.layout(row, new BoxConstraints(w, w, minH, maxH), false);
-                rowExtents.setMeasuredExtent(i, m.height());
-                i++;
+                rowExtents.setMeasuredExtent(idx, m.height());
             }
             // Anchor-stable scroll compensation: keep anchor row pinned at identical viewport Y.
             if (anchorKey != null && y > 0d) {
@@ -869,9 +964,9 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
                 }
             }
             double visualY = y + driver.overscrollY();
-            i = start;
             for (var row : rows.values()) {
-                cx.place(row, 0, (float) (height + rowExtents.top(i++) - visualY));
+                int idx = row.binding.index().peek();
+                cx.place(row, 0, (float) (height + rowExtents.top(idx) - visualY));
             }
         }
         if (groupedHeader == null || groupedHeader.depth() <= 1) {
@@ -881,9 +976,34 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
             VirtualTableHeaderLayout.placeGroupedHeaders(cx, groupedHeader, columnLayout, headers,
                     first, limit, viewportWidth, horizontalPosition.visualOffset(), tierHeight);
         }
+        if (prefetchEnabled && prefetchMissing[0] && (!deferredPass || prefetchedNow[0] > 0)) {
+            prefetch.scheduleIdlePrefetch(this);
+        }
         horizontalPosition.notifyMetricsChanged();
         verticalPosition.notifyMetricsChanged();
         return LayoutMetrics.of(w, h);
+    }
+
+    /// Computes exclusive end index for a bottom offset in variable-height mode.
+    private int rowEndFor(double bottomLimit, int start) {
+        if (rowExtents == null) return start;
+        var order = rowModel.order();
+        double cursor = rowExtents.top(start);
+        int end = start;
+        while (end < order.size() && cursor < bottomLimit) {
+            cursor += rowExtents.extentAt(end);
+            end++;
+        }
+        return end;
+    }
+
+    /// Materializes a single off-screen prefetch table row when missing.
+    private boolean tryPrefetchTableRow(int index, Map<Object, Row> additions) {
+        var id = rowModel.order().get(index);
+        if (rows.containsKey(id) || additions.containsKey(id)) return false;
+        additions.put(id, new Row(index));
+        prefetch.markPrefetched(id);
+        return true;
     }
 
     /// Paints header chrome, pinned dividers/shadows, reorder cue, border, and dual scrollbars.

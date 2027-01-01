@@ -9,6 +9,7 @@ import org.glavo.oruto.core.scroll.ScrollBehavior;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollPhysics;
 import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
+import org.glavo.oruto.core.scroll.VirtualPrefetchPolicy;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -42,6 +43,8 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
     private final @Nullable Boolean scrollOne;
     /// Optional inertia modifier override.
     private final @Nullable InertiaModifier inertiaModifier;
+    /// Optional direction-aware idle prefetch policy.
+    private final @Nullable VirtualPrefetchPolicy prefetchPolicy;
     /// Optional key persisting {@link org.glavo.oruto.core.scroll.SliverAnchor} in the saveable state registry.
     private final @Nullable String saveableKey;
 
@@ -60,6 +63,7 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
             @Nullable ScrollSnapPolicy snapPolicy,
             @Nullable Boolean scrollOne,
             @Nullable InertiaModifier inertiaModifier,
+            @Nullable VirtualPrefetchPolicy prefetchPolicy,
             @Nullable String saveableKey
     ) {
         super(modifiers);
@@ -75,6 +79,7 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
         this.snapPolicy = snapPolicy;
         this.scrollOne = scrollOne;
         this.inertiaModifier = inertiaModifier;
+        this.prefetchPolicy = prefetchPolicy;
         this.saveableKey = saveableKey;
     }
 
@@ -106,21 +111,21 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
     /// Creates a declarative sliver viewport on {@code axis} from a list of sections.
     public static SliverViewport of(ScrollAxis axis, List<SliverSpec> slivers) {
         return new SliverViewport(WidgetModifiers.EMPTY, axis, List.copyOf(slivers),
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected SliverViewport withModifiers(WidgetModifiers next) {
         return new SliverViewport(next, axis, slivers, controller, behavior, physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy binding an optional {@link ScrollController}.
     public SliverViewport controller(@Nullable ScrollController controller) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy replacing the {@link ScrollBehavior}.
@@ -128,7 +133,7 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
         return new SliverViewport(modifiers, axis, slivers, controller,
                 Objects.requireNonNull(behavior, "behavior"), physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy replacing {@link ScrollPhysics}.
@@ -136,62 +141,71 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior,
                 Objects.requireNonNull(physics, "physics"), scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy configuring whether unconsumed travel chains to enclosing viewports.
     public SliverViewport scrollChaining(boolean enabled) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, enabled,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy setting the extra realization distance on each side of the viewport.
     public SliverViewport overscanExtent(float value) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
                 value, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy capping new row realizations per commit.
     public SliverViewport maxRealizationsPerCommit(int value) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
-                overscanExtent, value, anchorGravity, snapPolicy, scrollOne, inertiaModifier, saveableKey);
+                overscanExtent, value, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy configuring {@link AnchorGravity}.
     public SliverViewport anchorGravity(AnchorGravity value) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, Objects.requireNonNull(value, "value"),
-                snapPolicy, scrollOne, inertiaModifier, saveableKey);
+                snapPolicy, scrollOne, inertiaModifier, prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy overriding {@link ScrollSnapPolicy}.
     public SliverViewport snapPolicy(@Nullable ScrollSnapPolicy value) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, value, scrollOne, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy limiting snapping to adjacent stops per gesture.
     public SliverViewport scrollOne(boolean value) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, value, inertiaModifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
     }
 
     /// Returns a copy attaching an optional {@link InertiaModifier}.
     public SliverViewport inertiaModifier(@Nullable InertiaModifier modifier) {
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
                 overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, modifier,
-                saveableKey);
+                prefetchPolicy, saveableKey);
+    }
+
+    /// Returns a copy configuring direction-aware idle prefetching.
+    public SliverViewport prefetchPolicy(VirtualPrefetchPolicy policy) {
+        return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
+                overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
+                Objects.requireNonNull(policy, "policy"), saveableKey);
     }
 
     /// Returns a copy saving and restoring {@link org.glavo.oruto.core.scroll.SliverAnchor} under {@code key}.
     public SliverViewport saveableKey(@Nullable String key) {
         if (key != null && key.isEmpty()) throw new IllegalArgumentException("saveableKey must not be empty");
         return new SliverViewport(modifiers, axis, slivers, controller, behavior, physics, scrollChaining,
-                overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier, key);
+                overscanExtent, maxRealizationsPerCommit, anchorGravity, snapPolicy, scrollOne, inertiaModifier,
+                prefetchPolicy, key);
     }
 
     @Override
@@ -209,6 +223,7 @@ public final class SliverViewport extends AbstractWidgetSpec<SliverViewport> {
         if (snapPolicy != null) view.snapPolicy(snapPolicy);
         if (scrollOne != null) view.scrollOne(scrollOne);
         if (inertiaModifier != null) view.inertiaModifier(inertiaModifier);
+        if (prefetchPolicy != null) view.prefetchPolicy(prefetchPolicy);
         if (saveableKey != null) view.saveableKey(saveableKey);
         if (!slivers.isEmpty()) {
             var built = slivers.stream().map(SliverSpec::materialize).toList();

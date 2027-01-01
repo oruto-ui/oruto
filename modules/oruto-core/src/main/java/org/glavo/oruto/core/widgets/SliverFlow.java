@@ -117,6 +117,17 @@ final class SliverFlow {
         return false;
     }
 
+    /// Whether any child still has unrealized slots within {@code overrideParent} (for visible-only checks).
+    boolean hasMissingIn(SliverConstraints overrideParent) {
+        var cursor = new Cursor(overrideParent);
+        for (var section : children) {
+            var window = cursor.window();
+            if (section.hasMissingIn(window)) return true;
+            cursor.advance(section.estimateGeometry(window));
+        }
+        return false;
+    }
+
     /// Publishes elevated slots only within the owning viewport.
     void priorities(@Unmodifiable List<Widget> slots, IdentityHashMap<Widget, Integer> elevated) {
         int slot = 0;

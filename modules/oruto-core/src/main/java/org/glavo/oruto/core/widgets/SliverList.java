@@ -280,8 +280,11 @@ public final class SliverList<T> extends Sliver {
     @Override protected int collectSlots(SliverHost host, SliverConstraints constraints, int budget, List<Widget> sink) {
         int start = extents.indexAt(constraints.cacheStart());
         int end = end(constraints, start);
-        int pivot = Math.clamp(extents.indexAt(constraints.scrollOffset()), start, end);
-        return slots.collect(host, values, extents::keyAt, start, end, pivot, budget, sink);
+        int visStart = Math.clamp(extents.indexAt(constraints.scrollOffset()), start, end);
+        double visBottom = constraints.scrollOffset() + constraints.remainingPaintExtent();
+        int visEnd = constraints.remainingPaintExtent() == 0 ? visStart
+                : Math.clamp(Math.min(itemCount(), extents.indexAt(Math.nextDown(visBottom)) + 1), visStart, end);
+        return slots.collect(host, values, extents::keyAt, start, end, visStart, visEnd, visStart, budget, sink);
     }
 
     /// Updates the common index with each final main-axis length.
@@ -308,6 +311,13 @@ public final class SliverList<T> extends Sliver {
         int start = extents.indexAt(constraints.cacheStart());
         int end = end(constraints, start);
         return slots.needsContinuation(start, end, extents::keyAt);
+    }
+
+    /// Detects missing rows strictly within {@code constraints}, ignoring retained prefetch slots outside it.
+    @Override protected boolean hasMissingIn(SliverConstraints constraints) {
+        int start = extents.indexAt(constraints.cacheStart());
+        int end = end(constraints, start);
+        return slots.hasMissing(start, end, extents::keyAt);
     }
 
     /// Captures the first intersecting row by business key.

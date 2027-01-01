@@ -19,6 +19,7 @@ import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollMetrics;
 import org.glavo.oruto.core.scroll.ScrollPhysics;
 import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
+import org.glavo.oruto.core.scroll.VirtualPrefetchPolicy;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -71,6 +72,8 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
     private final @Nullable ScrollSnapPolicy snapPolicy;
     /// Optional scroll behavior override.
     private final @Nullable ScrollBehavior behavior;
+    /// Optional directional idle prefetch policy.
+    private final @Nullable VirtualPrefetchPolicy prefetchPolicy;
     /// Optional key persisting {@link ScrollAnchor} in the enclosing saveable state registry.
     private final @Nullable String saveableKey;
     /// Registered geometry observers.
@@ -111,6 +114,8 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
         @Nullable ScrollSnapPolicy snapPolicy;
         /// Optional scroll behavior override.
         @Nullable ScrollBehavior behavior;
+        /// Optional directional idle prefetch policy.
+        @Nullable VirtualPrefetchPolicy prefetchPolicy;
         /// Optional key persisting {@link ScrollAnchor} in the enclosing saveable state registry.
         @Nullable String saveableKey;
         /// Registered geometry observers.
@@ -150,6 +155,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
         this.scrollOne = b.scrollOne;
         this.snapPolicy = b.snapPolicy;
         this.behavior = b.behavior;
+        this.prefetchPolicy = b.prefetchPolicy;
         this.saveableKey = b.saveableKey;
         this.geometryObservers = b.geometryObservers;
     }
@@ -169,6 +175,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
         b.scrollOne = scrollOne;
         b.snapPolicy = snapPolicy;
         b.behavior = behavior;
+        b.prefetchPolicy = prefetchPolicy;
         b.saveableKey = saveableKey;
         b.geometryObservers = geometryObservers;
         return b;
@@ -291,6 +298,13 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
         return behavior(nextBehavior);
     }
 
+    /// Returns a copy configuring direction-aware idle prefetching.
+    public VirtualList<T> prefetchPolicy(VirtualPrefetchPolicy policy) {
+        var b = toBuilder();
+        b.prefetchPolicy = Objects.requireNonNull(policy, "policy");
+        return b.build();
+    }
+
     /// Returns a copy saving and restoring {@link ScrollAnchor} under {@code key}.
     public VirtualList<T> saveableKey(@Nullable String key) {
         if (key != null && key.isEmpty()) throw new IllegalArgumentException("saveableKey must not be empty");
@@ -326,6 +340,7 @@ public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
         if (scrollOne != null) list.scrollOne(scrollOne);
         if (snapPolicy != null) list.snapPolicy(snapPolicy);
         if (behavior != null) list.behavior(behavior);
+        if (prefetchPolicy != null) list.prefetchPolicy(prefetchPolicy);
         if (saveableKey != null) list.saveableKey(saveableKey);
         for (var observer : geometryObservers) observer.attach(list);
         return list;

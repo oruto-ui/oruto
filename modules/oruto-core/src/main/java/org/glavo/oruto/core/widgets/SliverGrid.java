@@ -153,8 +153,11 @@ public final class SliverGrid<T> extends Sliver {
     @Override protected int collectSlots(SliverHost host, SliverConstraints constraints, int budget, List<Widget> sink) {
         int start = first(constraints);
         int end = end(constraints, start);
-        int pivot = Math.clamp(index(resolved.firstRow(constraints.scrollOffset())), start, end);
-        return slots.collect(host, values, keys::get, start, end, pivot, budget, sink);
+        int visStart = Math.clamp(index(resolved.firstRow(constraints.scrollOffset())), start, end);
+        int visEnd = constraints.remainingPaintExtent() == 0 ? visStart
+                : Math.clamp(index(resolved.endRow(constraints.scrollOffset() + constraints.remainingPaintExtent(),
+                        itemCount())), visStart, end);
+        return slots.collect(host, values, keys::get, start, end, visStart, visEnd, visStart, budget, sink);
     }
 
     /// Measures each cell exactly once with tight physical dimensions.
@@ -181,6 +184,12 @@ public final class SliverGrid<T> extends Sliver {
     @Override protected boolean needsContinuation(SliverConstraints constraints) {
         int start = first(constraints);
         return slots.needsContinuation(start, end(constraints, start), keys::get);
+    }
+
+    /// Detects missing cells strictly within {@code constraints}, ignoring retained prefetch slots outside it.
+    @Override protected boolean hasMissingIn(SliverConstraints constraints) {
+        int start = first(constraints);
+        return slots.hasMissing(start, end(constraints, start), keys::get);
     }
 
     /// Includes a preceding gap as negative travel relative to the next row.

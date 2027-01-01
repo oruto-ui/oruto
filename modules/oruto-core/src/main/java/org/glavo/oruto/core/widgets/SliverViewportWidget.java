@@ -51,6 +51,55 @@ public final class SliverViewportWidget extends ContainerWidget
     private final IntSignal revision = Signal.ofInt(0);
     /// Extra logical distance to realize on each side.
     private float overscan = 160;
+    /// Direction-aware velocity-weighted idle prefetch coordinator.
+    private final VirtualPrefetchController prefetch = new VirtualPrefetchController();
+    /// Whether a deferred prefetch turn was queued when this viewport hibernated.
+    private boolean resumePrefetchOnActivate;
+    /// Transient realization state shared with {@link SliverSlots} during one {@code collect} pass.
+    private @Nullable PrefetchPass activePrefetchPass;
+
+    /// Package-private per-pass state tracking visible vs deferred idle prefetch realization.
+    @NotNullByDefault
+    static final class PrefetchPass {
+        final VirtualPrefetchController prefetch;
+        final boolean deferred;
+        final int direction;
+        int remainingIdleBudget;
+        boolean visibleMissing;
+        boolean prefetchMissing;
+        int prefetchedNow;
+        final HashSet<Object> liveKeys = new HashSet<>();
+
+        PrefetchPass(VirtualPrefetchController prefetch, boolean deferred, int direction, int idleBudget) {
+            this.prefetch = prefetch;
+            this.deferred = deferred;
+            this.direction = direction;
+            this.remainingIdleBudget = idleBudget;
+        }
+    }
+
+    /// Returns the active prefetch pass while collecting slots, or {@code null} when disabled.
+    @Nullable PrefetchPass activePrefetchPass() {
+        return activePrefetchPass;
+    }
+
+    /// Returns the active {@link VirtualPrefetchPolicy}.
+    public VirtualPrefetchPolicy prefetchPolicy() {
+        return prefetch.policy();
+    }
+
+    /// Configures direction-aware idle prefetching (defaults to {@link VirtualPrefetchPolicy#DISABLED}).
+    public SliverViewportWidget prefetchPolicy(VirtualPrefetchPolicy policy) {
+        checkMutation();
+        prefetch.policy(Objects.requireNonNull(policy, "policy"));
+        if (isMounted()) markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns read-only prefetch telemetry for this viewport.
+    public VirtualPrefetchStats prefetchStats() {
+        return prefetch.stats();
+    }
     /// Maximum new virtual rows per layout across all sections.
     private int budget = 32;
     /// Preferred document edge when content changes.
@@ -681,8 +730,25 @@ public final class SliverViewportWidget extends ContainerWidget
         for (var section : descriptors) section.reconcile(this);
     }
 
+    /// Cancels any pending deferred prefetch while hibernated in {@link ActivityMode#HIDDEN}.
+    @Override protected void onDeactivate() {
+        resumePrefetchOnActivate = prefetch.isDeferredPending();
+        prefetch.cancel();
+    }
+
+    /// Resumes interrupted deferred prefetch when returning to visibility.
+    @Override protected void onActivate(org.glavo.oruto.base.reactive.EffectScope activeScope) {
+        if (resumePrefetchOnActivate) {
+            resumePrefetchOnActivate = false;
+            prefetch.scheduleIdlePrefetch(this);
+        }
+    }
+
     /// Releases motion, subscriptions and all mount-scoped slots.
     @Override protected void onUnmount() {
+        resumePrefetchOnActivate = false;
+        activePrefetchPass = null;
+        prefetch.reset();
         interruptSnap();
         snapMotion = null;
         position.unmount();
@@ -729,9 +795,21 @@ public final class SliverViewportWidget extends ContainerWidget
 
     /// The document window before translating into individual sections.
     private SliverConstraints window() {
-        double leading = Math.min(offset, overscan);
+        if (!prefetch.policy().enabled()) {
+            double leading = Math.min(offset, overscan);
+            return new SliverConstraints(axis, offset, cross, viewport, viewport, -leading,
+                    viewport == 0 ? 0 : leading + viewport + overscan, 0, direction);
+        }
+        var w = prefetch.computeWindow(offset, viewport, overscan, content);
+        double leading = Math.max(0.0, offset - w.leadingKeepStart());
+        double trailing = Math.max(0.0, w.trailingKeepEnd() - (offset + viewport));
         return new SliverConstraints(axis, offset, cross, viewport, viewport, -leading,
-                viewport == 0 ? 0 : leading + viewport + overscan, 0, direction);
+                viewport == 0 ? 0 : leading + viewport + trailing, 0, direction);
+    }
+
+    /// Visible-only window excluding off-screen prefetch bands.
+    private SliverConstraints visibleWindow() {
+        return new SliverConstraints(axis, offset, cross, viewport, viewport, 0, viewport, 0, direction);
     }
 
     /// Collects the entire slot sequence before applying a single structural change.
@@ -761,7 +839,18 @@ public final class SliverViewportWidget extends ContainerWidget
         for (var section : descriptors) section.prepareLayout(cross, axis);
         double fallback = offset;
         restore(fallback);
-        runtime().withVirtualization(this, this::realize);
+        boolean prefetchEnabled = prefetch.policy().enabled();
+        boolean deferredPass = prefetch.consumeDeferredPass();
+        prefetch.observeScroll(offset, runtime().frameTimeNanos());
+        @Nullable PrefetchPass pass = prefetchEnabled
+                ? new PrefetchPass(prefetch, deferredPass, prefetch.direction(), prefetch.policy().idleBudgetPerFrame())
+                : null;
+        activePrefetchPass = pass;
+        try {
+            runtime().withVirtualization(this, this::realize);
+        } finally {
+            activePrefetchPass = null;
+        }
         var childConstraints = axis == ScrollAxis.VERTICAL
                 ? new BoxConstraints(cross, cross, 0, Float.POSITIVE_INFINITY)
                 : new BoxConstraints(0, Float.POSITIVE_INFINITY, cross, cross);
@@ -777,7 +866,16 @@ public final class SliverViewportWidget extends ContainerWidget
         flow.place(cx, 0, origin, axis, Double.POSITIVE_INFINITY);
         if (!elevatedSlots.isEmpty()) elevatedSlots.clear();
         flow.priorities(children(), elevatedSlots);
-        if (flow.needsContinuation()) cx.requestNextLayout();
+        if (pass == null) {
+            if (flow.needsContinuation()) cx.requestNextLayout();
+        } else {
+            prefetch.retainPrefetched(pass.liveKeys::contains);
+            if (pass.visibleMissing || flow.hasMissingIn(visibleWindow())) {
+                cx.requestNextLayout();
+            } else if (pass.prefetchMissing && (!deferredPass || pass.prefetchedNow > 0)) {
+                prefetch.scheduleIdlePrefetch(this);
+            }
+        }
         position.notifyMetricsChanged();
         return size;
     }

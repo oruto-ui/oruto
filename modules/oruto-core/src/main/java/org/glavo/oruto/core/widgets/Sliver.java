@@ -115,6 +115,9 @@ public abstract class Sliver {
     /// Whether a later commit must adjust the slot set for the corrected window.
     protected boolean needsContinuation(SliverConstraints constraints) { return false; }
 
+    /// Whether any slot intersecting {@code constraints} is not currently realized.
+    protected boolean hasMissingIn(SliverConstraints constraints) { return false; }
+
     /// Captures the item at a section-local coordinate.
     protected @Nullable SliverAnchor captureAnchor(double localOffset) { return null; }
 
