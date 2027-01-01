@@ -60,6 +60,11 @@ final class LauncherFeaturesTest {
             view.expand(list.id());
             session.commit();
             assertTrue(rows < view.visibleRows());
+            view.search.set("DataVersion");
+            session.commit();
+            assertEquals(3, view.visibleRows());
+            view.search.set("");
+            session.commit();
             var tag = root.children().getFirst().children().getFirst();
             assertFalse(doc.edit(tag.id(), "1.5"));
             assertTrue(doc.edit(tag.id(), "42"));
@@ -74,6 +79,19 @@ final class LauncherFeaturesTest {
             doc.revert();
             assertTrue(doc.find(tag.id()).isPresent());
             assertFalse(doc.dirty());
+            doc.delete(root.children().getFirst().id());
+            session.commit();
+            assertEquals(1, view.visibleRows());
+            view.add(root.id(), "Custom", NBTValueType.INT_ARRAY, "1, 2, 3");
+            assertEquals("Custom", doc.root.get().children().getFirst().name());
+            session.commit();
+            assertEquals(2, view.visibleRows());
+            assertFalse(NBTValueType.BYTE.accepts("128"));
+            assertFalse(NBTValueType.SHORT.accepts("-32769"));
+            assertFalse(NBTValueType.LONG.accepts("9223372036854775808"));
+            assertFalse(NBTValueType.INT_ARRAY.accepts("1,"));
+            assertFalse(NBTValueType.DOUBLE.accepts("NaN"));
+            assertFalse(NBTValueType.FLOAT.accepts("1e99"));
         });
     }
 

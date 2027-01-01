@@ -41,11 +41,13 @@ final class NBTInspectorView {
     /// Current document key.
     final Signal<String> file = Signal.of("level.dat");
     /// Retained filter.
-    private final Signal<String> search = Signal.of("");
+    final Signal<String> search = Signal.of("");
     /// Stable tag selection.
     private final SelectionModel<Object> selection = new SelectionModel<>(SelectionMode.SINGLE);
     /// Currently mounted table for expansion changes.
     private @Nullable VirtualTreeTableWidget<NBTNode> table;
+    /// Parent to disclose after its new child reaches the rebuilt tree.
+    private int revealParent = -1;
     /// Previous click for the double-click editor.
     private long clickTime;
     /// Row key of the previous click.
@@ -133,9 +135,14 @@ final class NBTInspectorView {
                     .map(n -> (Object) n.id()).collect(java.util.stream.Collectors.toSet()));
             next.filter(view::matches);
         } else {
-            next.projection().setExpandedKeys(table == null ? Set.of(root.id(), root.children().getFirst().id())
-                    : table.projection().expandedKeys().peek());
+            if (table != null) {
+                var expanded = new java.util.HashSet<>(table.projection().expandedKeys().peek());
+                if (revealParent >= 0) expanded.add(revealParent);
+                next.projection().setExpandedKeys(expanded);
+            } else if (root.children().isEmpty()) next.projection().setExpandedKeys(Set.of(root.id()));
+            else next.projection().setExpandedKeys(Set.of(root.id(), root.children().getFirst().id()));
         }
+        revealParent = -1;
         next.onKey(EventPhase.CAPTURING, e -> {
             if (e.event().action() == KeyAction.DOWN && e.event().physicalKey() == PhysicalKey.ENTER) {
                 editSelected();
@@ -166,6 +173,12 @@ final class NBTInspectorView {
         if (table != null) table.setExpanded(id, true);
     }
 
+    /// Discloses the parent even when it had no children before the edit.
+    void add(int parent, String name, NBTValueType type, String value) {
+        document().add(parent, name, type, value);
+        revealParent = parent;
+    }
+
     /// Edits scalar values only.
     private void editSelected() {
         selected().filter(node -> !node.type().container()).ifPresent(node -> editor(node, false));
@@ -191,8 +204,7 @@ final class NBTInspectorView {
                 Text.of(Signal.computed(() -> valid.get() ? "" : m.invalid())),
                 ui.actions(m.save(), () -> {
                     if (add) {
-                        doc.add(node.id(), name.peek(), type.peek(), value.peek());
-                        expand(node.id());
+                        add(node.id(), name.peek(), type.peek(), value.peek());
                     } else doc.edit(node.id(), value.peek());
                     ui.close();
                 }, valid::get)));

@@ -93,6 +93,7 @@ final class NBTDocument {
 
     /// Reuses untouched subtrees across history entries.
     private static NBTNode replace(NBTNode node, int id, @Nullable NBTNode replacement) {
+        if (node.id() == id) return java.util.Objects.requireNonNull(replacement);
         if (node.children().isEmpty()) return node;
         var children = new ArrayList<NBTNode>();
         boolean changed = false;

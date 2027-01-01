@@ -153,10 +153,10 @@ final class LauncherModels {
                 return switch (this) {
                     case COMPOUND, LIST -> value.isEmpty();
                     case STRING -> true;
-                    case BYTE -> Byte.parseByte(value) >= Byte.MIN_VALUE;
-                    case SHORT -> Short.parseShort(value) >= Short.MIN_VALUE;
-                    case INT -> Integer.parseInt(value) >= Integer.MIN_VALUE;
-                    case LONG -> Long.parseLong(value) >= Long.MIN_VALUE;
+                    case BYTE -> { Byte.parseByte(value); yield true; }
+                    case SHORT -> { Short.parseShort(value); yield true; }
+                    case INT -> { Integer.parseInt(value); yield true; }
+                    case LONG -> { Long.parseLong(value); yield true; }
                     case FLOAT -> Float.isFinite(Float.parseFloat(value));
                     case DOUBLE -> Double.isFinite(Double.parseDouble(value));
                     case INT_ARRAY -> {
