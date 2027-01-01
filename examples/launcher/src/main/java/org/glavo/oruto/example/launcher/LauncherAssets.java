@@ -40,14 +40,19 @@ final class LauncherAssets {
         };
     }
 
-    /// Generates the shared eight-by-eight portrait.
-    static byte[] face(CharacterSkinPreset skin) {
-        int hair = switch (skin) {
+    /// Hair color for all sides of the head.
+    static int hair(CharacterSkinPreset skin) {
+        return switch (skin) {
             case ADVENTURER -> 0x623c30;
             case EXPLORER -> 0xe2a355;
             case KNIGHT -> 0x23233e;
             case MAGE -> 0xb6addc;
         };
+    }
+
+    /// Generates the shared eight-by-eight portrait.
+    static byte[] face(CharacterSkinPreset skin) {
+        int hair = hair(skin);
         byte[] pixels = new byte[256];
         for (int y = 0; y < 8; y++) {
             for (int x = 0; x < 8; x++) {

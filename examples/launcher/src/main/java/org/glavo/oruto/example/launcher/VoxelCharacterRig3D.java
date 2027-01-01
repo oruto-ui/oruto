@@ -24,6 +24,19 @@ import static org.glavo.oruto.example.launcher.LauncherModels.*;
 final class VoxelCharacterRig3D {
     /// Shared unit mesh scaled in voxel coordinates.
     private static final Mesh3D CUBE = Primitives3D.box(1, 1, 1);
+    /// The face occupies only the front half of the head texture atlas.
+    private static final Mesh3D HEAD = headMesh();
+
+    /// Maps the positive Z face to the portrait and all other faces to hair.
+    private static Mesh3D headMesh() {
+        var data = CUBE.vertexData();
+        for (int i = 0; i < data.length; i += Mesh3D.FLOATS_PER_VERTEX) {
+            // The canonical vertex stores normal Z at 6 and texture U at 8.
+            data[i + 8] = data[i + 8] * 0.5f + (data[i + 6] > 0 ? 0 : 0.5f);
+        }
+        return Mesh3D.ofRaw(data, CUBE.indices(), CUBE.topology());
+    }
+
     /// Outfit texture channels.
     @NotNullByDefault
     private enum Part { HEAD, SHIRT, SLEEVE, BOOT, COAT, CAPE, HOOD }
@@ -49,7 +62,7 @@ final class VoxelCharacterRig3D {
                 .multiply(Mat4.translation(0, 6 + breath, 0));
         nodes.add(box("torso", chest, 8, 12, 4, materials.get(Part.SHIRT)));
         var head = joint(chest, 0, 6, 0, -breath, 0, 4);
-        nodes.add(box("head", head, 8, 8, 8, materials.get(Part.HEAD)));
+        nodes.add(Node3D.of("head", HEAD, materials.get(Part.HEAD), head.multiply(Mat4.scale(8))));
         if (outer) {
             nodes.add(box("coat", chest, 8.35f, 12.2f, 4.4f, materials.get(Part.COAT)));
             nodes.add(box("hood", head, 8.5f, 8.5f, 8.5f, materials.get(Part.HOOD)));
@@ -87,10 +100,19 @@ final class VoxelCharacterRig3D {
         var result = new EnumMap<Part, Material3D>(Part.class);
         int dye = LauncherAssets.dye(skin);
         for (var part : Part.values()) {
-            int w = part == Part.CAPE ? 10 : 8;
+            int w = part == Part.HEAD ? 16 : part == Part.CAPE ? 10 : 8;
             int h = part == Part.CAPE ? 16 : part == Part.HEAD || part == Part.HOOD ? 8 : 12;
-            byte[] data = part == Part.HEAD ? LauncherAssets.face(skin) : new byte[w * h * 4];
-            if (part != Part.HEAD) {
+            byte[] data = new byte[w * h * 4];
+            if (part == Part.HEAD) {
+                byte[] face = LauncherAssets.face(skin);
+                for (int y = 0; y < h; y++) {
+                    System.arraycopy(face, y * 32, data, y * 64, 32);
+                    for (int x = 8; x < 16; x++) {
+                        int shade = y == 1 ? dye : LauncherAssets.hair(skin);
+                        LauncherAssets.pixel(data, y * w + x, (x + 3 * y) % 5 == 0 ? shade - 0x101010 : shade);
+                    }
+                }
+            } else {
                 for (int y = 0; y < h; y++) {
                     for (int x = 0; x < w; x++) {
                         int gold = 0xf3c366;
