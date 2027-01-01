@@ -9,19 +9,22 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.semantics.SemanticFlag;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.spec.WidgetModifiers;
-import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
+import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -108,16 +111,23 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
 
         var headerItems = new ArrayList<Widget>();
         if (icon != null) {
-            headerItems.add(new Fluent2SettingsCard.IconGlyph(icon, 20f, false));
+            var glyph = new Fluent2SettingsCard.IconGlyph(icon, 20f, false);
+            glyph.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            headerItems.add(glyph);
         }
         var copyItems = new ArrayList<Widget>();
-        copyItems.add(Fluent2Text.of(title, Fluent2TypeScale.BODY).wrap(true).materialize());
+        var titleWidget = Fluent2Text.of(title, Fluent2TypeScale.BODY).wrap(true).materialize();
+        titleWidget.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        copyItems.add(titleWidget);
         if (description != null && !description.isEmpty()) {
-            copyItems.add(Fluent2Text.of(description, Fluent2TypeScale.CAPTION).muted(true).wrap(true).materialize());
+            var descWidget = Fluent2Text.of(description, Fluent2TypeScale.CAPTION).muted(true).wrap(true).materialize();
+            descWidget.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            copyItems.add(descWidget);
         }
         var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(copyItems.toArray(Widget[]::new));
+        textCol.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         headerItems.add(FlexLayoutData.grow(1f).applyTo(textCol));
         if (headerAccessory != null) {
             headerItems.add(headerAccessory.materialize());
@@ -129,20 +139,25 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
                 .size(ControlSize.S);
         headerItems.add(chevron);
 
-        var headerRow = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(14f))
-                .child(FlexWidget.create(FlexDirection.INLINE).gap(16f)
-                        .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(headerItems.toArray(Widget[]::new)));
+        var headerFlex = FlexWidget.create(FlexDirection.INLINE).gap(16f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(headerItems.toArray(Widget[]::new));
+        headerFlex.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        var headerRow = BoxWidget.create()
+                .style(s -> s.paddingInline(16f).paddingBlock(14f).cursor(CursorShape.POINTER))
+                .child(headerFlex);
+        headerRow.hitTestPolicy(HitTestPolicy.OPAQUE);
+        headerRow.semanticName(title);
+        WidgetDirectives.clickable(null, SemanticRole.BUTTON, "Toggle " + title, toggle).attach(headerRow);
+        headerRow.semanticFlagsSupplier(() -> source.peek() ? SemanticFlag.EXPANDED.mask() : 0);
+        headerRow.whenActive(scope -> headerRow.watchSemantics(scope, source::get));
 
         var bodySection = ShowWidget.when(source, () -> {
-            var divider = BoxWidget.create().height(1f);
-            divider.style(s -> s.bind(StyleKey.BACKGROUND,
-                    () -> Brush.solid(Theme.from(divider.environment()).palette().borderSubtle())));
             var body = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(12f))
                     .child(content.materialize());
             return FlexWidget.create(FlexDirection.BLOCK)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(divider, body);
+                    .children(DividerWidget.horizontal(), body);
         });
 
         var container = FlexWidget.create(FlexDirection.BLOCK)

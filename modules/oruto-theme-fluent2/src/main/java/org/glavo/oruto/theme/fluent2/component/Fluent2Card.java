@@ -3,11 +3,9 @@ package org.glavo.oruto.theme.fluent2.component;
 import java.util.Objects;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
-import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
@@ -87,27 +85,13 @@ public final class Fluent2Card extends AbstractWidgetSpec<Fluent2Card> {
                 .cornerRadius(cornerRadius)
                 .materialize();
         if (onClick != null) {
-            surface.focusable(true);
             surface.style(s -> s
                     .cursor(CursorShape.POINTER)
                     .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BACKGROUND,
                             () -> Brush.solid(Theme.from(surface.environment()).palette().surfaceHover())))
                     .pseudo(PseudoState.PRESSED, pr -> pr.bind(StyleKey.BACKGROUND,
                             () -> Brush.solid(Theme.from(surface.environment()).palette().surfaceActive()))));
-            surface.onPointer(EventPhase.AT_TARGET, cx -> {
-                if (cx.event().action() == PointerAction.UP && cx.event().button() <= 1) {
-                    onClick.run();
-                    cx.preventDefault();
-                }
-            });
-            surface.onKey(EventPhase.AT_TARGET, cx -> {
-                if (cx.event().action() == KeyAction.DOWN
-                        && (cx.event().physicalKey() == PhysicalKey.ENTER
-                                || cx.event().physicalKey() == PhysicalKey.SPACE)) {
-                    onClick.run();
-                    cx.preventDefault();
-                }
-            });
+            WidgetDirectives.clickable(null, SemanticRole.BUTTON, null, onClick).attach(surface);
         }
         return surface;
     }

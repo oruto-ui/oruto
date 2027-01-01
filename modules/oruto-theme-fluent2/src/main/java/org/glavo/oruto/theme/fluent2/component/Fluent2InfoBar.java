@@ -13,6 +13,7 @@ import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.core.style.StyleKey;
@@ -134,6 +135,8 @@ public final class Fluent2InfoBar extends AbstractWidgetSpec<Fluent2InfoBar> {
                 .children(rowChildren.toArray(Widget[]::new));
 
         var banner = BoxWidget.create().child(row);
+        banner.semanticRole(severity == Severity.ERROR || severity == Severity.WARNING
+                ? SemanticRole.ALERT : SemanticRole.STATUS);
         banner.semanticName(title.isEmpty() ? message : title + ": " + message);
         banner.style(s -> {
             s.paddingInline(14f).paddingBlock(12f).rounded(6f).borderWidth(1f);

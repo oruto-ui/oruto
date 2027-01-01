@@ -2,11 +2,9 @@ package org.glavo.oruto.theme.fluent2.component;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.widgets.SkinDrawing;
-import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.widgets.SkinDrawing;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
@@ -32,7 +30,6 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
@@ -65,6 +62,8 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
         semanticName(label);
         semanticMergePolicy(SemanticMergePolicy.MERGE_DESCENDANTS);
         style(s -> s.cursor(CursorShape.POINTER));
+        whenActive(scope -> watchSemantics(scope, selected::get));
+        onSlotRecycle(() -> ((Behavior) behavior()).resetPress(this));
     }
 
     /// Creates a Fluent 2 list row with {@code label}.
@@ -153,17 +152,49 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
         return false;
     }
 
-    /// Handles pointer click, Enter/Space activation, and semantic `CLICK`.
+    /// Handles press-captured pointer click, Enter/Space activation, and semantic `CLICK`.
     @NotNullByDefault
     private static final class Behavior implements ControlBehavior<Fluent2ListItemWidget> {
+        private int activePointer = -1;
+        private boolean pressedInside;
+
+        void resetPress(Fluent2ListItemWidget c) {
+            activePointer = -1;
+            pressedInside = false;
+            c.setPseudoState(PseudoState.PRESSED, false);
+        }
+
         @Override
         public void pointer(Fluent2ListItemWidget c,
                             org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> cx) {
             var e = cx.event();
-            if (SkinDrawing.isEffectivelyDisabled(c) || e.button() > 1) return;
-            if (e.action() == PointerAction.UP && c.onClick != null) {
-                c.onClick.run();
-                cx.preventDefault();
+            if (e.action() == PointerAction.CANCEL || e.action() == PointerAction.LEAVE) {
+                resetPress(c);
+                return;
+            }
+            if (SkinDrawing.isEffectivelyDisabled(c) || e.button() > 1) {
+                if (e.action() == PointerAction.UP) resetPress(c);
+                return;
+            }
+            if (e.action() == PointerAction.DOWN) {
+                activePointer = e.pointerId();
+                pressedInside = true;
+                c.setPseudoState(PseudoState.PRESSED, true);
+                cx.stopPropagation();
+            } else if (e.action() == PointerAction.MOVE) {
+                if (activePointer == e.pointerId() && !Fluent2RowChrome.isInside(c, cx.localX(), cx.localY())) {
+                    resetPress(c);
+                }
+            } else if (e.action() == PointerAction.UP) {
+                boolean fire = activePointer == e.pointerId()
+                        && pressedInside
+                        && Fluent2RowChrome.isInside(c, cx.localX(), cx.localY())
+                        && c.onClick != null;
+                resetPress(c);
+                if (fire && c.onClick != null) {
+                    c.onClick.run();
+                    cx.preventDefault();
+                }
             }
         }
 
@@ -189,6 +220,9 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
     /// WinUI 3 `36dp` row painter with inset `4dp` rounded selection fill and `3dp × 16dp` Accent pill.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<Fluent2ListItemWidget> {
+        private final Fluent2RowChrome.CachedTextLayout measureCache = new Fluent2RowChrome.CachedTextLayout();
+        private final Fluent2RowChrome.CachedTextLayout paintCache = new Fluent2RowChrome.CachedTextLayout();
+
         @Override
         public LayoutMetrics measure(Fluent2ListItemWidget c, LayoutContext cx, BoxConstraints limits) {
             float indent = c.depth * 16f;
@@ -204,8 +238,8 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
                 cx.place(c.customContent, x, (size.height() - cm.height()) * 0.5f);
                 return LayoutMetrics.of(size.width(), size.height());
             }
-            var text = c.shapeControlText(c.label, Fluent2TypeScale.BODY.fontSize(), 400f,
-                    Fluent2TypeScale.BODY.lineHeightRatio(), 0f);
+            var text = measureCache.getOrShape(c, c.label, Fluent2TypeScale.BODY.fontSize(), 400f,
+                    Fluent2TypeScale.BODY.lineHeightRatio());
             float textW = text == null ? c.label.length() * 7f : text.extent().width();
             float iconW = c.icon == null ? 0f : 26f;
             var size = limits.constrain(new Size(Math.max(48f, indent + 24f + iconW + textW), 36f));
@@ -217,39 +251,28 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
             if (box.isEmpty()) return;
             var theme = Theme.from(c.environment());
             var p = theme.palette();
-            boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
+            boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
             boolean isSelected = c.selected.peek();
-            boolean hovered = (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
-            boolean pressed = (c.pseudoStateMask() & PseudoState.PRESSED.mask()) != 0;
-            boolean focused = (c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+            boolean hovered = !disabled && (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
+            boolean pressed = !disabled && (c.pseudoStateMask() & PseudoState.PRESSED.mask()) != 0;
+            boolean focused = !disabled && (c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
 
-            var pill = RoundedRect.of(box.inset(4f, 1f), CornerRadii.all(4f));
-            if (isSelected || hovered || pressed) {
-                Color bg = pressed ? p.surfaceActive()
-                        : isSelected ? p.selectionFill()
-                        : p.surfaceHover();
-                canvas.fillRoundedRect(pill, Brush.solid(bg));
-                if (hc && isSelected) {
-                    canvas.strokeRoundedRect(pill, 1f, Brush.solid(p.accent()));
-                }
-            }
-            if (isSelected && !SkinDrawing.isEffectivelyDisabled(c)) {
-                float ph = Math.min(16f, Math.max(6f, box.height() - 12f));
-                float px = rtl ? box.maxX() - 7f : box.x() + 4f;
-                canvas.fillRoundedRect(RoundedRect.of(px, box.centerY() - ph * 0.5f, 3f, ph, 1.5f),
-                        Brush.solid(p.accent()));
+            var pill = Fluent2RowChrome.paintPillBackground(
+                    canvas, box, 4f, 1f, theme, isSelected, hovered, pressed, true);
+            if (isSelected && !disabled) {
+                Fluent2RowChrome.paintSelectionPillVertical(canvas, box, p.accent(), rtl, 4f);
             }
             if (c.customContent == null) {
-                Color ink = SkinDrawing.isEffectivelyDisabled(c) ? p.textDisabled() : p.textPrimary();
+                Color ink = disabled ? p.textDisabled() : p.textPrimary();
                 float start = 14f + c.depth * 16f;
                 if (c.icon != null) {
                     float ix = rtl ? box.maxX() - start - 16f : box.x() + start;
                     VectorIcons.paint(canvas, c.icon, new Rect(ix, box.centerY() - 8f, 16f, 16f), ink, 1.5f);
                     start += 26f;
                 }
-                var text = c.shapeControlText(c.label, Fluent2TypeScale.BODY.fontSize(),
-                        isSelected ? 600f : 400f, Fluent2TypeScale.BODY.lineHeightRatio(), 0f);
+                var text = paintCache.getOrShape(c, c.label, Fluent2TypeScale.BODY.fontSize(),
+                        isSelected ? 600f : 400f, Fluent2TypeScale.BODY.lineHeightRatio());
                 if (text != null) {
                     float tx = rtl ? box.maxX() - start - text.extent().width() : box.x() + start;
                     canvas.drawGlyphRuns(text.glyphRuns(), tx,
@@ -257,7 +280,7 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
                 }
             }
             if (focused) {
-                canvas.strokeRoundedRect(pill, 2f, Brush.solid(p.focusRing()));
+                Fluent2RowChrome.paintFocusRing(canvas, pill, p.focusRing());
             }
         }
     }

@@ -15,6 +15,7 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
@@ -26,6 +27,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HitTestPolicy;
@@ -53,6 +55,8 @@ import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
+import org.glavo.oruto.widgets.DividerWidget;
+import org.glavo.oruto.widgets.OverlayFocusRestorer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -91,6 +95,12 @@ public final class M3NavigationDrawerWidget extends Component {
     private float width = 360f;
     /// Retained destination rows for Up/Down arrow navigation.
     private final List<DrawerRow> rows = new ArrayList<>();
+    /// Saves and restores focus across modal open/close cycles.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
+    /// Unregisters the active host Back-stack handler when modal closes or unmounts.
+    private @Nullable Runnable unregisterBack;
+    /// Tracks whether focus/back registration is currently active for an open modal drawer.
+    private boolean modalActive;
 
     /// Constructs a permanent standard navigation drawer.
     public M3NavigationDrawerWidget(List<M3NavigationItem> items, ReadableSignal<String> selectedId,
@@ -108,6 +118,36 @@ public final class M3NavigationDrawerWidget extends Component {
         this.open = Objects.requireNonNull(open);
         this.onDismiss = Objects.requireNonNull(onDismiss);
         semanticName("Navigation drawer");
+        if (mode == Mode.MODAL) {
+            whenActive(scope -> {
+                scope.watch(open::get, (_, isOpen) -> syncModalLifecycle(isOpen), WatchOptions.IMMEDIATE);
+                scope.onDispose(() -> syncModalLifecycle(false));
+            });
+        }
+    }
+
+    /// Captures/restores focus and registers/unregisters the host Back handler as modal state toggles.
+    private void syncModalLifecycle(boolean isOpen) {
+        if (isOpen == modalActive) return;
+        modalActive = isOpen;
+        if (isOpen) {
+            focusRestorer.capture(this);
+            @Nullable var session = environment().get(WindowHostSession.CURRENT);
+            if (session != null) {
+                unregisterBack = session.pushBackHandler(this::handleBack);
+            }
+        } else {
+            if (unregisterBack != null) {
+                var cleanup = unregisterBack;
+                unregisterBack = null;
+                cleanup.run();
+            }
+            if (isMounted()) {
+                focusRestorer.restoreAfterCommit(this, () -> !open.peek());
+            } else {
+                focusRestorer.clear();
+            }
+        }
     }
 
     /// Creates a standard permanent drawer.
@@ -244,10 +284,8 @@ public final class M3NavigationDrawerWidget extends Component {
         }
         for (int i = 0; i < items.size(); i++) {
             if (dividers.contains(i)) {
-                var div = BoxWidget.create().height(1f).style(s -> s
-                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(
-                                Material3Tokens.from(environment()).colors().outlineVariant())));
-                entries.add(BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(8f)).child(div));
+                entries.add(BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(8f))
+                        .child(DividerWidget.horizontal()));
             }
             @Nullable String secTitle = sectionHeaders.get(i);
             if (secTitle != null) {
@@ -358,6 +396,7 @@ public final class M3NavigationDrawerWidget extends Component {
                             ? Material3Tokens.from(environment()).colors().secondaryContainer()
                             : Color.TRANSPARENT)));
             use(interactions);
+            whenActive(scope -> watchSemantics(scope, selected::get));
             onKey(EventPhase.AT_TARGET, cx -> {
                 var e = cx.event();
                 if (e.action() != KeyAction.DOWN) return;

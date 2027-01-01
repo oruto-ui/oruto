@@ -941,6 +941,11 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
             disabled(item.disabled());
             semanticName(item.label());
             style(s -> s.cursor(item.disabled() ? CursorShape.DEFAULT : CursorShape.POINTER));
+            whenActive(scope -> watchSemantics(scope, () -> {
+                owner.selected.get();
+                if (hasChildren) owner.expandedGroups.get();
+            }));
+            onSlotRecycle(() -> ((NavRowBehavior<K>) behavior()).resetPress(this));
         }
 
         @Override
@@ -969,15 +974,45 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
     /// Pointer, keyboard (`Enter`/`Space`/`Right`/`Left`), and semantic `CLICK` handling for {@link NavRow}.
     @NotNullByDefault
     private static final class NavRowBehavior<K> implements ControlBehavior<NavRow<K>> {
+        private int activePointer = -1;
+        private boolean pressedInside;
+
+        void resetPress(NavRow<K> c) {
+            activePointer = -1;
+            pressedInside = false;
+            c.setPseudoState(PseudoState.PRESSED, false);
+        }
+
         @Override
         public void pointer(NavRow<K> c, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> cx) {
             var e = cx.event();
-            if (c.item.disabled() || e.button() > 1) return;
+            if (e.action() == PointerAction.CANCEL || e.action() == PointerAction.LEAVE) {
+                resetPress(c);
+                return;
+            }
+            if (c.item.disabled() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c) || e.button() > 1) {
+                if (e.action() == PointerAction.UP) resetPress(c);
+                return;
+            }
             if (e.action() == PointerAction.DOWN) {
+                activePointer = e.pointerId();
+                pressedInside = true;
+                c.setPseudoState(PseudoState.PRESSED, true);
                 c.focusManager().requestFocus(new FocusTarget(c), FocusOrigin.POINTER);
+                cx.stopPropagation();
+            } else if (e.action() == PointerAction.MOVE) {
+                if (activePointer == e.pointerId() && !Fluent2RowChrome.isInside(c, cx.localX(), cx.localY())) {
+                    resetPress(c);
+                }
             } else if (e.action() == PointerAction.UP) {
-                c.owner.activateItem(c.item);
-                cx.preventDefault();
+                boolean fire = activePointer == e.pointerId()
+                        && pressedInside
+                        && Fluent2RowChrome.isInside(c, cx.localX(), cx.localY());
+                resetPress(c);
+                if (fire) {
+                    c.owner.activateItem(c.item);
+                    cx.preventDefault();
+                }
             }
         }
 
@@ -1012,14 +1047,17 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
     /// WinUI 3 row painter supporting left expanded, compact icon rail, and horizontal `TOP` styles.
     @NotNullByDefault
     private static final class NavRowSkin<K> implements ControlSkin<NavRow<K>> {
+        private final Fluent2RowChrome.CachedTextLayout measureCache = new Fluent2RowChrome.CachedTextLayout();
+        private final Fluent2RowChrome.CachedTextLayout paintCache = new Fluent2RowChrome.CachedTextLayout();
+
         @Override
         public LayoutMetrics measure(NavRow<K> c, LayoutContext cx, BoxConstraints limits) {
             if (c.compact) {
                 var size = limits.constrain(new Size(38f, 36f));
                 return LayoutMetrics.of(size.width(), size.height());
             }
-            var text = c.shapeControlText(c.item.label(), Fluent2TypeScale.BODY.fontSize(), 400f,
-                    Fluent2TypeScale.BODY.lineHeightRatio(), 0f);
+            var text = measureCache.getOrShape(c, c.item.label(), Fluent2TypeScale.BODY.fontSize(), 400f,
+                    Fluent2TypeScale.BODY.lineHeightRatio());
             float textW = text == null ? c.item.label().length() * 7f : text.extent().width();
             float iconW = c.item.icon() == null ? 0f : 26f;
             float chevronW = c.hasChildren ? 22f : 0f;
@@ -1034,34 +1072,22 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
             if (box.isEmpty()) return;
             var theme = Theme.from(c.environment());
             var p = theme.palette();
-            boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
+            boolean disabled = c.item.disabled() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c);
             boolean isSelected = Objects.equals(c.owner.selected.peek(), c.item.key());
-            boolean hovered = (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
-            boolean pressed = (c.pseudoStateMask() & PseudoState.PRESSED.mask()) != 0;
-            boolean focused = (c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+            boolean hovered = !disabled && (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
+            boolean pressed = !disabled && (c.pseudoStateMask() & PseudoState.PRESSED.mask()) != 0;
+            boolean focused = !disabled && (c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
 
-            var pill = RoundedRect.of(box.inset(2f, 1f), CornerRadii.all(4f));
-            if (isSelected || hovered || pressed) {
-                Color bg = pressed ? p.surfaceActive() : p.surfaceHover();
-                canvas.fillRoundedRect(pill, Brush.solid(bg));
-                if (hc && isSelected) {
-                    canvas.strokeRoundedRect(pill, 1f, Brush.solid(p.accent()));
-                }
-            }
-            if (isSelected) {
+            Fluent2RowChrome.paintPillBackground(canvas, box, 2f, 1f, theme, isSelected, hovered, pressed, false);
+            if (isSelected && !disabled) {
                 if (c.topMode) {
-                    float pw = Math.max(8f, Math.min(box.width() - 12f, box.width() * 0.65f));
-                    canvas.fillRoundedRect(RoundedRect.of(box.centerX() - pw * 0.5f, box.maxY() - 3f, pw, 3f, 1.5f),
-                            Brush.solid(p.accent()));
+                    Fluent2RowChrome.paintSelectionPillHorizontal(canvas, box, p.accent());
                 } else {
-                    float ph = Math.min(16f, Math.max(6f, box.height() - 12f));
-                    float px = rtl ? box.maxX() - 5f : box.x() + 2f;
-                    canvas.fillRoundedRect(RoundedRect.of(px, box.centerY() - ph * 0.5f, 3f, ph, 1.5f),
-                            Brush.solid(p.accent()));
+                    Fluent2RowChrome.paintSelectionPillVertical(canvas, box, p.accent(), rtl, 2f);
                 }
             }
-            Color ink = c.item.disabled() ? p.textDisabled() : p.textPrimary();
+            Color ink = disabled ? p.textDisabled() : p.textPrimary();
             if (c.compact) {
                 StandardIcon icon = c.item.icon() != null ? c.item.icon() : StandardIcon.INFO;
                 VectorIcons.paint(canvas, icon, new Rect(box.centerX() - 8f, box.centerY() - 8f, 16f, 16f), ink, 1.5f);
@@ -1072,8 +1098,8 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
                     VectorIcons.paint(canvas, c.item.icon(), new Rect(ix, box.centerY() - 8f, 16f, 16f), ink, 1.5f);
                     start += 26f;
                 }
-                var text = c.shapeControlText(c.item.label(), Fluent2TypeScale.BODY.fontSize(),
-                        isSelected ? 600f : 400f, Fluent2TypeScale.BODY.lineHeightRatio(), 0f);
+                var text = paintCache.getOrShape(c, c.item.label(), Fluent2TypeScale.BODY.fontSize(),
+                        isSelected ? 600f : 400f, Fluent2TypeScale.BODY.lineHeightRatio());
                 if (text != null) {
                     float tx = rtl ? box.maxX() - start - text.extent().width() : box.x() + start;
                     canvas.drawGlyphRuns(text.glyphRuns(), tx,
@@ -1087,8 +1113,8 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
                 }
             }
             if (focused) {
-                canvas.strokeRoundedRect(RoundedRect.of(box.inset(1f, 1f), CornerRadii.all(4f)), 2f,
-                        Brush.solid(p.focusRing()));
+                Fluent2RowChrome.paintFocusRing(canvas,
+                        RoundedRect.of(box.inset(1f, 1f), CornerRadii.all(4f)), p.focusRing());
             }
         }
     }
