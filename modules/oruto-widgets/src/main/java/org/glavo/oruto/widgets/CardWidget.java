@@ -45,7 +45,7 @@ public final class CardWidget extends ContainerWidget {
     /// Optional content child rendered inside {@link #surface}.
     private final Widget content;
     /// Visual card surface treatment.
-    private final Signal<CardVariant> variant = Signal.of(CardVariant.OUTLINED);
+    private final Signal<CardVariant> variant;
     /// Inner content padding in logical dp.
     private Insets padding = DEFAULT_PADDING;
     /// Optional explicit corner radius override (`Float.NaN` follows `theme.metrics().radiusMd()`).
@@ -69,7 +69,7 @@ public final class CardWidget extends ContainerWidget {
     /// Creates a card wrapping {@code content}.
     private CardWidget(WidgetSource content, CardVariant initialVariant, @Nullable Runnable onClick) {
         this.content = Objects.requireNonNull(content, "content").materialize();
-        this.variant.set(Objects.requireNonNull(initialVariant, "initialVariant"));
+        this.variant = Signal.of(Objects.requireNonNull(initialVariant, "initialVariant"));
         this.onClick = onClick;
         this.surface = BoxWidget.create().clipContent(true);
         this.surface.children(new PaddedContent(this, this.content));
