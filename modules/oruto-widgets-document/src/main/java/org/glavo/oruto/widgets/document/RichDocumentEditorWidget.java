@@ -59,11 +59,10 @@ import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.glavo.oruto.spi.ime.IMETextOrientation;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.text.CaretAffinity;
-import org.glavo.oruto.text.TextPosition;
-import org.glavo.oruto.text.unicode.GraphemeBreaker;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.widgets.document.codec.DocumentHTMLCodec;
+import org.glavo.oruto.widgets.document.DocumentHitTester.ColumnResizeState;
+import org.glavo.oruto.widgets.document.DocumentHitTester.TableCellHit;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -122,15 +121,15 @@ public final class RichDocumentEditorWidget
 
     /// Drag threshold before starting a selection drag.
     private static final float AUTO_SCROLL_MARGIN = 24f;
-    /// Half-width around table interior vertical gridlines for resize hit testing.
-    private static final float RESIZE_HIT_RADIUS = 5f;
-    /// Scroll step used by PageUp/PageDown fallback.
-    private static final float DEFAULT_PAGE_STEP = 420f;
 
     /// Bound controller owning document session and search state.
     private final RichDocumentEditorController controller;
     /// Incremental per-block layout cache + Fenwick tree.
     private final DocumentLayoutCache layoutCache = new DocumentLayoutCache();
+    /// Pointer hit testing and caret geometry shared with navigation.
+    private final DocumentHitTester hits = new DocumentHitTester(this, layoutCache);
+    /// Selection navigation used by the editor keymap.
+    final DocumentEditorNavigator navigator;
     /// Native IME session guard.
     private final TextInputSession inputSession;
     /// Last measured viewport size.
@@ -223,15 +222,12 @@ public final class RichDocumentEditorWidget
     /// Optional spellcheck/diagnostic underline provider hook.
     private @Nullable Function<DocumentBlock, List<DiagnosticUnderline>> spellCheckProvider;
 
-
     /// Whether caret is currently drawn visible during blink cycling.
     private boolean caretVisible = true;
     /// Active one-shot blink scheduler handle (null when idle, unfocused, or reduced-motion).
     private @Nullable DeadlineHandle blinkHandle;
     /// Last painted local caret rectangle for strictly localized blink damage.
     private Rect lastCaretRect = Rect.EMPTY;
-    /// Preserved horizontal X coordinate across consecutive Up/Down navigation steps.
-    private float preferredInlineX = Float.NaN;
 
     /// Transient inline IME composition overlay (never mutates {@link RichDocument}).
     private @Nullable DocumentBlockLayouter.ActivePreedit activePreedit;
@@ -256,43 +252,15 @@ public final class RichDocumentEditorWidget
     /// Cached paginated snapshot when {@link RichDocumentViewMode#PAGINATED} is active.
     private @Nullable PaginatedDocument paginatedDoc;
     /// Logical desk gap separating consecutive sheets in paginated mode at 100% zoom.
-    private static final float PAGE_GAP = 24f;
+    static final float PAGE_GAP = 24f;
     /// Paper drop shadow painted behind visible sheets in paginated mode.
     private static final Shadow PAPER_SHADOW = Shadow.outer(0f, 3f, 10f, Color.srgb(0f, 0f, 0f, 0.16f));
-
-    /// Hit result locating a table cell under a pointer.
-    private record TableCellHit(int[] tablePath, int row, int col) {}
-
-    /// Active column divider resize session state.
-    private static final class ColumnResizeState {
-        /// Owning table path.
-        final int[] tablePath;
-        /// Column index left of the dragged border.
-        final int leftCol;
-        /// Pointer X where the drag began.
-        final float startX;
-        /// Total table width in logical px.
-        final float tableWidth;
-        /// Column weights captured before dragging started.
-        final List<Float> initialWeights;
-        /// Latest live column weights.
-        List<Float> liveWeights;
-
-        /// Starts a resize session.
-        ColumnResizeState(int[] tablePath, int leftCol, float startX, float tableWidth, List<Float> initialWeights) {
-            this.tablePath = tablePath;
-            this.leftCol = leftCol;
-            this.startX = startX;
-            this.tableWidth = tableWidth;
-            this.initialWeights = List.copyOf(initialWeights);
-            this.liveWeights = List.copyOf(initialWeights);
-        }
-    }
 
     /// Creates a retained editor widget bound to {@code controller}.
     public RichDocumentEditorWidget(RichDocumentEditorController controller) {
         super(BEHAVIOR, SKIN);
         this.controller = Objects.requireNonNull(controller, "controller");
+        navigator = new DocumentEditorNavigator(this, layoutCache, hits, verticalScroll);
         this.inputSession = new TextInputSession(this, this::applyEditTransaction);
         focusedValue(UndoGroup.FOCUSED_STACK, controller.undoStack());
     }
@@ -300,6 +268,20 @@ public final class RichDocumentEditorWidget
     /// Returns the bound editor controller.
     public RichDocumentEditorController controller() {
         return controller;
+    }
+
+    /// Current measured viewport shared by hit testing and keyboard navigation.
+    Size viewportSize() { return viewportSize; }
+
+    /// Horizontal origin of the continuous document column.
+    float columnOriginX() { return columnOriginX; }
+
+    /// Vertical inset of the continuous document column.
+    float paddingBlock() { return paddingBlock; }
+
+    /// Returns the paginated snapshot only while that view is active.
+    @Nullable PaginatedDocument paginatedLayout() {
+        return controller.viewMode().peek() == RichDocumentViewMode.PAGINATED ? paginatedDoc : null;
     }
 
     /// Configures static read-only state.
@@ -614,7 +596,7 @@ public final class RichDocumentEditorWidget
             if (ev.text() != null && !ev.text().isEmpty() && !isReadOnly()) {
                 char ch = ev.text().charAt(0);
                 if (ch >= 0x20 && ch != 0x7F) {
-                    preferredInlineX = Float.NaN;
+                    navigator.resetPreferredInline();
                     controller.session().insertText(ev.text());
                     scrollToSelection();
                     cx.preventDefault();
@@ -736,7 +718,7 @@ public final class RichDocumentEditorWidget
     }
 
     /// Computes editor-local bounding rectangle of the active caret (or empty rect when hidden/detached).
-    private Rect computeCaretLocalRect() {
+    Rect computeCaretLocalRect() {
         var doc = controller.document().peek();
         var sel = controller.selection().peek().clampTo(doc);
         var caretPos = sel.focus();
@@ -744,29 +726,7 @@ public final class RichDocumentEditorWidget
         if (activePreedit != null && Arrays.equals(activePreedit.blockPath(), caretPos.blockPath())) {
             offset = activePreedit.endOffset();
         }
-        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
-            return computePaginatedCaretRect(caretPos.blockPath(), offset, paginatedDoc);
-        }
-        @Nullable var located = layoutCache.locate(caretPos.blockPath());
-        if (located == null) return Rect.EMPTY;
-        double scrollY = verticalScroll.offset();
-        if (located.block() instanceof LaidOutBlock.LaidOutText text) {
-            int max = text.layout().lines().getLast().endUTF16();
-            var metrics = text.layout().caretFor(new TextPosition(Math.clamp(offset, 0, max), CaretAffinity.DOWNSTREAM));
-            float x = columnOriginX + located.originX() + text.contentX() + metrics.start().x();
-            float y = (float) (paddingBlock + located.originY() + text.contentY() + metrics.start().y() - scrollY);
-            float h = Math.max(12f, metrics.end().y() - metrics.start().y());
-            return new Rect(x, y, 1.8f, h);
-        }
-        if (located.block() instanceof LaidOutBlock.LaidOutCode code) {
-            int max = code.layout().lines().getLast().endUTF16();
-            var metrics = code.layout().caretFor(new TextPosition(Math.clamp(offset, 0, max), CaretAffinity.DOWNSTREAM));
-            float x = columnOriginX + located.originX() + code.contentX() + metrics.start().x();
-            float y = (float) (paddingBlock + located.originY() + code.contentY() + metrics.start().y() - scrollY);
-            float h = Math.max(12f, metrics.end().y() - metrics.start().y());
-            return new Rect(x, y, 1.8f, h);
-        }
-        return Rect.EMPTY;
+        return hits.caretRect(caretPos.blockPath(), offset);
     }
 
     /// Handles pointer press, double/triple-click, drag selection, task checkboxes, links, and table column resizing.
@@ -786,13 +746,13 @@ public final class RichDocumentEditorWidget
                     cx.preventDefault();
                     return;
                 }
-                @Nullable var divider = hitTestTableDivider(lx, ly);
+                @Nullable var divider = hits.hitTestTableDivider(lx, ly);
                 hoverCursor = divider != null ? CursorShape.RESIZE_EW : CursorShape.TEXT;
             }
             case DOWN -> {
                 requestFocus();
                 resetCaretBlink();
-                @Nullable var divider = hitTestTableDivider(lx, ly);
+                @Nullable var divider = hits.hitTestTableDivider(lx, ly);
                 if (divider != null && !isReadOnly()) {
                     activeColumnResize = divider;
                     cx.preventDefault();
@@ -808,13 +768,13 @@ public final class RichDocumentEditorWidget
                     return;
                 }
                 updateClickCount(lx, ly, ev.timestampNanos());
-                var pos = hitTestDocument(lx, ly);
+                @Nullable var pos = hits.hitTestDocument(lx, ly);
                 if (pos != null) {
-                    preferredInlineX = Float.NaN;
+                    navigator.resetPreferredInline();
                     if (clickCount == 2) {
-                        selectWordAt(pos);
+                        navigator.selectWordAt(pos);
                     } else if (clickCount >= 3) {
-                        selectBlockAt(pos.blockPath());
+                        navigator.selectBlockAt(pos.blockPath());
                     } else {
                         boolean extend = (ev.modifiersMask() & KeyEvent.SHIFT) != 0;
                         if (extend) {
@@ -824,7 +784,7 @@ public final class RichDocumentEditorWidget
                             controller.session().setSelection(DocumentSelection.collapsed(pos));
                         }
                         draggingSelection = true;
-                        dragStartTableCell = findTableCellHit(lx, ly);
+                        dragStartTableCell = hits.findTableCellHit(lx, ly);
                     }
                 }
                 cx.preventDefault();
@@ -877,7 +837,7 @@ public final class RichDocumentEditorWidget
         } else if (ly > viewportSize.height() - AUTO_SCROLL_MARGIN) {
             verticalScroll.scrollBy(18d);
         }
-        @Nullable var currentCell = findTableCellHit(lx, ly);
+        @Nullable var currentCell = hits.findTableCellHit(lx, ly);
         if (dragStartTableCell != null && currentCell != null
                 && Arrays.equals(dragStartTableCell.tablePath(), currentCell.tablePath())
                 && (dragStartTableCell.row() != currentCell.row() || dragStartTableCell.col() != currentCell.col())) {
@@ -888,7 +848,7 @@ public final class RichDocumentEditorWidget
             controller.session().setSelection(DocumentSelection.cells(range));
             return;
         }
-        var hit = hitTestDocument(lx, ly);
+        @Nullable var hit = hits.hitTestDocument(lx, ly);
         if (hit != null) {
             var anchor = controller.selection().peek().anchor();
             controller.session().setSelection(DocumentSelection.range(anchor, hit));
@@ -897,7 +857,7 @@ public final class RichDocumentEditorWidget
 
     /// Live-adjusts adjacent column weights while dragging an interior vertical table divider.
     private void updateColumnResize(float lx) {
-        var r = activeColumnResize;
+        @Nullable var r = activeColumnResize;
         if (r == null) return;
         float weightSum = 0f;
         for (float w : r.initialWeights) weightSum += w;
@@ -926,320 +886,22 @@ public final class RichDocumentEditorWidget
         schedulePartialPaint();
     }
 
-    /// Maps editor-local pointer coordinates to the closest {@link DocumentPosition}.
-    private @Nullable DocumentPosition hitTestDocument(float lx, float ly) {
-        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
-            return hitTestPaginated(lx, ly, paginatedDoc);
-        }
-        var rootBlocks = layoutCache.rootBlocks();
-        if (rootBlocks.isEmpty()) return null;
-        double docY = Math.max(0d, ly - paddingBlock + verticalScroll.offset());
-        int rootIdx = Math.clamp(layoutCache.extentIndex().indexAt(docY), 0, rootBlocks.size() - 1);
-        float blockTopY = (float) layoutCache.extentIndex().top(rootIdx);
-        return hitTestBlock(rootBlocks.get(rootIdx), lx - columnOriginX, (float) docY - blockTopY);
-    }
-
-    /// Computes the viewport-local caret rectangle across fragmented paginated sheets.
-    private Rect computePaginatedCaretRect(int[] path, int offset, PaginatedDocument paged) {
-        var setup = paged.setup();
-        float zoom = controller.zoom().peek();
-        float gap = PAGE_GAP * zoom;
-        float pageW = setup.pageWidthPx() * zoom;
-        float pageH = setup.pageHeightPx() * zoom;
-        float stride = pageH + gap;
-        float pageX = Math.max(gap, (viewportSize.width() - pageW) * 0.5f);
-        double scrollY = verticalScroll.offset();
-
-        for (int p = 0; p < paged.pageCount(); p++) {
-            float pageY = (float) (gap + p * stride - scrollY);
-            for (var frag : paged.pages().get(p).bodyFragments()) {
-                @Nullable var local = caretInFragment(frag, path, offset);
-                if (local != null) {
-                    return new Rect(
-                            pageX + local.x() * zoom,
-                            pageY + local.y() * zoom,
-                            Math.max(1.5f, local.width() * zoom),
-                            Math.max(10f, local.height() * zoom));
-                }
-            }
-        }
-        return Rect.EMPTY;
-    }
-
-    /// Finds a caret rect in page-local coordinates inside {@code frag} when it owns {@code path}/{@code offset}.
-    private static @Nullable Rect caretInFragment(PageFragment frag, int[] path, int offset) {
-        var r = frag.bounds();
-        return switch (frag) {
-            case PageFragment.TextFragment tf when Arrays.equals(tf.source().blockPath(), path) -> {
-                var layout = tf.source().layout();
-                var lines = layout.lines();
-                int startChar = lines.get(tf.firstLine()).startUTF16();
-                int endChar = lines.get(tf.endLine() - 1).endUTF16();
-                boolean lastFrag = tf.endLine() == lines.size();
-                if (offset >= startChar && (offset < endChar || (lastFrag && offset <= endChar))) {
-                    int clamped = Math.clamp(offset, startChar, endChar);
-                    var m = layout.caretFor(new TextPosition(clamped, CaretAffinity.DOWNSTREAM));
-                    float shiftY = tf.firstLine() == 0 ? 0f : -lines.get(tf.firstLine()).bounds().y();
-                    float x = r.x() + tf.source().contentX() + m.start().x();
-                    float y = r.y() + tf.source().contentY() + shiftY + m.start().y();
-                    yield new Rect(x, y, 1.8f, Math.max(12f, m.end().y() - m.start().y()));
-                }
-                yield null;
-            }
-            case PageFragment.CodeFragment cf when Arrays.equals(cf.source().blockPath(), path) -> {
-                var layout = cf.source().layout();
-                var lines = layout.lines();
-                int startChar = lines.get(cf.firstLine()).startUTF16();
-                int endChar = lines.get(cf.endLine() - 1).endUTF16();
-                boolean lastFrag = cf.endLine() == lines.size();
-                if (offset >= startChar && (offset < endChar || (lastFrag && offset <= endChar))) {
-                    var m = layout.caretFor(new TextPosition(Math.clamp(offset, startChar, endChar), CaretAffinity.DOWNSTREAM));
-                    float topY = lines.get(cf.firstLine()).bounds().y();
-                    yield new Rect(r.x() + cf.source().contentX() + m.start().x(),
-                            r.y() + cf.source().contentY() - topY + m.start().y(),
-                            1.8f, Math.max(12f, m.end().y() - m.start().y()));
-                }
-                yield null;
-            }
-            case PageFragment.TableFragment tb -> {
-                var table = tb.source();
-                float cursorY = r.y();
-                if (tb.repeatHeaderRow() && tb.firstRow() > 0 && table.rowH().length > 0) cursorY += table.rowH()[0];
-                float bodyShift = tb.firstRow() < table.rowY().length ? -table.rowY()[tb.firstRow()] : 0f;
-                for (var cell : table.cells()) {
-                    if (cell.row() < tb.firstRow() || cell.row() >= tb.endRow()) continue;
-                    for (int bi = 0; bi < cell.blocks().size(); bi++) {
-                        var child = cell.blocks().get(bi);
-                        if (Arrays.equals(child.blockPath(), path) && child instanceof LaidOutBlock.LaidOutText ct) {
-                            int max = ct.layout().lines().getLast().endUTF16();
-                            var m = ct.layout().caretFor(new TextPosition(Math.clamp(offset, 0, max), CaretAffinity.DOWNSTREAM));
-                            yield new Rect(
-                                    r.x() + cell.rect().x() + DocumentBlockLayouter.CELL_PAD_X + ct.contentX() + m.start().x(),
-                                    cursorY + bodyShift + cell.rect().y() + cell.blockY()[bi] + ct.contentY() + m.start().y(),
-                                    1.8f, Math.max(12f, m.end().y() - m.start().y()));
-                        }
-                    }
-                }
-                yield null;
-            }
-            case PageFragment.BlockquoteFragment qf -> {
-                for (var child : qf.children()) {
-                    var hit = caretInFragment(child, path, offset);
-                    if (hit != null) yield hit;
-                }
-                yield null;
-            }
-            default -> null;
-        };
-    }
-
-    /// Maps editor-local pointer coordinates onto the closest {@link DocumentPosition} across paginated sheets.
-    private @Nullable DocumentPosition hitTestPaginated(float lx, float ly, PaginatedDocument paged) {
-        var setup = paged.setup();
-        float zoom = controller.zoom().peek();
-        float gap = PAGE_GAP * zoom;
-        float pageW = setup.pageWidthPx() * zoom;
-        float pageH = setup.pageHeightPx() * zoom;
-        float stride = pageH + gap;
-        float pageX = Math.max(gap, (viewportSize.width() - pageW) * 0.5f);
-        double docY = Math.max(0d, ly + verticalScroll.offset() - gap);
-        int pageIdx = Math.clamp((int) Math.floor(docY / stride), 0, paged.pageCount() - 1);
-        float px = (lx - pageX) / zoom;
-        float py = (float) ((docY - pageIdx * stride) / zoom);
-
-        var body = paged.pages().get(pageIdx).bodyFragments();
-        @Nullable PageFragment best = null;
-        float bestDist = Float.POSITIVE_INFINITY;
-        for (var frag : body) {
-            if (frag instanceof PageFragment.ImageFragment || frag instanceof PageFragment.RuleFragment) continue;
-            var r = frag.bounds();
-            float dist = py < r.y() ? r.y() - py : py > r.maxY() ? py - r.maxY() : 0f;
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = frag;
-            }
-        }
-        return best == null ? null : hitTestFragment(best, px, py);
-    }
-
-    /// Hit-tests one {@link PageFragment} using page-local coordinates.
-    private static @Nullable DocumentPosition hitTestFragment(PageFragment frag, float px, float py) {
-        var r = frag.bounds();
-        return switch (frag) {
-            case PageFragment.TextFragment tf -> {
-                var layout = tf.source().layout();
-                float shiftY = tf.firstLine() == 0 ? 0f : -layout.lines().get(tf.firstLine()).bounds().y();
-                float relY = py - (r.y() + tf.source().contentY() + shiftY);
-                float minY = layout.lines().get(tf.firstLine()).bounds().y();
-                float maxY = layout.lines().get(tf.endLine() - 1).bounds().maxY() - 0.5f;
-                var hit = layout.hitTest(px - (r.x() + tf.source().contentX()), Math.clamp(relY, minY, maxY));
-                yield new DocumentPosition(tf.source().blockPath(), hit.utf16Offset());
-            }
-            case PageFragment.CodeFragment cf -> {
-                var layout = cf.source().layout();
-                float topY = layout.lines().get(cf.firstLine()).bounds().y();
-                float relY = py - (r.y() + cf.source().contentY() - topY);
-                var hit = layout.hitTest(px - (r.x() + cf.source().contentX()), relY);
-                yield new DocumentPosition(cf.source().blockPath(), hit.utf16Offset());
-            }
-            case PageFragment.TableFragment tb -> {
-                var table = tb.source();
-                float cursorY = r.y();
-                if (tb.repeatHeaderRow() && tb.firstRow() > 0 && table.rowH().length > 0) cursorY += table.rowH()[0];
-                float bodyShift = tb.firstRow() < table.rowY().length ? -table.rowY()[tb.firstRow()] : 0f;
-                for (var cell : table.cells()) {
-                    if (cell.row() < tb.firstRow() || cell.row() >= tb.endRow()) continue;
-                    var rect = DocumentBlockPainter.shift(cell.rect(), r.x(), cursorY + bodyShift);
-                    if (rect.contains(px, py) && !cell.blocks().isEmpty()) {
-                        yield hitTestBlock(cell.blocks().getFirst(),
-                                px - rect.x() - DocumentBlockLayouter.CELL_PAD_X,
-                                py - rect.y() - cell.blockY()[0]);
-                    }
-                }
-                yield null;
-            }
-            case PageFragment.BlockquoteFragment qf -> {
-                for (var child : qf.children()) {
-                    var hit = hitTestFragment(child, px, py);
-                    if (hit != null) yield hit;
-                }
-                yield null;
-            }
-            default -> null;
-        };
-    }
-
-    /// Recursively hit-tests a laid-out block tree.
-    private static @Nullable DocumentPosition hitTestBlock(LaidOutBlock block, float bx, float by) {
-        return switch (block) {
-            case LaidOutBlock.LaidOutText text -> {
-                var pos = text.layout().hitTest(bx - text.contentX(), by - text.contentY());
-                yield new DocumentPosition(text.blockPath(), pos.utf16Offset());
-            }
-            case LaidOutBlock.LaidOutCode code -> {
-                var pos = code.layout().hitTest(bx - code.contentX(), by - code.contentY());
-                yield new DocumentPosition(code.blockPath(), pos.utf16Offset());
-            }
-            case LaidOutBlock.LaidOutBlockquote quote -> {
-                int best = 0;
-                for (int i = 0; i < quote.children().size(); i++) {
-                    if (by >= quote.childY()[i]) best = i;
-                }
-                yield hitTestBlock(quote.children().get(best), bx - quote.indentX(), by - quote.childY()[best]);
-            }
-            case LaidOutBlock.LaidOutTable table -> {
-                for (var cell : table.cells()) {
-                    if (cell.rect().contains(bx, by)) {
-                        int best = 0;
-                        float localY = by - cell.rect().y();
-                        for (int bi = 0; bi < cell.blocks().size(); bi++) {
-                            if (localY >= cell.blockY()[bi]) best = bi;
-                        }
-                        yield hitTestBlock(cell.blocks().get(best),
-                                bx - cell.rect().x() - DocumentBlockLayouter.CELL_PAD_X,
-                                localY - cell.blockY()[best]);
-                    }
-                }
-                yield null;
-            }
-            default -> null;
-        };
-    }
-
-    /// Checks whether {@code (lx, ly)} falls on a table interior column divider line.
-    private @Nullable ColumnResizeState hitTestTableDivider(float lx, float ly) {
-        var rootBlocks = layoutCache.rootBlocks();
-        if (rootBlocks.isEmpty()) return null;
-        double docY = ly - paddingBlock + verticalScroll.offset();
-        int idx = Math.clamp(layoutCache.extentIndex().indexAt(Math.max(0d, docY)), 0, rootBlocks.size() - 1);
-        var root = rootBlocks.get(idx);
-        if (root instanceof LaidOutBlock.LaidOutTable table) {
-            float top = (float) layoutCache.extentIndex().top(idx);
-            if (docY >= top && docY <= top + table.height()) {
-                float relX = lx - columnOriginX;
-                for (int c = 0; c < table.colX().length - 1; c++) {
-                    float edge = table.colX()[c] + table.colW()[c];
-                    if (Math.abs(relX - edge) <= RESIZE_HIT_RADIUS) {
-                        return new ColumnResizeState(table.blockPath(), c, lx, table.width(), table.block().columnWeights());
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /// Finds the table cell enclosing editor-local {@code (lx, ly)}, if any.
-    private @Nullable TableCellHit findTableCellHit(float lx, float ly) {
-        var rootBlocks = layoutCache.rootBlocks();
-        if (rootBlocks.isEmpty()) return null;
-        double docY = ly - paddingBlock + verticalScroll.offset();
-        int idx = Math.clamp(layoutCache.extentIndex().indexAt(Math.max(0d, docY)), 0, rootBlocks.size() - 1);
-        var root = rootBlocks.get(idx);
-        if (root instanceof LaidOutBlock.LaidOutTable table) {
-            float relX = lx - columnOriginX;
-            float relY = (float) docY - (float) layoutCache.extentIndex().top(idx);
-            for (var cell : table.cells()) {
-                if (cell.rect().contains(relX, relY)) {
-                    return new TableCellHit(table.blockPath(), cell.row(), cell.col());
-                }
-            }
-        }
-        return null;
-    }
-
     /// Toggles a task list item's checkbox when clicked directly on its marker box.
     private boolean tryToggleTaskCheckbox(float lx, float ly) {
         if (isReadOnly()) return false;
-        var rootBlocks = layoutCache.rootBlocks();
-        if (rootBlocks.isEmpty()) return false;
-        double docY = ly - paddingBlock + verticalScroll.offset();
-        int idx = Math.clamp(layoutCache.extentIndex().indexAt(Math.max(0d, docY)), 0, rootBlocks.size() - 1);
-        if (rootBlocks.get(idx) instanceof LaidOutBlock.LaidOutText text
-                && text.marker() != null && text.marker().kind() == DocumentBlock.ListKind.TASK) {
-            float bx = lx - columnOriginX;
-            float by = (float) docY - (float) layoutCache.extentIndex().top(idx);
-            if (text.marker().checkboxRect().outset(3f, 3f).contains(bx, by)) {
-                controller.session().apply(tx -> tx.toggleTaskChecked(text.blockPath()));
-                return true;
-            }
-        }
-        return false;
+        @Nullable var task = hits.hitTaskCheckbox(lx, ly);
+        if (task == null) return false;
+        controller.session().apply(tx -> tx.toggleTaskChecked(task.blockPath()));
+        return true;
     }
 
     /// Invokes {@link #onLinkClick} when Ctrl/Cmd-clicking inside a hyperlink span.
     private boolean tryInvokeLink(float lx, float ly) {
         if (onLinkClick == null) return false;
-        var hit = hitTestDocument(lx, ly);
-        if (hit == null) return false;
-        @Nullable var located = layoutCache.locate(hit.blockPath());
-        if (located != null && located.block() instanceof LaidOutBlock.LaidOutText text) {
-            for (var link : text.links()) {
-                if (hit.inlineOffset() >= link.startUTF16() && hit.inlineOffset() <= link.endUTF16()) {
-                    onLinkClick.accept(link.href());
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /// Selects the word surrounding {@code pos}.
-    private void selectWordAt(DocumentPosition pos) {
-        var doc = controller.document().peek();
-        String text = RichDocument.blockPlainText(doc.blockAt(pos.blockPath()));
-        int start = DocumentTransaction.previousWordBoundary(text, pos.inlineOffset());
-        int end = DocumentTransaction.nextWordBoundary(text, pos.inlineOffset());
-        controller.session().setSelection(DocumentSelection.range(
-                new DocumentPosition(pos.blockPath(), start),
-                new DocumentPosition(pos.blockPath(), end)));
-    }
-
-    /// Selects the entire leaf block addressed by {@code path}.
-    private void selectBlockAt(int[] path) {
-        int len = controller.document().peek().blockInlineLength(path);
-        controller.session().setSelection(DocumentSelection.range(
-                new DocumentPosition(path, 0),
-                new DocumentPosition(path, len)));
+        @Nullable var href = hits.linkAt(lx, ly);
+        if (href == null) return false;
+        onLinkClick.accept(href);
+        return true;
     }
 
     /// Dispatches formatting, clipboard, find, and undo/redo shortcuts.
@@ -1278,256 +940,19 @@ public final class RichDocumentEditorWidget
         return true;
     }
 
-    /// Moves caret horizontally by grapheme or word, crossing block boundaries naturally.
-    void moveHorizontal(boolean forward, boolean word, boolean extend) {
-        preferredInlineX = Float.NaN;
-        var session = controller.session();
-        var doc = session.document().peek();
-        var sel = session.selection().peek().clampTo(doc);
-        var focus = sel.focus();
-        int[] path = focus.blockPath();
-        String text = RichDocument.blockPlainText(doc.blockAt(path));
-        int nextOffset;
-        if (forward) {
-            if (focus.inlineOffset() < text.length()) {
-                nextOffset = word ? DocumentTransaction.nextWordBoundary(text, focus.inlineOffset())
-                        : GraphemeBreaker.nextBoundary(text, focus.inlineOffset());
-                setCaret(new DocumentPosition(path, nextOffset), extend);
-            } else {
-                var paths = doc.linearEditablePaths();
-                int idx = doc.editablePathIndex(path);
-                if (idx >= 0 && idx + 1 < paths.size()) {
-                    setCaret(new DocumentPosition(paths.get(idx + 1), 0), extend);
-                }
-            }
-        } else {
-            if (focus.inlineOffset() > 0) {
-                nextOffset = word ? DocumentTransaction.previousWordBoundary(text, focus.inlineOffset())
-                        : GraphemeBreaker.previousBoundary(text, focus.inlineOffset());
-                setCaret(new DocumentPosition(path, nextOffset), extend);
-            } else {
-                var paths = doc.linearEditablePaths();
-                int idx = doc.editablePathIndex(path);
-                if (idx > 0) {
-                    int[] prevPath = paths.get(idx - 1);
-                    setCaret(new DocumentPosition(prevPath, doc.blockInlineLength(prevPath)), extend);
-                }
-            }
-        }
-        scrollToSelection();
-    }
-
-    /// Finds the previous or next editable line/position across page fragments preserving {@code targetX}.
-    private @Nullable DocumentPosition findAdjacentPaginatedPosition(
-            DocumentPosition current, boolean down, float targetX, PaginatedDocument paged
-    ) {
-        var setup = paged.setup();
-        float zoom = controller.zoom().peek();
-        float gap = PAGE_GAP * zoom;
-        float pageW = setup.pageWidthPx() * zoom;
-        float pageX = Math.max(gap, (viewportSize.width() - pageW) * 0.5f);
-        float px = (targetX - pageX) / zoom;
-
-        var doc = controller.document().peek();
-        var paths = doc.linearEditablePaths();
-        int idx = doc.editablePathIndex(current.blockPath());
-        int targetIdx = down ? idx + 1 : idx - 1;
-        if (targetIdx < 0 || targetIdx >= paths.size()) return null;
-        int[] targetPath = paths.get(targetIdx);
-        for (int p = 0; p < paged.pageCount(); p++) {
-            var frags = paged.pages().get(p).bodyFragments();
-            int start = down ? 0 : frags.size() - 1;
-            int step = down ? 1 : -1;
-            for (int i = start; i >= 0 && i < frags.size(); i += step) {
-                var frag = frags.get(i);
-                if (frag instanceof PageFragment.TextFragment tf
-                        && Arrays.equals(tf.source().blockPath(), targetPath)) {
-                    var layout = tf.source().layout();
-                    var line = down ? layout.lines().get(tf.firstLine()) : layout.lines().get(tf.endLine() - 1);
-                    float localX = px - (frag.bounds().x() + tf.source().contentX());
-                    var hit = layout.hitTest(localX, line.bounds().centerY());
-                    return new DocumentPosition(targetPath, hit.utf16Offset());
-                }
-            }
-        }
-        return new DocumentPosition(targetPath, down ? 0 : doc.blockInlineLength(targetPath));
-    }
-
-    /// Moves caret vertically across lines, blocks, and page boundaries preserving {@link #preferredInlineX}.
-    void moveVertical(boolean down, boolean extend) {
-        var doc = controller.document().peek();
-        var sel = controller.selection().peek().clampTo(doc);
-        var focus = sel.focus();
-        var caretLocal = computeCaretLocalRect();
-        float targetX = Float.isNaN(preferredInlineX) ? caretLocal.x() : preferredInlineX;
-        preferredInlineX = targetX;
-
-        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
-            float probeY = down ? caretLocal.maxY() + 6f : caretLocal.y() - 6f;
-            var hit = hitTestPaginated(targetX, probeY, paginatedDoc);
-            if (hit != null && !hit.equals(focus)) {
-                setCaret(hit, extend);
-                scrollToSelection();
-                return;
-            }
-            // Cross page boundaries cleanly even across large blank margins or sparse pages.
-            var adjacent = findAdjacentPaginatedPosition(focus, down, targetX, paginatedDoc);
-            if (adjacent != null) {
-                setCaret(adjacent, extend);
-                scrollToSelection();
-            }
-            return;
-        }
-
-        @Nullable var located = layoutCache.locate(focus.blockPath());
-        if (located == null) return;
-
-        if (located.block() instanceof LaidOutBlock.LaidOutText text) {
-            var layout = text.layout();
-            var lines = layout.lines();
-            int curLine = layout.caretFor(new TextPosition(Math.clamp(focus.inlineOffset(), 0,
-                    lines.getLast().endUTF16()), CaretAffinity.DOWNSTREAM)).lineIndex();
-            int nextLine = down ? curLine + 1 : curLine - 1;
-            if (nextLine >= 0 && nextLine < lines.size()) {
-                float localX = targetX - columnOriginX - located.originX() - text.contentX();
-                var hit = layout.hitTest(localX, lines.get(nextLine).bounds().centerY());
-                setCaret(new DocumentPosition(focus.blockPath(), hit.utf16Offset()), extend);
-                scrollToSelection();
-                return;
-            }
-        }
-        // Step across block boundary preserving preferredInlineX.
-        var paths = doc.linearEditablePaths();
-        int idx = doc.editablePathIndex(focus.blockPath());
-        int targetIdx = down ? idx + 1 : idx - 1;
-        if (targetIdx >= 0 && targetIdx < paths.size()) {
-            int[] nextPath = paths.get(targetIdx);
-            @Nullable var nextLoc = layoutCache.locate(nextPath);
-            if (nextLoc != null && nextLoc.block() instanceof LaidOutBlock.LaidOutText nt) {
-                var line = down ? nt.layout().lines().getFirst() : nt.layout().lines().getLast();
-                float localX = targetX - columnOriginX - nextLoc.originX() - nt.contentX();
-                var hit = nt.layout().hitTest(localX, line.bounds().centerY());
-                setCaret(new DocumentPosition(nextPath, hit.utf16Offset()), extend);
-            } else {
-                setCaret(new DocumentPosition(nextPath, down ? 0 : doc.blockInlineLength(nextPath)), extend);
-            }
-        }
-        scrollToSelection();
-    }
-
-    /// Moves caret to start or end of the owning block.
-    void moveBlockEdge(boolean end, boolean extend) {
-        preferredInlineX = Float.NaN;
-        var doc = controller.document().peek();
-        var path = controller.selection().peek().focus().blockPath();
-        setCaret(new DocumentPosition(path, end ? doc.blockInlineLength(path) : 0), extend);
-        scrollToSelection();
-    }
-
-    /// Moves caret to document start or end.
-    void moveDocumentEdge(boolean end, boolean extend) {
-        preferredInlineX = Float.NaN;
-        var doc = controller.document().peek();
-        var paths = doc.linearEditablePaths();
-        if (paths.isEmpty()) return;
-        int[] target = end ? paths.getLast() : paths.getFirst();
-        setCaret(new DocumentPosition(target, end ? doc.blockInlineLength(target) : 0), extend);
-        scrollToSelection();
-    }
-
-    /// Moves caret by one approximate viewport height.
-    void movePage(boolean down, boolean extend) {
-        float step = Math.max(120f, viewportSize.height() > 0f ? viewportSize.height() - 48f : DEFAULT_PAGE_STEP);
-        var caret = computeCaretLocalRect();
-        float x = Float.isNaN(preferredInlineX) ? caret.x() : preferredInlineX;
-        float targetY = caret.centerY() + (down ? step : -step);
-        verticalScroll.scrollBy(down ? step : -step);
-        var hit = hitTestDocument(x, targetY);
-        if (hit != null) setCaret(hit, extend);
-    }
-
-    /// Updates caret or selection range cleanly.
-    private void setCaret(DocumentPosition next, boolean extend) {
-        var session = controller.session();
-        if (extend) {
-            var anchor = session.selection().peek().anchor();
-            session.setSelection(DocumentSelection.range(anchor, next));
-        } else {
-            session.setSelection(DocumentSelection.collapsed(next));
-        }
-    }
-
     /// Handles Enter / Shift+Enter.
     void handleEnter(boolean softBreak) {
         if (isReadOnly()) return;
-        preferredInlineX = Float.NaN;
+        navigator.resetPreferredInline();
         if (softBreak) controller.session().insertSoftBreak();
         else controller.session().splitBlock();
         scrollToSelection();
     }
 
-    /// Handles Tab / Shift+Tab for table cell stepping (auto-appending row at table end), list indentation, or literal tab.
-    void handleTab(boolean shift) {
-        if (isReadOnly()) return;
-        var session = controller.session();
-        var doc = session.document().peek();
-        var path = session.selection().peek().focus().blockPath();
-        // Table cell navigation.
-        if (path.length >= 4) {
-            int[] tablePath = Arrays.copyOf(path, path.length - 3);
-            if (isTableAt(doc, tablePath)) {
-                var table = (DocumentBlock.TableBlock) doc.blockAt(tablePath);
-                int r = path[tablePath.length];
-                int c = path[tablePath.length + 1];
-                if (!shift) {
-                    if (c + 1 < table.rows().get(r).cells().size()) {
-                        session.setSelection(DocumentSelection.collapsed(
-                                new DocumentPosition(RichDocument.append(tablePath, r, c + 1, 0), 0)));
-                    } else if (r + 1 < table.rows().size()) {
-                        session.setSelection(DocumentSelection.collapsed(
-                                new DocumentPosition(RichDocument.append(tablePath, r + 1, 0, 0), 0)));
-                    } else {
-                        // Append a new row when tabbing past the final table cell.
-                        session.apply(tx -> tx.insertRow(false));
-                    }
-                } else {
-                    if (c > 0) {
-                        session.setSelection(DocumentSelection.collapsed(
-                                new DocumentPosition(RichDocument.append(tablePath, r, c - 1, 0), 0)));
-                    } else if (r > 0) {
-                        int prevCols = table.rows().get(r - 1).cells().size();
-                        session.setSelection(DocumentSelection.collapsed(
-                                new DocumentPosition(RichDocument.append(tablePath, r - 1, prevCols - 1, 0), 0)));
-                    }
-                }
-                scrollToSelection();
-                return;
-            }
-        }
-        // List indentation.
-        if (doc.blockAt(path) instanceof DocumentBlock.ListItemBlock) {
-            session.apply(shift ? DocumentTransaction::outdentList : DocumentTransaction::indentList);
-            return;
-        }
-        if (!shift) {
-            session.insertText("\t");
-        }
-    }
-
-    /// Checks whether {@code path} addresses a {@link DocumentBlock.TableBlock}.
-    private static boolean isTableAt(RichDocument doc, int[] path) {
-        if (path.length == 0) return false;
-        try {
-            return doc.blockAt(path) instanceof DocumentBlock.TableBlock;
-        } catch (IndexOutOfBoundsException | IllegalArgumentException _) {
-            return false;
-        }
-    }
-
     /// Handles Backspace/Delete with requested granularity.
     void handleDelete(boolean forward, EditGranularity granularity) {
         if (isReadOnly()) return;
-        preferredInlineX = Float.NaN;
+        navigator.resetPreferredInline();
         if (forward) controller.session().deleteForward(granularity);
         else controller.session().deleteBackward(granularity);
         scrollToSelection();

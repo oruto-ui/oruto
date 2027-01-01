@@ -54,38 +54,38 @@ final class RichDocumentEditorKeymaps {
             bindShortcut(b, key, primaryShift, true);
         }
 
-        bindNav(b, PhysicalKey.LEFT, none, w -> w.moveHorizontal(false, false, false));
-        bindNav(b, PhysicalKey.LEFT, shift, w -> w.moveHorizontal(false, false, true));
-        bindNav(b, PhysicalKey.RIGHT, none, w -> w.moveHorizontal(true, false, false));
-        bindNav(b, PhysicalKey.RIGHT, shift, w -> w.moveHorizontal(true, false, true));
-        bindNav(b, PhysicalKey.LEFT, primary, w -> w.moveHorizontal(false, true, false));
-        bindNav(b, PhysicalKey.LEFT, primaryShift, w -> w.moveHorizontal(false, true, true));
-        bindNav(b, PhysicalKey.RIGHT, primary, w -> w.moveHorizontal(true, true, false));
-        bindNav(b, PhysicalKey.RIGHT, primaryShift, w -> w.moveHorizontal(true, true, true));
+        bindNav(b, PhysicalKey.LEFT, none, w -> w.navigator.moveHorizontal(false, false, false));
+        bindNav(b, PhysicalKey.LEFT, shift, w -> w.navigator.moveHorizontal(false, false, true));
+        bindNav(b, PhysicalKey.RIGHT, none, w -> w.navigator.moveHorizontal(true, false, false));
+        bindNav(b, PhysicalKey.RIGHT, shift, w -> w.navigator.moveHorizontal(true, false, true));
+        bindNav(b, PhysicalKey.LEFT, primary, w -> w.navigator.moveHorizontal(false, true, false));
+        bindNav(b, PhysicalKey.LEFT, primaryShift, w -> w.navigator.moveHorizontal(false, true, true));
+        bindNav(b, PhysicalKey.RIGHT, primary, w -> w.navigator.moveHorizontal(true, true, false));
+        bindNav(b, PhysicalKey.RIGHT, primaryShift, w -> w.navigator.moveHorizontal(true, true, true));
 
-        bindNav(b, PhysicalKey.UP, none, w -> w.moveVertical(false, false));
-        bindNav(b, PhysicalKey.UP, shift, w -> w.moveVertical(false, true));
-        bindNav(b, PhysicalKey.DOWN, none, w -> w.moveVertical(true, false));
-        bindNav(b, PhysicalKey.DOWN, shift, w -> w.moveVertical(true, true));
+        bindNav(b, PhysicalKey.UP, none, w -> w.navigator.moveVertical(false, false));
+        bindNav(b, PhysicalKey.UP, shift, w -> w.navigator.moveVertical(false, true));
+        bindNav(b, PhysicalKey.DOWN, none, w -> w.navigator.moveVertical(true, false));
+        bindNav(b, PhysicalKey.DOWN, shift, w -> w.navigator.moveVertical(true, true));
 
-        bindNav(b, PhysicalKey.HOME, none, w -> w.moveBlockEdge(false, false));
-        bindNav(b, PhysicalKey.HOME, shift, w -> w.moveBlockEdge(false, true));
-        bindNav(b, PhysicalKey.END, none, w -> w.moveBlockEdge(true, false));
-        bindNav(b, PhysicalKey.END, shift, w -> w.moveBlockEdge(true, true));
-        bindNav(b, PhysicalKey.HOME, primary, w -> w.moveDocumentEdge(false, false));
-        bindNav(b, PhysicalKey.HOME, primaryShift, w -> w.moveDocumentEdge(false, true));
-        bindNav(b, PhysicalKey.END, primary, w -> w.moveDocumentEdge(true, false));
-        bindNav(b, PhysicalKey.END, primaryShift, w -> w.moveDocumentEdge(true, true));
+        bindNav(b, PhysicalKey.HOME, none, w -> w.navigator.moveBlockEdge(false, false));
+        bindNav(b, PhysicalKey.HOME, shift, w -> w.navigator.moveBlockEdge(false, true));
+        bindNav(b, PhysicalKey.END, none, w -> w.navigator.moveBlockEdge(true, false));
+        bindNav(b, PhysicalKey.END, shift, w -> w.navigator.moveBlockEdge(true, true));
+        bindNav(b, PhysicalKey.HOME, primary, w -> w.navigator.moveDocumentEdge(false, false));
+        bindNav(b, PhysicalKey.HOME, primaryShift, w -> w.navigator.moveDocumentEdge(false, true));
+        bindNav(b, PhysicalKey.END, primary, w -> w.navigator.moveDocumentEdge(true, false));
+        bindNav(b, PhysicalKey.END, primaryShift, w -> w.navigator.moveDocumentEdge(true, true));
 
-        bindNav(b, PhysicalKey.PAGE_UP, none, w -> w.movePage(false, false));
-        bindNav(b, PhysicalKey.PAGE_UP, shift, w -> w.movePage(false, true));
-        bindNav(b, PhysicalKey.PAGE_DOWN, none, w -> w.movePage(true, false));
-        bindNav(b, PhysicalKey.PAGE_DOWN, shift, w -> w.movePage(true, true));
+        bindNav(b, PhysicalKey.PAGE_UP, none, w -> w.navigator.movePage(false, false));
+        bindNav(b, PhysicalKey.PAGE_UP, shift, w -> w.navigator.movePage(false, true));
+        bindNav(b, PhysicalKey.PAGE_DOWN, none, w -> w.navigator.movePage(true, false));
+        bindNav(b, PhysicalKey.PAGE_DOWN, shift, w -> w.navigator.movePage(true, true));
 
         bindNav(b, PhysicalKey.ENTER, none, w -> w.handleEnter(false));
         bindNav(b, PhysicalKey.ENTER, shift, w -> w.handleEnter(true));
-        bindNav(b, PhysicalKey.TAB, none, w -> w.handleTab(false));
-        bindNav(b, PhysicalKey.TAB, shift, w -> w.handleTab(true));
+        bindNav(b, PhysicalKey.TAB, none, w -> w.navigator.handleTab(false));
+        bindNav(b, PhysicalKey.TAB, shift, w -> w.navigator.handleTab(true));
 
         bindNav(b, PhysicalKey.BACKSPACE, none, w -> w.handleDelete(false, EditGranularity.GRAPHEME));
         bindNav(b, PhysicalKey.BACKSPACE, primary, w -> w.handleDelete(false, EditGranularity.WORD));
