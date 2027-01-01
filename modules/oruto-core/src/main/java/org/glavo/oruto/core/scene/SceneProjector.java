@@ -26,10 +26,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.widgets.TextMarqueeConfig;
-import org.glavo.oruto.core.widgets.TextMarqueeMode;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.LayerSpec;
@@ -61,6 +58,39 @@ import static org.glavo.oruto.core.style.StyleKey.*;
 /// crosses the render-thread boundary. Cached fragments expire with their widget mounts.
 @NotNullByDefault
 public final class SceneProjector {
+    /// Decoration around a widget's regular content.
+    private static final int ROLE_BACKGROUND = 1, ROLE_FOREGROUND = 2;
+    /// Overlay drawing and its clipping boundary.
+    private static final int ROLE_OVERLAY = 3, ROLE_OVERLAY_CLIP = 4;
+    /// Widget transform, followed by its opacity and clip roles.
+    private static final int ROLE_WIDGET_TRANSFORM = 5;
+    /// Animated style bindings.
+    private static final int ROLE_STYLE_OPACITY = 8, ROLE_STYLE_TRANSFORM = 9;
+    /// Isolated skin drawing and its transform, followed by opacity and clip roles.
+    private static final int ROLE_SUBLAYER_DRAWING = 10, ROLE_SUBLAYER_TRANSFORM = 11;
+    /// Container for isolated skin drawings.
+    private static final int ROLE_SUBLAYER_GROUP = 14;
+    /// Animated layout changes.
+    private static final int ROLE_FLIP_TRANSFORM = 15, ROLE_FLIP_CLIP = 16;
+    /// Arrival and companion opacity layers.
+    private static final int ROLE_ARRIVAL_OPACITY = 17, ROLE_COMPANION_OPACITY = 18;
+    /// Shared arrival geometry.
+    private static final int ROLE_ARRIVAL_CLIP = 19, ROLE_ARRIVAL_TRANSFORM = 20;
+    /// Arrival removed from its original stacking context.
+    private static final int ROLE_ARRIVAL_PLACEHOLDER = 21;
+    /// Arrival and its companion in shared coordinates.
+    private static final int ROLE_ARRIVAL_GROUP = 23;
+    /// Elevated descendants grouped at the root.
+    private static final int ROLE_ROOT_ELEVATION = 24;
+    /// Elevated viewport and its contents.
+    private static final int ROLE_ELEVATED_VIEWPORT = 25, ROLE_ELEVATED_CONTENT = 26;
+    /// Combined local and elevated branches.
+    private static final int ROLE_ELEVATED_GROUP = 27;
+    /// Static raster cache.
+    private static final int ROLE_RASTER_CACHE = 28;
+    /// Scrolling text, viewport clip and glyph drawing.
+    private static final int ROLE_MARQUEE_TRANSFORM = 29, ROLE_MARQUEE_CLIP = 30, ROLE_MARQUEE_TEXT = 31;
+
     /// Overlay fragment extracted from its document parent to flush at the nearest stacking boundary.
     @NotNullByDefault
     private record Elevated(int rank, SceneNode node) {}
@@ -357,32 +387,15 @@ public final class SceneProjector {
         DisplayList foregroundTape = DisplayList.EMPTY;
         @Nullable MotionTransformTrack activeMarqueeTrack = null;
         if (marqueeActive && marqueeLayout != null) {
-            var tw = (TextWidget) widget;
-            var cfg = tw.marqueeConfig();
-            boolean vertical = marqueeLayout.writingMode().isVertical();
-            boolean rtl = !vertical && tw.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            float dirX = vertical ? 0f : (rtl ? 1f : -1f);
-            float dirY = vertical ? -1f : 0f;
-            float naturalInline = tw.marqueeNaturalInline();
-            float viewportInline = tw.marqueeViewportInline();
-            float baseX = rtl ? -(naturalInline - viewportInline) : 0f;
-            float secondOffsetX = cfg.mode() == TextMarqueeMode.CIRCULAR
-                    ? -dirX * (naturalInline + cfg.circularGapDp()) : 0f;
-            float secondOffsetY = cfg.mode() == TextMarqueeMode.CIRCULAR
-                    ? -dirY * (naturalInline + cfg.circularGapDp()) : 0f;
-            paint = SceneNodePainters.marqueeText(marqueeLayout, tw.presented(FOREGROUND),
-                    baseX, secondOffsetX, secondOffsetY);
+            boolean reuseTrack = prior != null && prior.marqueeActive()
+                    && prior.marqueeLayout() == marqueeLayout && prior.bounds().equals(bounds);
+            var marquee = SceneMarqueeProjector.project((TextWidget) widget, marqueeLayout,
+                    reuseTrack ? prior.marqueeTrack() : null, nowNanos);
+            paint = marquee.paint();
+            activeMarqueeTrack = marquee.track();
             boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
             tape = !repaint && prior != null && prior.marqueeActive() && paint.equals(prior.paint())
                     ? prior.tape() : recordList(paint);
-            boolean reuseTrack = prior != null && prior.marqueeActive()
-                    && prior.marqueeLayout() == marqueeLayout
-                    && prior.bounds().equals(bounds)
-                    && prior.marqueeTrack() != null;
-            activeMarqueeTrack = reuseTrack
-                    ? prior.marqueeTrack()
-                    : buildMarqueeTrack(tw.marqueeSlotId(), cfg, dirX, dirY,
-                            naturalInline, viewportInline, nowNanos);
         } else if (paint != null) {
             boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0
                     || widget instanceof Control<?, ?> && widget.subtreePaintDirty();
@@ -410,10 +423,10 @@ public final class SceneProjector {
         if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
             if (activeMarqueeTrack != null) {
                 tracks.add(activeMarqueeTrack);
-                var textNode = new DisplayListNode(taggedId(id, 31), new Point(bounds.x(), bounds.y()), tape);
-                var moved = new TransformNode(taggedId(id, 29), Affine.IDENTITY, textNode,
+                var textNode = new DisplayListNode(taggedId(id, ROLE_MARQUEE_TEXT), new Point(bounds.x(), bounds.y()), tape);
+                var moved = new TransformNode(taggedId(id, ROLE_MARQUEE_TRANSFORM), Affine.IDENTITY, textNode,
                         activeMarqueeTrack.slotId());
-                result = new ClipNode(taggedId(id, 30), new RectClip(bounds), moved);
+                result = new ClipNode(taggedId(id, ROLE_MARQUEE_CLIP), new RectClip(bounds), moved);
             } else {
                 result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
             }
@@ -439,10 +452,10 @@ public final class SceneProjector {
             } else {
                 var parts = new ArrayList<SceneNode>(3);
                 // Decoration is outside the content clip so the outer shadow remains visible.
-                if (!tape.isEmpty()) parts.add(new DisplayListNode(taggedId(id, 1), new Point(bounds.x(), bounds.y()), tape));
+                if (!tape.isEmpty()) parts.add(new DisplayListNode(taggedId(id, ROLE_BACKGROUND), new Point(bounds.x(), bounds.y()), tape));
                 parts.add(content);
                 if (!foregroundTape.isEmpty()) {
-                    parts.add(new DisplayListNode(taggedId(id, 2),
+                    parts.add(new DisplayListNode(taggedId(id, ROLE_FOREGROUND),
                             new Point(bounds.x(), bounds.y()), foregroundTape));
                 }
                 result = new GroupNode(id, parts);
@@ -454,8 +467,8 @@ public final class SceneProjector {
             var overlay = recordList(canvas -> painter.paintOverlay(canvas, area));
             if (!overlay.isEmpty()) {
                 hasOverlayOutput = true;
-                long overlayNodeId = taggedId(id, 3);
-                long clipNodeId = taggedId(id, 4);
+                long overlayNodeId = taggedId(id, ROLE_OVERLAY);
+                long clipNodeId = taggedId(id, ROLE_OVERLAY_CLIP);
                 var node = new DisplayListNode(overlayNodeId, new Point(bounds.x(), bounds.y()), overlay);
                 result = new GroupNode(id, List.of(result, new ClipNode(clipNodeId, new RectClip(bounds), node)));
             }
@@ -476,13 +489,13 @@ public final class SceneProjector {
                     }
                     var drawing = subDrawing(control, layer, prior, bounds, scale);
                     next.add(drawing);
-                    var node = new DisplayListNode(taggedId(drawing.node(), 10),
+                    var node = new DisplayListNode(taggedId(drawing.node(), ROLE_SUBLAYER_DRAWING),
                             new Point(bounds.x(), bounds.y()), drawing.tape());
                     var geometry = ProjectedComposition.resolve(bounds, layer.binding(), null, reduced);
-                    parts.add(decorate(drawing.node(), 11, node, layer.binding(), geometry, reduced));
+                    parts.add(decorate(drawing.node(), ROLE_SUBLAYER_TRANSFORM, node, layer.binding(), geometry, reduced));
                 }
                 drawings = List.copyOf(next);
-                result = new GroupNode(taggedId(id, 14), parts);
+                result = new GroupNode(taggedId(id, ROLE_SUBLAYER_GROUP), parts);
             }
         }
 
@@ -526,19 +539,19 @@ public final class SceneProjector {
                         merged.addAll(elevatedNodes);
                         result = new ScrollNode(id, bounds, sx, sy, new GroupNode(id, merged));
                     } else {
-                        var elevatedScroll = new ScrollNode(taggedId(id, 25), bounds, sx, sy,
-                                new GroupNode(taggedId(id, 26), elevatedNodes));
-                        result = new GroupNode(taggedId(id, 27), List.of(result, elevatedScroll));
+                        var elevatedScroll = new ScrollNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), bounds, sx, sy,
+                                new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
+                        result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedScroll));
                     }
                 } else if (widget instanceof BoxWidget box && box.clipContent()) {
-                    var elevatedClip = new ClipNode(taggedId(id, 25), PaintOrder.contentClip(box, bounds, scale),
-                            new GroupNode(taggedId(id, 26), elevatedNodes));
-                    result = new GroupNode(taggedId(id, 27), List.of(result, elevatedClip));
+                    var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), PaintOrder.contentClip(box, bounds, scale),
+                            new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
+                    result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
                 } else {
                     var combined = new ArrayList<SceneNode>(1 + elevatedNodes.size());
                     combined.add(result);
                     combined.addAll(elevatedNodes);
-                    result = new GroupNode(taggedId(id, parentElevated == null ? 24 : 27), combined);
+                    result = new GroupNode(taggedId(id, parentElevated == null ? ROLE_ROOT_ELEVATION : ROLE_ELEVATED_GROUP), combined);
                 }
             } else {
                 propagatedElevated = List.copyOf(childElevated);
@@ -548,27 +561,27 @@ public final class SceneProjector {
         if (activeOpacity) {
             long slot = widget.styleOpacitySlot();
             tracks.add(new MotionOpacityTrack(slot, Objects.requireNonNull(opacity)));
-            result = new LayerNode(taggedId(id, 8), LayerSpec.opacity(1).withCachePolicy(cachePolicy), result, slot);
+            result = new LayerNode(taggedId(id, ROLE_STYLE_OPACITY), LayerSpec.opacity(1).withCachePolicy(cachePolicy), result, slot);
         } else if (alpha != 1f) {
             result = new LayerNode(id, LayerSpec.opacity(alpha).withCachePolicy(cachePolicy), result);
         } else if (hasRasterCache) {
-            result = new LayerNode(taggedId(id, 28), LayerSpec.staticCache(), result);
+            result = new LayerNode(taggedId(id, ROLE_RASTER_CACHE), LayerSpec.staticCache(), result);
         }
         if (projected != null && projected.style() != null) {
             var matrix = projected.style();
-            result = new TransformNode(taggedId(id, 9), matrix.matrix(), result, matrix.slot());
+            result = new TransformNode(taggedId(id, ROLE_STYLE_TRANSFORM), matrix.matrix(), result, matrix.slot());
             if (matrix.slot() != 0) tracks.add(Objects.requireNonNull(style));
         }
-        if (binding != null) result = decorate(id, 5, result, binding, projected, reduced);
+        if (binding != null) result = decorate(id, ROLE_WIDGET_TRANSFORM, result, binding, projected, reduced);
         if (flip != null && (flip.transform() != null || flip.clip() != null)) {
             // The aperture travels with the moving box, outside user and style decorators.
             if (flip.clip() != null) {
                 tracks.add(flip.clip());
-                result = new ClipNode(taggedId(id, 16), new RectClip(bounds), result, flip.clipSlot());
+                result = new ClipNode(taggedId(id, ROLE_FLIP_CLIP), new RectClip(bounds), result, flip.clipSlot());
             }
             if (flip.transform() != null) {
                 tracks.add(flip.transform());
-                result = new TransformNode(taggedId(id, 15), Affine.IDENTITY, result, flip.transformSlot());
+                result = new TransformNode(taggedId(id, ROLE_FLIP_TRANSFORM), Affine.IDENTITY, result, flip.transformSlot());
             }
             projected = ProjectedComposition.withLayout(projected, flip);
         }
@@ -586,7 +599,7 @@ public final class SceneProjector {
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
                 tracks.snapshotFrom(start), drawings, flip, arrival, transitioning != before,
                 extractRank, propagatedElevated, marqueeActive, marqueeLayout, activeMarqueeTrack)));
-        if (arrival != null && arrival.elevated()) return new GroupNode(taggedId(id, 21), List.of());
+        if (arrival != null && arrival.elevated()) return new GroupNode(taggedId(id, ROLE_ARRIVAL_PLACEHOLDER), List.of());
         if (extractRank > 0 && parentElevated != null) {
             parentElevated.add(new Elevated(extractRank, result));
             return EXTRACTED_PLACEHOLDER;
@@ -602,21 +615,21 @@ public final class SceneProjector {
         var binding = arrival.binding();
         if (binding.opacityTrack() != null) {
             tracks.add(binding.opacityTrack());
-            result = new LayerNode(taggedId(id, 17), LayerSpec.opacity(1), result, binding.opacityTrack().slotId());
+            result = new LayerNode(taggedId(id, ROLE_ARRIVAL_OPACITY), LayerSpec.opacity(1), result, binding.opacityTrack().slotId());
         }
         if (arrival.companion() != null) {
             var fade = Objects.requireNonNull(arrival.fadeOut());
             tracks.add(fade);
-            var source = new LayerNode(taggedId(id, 18), LayerSpec.opacity(1), arrival.companion(), fade.slotId());
-            result = new GroupNode(taggedId(id, 23), List.of(result, source));
+            var source = new LayerNode(taggedId(id, ROLE_COMPANION_OPACITY), LayerSpec.opacity(1), arrival.companion(), fade.slotId());
+            result = new GroupNode(taggedId(id, ROLE_ARRIVAL_GROUP), List.of(result, source));
         }
         if (binding.clipTrack() != null) {
             tracks.add(binding.clipTrack());
-            result = new ClipNode(taggedId(id, 19), new RectClip(bounds), result, binding.clipTrack().slotId());
+            result = new ClipNode(taggedId(id, ROLE_ARRIVAL_CLIP), new RectClip(bounds), result, binding.clipTrack().slotId());
         }
         if (binding.transformTrack() != null) {
             tracks.add(binding.transformTrack());
-            result = new TransformNode(taggedId(id, 20), Affine.IDENTITY, result, binding.transformTrack().slotId());
+            result = new TransformNode(taggedId(id, ROLE_ARRIVAL_TRANSFORM), Affine.IDENTITY, result, binding.transformTrack().slotId());
         }
         return result;
     }
@@ -666,59 +679,6 @@ public final class SceneProjector {
     /// Freezes repeating effects at their origin and resolves finite transitions immediately.
     private static EvaluatedPose endpoint(CompositionTrack track) {
         return EvaluatedPose.sampleEndpoints(new CompositionTrackTable.Builder().add(track).build());
-    }
-
-    /// Synthesizes a zero-commit {@link MotionTransformTrack} using {@link ScalarMotion.Keyframes}.
-    private static MotionTransformTrack buildMarqueeTrack(long slotId, TextMarqueeConfig config,
-                                                          float dirX, float dirY,
-                                                          float naturalInline, float viewportInline,
-                                                          long nowNanos) {
-        double dwellSec = config.dwellDuration().toNanos() * 1e-9;
-        var linear = new CompositionCurve.Linear();
-        ScalarMotion motion;
-        if (config.mode() == TextMarqueeMode.PING_PONG) {
-            float distance = Math.max(0f, naturalInline - viewportInline);
-            float target = (dirX != 0f ? dirX : dirY) * distance;
-            double scrollSec = distance / config.speedDpPerSecond();
-            double halfSec = Math.max(1e-6, dwellSec + scrollSec + dwellSec);
-            long durationNanos = Math.max(1L, Math.round(halfSec * 1e9));
-            List<ScalarMotion.Keyframe> stops;
-            if (dwellSec > 0.0) {
-                float dwellFrac = (float) Math.clamp(dwellSec / halfSec, 1e-4, 0.499);
-                stops = List.of(
-                        new ScalarMotion.Keyframe(0f, 0f, linear),
-                        new ScalarMotion.Keyframe(dwellFrac, 0f, linear),
-                        new ScalarMotion.Keyframe(1f - dwellFrac, target, linear),
-                        new ScalarMotion.Keyframe(1f, target, linear));
-            } else {
-                stops = List.of(
-                        new ScalarMotion.Keyframe(0f, 0f, linear),
-                        new ScalarMotion.Keyframe(1f, target, linear));
-            }
-            motion = new ScalarMotion.Keyframes(stops, nowNanos, durationNanos, CompositionRepeat.PING_PONG);
-        } else {
-            float cycleDistance = naturalInline + config.circularGapDp();
-            float target = (dirX != 0f ? dirX : dirY) * cycleDistance;
-            double scrollSec = cycleDistance / config.speedDpPerSecond();
-            double totalSec = Math.max(1e-6, dwellSec + scrollSec);
-            long durationNanos = Math.max(1L, Math.round(totalSec * 1e9));
-            List<ScalarMotion.Keyframe> stops;
-            if (dwellSec > 0.0) {
-                float dwellFrac = (float) Math.clamp(dwellSec / totalSec, 1e-4, 0.999);
-                stops = List.of(
-                        new ScalarMotion.Keyframe(0f, 0f, linear),
-                        new ScalarMotion.Keyframe(dwellFrac, 0f, linear),
-                        new ScalarMotion.Keyframe(1f, target, linear));
-            } else {
-                stops = List.of(
-                        new ScalarMotion.Keyframe(0f, 0f, linear),
-                        new ScalarMotion.Keyframe(1f, target, linear));
-            }
-            motion = new ScalarMotion.Keyframes(stops, nowNanos, durationNanos, CompositionRepeat.LOOP);
-        }
-        return dirX != 0f
-                ? MotionTransformTrack.translation(slotId, motion, new ScalarMotion.Constant(0f))
-                : MotionTransformTrack.translation(slotId, new ScalarMotion.Constant(0f), motion);
     }
 
     /// Resolves the effective redaction reason for a widget, respecting {@link Widget#unredacted(boolean)}.
