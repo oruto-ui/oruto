@@ -10,7 +10,6 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
-import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -237,83 +236,35 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
     /// Proportional/auto inline cells with stable selection bounds, ellipsis truncation, and focus rings.
     @NotNullByDefault
     private static final class Skin<T> implements ControlSkin<SegmentedControlWidget<T>> {
-        private static final float TRAY_INSET = 2f;
-        private static final float NATURAL_PAD = 16f;
+        /// Minimum inline padding.
         private static final float MIN_INLINE_PAD = 6f;
+        /// Icon edge length.
         private static final float ICON_EDGE = 14f;
+        /// Gap between the icon and caption.
         private static final float ICON_GAP = 6f;
+        /// Icon stroke width.
         private static final float ICON_STROKE = 1.5f;
+        /// Font weight reserved for selected captions.
         private static final int NATURAL_WEIGHT = 600;
-
-        /// Display text shapes in option order matching the current selection weight.
-        private final List<@Nullable TextLayoutResult> labels = new ArrayList<>();
-        /// Per-option natural widths computed at {@link #NATURAL_WEIGHT} so selection changes never jitter dividers.
-        private float[] naturalSpans = new float[0];
-        /// Cache for single-line ellipsized labels when segments narrow below natural width.
+        /// Retains measured labels and stable segment spans.
+        private final SegmentedControlSkinLayout layout =
+                new SegmentedControlSkinLayout.Tray(16f, NATURAL_WEIGHT, 400);
+        /// Caches single-line ellipsized labels for narrow cells.
         private final SegmentedLayout.LabelCache labelCache = new SegmentedLayout.LabelCache();
 
-        /// Computes natural widths without reading or mutating cached measure state.
-        private static <T> float[] computeNaturalSpans(SegmentedControlWidget<T> c) {
-            var options = c.options;
-            var mode = c.environment().get(org.glavo.oruto.core.environment.Environment.WRITING_MODE);
-            float fontSize = c.theme().fontSize(c.size);
-            float[] spans = new float[options.size()];
-            for (int i = 0; i < options.size(); i++) {
-                var option = options.get(i);
-                String text = option.iconOnly() ? "" : option.label();
-                @Nullable var shaped = option.iconOnly() ? null : c.shapeText(text, NATURAL_WEIGHT, mode, fontSize);
-                float icon = option.icon() == null ? 0f : option.iconOnly() ? ICON_EDGE : ICON_EDGE + ICON_GAP;
-                spans[i] = SkinDrawing.advance(c, shaped, text) + icon + NATURAL_PAD;
-            }
-            return spans;
-        }
-
-        /// Returns cached natural spans when valid, or recomputes them cleanly if probed before measure.
-        private float[] spansFor(SegmentedControlWidget<T> c) {
-            return naturalSpans.length == c.options.size() ? naturalSpans : computeNaturalSpans(c);
-        }
-
+        /// Reports the preferred extent for the requested axis.
         @Override public float intrinsic(SegmentedControlWidget<T> c, IntrinsicKind kind, float crossExtent) {
-            return switch (kind) {
-                case MIN_INLINE, MAX_INLINE -> SegmentedLayout.naturalInline(
-                        computeNaturalSpans(c), TRAY_INSET, c.sizing(), kind == IntrinsicKind.MIN_INLINE);
-                case MIN_BLOCK, MAX_BLOCK -> c.theme().height(c.size());
-            };
+            return layout.intrinsic(c, kind, c.theme().height(c.size()));
         }
 
-        /// Allocates proportional or balanced equal cells matching {@link #intrinsic}.
+        /// Measures labels and reserves stable cell widths.
         @Override public LayoutMetrics measure(SegmentedControlWidget<T> c, LayoutContext cx, BoxConstraints limits) {
-            labels.clear();
-            var mode = c.environment().get(org.glavo.oruto.core.environment.Environment.WRITING_MODE);
-            float fontSize = c.theme().fontSize(c.size);
-            int n = c.options.size();
-            float[] spans = new float[n];
-            for (int i = 0; i < n; i++) {
-                var option = c.options.get(i);
-                String text = option.iconOnly() ? "" : option.label();
-                @Nullable var natural = option.iconOnly() ? null : c.shapeText(text, NATURAL_WEIGHT, mode, fontSize);
-                boolean selected = option.value().equals(c.selected());
-                @Nullable var display = selected || option.iconOnly()
-                        ? natural : c.shapeText(text, 400, mode, fontSize);
-                labels.add(display);
-                float icon = option.icon() == null ? 0f : option.iconOnly() ? ICON_EDGE : ICON_EDGE + ICON_GAP;
-                spans[i] = SkinDrawing.advance(c, natural, text) + icon + NATURAL_PAD;
-            }
-            naturalSpans = spans;
-            float available = c.vertical() ? limits.maxHeight() : limits.maxWidth();
-            float extent = SegmentedLayout.preferredSpan(spans, TRAY_INSET, c.sizing(), c.expand, available);
-            return c.preferred(limits, extent, c.theme().height(c.size()));
+            return layout.measure(c, limits, c.theme().height(c.size()));
         }
 
-        @Override public @Unmodifiable List<SubPart> subParts(SegmentedControlWidget<T> c, Rect bounds) {
-            var rects = SegmentedLayout.cellRects(c, bounds, TRAY_INSET, spansFor(c), c.sizing());
-            var result = new ArrayList<SubPart>(rects.length);
-            for (int i = 0; i < rects.length; i++) {
-                var option = c.options.get(i);
-                result.add(new SubPart(c.part(i), rects[i], !option.disabled(), true,
-                        SemanticRole.RADIO, option.label(), null, null, null));
-            }
-            return List.copyOf(result);
+        /// Uses the same option bounds as painting.
+        @Override public @Unmodifiable List<SubPart> subParts(SegmentedControlWidget<T> c, Rect box) {
+            return layout.subParts(c, box);
         }
 
         /// Draws selection, hover, inner-padded clipped labels with ellipsis fallback, and keyboard focus per option.
@@ -325,8 +276,8 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
             canvas.fillRoundedRect(track, Brush.solid(p.surfaceSubtle()));
             canvas.strokeRoundedRect(track, 1, Brush.solid(contrast ? p.border() : p.borderSubtle()));
 
-            var rects = SegmentedLayout.cellRects(c, box, TRAY_INSET, spansFor(c), c.sizing());
-            int n = Math.min(labels.size(), rects.length);
+            var rects = layout.cells(c, box);
+            int n = rects.length;
             float fontSize = c.theme().fontSize(c.size);
             for (int i = 0; i < n; i++) {
                 var id = c.part(i);
@@ -344,7 +295,7 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
                     canvas.fillRoundedRect(pill, Brush.solid(p.surfaceHover()));
                 }
                 var ink = disabled ? p.textDisabled() : selected ? p.textPrimary() : p.textSecondary();
-                @Nullable var full = labels.get(i);
+                @Nullable var full = layout.caption(i);
                 boolean hasIcon = option.icon() != null;
                 boolean hasLabel = !option.iconOnly();
                 float maxLabelSpan = SegmentedLayout.availableLabelSpan(
