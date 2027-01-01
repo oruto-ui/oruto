@@ -26,7 +26,6 @@ import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.undo.UndoCommand;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -51,8 +50,6 @@ import org.glavo.oruto.text.TextPosition;
 import org.glavo.oruto.text.unicode.GraphemeBreaker;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.widgets.MultilineEditorControl;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,10 +71,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     public static final InputMap<TextEditorWidget> MACOS_INPUT_MAP = TextEditorKeymaps.buildMacOS();
     /// Shared immutable Emacs-style keybinding preset for {@link TextEditorWidget}.
     public static final InputMap<TextEditorWidget> EMACS_INPUT_MAP = TextEditorKeymaps.buildEmacs();
-    /// Default bounded history size matching {@link PieceTableDocument}.
-    private static final int DEFAULT_UNDO_LIMIT = 1024;
-    /// Active undo stack published on {@link UndoGroup#FOCUSED_STACK}.
-    private UndoStack undoStack;
+    /// Committed edits and the active undo stack.
+    private final EditorCommandHistory commands;
     /// Multiline keyboard configuration.
     private static final IMEInputOptions OPTIONS = IMEInputOptions.of(IMEInputMode.TEXT).withMultiline(true);
 
@@ -147,16 +142,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     private boolean reveal;
     /// Current viewport rows.
     private final Map<Integer, Row> rows = new HashMap<>();
-    /// Synchronous or asynchronous decoration source.
-    private @Nullable LineHighlighter highlighter;
-    /// Optional worker for highlighter calls.
-    private @Nullable Executor worker;
-    /// Invalidates outstanding background work.
-    private long generation;
-    /// Completed decorations for the current viewport.
-    private final Map<Integer, @Unmodifiable List<HighlightSpan>> colors = new HashMap<>();
-    /// One pending worker per visible line.
-    private final Map<Integer, Object> pending = new HashMap<>();
+    /// Syntax decorations scoped to the visible lines.
+    private final EditorSyntaxCache syntax = new EditorSyntaxCache();
     /// Last theme observed by the layout effect.
     private @Nullable Theme lastTheme;
     /// Whether the active document preedit originated from this editor.
@@ -215,9 +202,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         super(new TextEditorBehavior(), new TextEditorSkin());
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.document = Objects.requireNonNull(document);
-        this.undoStack = new UndoStack();
-        this.undoStack.setUndoLimit(DEFAULT_UNDO_LIMIT);
-        focusedValue(UndoGroup.FOCUSED_STACK, this.undoStack);
+        commands = new EditorCommandHistory(this);
+        focusedValue(UndoGroup.FOCUSED_STACK, commands.stack());
         focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
                 org.glavo.oruto.core.focus.GamepadHint.of(
                         org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Type")));
@@ -225,14 +211,14 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
 
     /// Returns the active {@link UndoStack} published on {@link UndoGroup#FOCUSED_STACK}.
     public UndoStack undoStack() {
-        return undoStack;
+        return commands.stack();
     }
 
     /// Replaces the {@link UndoStack} published on {@link UndoGroup#FOCUSED_STACK}.
     public TextEditorWidget undoStack(UndoStack stack) {
         checkMutation();
-        this.undoStack = Objects.requireNonNull(stack, "stack");
-        focusedValue(UndoGroup.FOCUSED_STACK, this.undoStack);
+        commands.setStack(stack);
+        focusedValue(UndoGroup.FOCUSED_STACK, commands.stack());
         return this;
     }
 
@@ -301,65 +287,14 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     /// Dispatches background results through Environment.UI_EXECUTOR, which must queue onto the UI thread.
     public TextEditorWidget highlighter(@Nullable LineHighlighter value, @Nullable Executor executor) {
         checkMutation();
-        highlighter = value;
-        worker = executor;
-        invalidateColors();
+        syntax.configure(value, executor);
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
 
-    /// Invalidates the previous generation independently of document identity.
-    private void invalidateColors() {
-        generation++;
-        pending.clear();
-        colors.clear();
-    }
-
     /// Visible line decorations. Empty while pending or offscreen.
     public @Unmodifiable List<HighlightSpan> highlights(int line) {
-        return colors.getOrDefault(line, List.of());
-    }
-
-    /// Filters invalid spans and sorts valid spans by starting offset once before painting.
-    private static @Unmodifiable List<HighlightSpan> normalizeSpans(List<HighlightSpan> raw) {
-        if (raw.isEmpty()) return List.of();
-        var filtered = new ArrayList<HighlightSpan>(raw.size());
-        for (var span : raw) {
-            if (span.startUTF16InLine() < span.endUTF16InLine()) filtered.add(span);
-        }
-        if (filtered.isEmpty()) return List.of();
-        if (filtered.size() > 1) filtered.sort(Comparator.comparingInt(HighlightSpan::startUTF16InLine));
-        return List.copyOf(filtered);
-    }
-
-    /// Requests a decoration at most once per visible row and generation.
-    private void highlight(DocumentSnapshot snapshot, int line) {
-        @Nullable var fn = highlighter;
-        if (fn == null || pending.containsKey(line) || colors.containsKey(line)) return;
-        if (worker == null) {
-            colors.put(line, normalizeSpans(fn.highlight(snapshot, line)));
-            return;
-        }
-        var ui = environment().get(Environment.UI_EXECUTOR);
-        long ticket = generation;
-        Object request = new Object();
-        pending.put(line, request);
-        worker.execute(() -> {
-            @Nullable List<HighlightSpan> spans = null;
-            try {
-                spans = normalizeSpans(fn.highlight(snapshot, line));
-            } finally {
-                @Nullable var result = spans;
-                ui.execute(() -> {
-                    if (ticket != generation || snapshot.editRevision() != editRevision()
-                            || !pending.remove(line, request)) return;
-                    if (result != null) {
-                        colors.put(line, result);
-                        markDirty(DirtyDomain.PAINT);
-                    }
-                });
-            }
-        });
+        return syntax.highlights(line);
     }
 
     /// Observes document and theme changes only while mounted.
@@ -372,15 +307,15 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         watchLayout(() -> {
             var current = Theme.from(environment());
             if (lastTheme != null && lastTheme != current) {
-                invalidateColors();
+                syntax.invalidate();
                 rows.clear();
             }
             lastTheme = current;
         });
-        mountScope().onDispose(document.onReset(() -> undoStack.clear()));
+        mountScope().onDispose(document.onReset(() -> commands.stack().clear()));
         mountScope().onDispose(document.onChange(() -> {
             if (!document.hasPreedit()) ownsPreedit = false;
-            invalidateColors();
+            syntax.invalidate();
             rows.clear();
             cursor = clauseEnd = document.preeditText().length();
             clauseStart = 0;
@@ -400,7 +335,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         super.onUnmount();
         session.restart();
         columns = null;
-        invalidateColors();
+        syntax.invalidate();
         rows.clear();
         drag = -1;
         if (ownsPreedit) {
@@ -658,94 +593,16 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         }
     }
 
-    /// Coalescing undo command backed by persistent {@link Piece} snapshots.
-    @NotNullByDefault
-    private final class EditorEditCommand implements UndoCommand {
-        /// Merge category (`1` = typing, `2` = backspace, `-1` = atomic).
-        private final int mergeId;
-        /// Snapshot prior to the edit.
-        private final Piece before;
-        /// Snapshot after the edit (updated on coalesce).
-        private Piece after;
-        /// Selection prior to the edit.
-        private final int prevAnchor, prevCaret;
-        /// Selection after the edit (updated on coalesce).
-        private int nextAnchor, nextCaret;
-        /// Replacement range bounds used to test adjacency when coalescing.
-        private int first, endAfter;
-
-        EditorEditCommand(int mergeId, PieceTableDocument.Edit edit, int first, int endAfter) {
-            this.mergeId = mergeId;
-            this.before = edit.before();
-            this.after = edit.after();
-            this.prevAnchor = edit.anchor();
-            this.prevCaret = edit.caret();
-            this.nextAnchor = edit.nextAnchor();
-            this.nextCaret = edit.nextCaret();
-            this.first = first;
-            this.endAfter = endAfter;
-        }
-
-        @Override public String label() { return mergeId == 2 ? "Delete" : "Typing"; }
-        @Override public int mergeId() { return mergeId; }
-
-        @Override public void undo() {
-            document.restoreSnapshot(before);
-            select(boundary(prevAnchor), boundary(prevCaret));
-        }
-
-        @Override public void redo() {
-            document.restoreSnapshot(after);
-            select(boundary(nextAnchor), boundary(nextCaret));
-        }
-
-        @Override public boolean mergeWith(UndoCommand next) {
-            if (!(next instanceof EditorEditCommand other) || mergeId < 0 || mergeId != other.mergeId) {
-                return false;
-            }
-            if (mergeId == 1 && other.first == endAfter) {
-                after = other.after;
-                endAfter = other.endAfter;
-                nextAnchor = other.nextAnchor;
-                nextCaret = other.nextCaret;
-                return true;
-            }
-            if (mergeId == 2 && other.endAfter == first) {
-                after = other.after;
-                first = other.first;
-                nextAnchor = other.nextAnchor;
-                nextCaret = other.nextCaret;
-                return true;
-            }
-            return false;
-        }
-    }
-
-    /// Records one replacement and both selections, pushing a coalescable command onto {@link #undoStack}.
+    /// Applies an editable replacement within the configured length limit.
     private void replace(int start, int end, String value, int nextStart, int nextEnd) {
         if (readOnly || exceedsLimit(start, end, value)) return;
-        var edit = document.applyCommittedEditRecorded(start, end, value, anchor, caret, nextStart, nextEnd);
-        int mergeId = -1;
-        if (start == end && value.length() == 1 && value.charAt(0) != '\n' && !Character.isISOControl(value.charAt(0))) {
-            mergeId = 1;
-        } else if (value.isEmpty() && end > start && end - start <= 2 && nextStart == start && nextEnd == start) {
-            mergeId = 2;
-        }
-        undoStack.pushApplied(new EditorEditCommand(mergeId, edit, start, start + value.length()));
-        select(boundary(nextStart), boundary(nextEnd));
+        commands.replace(start, end, value, nextStart, nextEnd);
     }
 
     /// Inserts at the selection and collapses it.
     private void replace(int start, int end, String value) {
         int next = start + value.length();
         replace(start, end, value, next, next);
-    }
-
-    /// Replays history via {@link #undoStack} while respecting read-only state.
-    private void history(boolean redo) {
-        if (readOnly || effectivelyDisabled()) return;
-        if (redo) undoStack.redo();
-        else undoStack.undo();
     }
 
     /// Moves or extends by one grapheme cluster.
@@ -824,13 +681,13 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     /// Undoes the most recent committed edit if history is available and editable.
     public void undo() {
         checkMutation();
-        history(false);
+        commands.replay(false);
     }
 
     /// Redoes the most recently undone edit if history is available and editable.
     public void redo() {
         checkMutation();
-        history(true);
+        commands.replay(true);
     }
 
     /// Handles platform editing shortcuts. Delayed paste cannot cross a changed selection or session.
@@ -838,8 +695,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         int a = selectionStartUTF16(), b = selectionEndUTF16();
         switch (key) {
             case A -> select(0, document.snapshot().length());
-            case Z -> history(shift);
-            case Y -> history(true);
+            case Z -> commands.replay(shift);
+            case Y -> commands.replay(true);
             case C, X, V -> {
                 if (!environment().containsLocal(Environment.CLIPBOARD)) return false;
                 var clipboard = environment().get(Environment.CLIPBOARD);
@@ -999,8 +856,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         } else {
             rows.keySet().removeIf(i -> i < first || i >= end);
         }
-        colors.keySet().removeIf(i -> i < first || i >= end);
-        pending.keySet().removeIf(i -> i < first || i >= end);
+        syntax.retain(first, end);
         float maxLineW = 0f;
         for (int i = first; i < end; i++) {
             @Nullable Row row = rows.get(i);
@@ -1010,7 +866,7 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
                 rows.put(i, row);
             }
             if (row.text() != null) maxLineW = Math.max(maxLineW, row.text().extent().width());
-            highlight(s, i);
+            syntax.highlight(this, s, i);
         }
         float viewW = Math.max(0f, width - gutter - TEXT_INSET * 2);
         maxScrollX = Math.max(0f, maxLineW - viewW);
