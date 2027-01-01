@@ -42,16 +42,15 @@ final class DeclarativePruningGuardrailsTest {
             "org/glavo/oruto/theme/fluent2/component",
             "org/glavo/oruto/widgets/osk",
             "org/glavo/oruto/widgets/icon",
-            "org/glavo/oruto/widgets/filechooser"
+            "org/glavo/oruto/widgets/filechooser",
+            "org/glavo/oruto/widgets/document",
+            "org/glavo/oruto/particles"
     );
 
     /// Umbrella facade class names forbidden across all published modules.
     private static final Set<String> FORBIDDEN_FACADES = Set.of(
             "UI", "CoreUI", "CollectionUI", "EditorUI", "SVGUI", "DockingUI", "CanvasUI"
     );
-
-    /// Low-level retained wrapper primitives without declarative counterparts.
-    private static final Set<String> RETAINED_EXCEPTIONS = Set.of();
 
     /// Maps compiled internal class names (e.g. {@code org/glavo/oruto/core/widgets/Text}) to class file paths.
     private static Map<String, Path> indexClasses() throws IOException {
@@ -331,8 +330,7 @@ final class DeclarativePruningGuardrailsTest {
                 continue;
             }
             if (extendsClass(models, name, "org/glavo/oruto/core/component/Widget")
-                    && !simple.endsWith("Widget")
-                    && !RETAINED_EXCEPTIONS.contains(simple)) {
+                    && !simple.endsWith("Widget")) {
                 widgetViolations.add(name);
             }
             if (implementsInterface(models, name, "org/glavo/oruto/core/component/WidgetSpec")
