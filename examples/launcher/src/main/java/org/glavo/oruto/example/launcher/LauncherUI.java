@@ -1,6 +1,13 @@
 package org.glavo.oruto.example.launcher;
 
 import java.util.List;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.task.TaskDispatchers;
+import org.glavo.oruto.core.task.ProgressDeliveryPolicy;
+import org.glavo.oruto.spi.dialog.FileDialogMode;
+import org.glavo.oruto.spi.dialog.FileFilter;
+import org.glavo.oruto.widgets.filechooser.FileChooser;
+import org.glavo.oruto.widgets.filechooser.FileChooserOptions;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.core.widgets.Switch;
@@ -189,6 +196,20 @@ final class LauncherUI {
     WidgetSpec actions(String confirm, Runnable accept, BooleanSupplier valid) {
         return bar(primary(confirm, accept).disabled(Signal.computedBoolean(() -> !valid.getAsBoolean())),
                 ActionButton.of(m().cancel(), this::close));
+    }
+
+    /// Opens the virtual disk with optional extension filters.
+    void browse(String title, String directory, FileDialogMode mode, Consumer<String> accept, String... extensions) {
+        var options = FileChooserOptions.builder(mode).title(title).initialDirectory(MockLauncherFileSystem.key(directory))
+                .allowAllFilesFilter(extensions.length == 0)
+                .filters(extensions.length == 0 ? List.of() : List.of(new FileFilter(title, List.of(extensions)))).build();
+        var chooser = FileChooser.of(options, paths -> {
+            close();
+            accept.accept(MockLauncherFileSystem.display(paths.getFirst()));
+        }, this::close).fileSystem(store.disk);
+        var dispatchers = new TaskDispatchers(store.context.jobs(), store.context.host().eventLoop()::post,
+                ProgressDeliveryPolicy.FRAME_PACED);
+        show(title, EnvironmentScope.with(TaskDispatchers.KEY, dispatchers, Box.of(chooser).height(520)));
     }
 
     /// Asks before discarding data.

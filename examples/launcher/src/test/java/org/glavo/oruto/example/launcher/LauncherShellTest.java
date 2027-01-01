@@ -93,6 +93,48 @@ final class LauncherShellTest {
         });
     }
 
+    /// Verifies virtual binaries, memory bounds, modal mounting and live locale changes.
+    @Test
+    void preferences() throws IOException {
+        LauncherFixture.run(shell -> {
+            var s = shell.ui.store;
+            var session = s.context.session();
+            s.selectSection(LauncherSection.SETTINGS);
+            session.commit();
+            s.setMemory(6144);
+            assertEquals(6144, s.memoryMB());
+            var path = MockLauncherFileSystem.key(LauncherStore.RUNTIMES.get(1).path());
+            assertTrue(s.disk.exists(path));
+            assertFalse(s.disk.isDirectory(path));
+            new LauncherSettingsView(shell.ui).browseJava();
+            session.commit();
+            var nodes = new java.util.ArrayDeque<org.glavo.oruto.core.component.Widget>();
+            nodes.add(java.util.Objects.requireNonNull(session.runtime().root()));
+            while (!(nodes.getFirst() instanceof org.glavo.oruto.widgets.filechooser.FileChooserWidget)) {
+                nodes.addAll(nodes.removeFirst().children());
+            }
+            var chooser = (org.glavo.oruto.widgets.filechooser.FileChooserWidget) nodes.getFirst();
+            chooser.navigateTo(path.getParent());
+            var host = (org.glavo.oruto.core.host.VirtualOutputHost) s.context.host();
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (chooser.visibleEntries().stream().noneMatch(entry -> entry.path().equals(path))) {
+                assertTrue(System.nanoTime() < deadline, "Waiting for virtual directory");
+                host.drainPending();
+                session.commit();
+            }
+            chooser.selectSingle(path);
+            chooser.confirm();
+            session.commit();
+            assertEquals(MockLauncherFileSystem.display(path), s.settings.get().selectedJavaPath());
+            s.toggleLanguage();
+            session.commit();
+            assertEquals("zh", s.messages().locale().getLanguage());
+            s.toggleLanguage();
+            session.commit();
+            assertEquals("en", s.messages().locale().getLanguage());
+        });
+    }
+
     /// All design systems retain both color schemes.
     @Test
     void themes() throws IOException {

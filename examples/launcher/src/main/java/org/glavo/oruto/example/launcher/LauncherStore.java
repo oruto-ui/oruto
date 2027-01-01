@@ -32,6 +32,8 @@ final class LauncherStore {
             new JavaRuntimeInfo("Temurin", "25.0.1", "x64", "/opt/jdks/temurin-25/bin/java"),
             new JavaRuntimeInfo("GraalVM", "25", "x64", "/opt/jdks/graalvm-25/bin/java"),
             new JavaRuntimeInfo("Temurin", "21.0.6", "x64", "/opt/jdks/temurin-21/bin/java"));
+    /// Files visible to all pickers in the window.
+    final MockLauncherFileSystem disk = new MockLauncherFileSystem();
     /// Global launch and transfer preferences.
     final Signal<LauncherSettingsSnapshot> settings = Signal.of(defaults());
     /// Profiles ordered by creation time.
@@ -66,6 +68,75 @@ final class LauncherStore {
     static LauncherSettingsSnapshot defaults() {
         return new LauncherSettingsSnapshot(2048, false, RUNTIMES.getFirst().path(), "/Users/player/games/instances",
                 "-XX:+UseG1GC", 3, Mirror.BALANCED, true, BackdropPreset.TWILIGHT_PEAKS, 0.94, 0, 0, false);
+    }
+
+    /// Short-lived preference edit, published atomically as an immutable snapshot.
+    @NotNullByDefault
+    static final class SettingsDraft {
+        /// Manual heap in megabytes.
+        int memoryMB;
+        /// Automatic heap selection.
+        boolean autoMemory;
+        /// Selected virtual executable.
+        String selectedJavaPath;
+        /// Library root.
+        String defaultGameDir;
+        /// Extra startup flags.
+        String jvmArgs;
+        /// Transfer slots.
+        int maxConcurrentDownloads;
+        /// Content provider.
+        Mirror mirrorSource;
+        /// Verify downloaded content.
+        boolean verify;
+        /// Landscape selection.
+        BackdropPreset backdropPreset;
+        /// Panel tint.
+        double glassOpacity;
+        /// Backdrop blur radius.
+        double blur;
+        /// Palette sample.
+        int customAccentIndex;
+        /// Local motion preference.
+        boolean reducedMotion;
+
+        /// Starts from the current preferences.
+        SettingsDraft(LauncherSettingsSnapshot current) {
+            memoryMB = current.memoryMB();
+            autoMemory = current.autoMemory();
+            selectedJavaPath = current.selectedJavaPath();
+            defaultGameDir = current.defaultGameDir();
+            jvmArgs = current.jvmArgs();
+            maxConcurrentDownloads = current.maxConcurrentDownloads();
+            mirrorSource = current.mirrorSource();
+            verify = current.verify();
+            backdropPreset = current.backdropPreset();
+            glassOpacity = current.glassOpacity();
+            blur = current.blur();
+            customAccentIndex = current.customAccentIndex();
+            reducedMotion = current.reducedMotion();
+        }
+
+        /// Constrains values to the ranges offered by the controls.
+        LauncherSettingsSnapshot snapshot() {
+            return new LauncherSettingsSnapshot(Math.clamp(memoryMB, 512, 16384), autoMemory, selectedJavaPath,
+                    defaultGameDir, jvmArgs, Math.clamp(maxConcurrentDownloads, 1, 16), mirrorSource, verify,
+                    backdropPreset, glassOpacity, blur, customAccentIndex, reducedMotion);
+        }
+    }
+
+    /// Publishes one edit and updates any affected host services.
+    void updateSettings(java.util.function.Consumer<SettingsDraft> edit) {
+        var previous = settings.peek();
+        var draft = new SettingsDraft(previous);
+        edit.accept(draft);
+        settings.set(draft.snapshot());
+        if (previous.customAccentIndex() != draft.customAccentIndex) applyTheme(themeFamily.peek());
+    }
+
+    /// Changes the manual heap limit.
+    void setMemory(int value) {
+        updateSettings(d -> d.memoryMB = value);
     }
 
     /// Current UI strings.

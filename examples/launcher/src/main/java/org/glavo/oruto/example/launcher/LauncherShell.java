@@ -77,7 +77,7 @@ final class LauncherShell {
             case HOME -> new LauncherHomeView(ui).build();
             case INSTANCES -> page(ui.card(ui.heading(ui.m().instances()), ui.instancePicker(), ui.launchButton()));
             case ACCOUNTS -> studio.build();
-            case SETTINGS -> page(ui.card(ui.heading(ui.m().settings()), ui.familyPicker()));
+            case SETTINGS -> new LauncherSettingsView(ui).build();
             case DOWNLOAD -> page(ui.card(ui.heading(ui.m().download()), ui.note(ui.m().news()),
                     ActionButton.of(ui.m().instances(), () -> s.selectSection(LauncherSection.INSTANCES))));
             case TOOLS -> page(ui.card(ui.heading(ui.m().console()),
