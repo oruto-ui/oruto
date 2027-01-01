@@ -19,7 +19,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
 
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(16_666_667L);
+        return pacingController.compositionIntervalNanos(16_666_667L);
     }
 
     /// Host owning the event thread.
@@ -35,11 +35,10 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     /// Surface-local IME and accessibility bridge.
     final WebInput input;
     /// Whether a paint wakeup is already queued.
-    private final AtomicBoolean scheduled = new AtomicBoolean();
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Latest logical and physical viewport.
     private volatile SurfaceMetrics metrics;
-    /// Delay policy for subsequent wakeups.
-    private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
     /// Current presentation eligibility.
     private volatile SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
     /// Application callbacks while a session is installed.
@@ -98,7 +97,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     /// Reports visibility and final closure.
     @Override public SurfaceLifecycleState lifecycleState() { return state; }
     /// Selects the pacing policy for future paint requests.
-    @Override public void setFramePacing(FramePacingConfig config) { pacing = config; }
+    @Override public void setFramePacing(FramePacingConfig config) { pacingController.setFramePacing(config); }
     /// Replaces or removes the application event sink.
     @Override public void setEventListener(@Nullable SurfaceEventListener listener) { this.listener = listener; }
     /// Offers software presentation, IME and accessibility.
@@ -113,14 +112,15 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
 
     /// Coalesces pending paint requests and skips inactive surfaces.
     @Override public void requestWakeup() {
-        if (state != SurfaceLifecycleState.ACTIVE || !scheduled.compareAndSet(false, true)) return;
-        long delay = switch (pacing.mode()) {
+        if (state != SurfaceLifecycleState.ACTIVE || !pacingController.requestWakeup()) return;
+        long delay = switch (pacingController.framePacing().mode()) {
             case UNCAPPED -> 0;
-            case CAPPED -> Math.max(1, 1000 / pacing.maxFps());
+            case CAPPED -> Math.max(1, 1000 / pacingController.framePacing().maxFps());
             default -> gpu.streaming() ? 8 : 16;
         };
         CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS, host.eventLoop()::post).execute(() -> {
-            scheduled.set(false);
+            pacingController.clearPending();
+            pacingController.markPresented(System.nanoTime());
             if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
         });
     }

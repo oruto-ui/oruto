@@ -36,13 +36,12 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Component event subscriptions.
     private final SwingInputMapper input;
     /// Coalesces UI requests from all producers.
-    private final AtomicBoolean scheduled = new AtomicBoolean();
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Current logical and device-pixel dimensions.
     private volatile SurfaceMetrics metrics;
     /// Availability visible to asynchronous producers.
     private volatile SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
-    /// Current pacing policy.
-    private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
     /// Attached Oruto session.
     private @Nullable SurfaceEventListener listener;
     /// Cancels a pending capped paint.
@@ -117,13 +116,13 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Installs or detaches a UI writer.
     @Override public final void setEventListener(@Nullable SurfaceEventListener sink) { listener = sink; }
     /// Configures pacing for new wakeups.
-    @Override public final void setFramePacing(FramePacingConfig config) { pacing = config; }
+    @Override public final void setFramePacing(FramePacingConfig config) { pacingController.setFramePacing(config); }
     /// Live frame interval of the active Swing monitor in nanoseconds.
     private volatile long displayIntervalNanos = 16_666_667L;
 
     /// Default refresh cadence for independent composition.
     @Override public final long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(displayIntervalNanos);
+        return pacingController.compositionIntervalNanos(displayIntervalNanos);
     }
 
     /// Updates [displayIntervalNanos] from the panel's current graphics device display mode.
@@ -177,7 +176,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
         try {
             resize();
             // A showing panel follows the host cadence except during a synchronous resize.
-            if (listener != null && (resizePending || !panel.isShowing() && scheduled.get())) {
+            if (listener != null && (resizePending || !panel.isShowing() && pacingController.isRedrawPending())) {
                 resizePending = false;
                 listener.onPaintRequested();
             }
@@ -217,10 +216,10 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
 
     /// Coalesces requests from UI and producer threads into one EDT opportunity.
     @Override public final void requestWakeup() {
-        if (state != SurfaceLifecycleState.ACTIVE || !scheduled.compareAndSet(false, true)) return;
+        if (state != SurfaceLifecycleState.ACTIVE || !pacingController.requestWakeup()) return;
         loop.post(() -> {
-            if (!scheduled.get() || cancelPaint != null) return;
-            if (pacing.mode() != FramePacingMode.UNCAPPED && nextPaint > System.nanoTime()) {
+            if (!pacingController.isRedrawPending() || cancelPaint != null) return;
+            if (pacingController.framePacing().mode() != FramePacingMode.UNCAPPED && nextPaint > System.nanoTime()) {
                 cancelPaint = loop.scheduleAt(nextPaint, this::dispatch);
             } else dispatch();
         });
@@ -229,10 +228,12 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Allows the listener to request another frame only if it still has work.
     private void dispatch() {
         cancelPaint = null;
-        scheduled.set(false);
+        pacingController.clearPending();
         if (state != SurfaceLifecycleState.ACTIVE || listener == null) return;
         resizePending = false;
-        nextPaint = System.nanoTime() + compositionIntervalNanos();
+        long now = System.nanoTime();
+        pacingController.markPresented(now);
+        nextPaint = now + compositionIntervalNanos();
         listener.onPaintRequested();
     }
 
@@ -240,7 +241,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     private void cancelWakeup() {
         if (cancelPaint != null) cancelPaint.run();
         cancelPaint = null;
-        scheduled.set(false);
+        pacingController.clearPending();
     }
 
     /// Uses a transparent custom cursor for hidden feedback on graphical desktops.

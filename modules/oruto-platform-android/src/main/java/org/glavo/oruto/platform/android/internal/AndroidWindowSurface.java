@@ -13,6 +13,7 @@ import org.glavo.oruto.spi.a11y.AccessibilityCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
+import org.glavo.oruto.spi.surface.PacedWakeupController;
 import org.glavo.oruto.spi.surface.FramePacingMode;
 import org.glavo.oruto.spi.surface.HibernationCapability;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
@@ -56,7 +57,8 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     /// Open in-window popup overlays.
     private final List<AndroidPopupSurface> popups = new ArrayList<>();
     /// Coalesces cross-thread paint requests.
-    private final AtomicBoolean wakeupRequested = new AtomicBoolean();
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Serializes window replacement with native software buffer access.
     private final AndroidSoftwarePresenter software;
     /// Attached event listener owned by the platform thread.
@@ -75,10 +77,6 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     private boolean visible = true;
     /// Explicit hibernation flag controlled via [HibernationCapability].
     private boolean explicitlyHibernated;
-    /// Frame pacing policy.
-    private FramePacingConfig pacing = FramePacingConfig.DEFAULT;
-    /// Earliest timestamp for the next `CAPPED` frame opportunity.
-    private long nextPaintDeadlineNanos;
     /// Creates an initially hibernated Android primary window surface.
     public AndroidWindowSurface(AndroidNativeOps ops, AndroidEventLoop loop, AndroidHostBridge bridge,
                          AndroidDisplays displays, AndroidIME ime, AndroidAccessibility accessibility,
@@ -152,7 +150,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     /// Returns the preferred composition interval derived from pacing or display refresh rate.
     @Override
     public long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(1_000_000_000L / Math.max(1, bridge.currentRefreshRateHz()));
+        return pacingController.compositionIntervalNanos(1_000_000_000L / Math.max(1, bridge.currentRefreshRateHz()));
     }
 
     /// Android manages window titles at the Activity level.
@@ -185,15 +183,15 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     /// Updates frame pacing without arming an idle timer.
     @Override
     public void setFramePacing(FramePacingConfig config) {
-        pacing = Objects.requireNonNull(config);
-        nextPaintDeadlineNanos = 0;
+        pacingController.setFramePacing(config);
+        pacingController.resetPacingClock();
         if (state == SurfaceLifecycleState.ACTIVE) requestWakeup();
     }
 
     /// Coalesces paint requests and arms an on-demand `AChoreographer` callback only while active.
     @Override
     public void requestWakeup() {
-        if (state == SurfaceLifecycleState.ACTIVE && wakeupRequested.compareAndSet(false, true)) {
+        if (state == SurfaceLifecycleState.ACTIVE && pacingController.requestWakeup()) {
             loop.requestVsync();
         }
     }
@@ -208,30 +206,21 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
                 break;
             }
         }
-        if (!wakeupRequested.get() && !popupPending) return -1;
-        if (pacing.mode() == FramePacingMode.CAPPED && nextPaintDeadlineNanos != 0L) {
-            long remaining = nextPaintDeadlineNanos - System.nanoTime();
-            if (remaining > 0L) {
-                return (int) Math.min(Integer.MAX_VALUE, Math.ceilDiv(remaining, 1_000_000L));
-            }
-        }
-        return 0;
+        long interval = 1_000_000_000L / Math.max(1, bridge.currentRefreshRateHz());
+        long wait = pacingController.nextWaitTimeoutMillis(System.nanoTime(), true, interval);
+        if (wait < 0L && !popupPending) return -1;
+        return wait <= 0L ? 0 : (int) Math.min(Integer.MAX_VALUE, wait);
     }
 
     /// Dispatches due paint notifications for the primary surface and active overlay popups.
     public void dispatchPaint() {
         if (state != SurfaceLifecycleState.ACTIVE) {
-            wakeupRequested.set(false);
+            pacingController.clearPending();
             return;
         }
-        boolean paintPrimary = wakeupRequested.compareAndSet(true, false);
-        int rate = switch (pacing.mode()) {
-            case CAPPED -> pacing.maxFps();
-            case CONTINUOUS_VSYNC -> Math.max(1, bridge.currentRefreshRateHz());
-            default -> 0;
-        };
-        if (paintPrimary) {
-            nextPaintDeadlineNanos = rate == 0 ? 0L : System.nanoTime() + 1_000_000_000L / rate;
+        long now = System.nanoTime();
+        long interval = 1_000_000_000L / Math.max(1, bridge.currentRefreshRateHz());
+        if (pacingController.consumeIfReady(now, true, interval)) {
             listener.onPaintRequested();
         }
         if (!popups.isEmpty()) {
@@ -239,9 +228,10 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
                 popup.dispatchPaint();
             }
         }
-        if (state == SurfaceLifecycleState.ACTIVE && pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC
+        if (state == SurfaceLifecycleState.ACTIVE
+                && pacingController.framePacing().mode() == FramePacingMode.CONTINUOUS_VSYNC
                 && listener != EMPTY) {
-            requestWakeup();
+            loop.requestVsync();
         }
     }
 
@@ -313,7 +303,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
         if (!popups.isEmpty()) {
             for (var popup : List.copyOf(popups)) popup.close();
         }
-        wakeupRequested.set(false);
+        pacingController.clearPending();
         loop.cancelVsync();
         cancelActivePointers(System.nanoTime());
         if (state != SurfaceLifecycleState.CLOSED) {
@@ -379,7 +369,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     public void hibernate() {
         if (state == SurfaceLifecycleState.CLOSED || state == SurfaceLifecycleState.HIBERNATED) return;
         explicitlyHibernated = true;
-        wakeupRequested.set(false);
+        pacingController.clearPending();
         loop.cancelVsync();
         state = SurfaceLifecycleState.HIBERNATED;
         for (var popup : List.copyOf(popups)) popup.onOwnerLifecycleChanged(SurfaceLifecycleState.HIBERNATED);
@@ -458,7 +448,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
         var previous = state;
         state = target;
         if (target != SurfaceLifecycleState.ACTIVE) {
-            wakeupRequested.set(false);
+            pacingController.clearPending();
             loop.cancelVsync();
             cancelActivePointers(System.nanoTime());
             if (previous == SurfaceLifecycleState.ACTIVE) {

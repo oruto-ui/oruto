@@ -39,10 +39,8 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
     private volatile SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
     /// Installed event sink.
     private SurfaceEventListener listener = EMPTY;
-    /// One pending wakeup per window.
-    private final AtomicBoolean scheduled = new AtomicBoolean();
-    /// Maximum cadence.
-    private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Active output refresh interval in nanoseconds.
     private volatile long displayIntervalNanos = 16_666_667L;
     /// Earliest next callback.
@@ -119,7 +117,7 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
     public final boolean isClosed() { return state == SurfaceLifecycleState.CLOSED; }
     /// Changes future callback cadence.
     @Override public void setFramePacing(FramePacingConfig value) {
-        pacing = Objects.requireNonNull(value);
+        pacingController.setFramePacing(value);
         requestWakeup();
     }
     /// Updates the output refresh interval used for default composition pacing.
@@ -129,22 +127,24 @@ public abstract class XDGSurface implements Surface, SoftwarePresentCapability, 
 
     /// Returns the preferred composition interval derived from pacing or the active output refresh rate.
     @Override public long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(displayIntervalNanos);
+        return pacingController.compositionIntervalNanos(displayIntervalNanos);
     }
 
     /// Schedules one coalesced paint opportunity.
     @Override public void requestWakeup() {
-        if (state != SurfaceLifecycleState.ACTIVE || !scheduled.compareAndSet(false, true)) return;
+        if (state != SurfaceLifecycleState.ACTIVE || !pacingController.requestWakeup()) return;
         loop.schedule(next, () -> {
-            scheduled.set(false);
+            pacingController.clearPending();
             if (state != SurfaceLifecycleState.ACTIVE) return;
-            next = System.nanoTime() + switch (pacing.mode()) {
+            long now = System.nanoTime();
+            pacingController.markPresented(now);
+            next = now + switch (pacingController.framePacing().mode()) {
                 case UNCAPPED -> 0;
-                case CAPPED -> 1_000_000_000L / pacing.maxFps();
+                case CAPPED -> 1_000_000_000L / pacingController.framePacing().maxFps();
                 default -> displayIntervalNanos;
             };
             listener.onPaintRequested();
-            if (pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();
+            if (pacingController.framePacing().mode() == FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();
         });
     }
 

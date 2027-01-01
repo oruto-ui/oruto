@@ -30,7 +30,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
 
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(monitorIntervalNanos);
+        return pacingController.compositionIntervalNanos(monitorIntervalNanos);
     }
 
     /// Updates [monitorIntervalNanos] from the monitor hosting this HWND.
@@ -57,7 +57,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Sole owner of GDI resources.
     final DIBPresenter presenter = new DIBPresenter(this);
     /// Coalesces wakeups posted concurrently.
-    private final AtomicBoolean wakeup = new AtomicBoolean();
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Input tracking state, including in-flight character pairs.
     final WindowInput input = new WindowInput(this);
     /// Custom caption and overlay policy.
@@ -74,10 +75,6 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     private boolean closing;
     /// Platform-thread listener.
     private @Nullable SurfaceEventListener listener;
-    /// Preferred presentation pacing.
-    private FramePacingConfig pacing = FramePacingConfig.DEFAULT;
-    /// Earliest time for the next capped wakeup.
-    private long nextFrameNanos = System.nanoTime();
     /// Whether the per-window wakeup timer is armed.
     private boolean timerPending;
     /// Non-client caption button hit region currently pressed (8/9/20), or 0.
@@ -349,7 +346,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             if (next != SurfaceLifecycleState.ACTIVE) {
                 if (timerPending) {
                     cancelTimer();
-                    wakeup.set(false);
+                    pacingController.clearPending();
                 }
                 input.cancel(listener);
             }
@@ -426,8 +423,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     @Override
     public final void setFramePacing(FramePacingConfig config) {
         requireLive();
-        pacing = Objects.requireNonNull(config);
-        nextFrameNanos = System.nanoTime();
+        pacingController.setFramePacing(config);
+        pacingController.resetPacingClock();
         if (timerPending) {
             cancelTimer();
             loop.requestFrame(this);
@@ -442,26 +439,26 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
 
     /// Only an explicitly requested frame can arm a timer. Native exposure stays synchronous.
     void deliverWakeup() {
-        if (state == SurfaceLifecycleState.ACTIVE && pacing.mode() == FramePacingMode.CAPPED) {
-            long now = System.nanoTime();
-            long remaining = nextFrameNanos - now;
-            if (remaining > 0) {
-                int delay = (int) ((remaining + 999_999) / 1_000_000);
-                if (SetTimer.exactLong(hwnd, TIMER, delay, NULL) != 0) {
+        boolean active = state == SurfaceLifecycleState.ACTIVE;
+        long now = System.nanoTime();
+        if (active && pacingController.framePacing().mode() == FramePacingMode.CAPPED) {
+            long delay = pacingController.nextWaitTimeoutMillis(now, true, monitorIntervalNanos);
+            if (delay > 0L) {
+                if (SetTimer.exactLong(hwnd, TIMER, (int) Math.min(Integer.MAX_VALUE, delay), NULL) != 0) {
                     timerPending = true;
                     return;
                 }
             }
-            nextFrameNanos = now + 1_000_000_000L / pacing.maxFps();
+            pacingController.markPresented(now);
         }
-        wakeup.set(false);
-        if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
+        pacingController.clearPending();
+        if (active && listener != null) listener.onPaintRequested();
     }
 
     /// Coalesces explicit requests; idle windows have no timer.
     @Override
     public final void requestWakeup() {
-        if (state == SurfaceLifecycleState.ACTIVE && wakeup.compareAndSet(false, true)) {
+        if (state == SurfaceLifecycleState.ACTIVE && pacingController.requestWakeup()) {
             loop.requestFrame(this);
         }
     }

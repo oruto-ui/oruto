@@ -66,12 +66,10 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
     private boolean hidden;
     /// Next frame deadline.
     private volatile long next;
-    /// Paint coalescing.
-    private final java.util.concurrent.atomic.AtomicBoolean scheduled = new java.util.concurrent.atomic.AtomicBoolean();
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Live frame interval of the screen currently hosting this window.
     private volatile long displayIntervalNanos = 16_666_667L;
-    /// Pacing policy.
-    private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
 
     /// Creates native resources on the AppKit thread.
     MacOSSurface(MacOSPlatformHost host, Size size, long style, boolean popup) {
@@ -239,24 +237,29 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
     @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.MACOS_METAL_LAYER; }
     /// Returns the preferred composition interval derived from pacing or the active screen refresh rate.
     @Override public long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(displayIntervalNanos);
+        return pacingController.compositionIntervalNanos(displayIntervalNanos);
     }
 
     /// Applies the next frame policy.
-    @Override public void setFramePacing(FramePacingConfig value) { pacing = value; requestWakeup(); }
+    @Override public void setFramePacing(FramePacingConfig value) {
+        pacingController.setFramePacing(value);
+        requestWakeup();
+    }
     /// Coalesces repeated requests until the next frame.
     @Override public void requestWakeup() {
-        if (state!=SurfaceLifecycleState.ACTIVE || !scheduled.compareAndSet(false,true)) return;
-        host.loop.schedule(Math.max(System.nanoTime(),next),() -> {
-            scheduled.set(false);
-            if (state!=SurfaceLifecycleState.ACTIVE) return;
-            next = System.nanoTime()+switch (pacing.mode()) {
+        if (state != SurfaceLifecycleState.ACTIVE || !pacingController.requestWakeup()) return;
+        host.loop.schedule(Math.max(System.nanoTime(), next), () -> {
+            pacingController.clearPending();
+            if (state != SurfaceLifecycleState.ACTIVE) return;
+            long now = System.nanoTime();
+            pacingController.markPresented(now);
+            next = now + switch (pacingController.framePacing().mode()) {
                 case UNCAPPED -> 0;
-                case CAPPED -> 1_000_000_000L/pacing.maxFps();
+                case CAPPED -> 1_000_000_000L / pacingController.framePacing().maxFps();
                 default -> displayIntervalNanos;
             };
             listener.onPaintRequested();
-            if (pacing.mode()==FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();
+            if (pacingController.framePacing().mode() == FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();
         });
     }
     /// Updates the window's native decoration.

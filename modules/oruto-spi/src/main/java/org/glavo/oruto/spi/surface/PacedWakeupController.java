@@ -83,6 +83,17 @@ public final class PacedWakeupController {
         hasPresented = true;
     }
 
+    /// Clears any pending wakeup request without updating the last paint timestamp.
+    public void clearPending() {
+        redrawPending.set(false);
+    }
+
+    /// Clears the recorded paint timestamp so the next frame renders immediately after a pacing change.
+    public void resetPacingClock() {
+        lastPaintNanos = 0L;
+        hasPresented = false;
+    }
+
     /// Computes the maximum event-loop wait timeout in milliseconds for pacing, or {@code -1L}
     /// when the loop may sleep indefinitely waiting for external input.
     public long nextWaitTimeoutMillis(long nowNanos, boolean active, long defaultIntervalNanos) {

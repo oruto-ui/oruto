@@ -19,7 +19,7 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
 
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
-        return pacing.compositionIntervalNanos(1_000_000_000L / Math.max(1, scanout.display.selection.mode().refresh()));
+        return pacingController.compositionIntervalNanos(1_000_000_000L / Math.max(1, scanout.display.selection.mode().refresh()));
     }
 
     /// No callbacks before the client attaches.
@@ -45,7 +45,8 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     /// Initial topology.
     private final @Unmodifiable List<DisplayInfo> outputs;
     /// Coalesces cross-thread paint requests.
-    private final AtomicBoolean requested = new AtomicBoolean();
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
     /// Listener owned by the platform thread.
     SurfaceEventListener listener = EMPTY;
     /// Current visibility.
@@ -54,10 +55,6 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     private boolean shown = true;
     /// Whether this VT is active.
     private boolean enabled = true;
-    /// Paint cadence.
-    private FramePacingConfig pacing = FramePacingConfig.DEFAULT;
-    /// Earliest next capped paint.
-    private long deadline;
     /// Current software writer.
     private @Nullable Frame writer;
     /// Software frame counter.
@@ -183,30 +180,26 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
 
     /// Changes the paint cadence without scheduling an idle timer.
     @Override public void setFramePacing(FramePacingConfig config) {
-        pacing = config;
-        deadline = 0;
+        pacingController.setFramePacing(config);
+        pacingController.resetPacingClock();
         requestWakeup();
     }
 
     /// Coalesces pending work until a buffer is free.
     @Override public void requestWakeup() {
-        if (state == SurfaceLifecycleState.ACTIVE && requested.compareAndSet(false, true)) loop.wakeUp();
+        if (state == SurfaceLifecycleState.ACTIVE && pacingController.requestWakeup()) loop.wakeUp();
     }
 
     /// Delivers due paints and returns the next requested timeout, or -1 for an indefinite wait.
     int paint() {
-        if (!requested.get() || state != SurfaceLifecycleState.ACTIVE || scanout.pending()) return -1;
-        long remaining = deadline - System.nanoTime();
-        if (deadline != 0 && remaining > 0) return (int) Math.ceilDiv(remaining, 1_000_000L);
-        requested.set(false);
-        int rate = switch (pacing.mode()) {
-            case CAPPED -> pacing.maxFps();
-            case CONTINUOUS_VSYNC -> Math.max(1, scanout.display.selection.mode().refresh());
-            default -> 0;
-        };
-        deadline = rate == 0 ? 0 : System.nanoTime() + 1_000_000_000L / rate;
+        if (state != SurfaceLifecycleState.ACTIVE || scanout.pending()) return -1;
+        long now = System.nanoTime();
+        long interval = 1_000_000_000L / Math.max(1, scanout.display.selection.mode().refresh());
+        if (!pacingController.consumeIfReady(now, true, interval)) {
+            long wait = pacingController.nextWaitTimeoutMillis(now, true, interval);
+            return wait <= 0L ? -1 : (int) Math.min(Integer.MAX_VALUE, wait);
+        }
         listener.onPaintRequested();
-        if (pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC && listener != EMPTY) requestWakeup();
         return -1;
     }
 

@@ -41,14 +41,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     private boolean visible = true;
     /// Presentation availability, including zero-sized canvases.
     private SurfaceLifecycleState state;
-    /// At least one paint request is outstanding.
-    private boolean dirty;
-    /// Browser refresh pacing or an optional lower cap.
-    private FramePacingConfig pacing = FramePacingConfig.DEFAULT;
-    /// Whether a previous paint contributes to the current rate limit.
-    private boolean painted;
-    /// Start time of the last paint.
-    private long lastPaint;
+    /// Shared frame-pacing wakeup coordinator.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
 
     /// Starts at one physical pixel per CSS pixel.
     WasmWindowSurface(WasmPlatformHost host, long id, Size size, RawFrameSink sink,
@@ -111,15 +105,15 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
         this.listener = listener;
-        if (listener == null) dirty = false;
+        if (listener == null) pacingController.clearPending();
         else host.wakeUp();
     }
 
     /// Browser refresh is the upper bound even when uncapped.
     @Override public void setFramePacing(FramePacingConfig config) {
         host.checkThread();
-        pacing = Objects.requireNonNull(config);
-        painted = false;
+        pacingController.setFramePacing(config);
+        pacingController.resetPacingClock();
         host.wakeUp();
     }
 
@@ -163,7 +157,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         var next = availability();
         if (state == next) return;
         state = next;
-        painted = dirty = false;
+        pacingController.clearPending();
+        pacingController.resetPacingClock();
         if (next == SurfaceLifecycleState.OCCLUDED) {
             releaseSoftwareFrames();
             if (ime != null) ime.cancelComposition();
@@ -195,23 +190,21 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     @Override public void requestWakeup() {
         host.checkThread();
         if (state != SurfaceLifecycleState.ACTIVE) return;
-        dirty = true;
+        pacingController.requestWakeup();
         host.wakeUp();
     }
 
     /// Whether to keep the browser frame scheduler awake.
     boolean needsPaint() {
         return state == SurfaceLifecycleState.ACTIVE && listener != null
-                && (dirty || pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC);
+                && (pacingController.isRedrawPending()
+                    || pacingController.framePacing().mode() == FramePacingMode.CONTINUOUS_VSYNC);
     }
 
     /// Delivers one paint, deferring a reentrant request until the next frame.
     void paint() {
         long now = host.nanoTime();
-        if (painted && pacing.mode() == FramePacingMode.CAPPED && now - lastPaint < 1_000_000_000L / pacing.maxFps()) return;
-        lastPaint = now;
-        painted = true;
-        dirty = false;
+        if (!pacingController.consumeIfReady(now, state == SurfaceLifecycleState.ACTIVE, 16_666_667L)) return;
         if (listener != null) listener.onPaintRequested();
     }
 
