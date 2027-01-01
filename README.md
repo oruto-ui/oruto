@@ -60,7 +60,7 @@ public record CounterView(IntSignal count) implements View {
 
 ## Development builds
 
-After the Windows, macOS, and Linux checks pass on a push to `main`, GitHub Actions publishes the libraries and BOM to [Glavo/snapshot](https://cnb.cool/Glavo/snapshot). Use the first eight characters of the commit SHA from the successful run as a fixed Maven version.
+Each push to `main` triggers the [CNB publishing workflow](.github/workflows/publish-snapshot.yml) independently of the test results. The libraries and BOM on [Glavo/snapshot](https://cnb.cool/Glavo/snapshot) use the first seven characters of the commit SHA as a fixed Maven version.
 
 ```kotlin
 repositories {

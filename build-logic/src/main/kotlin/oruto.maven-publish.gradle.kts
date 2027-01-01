@@ -11,7 +11,7 @@ publishing {
         }
     }
 
-    if (project.version.toString().matches(Regex("[0-9a-f]{8}"))) {
+    if (project.version.toString().matches(Regex("[0-9a-f]{7}"))) {
         repositories.maven {
             name = "cnb"
             url = uri("https://maven.cnb.cool/Glavo/snapshot/-/packages/")

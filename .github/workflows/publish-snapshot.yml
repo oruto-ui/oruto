@@ -1,0 +1,39 @@
+name: Publish snapshot to CNB
+
+"on":
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish-snapshot:
+    if: github.repository == 'oruto-ui/oruto'
+    # Only Windows can bundle the precompiled Direct3D 11 shaders.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    concurrency:
+      group: cnb-snapshots
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Publish modules and BOM to CNB
+        env:
+          ORG_GRADLE_PROJECT_cnbUsername: cnb
+          ORG_GRADLE_PROJECT_cnbPassword: ${{ secrets.CNB_TOKEN }}
+        run: |
+          if (-not $env:ORG_GRADLE_PROJECT_cnbPassword) {
+            throw 'Set the CNB_TOKEN repository secret to publish to Glavo/snapshot.'
+          }
+          $version = $env:GITHUB_SHA.Substring(0, 7)
+          ./gradlew.bat publishAllPublicationsToCnbRepository "-Pversion=$version" --parallel --configuration-cache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "Published [org.glavo.oruto:oruto-bom:$version](https://cnb.cool/Glavo/snapshot)" >> $env:GITHUB_STEP_SUMMARY
