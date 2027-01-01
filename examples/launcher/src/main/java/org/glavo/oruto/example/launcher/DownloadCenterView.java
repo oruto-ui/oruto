@@ -67,7 +67,7 @@ final class DownloadCenterView {
         var list = VirtualList.of(Signal.computed(this::filtered), CatalogItem::id,
                 (entry, _) -> Switch.of(entry, this::item)).estimatedItemExtent(90);
         var catalog = ui.card(Box.of(list).height(470));
-        return page(ui.card(Wrap.create().gap(8).children(Arrays.stream(Category.values())
+        return page(ui.card(ui.wizardActions(), Wrap.create().gap(8).children(Arrays.stream(Category.values())
                         .map(c -> choice(names.get(c.ordinal()), () -> c == category.get(), () -> category.set(c))).toList()),
                 bar(Box.of(TextField.controlled(query, query::set).placeholder(m.search()).clearable(true)).width(190),
                         Box.of(ComboBox.controlled(List.of("*", "Vanilla", "Fabric", "Forge", "NeoForge"),

@@ -175,6 +175,12 @@ final class LauncherUI {
         }, store.themeFamily, store::applyTheme);
     }
 
+    /// Entry points shared by the library and catalog.
+    WidgetSpec wizardActions() {
+        return bar(ActionButton.of(m().createInstance(), () -> new LauncherWizardDialog(this, false).show()),
+                ActionButton.of(m().exportPack(), () -> new LauncherWizardDialog(this, true).show()));
+    }
+
     /// Mounted once at the top level for focus restoration.
     Modal overlay() {
         return Modal.controlled(open, open::set, () -> dialog).maxWidth(850).maxHeight(690).framed(false);

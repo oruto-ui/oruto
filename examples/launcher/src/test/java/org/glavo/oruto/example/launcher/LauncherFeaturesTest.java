@@ -108,6 +108,49 @@ final class LauncherFeaturesTest {
         });
     }
 
+    /// Packaging creates an independent installation and exports only virtual files.
+    @Test
+    void packageWizard() throws IOException {
+        LauncherFixture.run(shell -> {
+            var s = shell.ui.store;
+            var session = s.context.session();
+            var wizard = new LauncherWizardDialog(shell.ui, false);
+            wizard.show();
+            session.commit();
+            assertFalse(wizard.valid());
+            wizard.name.set("Wayfarer");
+            wizard.next();
+            session.commit();
+            wizard.selected.set(java.util.Set.of("mods/shaderbridge", "config/"));
+            wizard.next();
+            session.commit();
+            assertEquals(3, wizard.step.get());
+            wizard.execute();
+            wizard.advance(2);
+            session.commit();
+            assertEquals("Wayfarer", s.instance().name());
+            assertEquals(1, s.instance().modCount());
+            assertEquals(5, s.instances.get().size());
+            shell.ui.close();
+            session.commit();
+            var export = new LauncherWizardDialog(shell.ui, true);
+            export.show();
+            session.commit();
+            export.next();
+            export.next();
+            export.execute();
+            export.advance(2);
+            assertEquals(export.bytes(), s.disk.size(export.result.get()));
+            assertTrue(export.result.get().endsWith(".mrpack"));
+            assertFalse(export.valid());
+            shell.ui.close();
+            s.startSimulatedLaunch();
+            s.stepLaunch(3);
+            assertEquals(LaunchPhase.RUNNING, s.launchPhase.get());
+            s.stopSimulatedGame();
+        });
+    }
+
     /// Virtual rows, filter composition, sort order, bulk changes and isolation.
     @Test
     void manifests() throws IOException {

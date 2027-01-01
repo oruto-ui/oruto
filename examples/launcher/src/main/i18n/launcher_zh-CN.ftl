@@ -192,3 +192,24 @@ chunk-log = 已生成区块
 warning-log = 区块重建较慢
 stop-log = 客户端已退出
 copy-manual = 请选择并复制下列日志
+
+## Modpack wizard
+create-instance = 新建实例…
+export-pack = 导出整合包…
+metadata = 基本信息
+contents = 内容选择
+review = 确认
+instance-name = 实例名称
+author = 作者
+pack-description = 简介
+icon = 图标
+name-required = 请填写不含路径分隔符的唯一名称和作者。
+next-step = 下一步
+back-step = 上一步
+execute = 开始打包
+complete = 已完成
+config-files = 配置文件
+estimated = 预计大小
+select-all = 全选
+select-none = 清空选择
+selected = 已选择

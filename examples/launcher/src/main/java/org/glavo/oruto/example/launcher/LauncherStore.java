@@ -63,6 +63,9 @@ final class LauncherStore {
     /// Active transfers continue while the catalog is hidden.
     final DownloadSimulator downloads = new DownloadSimulator(this);
 
+    /// Metadata and archive contents for wizard results.
+    final java.util.Map<String, LauncherWizardDialog.Manifest> manifests = new java.util.HashMap<>();
+
     /// Session phase for both the dock and the dashboard.
     final Signal<LaunchPhase> launchPhase = Signal.of(LaunchPhase.IDLE);
     /// Fraction of startup work completed.

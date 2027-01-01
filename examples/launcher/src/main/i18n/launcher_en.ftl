@@ -192,3 +192,24 @@ chunk-log = Generated chunks
 warning-log = Slow chunk rebuild
 stop-log = Client exited
 copy-manual = Select and copy the log below
+
+## Modpack wizard
+create-instance = New instance…
+export-pack = Export modpack…
+metadata = Metadata
+contents = Contents
+review = Review
+instance-name = Instance name
+author = Author
+pack-description = Description
+icon = Icon
+name-required = Choose a unique name without path separators and enter an author.
+next-step = Next
+back-step = Back
+execute = Build
+complete = Completed
+config-files = Configuration files
+estimated = Estimated size
+select-all = Select all
+select-none = Select none
+selected = Selected

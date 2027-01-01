@@ -42,7 +42,7 @@ final class InstanceManagerView {
         var m = ui.m();
         var s = ui.store;
         var labels = List.of(m.mods(), m.resources(), m.shaders(), m.worlds(), m.config());
-        return page(ui.card(bar(Box.of(ui.instancePicker()).width(210),
+        return page(ui.card(bar(Box.of(ui.instancePicker()).width(210), ui.wizardActions(),
                         ActionButton.of(m.folder(), () -> ui.browse(m.folder(), s.directory(), FileDialogMode.SELECT_DIRECTORY, _ -> {}))),
                 Wrap.create().gap(6).children(java.util.stream.IntStream.range(0, labels.size()).mapToObj(i ->
                         choice(labels.get(i), () -> tab.get() == i, () -> tab.set(i))).toList())),
