@@ -11,7 +11,7 @@ dependencies {
             "i18n", "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "image-system", "scene", "svg", "shader", "print",
             "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "widgets-osk", "widgets-docking", "widgets-document", "widgets-filechooser",
             "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d", "3d", "canvas", "particles", "devtools",
-            "media", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",
+            "media", "media-ffmpeg", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",
             "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android", "android-entry", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
             "terminal", "terminal-pty", "tui", "tui-widgets", "tui-native", "win32-abi", "native-abi", "macos-objc", "output-spout"
