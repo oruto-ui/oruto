@@ -81,7 +81,7 @@ tasks.test {
 
 // A long-running system sweep must keep the same classpath when another build refreshes module jars.
 val reportClasspath = tasks.register<Sync>("prepareConformanceClasspath") {
-    from(sourceSets.main.get().runtimeClasspath)
+    from(sourceSets.named("main").map { it.runtimeClasspath })
     into(layout.buildDirectory.dir("conformance-runtime"))
 }
 

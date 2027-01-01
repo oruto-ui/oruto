@@ -12,5 +12,5 @@ exportInternalsToTests("org.glavo.oruto.terminal.pty/org.glavo.oruto.terminal.pt
 useModularMainJarInTests()
 
 tasks.test {
-    jvmArgs("--enable-native-access=org.glavo.oruto.terminal.pty,org.glavo.oruto.nativeabi")
+    jvmArgs("--enable-native-access=org.glavo.oruto.terminal.pty")
 }

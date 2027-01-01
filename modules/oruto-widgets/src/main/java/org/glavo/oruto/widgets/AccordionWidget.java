@@ -78,7 +78,7 @@ public final class AccordionWidget extends Component {
         for (int n = 0; n < headers.size(); n++) {
             index = Math.floorMod(index + direction, headers.size());
             var button = headers.get(index);
-            if (button.isDisabled()) continue;
+            if (SkinDrawing.isEffectivelyDisabled(button)) continue;
             focusManager().requestFocus(new FocusTarget(button), FocusOrigin.KEYBOARD);
             cx.preventDefault();
             cx.stopPropagation();

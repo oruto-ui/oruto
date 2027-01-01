@@ -179,7 +179,6 @@ public final class FontFace {
         sbix = source.sbix;
         cbdt = source.cbdt;
         cblc = source.cblc;
-        cachedPalette = source.cachedPalette;
         hCount = source.hCount;
         vCount = source.vCount;
         definition = source.definition;

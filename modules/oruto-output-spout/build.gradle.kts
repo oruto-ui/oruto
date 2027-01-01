@@ -17,5 +17,5 @@ exportInternalsToTests(
 useModularMainJarInTests()
 
 tasks.test {
-    jvmArgs("--enable-native-access=org.glavo.oruto.output.spout.tests,org.glavo.oruto.output.spout,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.win32.abi")
+    jvmArgs("--enable-native-access=org.glavo.oruto.output.spout.tests,org.glavo.oruto.output.spout,org.glavo.oruto.gpu.d3d11")
 }

@@ -27,6 +27,7 @@ import org.glavo.oruto.spi.surface.PopupSurface;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
 import org.glavo.oruto.spi.surface.WindowSurface;
+import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.ThemeMotion;
 import org.glavo.oruto.theme.Themes;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -100,6 +101,33 @@ final class DisplayMediumAppTest {
             ctx.themeMode().set(AppThemeMode.HIGH_CONTRAST);
             host.setCapabilities(DisplayCapabilities.DEFAULT);
             assertEquals(ThemeMotion.DEFAULT, ctx.theme().peek().motion());
+        }
+
+        // Custom extensions attached on current theme survive E_PAPER -> STANDARD via appearanceResolver.
+        record CustomExtension(String label) {}
+        record FamilyExtension(String appearance) {}
+        var customConfig = AppLaunchConfig.builder("E-Paper-Ext", new Size(320, 240))
+                .themeMode(AppThemeMode.LIGHT)
+                .build();
+        try (var host = new StubDisplayHost(ePaperCaps);
+             var session = OrutoApp.attach(host, customConfig, app -> BoxWidget.create())) {
+            var ctx = session.context();
+            var resolverTheme = Themes.light()
+                    .withAppearanceResolver(a -> (a == ThemeAppearance.DARK ? Themes.dark() : Themes.light())
+                            .withExtension(FamilyExtension.class, new FamilyExtension(a.name())))
+                    .withExtension(CustomExtension.class, new CustomExtension("keep-me"))
+                    .withExtension(FamilyExtension.class, new FamilyExtension("STALE"));
+            ctx.theme().set(resolverTheme);
+            // Simulate transitioning to E_PAPER then back to STANDARD.
+            ctx.theme().set(Themes.ePaper()
+                    .withAppearanceResolver(resolverTheme.appearanceResolver())
+                    .withExtension(CustomExtension.class, new CustomExtension("keep-me"))
+                    .withExtension(FamilyExtension.class, new FamilyExtension("STALE")));
+            ctx.themeMode().set(AppThemeMode.DARK);
+            host.setCapabilities(DisplayCapabilities.DEFAULT);
+            var restored = ctx.theme().peek();
+            assertEquals(new CustomExtension("keep-me"), restored.extension(CustomExtension.class));
+            assertEquals(new FamilyExtension("DARK"), restored.extension(FamilyExtension.class));
         }
 
         var optOut = AppLaunchConfig.builder("OptOut", new Size(320, 240))

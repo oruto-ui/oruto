@@ -680,7 +680,8 @@ public final class AppContext {
             var resolver = current.appearanceResolver();
             if (resolver != null) {
                 Theme restored = Objects.requireNonNull(resolver.apply(target));
-                return restored.withDensity(current.density())
+                return mergeExtraExtensions(restored, current)
+                        .withDensity(current.density())
                         .withSkins(current.skins());
             }
             if (current.paletteResolver() != null) {
@@ -705,7 +706,16 @@ public final class AppContext {
                     .withSkins(current.skins())
                     .withExtensions(current.extensions());
         }
-        return current.withAppearance(target);
+        return mergeExtraExtensions(current.withAppearance(target), current);
+    }
+
+    /// Keeps target-appearance extensions authoritative while preserving extra custom extensions from {@code current}.
+    private static Theme mergeExtraExtensions(Theme resolved, Theme current) {
+        var extra = current.extensions();
+        if (extra.isEmpty()) return resolved;
+        var merged = new java.util.HashMap<>(extra);
+        merged.putAll(resolved.extensions());
+        return resolved.withExtensions(merged);
     }
 
     /// Computes and applies the effective theme for the requested mode.

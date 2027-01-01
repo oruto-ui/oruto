@@ -190,4 +190,40 @@ final class FocusArchitectureTest {
             assertSame(other, current(ui).widget());
         }
     }
+
+    /// Public focus and navigation-group mutation entry points must reject off-thread calls.
+    @Test void mutatorsRejectOffThreadCalls() throws Exception {
+        var button = Button.of("A");
+        var group = NavigationGroupId.of("grp");
+        try (var ui = window(RowWidget.create().children(button))) {
+            var manager = ui.focusManager();
+            var target = new FocusTarget(button);
+            var snapshot = java.util.Objects.requireNonNull(ui.lastHitTestSnapshot());
+            var failure = new java.util.concurrent.atomic.AtomicReference<@org.jetbrains.annotations.Nullable Throwable>();
+            var worker = new Thread(() -> {
+                try {
+                    assertThrows(IllegalStateException.class, () -> manager.requestFocus(target, true));
+                    assertThrows(IllegalStateException.class, () -> manager.requestFocus(target, FocusOrigin.KEYBOARD));
+                    assertThrows(IllegalStateException.class, () -> manager.requestFocus(target, FocusOrigin.KEYBOARD, true));
+                    assertThrows(IllegalStateException.class, manager::moveFocusNext);
+                    assertThrows(IllegalStateException.class, manager::moveFocusPrevious);
+                    assertThrows(IllegalStateException.class, () -> manager.moveFocusDirection(FocusDirection.RIGHT));
+                    assertThrows(IllegalStateException.class, () -> manager.requestGroupFocus(group, target, FocusOrigin.KEYBOARD));
+                    assertThrows(IllegalStateException.class, () -> manager.enterGroupEditMode(group));
+                    assertThrows(IllegalStateException.class, () -> manager.exitGroupEditMode(group));
+                    assertThrows(IllegalStateException.class, () -> manager.clearGroupCursor(group));
+                    assertThrows(IllegalStateException.class, manager::validateGroupCursors);
+                    assertThrows(IllegalStateException.class, () -> manager.validateGroupCursors(snapshot));
+                    assertThrows(IllegalStateException.class, () -> manager.moveGroupFocusNext(group, FocusOrigin.KEYBOARD));
+                    assertThrows(IllegalStateException.class, () -> manager.moveGroupFocusPrevious(group, FocusOrigin.KEYBOARD));
+                    assertThrows(IllegalStateException.class, () -> manager.moveGroupFocusDirection(group, FocusDirection.DOWN, FocusOrigin.KEYBOARD));
+                } catch (Throwable ex) {
+                    failure.set(ex);
+                }
+            }, "focus-off-thread-check");
+            worker.start();
+            worker.join();
+            assertNull(failure.get());
+        }
+    }
 }

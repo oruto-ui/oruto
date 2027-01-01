@@ -50,7 +50,12 @@ public final class OrutoBenchmarkMain {
                     ? report.diffAgainst(baseline, config.regressionThresholdPercent()) : null;
             String markdown = report.toMarkdown(diffs);
             System.out.println(markdown);
-            writeReportsIfConfigured(config, report, markdown);
+            try {
+                writeReportsIfConfigured(config, report, markdown);
+            } catch (IOException ex) {
+                System.err.println("Failed to write benchmark report: " + ex.getMessage());
+                System.exit(1);
+            }
             if (!report.allPassed()) {
                 throw new IllegalStateException("One or more benchmark scenes failed invariants");
             }

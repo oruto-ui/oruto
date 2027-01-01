@@ -382,32 +382,38 @@ public final class FocusManager {
 
     /// Moves {@code group}'s independent cursor to {@code target} when unblocked and inside {@code group}.
     public boolean requestGroupFocus(NavigationGroupId group, FocusTarget target, FocusOrigin cause) {
+        runtime.checkThread();
         return groupCoordinator.requestFocus(group, target, cause);
     }
 
     /// Starts editing {@code group}'s current target if it is an unblocked, enabled {@link FocusEditable}.
     public boolean enterGroupEditMode(NavigationGroupId group) {
+        runtime.checkThread();
         return groupCoordinator.enterEditMode(group);
     }
 
     /// Leaves edit mode for {@code group} without disturbing primary focus or other groups.
     public boolean exitGroupEditMode(NavigationGroupId group) {
+        runtime.checkThread();
         return groupCoordinator.exitEditMode(group);
     }
 
     /// Clears {@code group}'s active cursor and releases its edit state safely.
     public void clearGroupCursor(NavigationGroupId group) {
+        runtime.checkThread();
         groupCoordinator.clearCursor(group, false);
     }
 
     /// Validates all active group cursors against the latest or supplied hit snapshot.
     public void validateGroupCursors() {
+        runtime.checkThread();
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
         if (snapshot != null) groupCoordinator.validate(snapshot);
     }
 
     /// Prunes retired, inert, unblocked-trap-violating, or reassigned group cursors.
     public void validateGroupCursors(HitTestSnapshot snapshot) {
+        runtime.checkThread();
         groupCoordinator.validate(snapshot);
     }
 
@@ -512,16 +518,19 @@ public final class FocusManager {
 
     /// Moves {@code group}'s cursor forward in document/tab order.
     public boolean moveGroupFocusNext(NavigationGroupId group, FocusOrigin cause) {
+        runtime.checkThread();
         return groupCoordinator.move(group, 1, cause);
     }
 
     /// Moves {@code group}'s cursor backward in document/tab order.
     public boolean moveGroupFocusPrevious(NavigationGroupId group, FocusOrigin cause) {
+        runtime.checkThread();
         return groupCoordinator.move(group, -1, cause);
     }
 
     /// Performs 2D spatial navigation restricted strictly to targets belonging to {@code group}.
     public boolean moveGroupFocusDirection(NavigationGroupId group, FocusDirection direction, FocusOrigin cause) {
+        runtime.checkThread();
         return groupCoordinator.moveDirection(group, direction, cause);
     }
 
@@ -608,6 +617,7 @@ public final class FocusManager {
     /// Requests focus with the default ring policy for the cause, active {@link org.glavo.oruto.spi.host.FocusRingPolicy},
     /// and high-contrast setting.
     public boolean requestFocus(FocusTarget target, FocusOrigin cause) {
+        runtime.checkThread();
         var env = target.widget().environment();
         var policy = env.get(org.glavo.oruto.core.environment.Environment.PLATFORM_BEHAVIOR).focusRingPolicy();
         boolean showRing = env.get(org.glavo.oruto.core.environment.Environment.HIGH_CONTRAST)
@@ -622,6 +632,7 @@ public final class FocusManager {
 
     /// Restores an explicit ring policy while enforcing current barriers and {@link FocusPolicy}.
     public boolean requestFocus(FocusTarget target, FocusOrigin cause, boolean ring) {
+        runtime.checkThread();
         Objects.requireNonNull(cause);
         var snapshot = runtime.lastHitTestSnapshot();
         Widget widget = target.widget();
@@ -878,6 +889,7 @@ public final class FocusManager {
 
     /// Traverses sequential stops inside the active boundary, collapsing {@link TabNavigationMode#ONCE} containers.
     private boolean move(int delta, FocusOrigin cause) {
+        runtime.checkThread();
         var snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null) return false;
         var raw = candidates(snapshot, null, true);
@@ -951,6 +963,7 @@ public final class FocusManager {
 
     /// Checks explicit links and virtual neighbors before geometric scoring.
     public boolean moveFocusDirection(FocusDirection direction, FocusOrigin cause) {
+        runtime.checkThread();
         var snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null || focused == null) return moveFocusNext(cause);
         var widget = focused.widget();

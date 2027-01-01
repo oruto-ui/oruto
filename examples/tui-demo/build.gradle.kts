@@ -28,7 +28,7 @@ tasks.register<JavaExec>("runTuiDemo") {
     classpath(tasks.jar, configurations.runtimeClasspath, demoNative)
     mainModule.set("org.glavo.oruto.example.tui")
     mainClass.set(demoClass)
-    jvmArgs("--illegal-native-access=deny", "--enable-native-access=org.glavo.oruto.tui.nativeio,org.glavo.oruto.nativeabi")
+    jvmArgs("--illegal-native-access=deny", "--enable-native-access=org.glavo.oruto.tui.nativeio")
     standardInput = System.`in`
 }
 

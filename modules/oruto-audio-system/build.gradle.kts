@@ -15,5 +15,5 @@ useModularMainJarInTests()
 
 tasks.test {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    jvmArgs("--enable-native-access=org.glavo.oruto.audio.system,org.glavo.oruto.win32.abi")
+    jvmArgs("--enable-native-access=org.glavo.oruto.audio.system")
 }

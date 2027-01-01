@@ -201,6 +201,35 @@ final class BadgedBoxCardAndListItemTest {
             h.click(h.requireByTestTag("card"));
             h.commit();
             assertEquals(1, clicks.get(), "Card.enabled(true) must re-enable clicks");
+
+            var selectedSignal = org.glavo.oruto.base.reactive.Signal.ofBoolean(false);
+            var enabledSignal = org.glavo.oruto.base.reactive.Signal.ofBoolean(true);
+            card.selected(selectedSignal);
+            card.enabled(enabledSignal);
+            h.commit();
+            assertFalse(h.requireByTestTag("card").hasFlag(SemanticFlag.SELECTED));
+
+            selectedSignal.set(true);
+            h.commit();
+            assertTrue(h.requireByTestTag("card").hasFlag(SemanticFlag.SELECTED));
+
+            enabledSignal.set(false);
+            // First commit runs the reactive effect that schedules disabled(true) post-commit; second republishes hit testing.
+            h.commit();
+            h.commit();
+            var disabledNode = h.requireByTestTag("card");
+            h.click(disabledNode.bounds().centerX(), disabledNode.bounds().centerY());
+            h.commit();
+            assertEquals(1, clicks.get(), "Rebound enabled signal must block clicks when false");
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED,
+                    h.performAction(disabledNode, SemanticAction.CLICK));
+
+            enabledSignal.set(true);
+            h.commit();
+            h.commit();
+            h.click(h.requireByTestTag("card"));
+            h.commit();
+            assertEquals(2, clicks.get(), "Rebound enabled signal must re-enable clicks when true");
         }
     }
 }

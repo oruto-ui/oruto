@@ -52,8 +52,15 @@ public final class CardWidget extends ContainerWidget {
     private float cornerRadius = Float.NaN;
     /// Optional click handler enabling interactive card behavior.
     private final @Nullable Runnable onClick;
-    /// Reactive selection signal.
-    private ReadableBooleanSignal selected = Signal.ofBoolean(false);
+    /// Stable reactive slot backing {@link #selected(boolean)} and {@link #selected(ReadableBooleanSignal)}.
+    private final Signal<ReadableBooleanSignal> selectedSource = Signal.of(Signal.ofBoolean(false));
+    /// Reactive selection signal delegating to {@link #selectedSource}.
+    private final ReadableBooleanSignal selected = new ReadableBooleanSignal() {
+        @Override public boolean get() { return selectedSource.get().get(); }
+        @Override public boolean peek() { return selectedSource.peek().peek(); }
+    };
+    /// Backing local selected state for {@link #selected(boolean)}.
+    private @Nullable BooleanSignal localSelected;
     /// Stable reactive slot backing {@link #enabled(boolean)} and {@link #enabled(ReadableBooleanSignal)}.
     private final Signal<ReadableBooleanSignal> enabledSource = Signal.of(Signal.ofBoolean(true));
     /// Reactive enablement signal delegating to {@link #enabledSource}.
@@ -140,13 +147,19 @@ public final class CardWidget extends ContainerWidget {
 
     /// Sets static selected state.
     public CardWidget selected(boolean value) {
-        return selected(Signal.ofBoolean(value));
+        checkMutation();
+        if (localSelected == null) localSelected = Signal.ofBoolean(value);
+        else localSelected.set(value);
+        selectedSource.set(localSelected);
+        markDirty(DirtyDomain.PAINT);
+        markDirty(DirtyDomain.SEMANTICS);
+        return this;
     }
 
     /// Binds selected state to a reactive boolean signal.
     public CardWidget selected(ReadableBooleanSignal signal) {
         checkMutation();
-        selected = Objects.requireNonNull(signal, "signal");
+        selectedSource.set(Objects.requireNonNull(signal, "signal"));
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
         return this;
@@ -165,7 +178,7 @@ public final class CardWidget extends ContainerWidget {
 
     /// Binds enabled state to a reactive boolean signal.
     public CardWidget enabled(ReadableBooleanSignal signal) {
-        checkBeforeMount();
+        checkMutation();
         enabledSource.set(Objects.requireNonNull(signal, "signal"));
         disabled(!signal.peek());
         markDirty(DirtyDomain.SEMANTICS);

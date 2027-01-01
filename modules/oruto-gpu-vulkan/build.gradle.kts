@@ -17,10 +17,14 @@ useModularMainJarInTests()
 
 tasks.test {
     val cacheDir = layout.buildDirectory.dir("test-pipeline-cache")
-    systemProperty("oruto.vulkan.requireDevice", providers.systemProperty("oruto.vulkan.requireDevice").getOrElse("false"))
-    systemProperty("oruto.vulkan.validation", providers.systemProperty("oruto.vulkan.validation").getOrElse("false"))
+    val requireDevice = providers.systemProperty("oruto.vulkan.requireDevice").orElse("false")
+    val validation = providers.systemProperty("oruto.vulkan.validation").orElse("false")
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("-Doruto.vulkan.pipelineCacheDir=${cacheDir.get().asFile.absolutePath}")
+        listOf(
+            "-Doruto.vulkan.requireDevice=${requireDevice.get()}",
+            "-Doruto.vulkan.validation=${validation.get()}",
+            "-Doruto.vulkan.pipelineCacheDir=${cacheDir.get().asFile.absolutePath}"
+        )
     })
     jvmArgs("--enable-native-access=org.glavo.oruto.gpu.vulkan,org.glavo.oruto.platform.win32")
 }

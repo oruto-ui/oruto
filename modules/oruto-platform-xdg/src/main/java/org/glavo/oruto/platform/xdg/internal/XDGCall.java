@@ -34,7 +34,7 @@ public final class XDGCall {
     /// Process ABI, independent of the vendor libc soname.
     public static XDGCall libc(Map<String, String> signatures) {
         var functions = new HashMap<>(signatures);
-        if (functions.containsKey("poll") && bsd()) functions.put("poll", "ipii");
+        if (functions.containsKey("poll") && !org.glavo.oruto.nativeabi.PosixCalls.isLinux()) functions.put("poll", "ipii");
         return new XDGCall(Linker.nativeLinker().defaultLookup(), functions);
     }
 
@@ -119,11 +119,17 @@ public final class XDGCall {
 
     /// Binds a native function without a generic call adapter.
     private MethodHandle link(String symbol) {
+        if ("poll".equals(symbol)) {
+            return org.glavo.oruto.nativeabi.PosixCalls.bindPoll(lookup, true, Linker.nativeLinker()::downcallHandle);
+        }
+        if ("ioctl".equals(symbol)) {
+            return org.glavo.oruto.nativeabi.PosixCalls.bindIoctl(lookup, false, Linker.nativeLinker()::downcallHandle);
+        }
         return Linker.nativeLinker().downcallHandle(lookup.find(symbol).orElseThrow(
                 () -> new UnsupportedOperationException("Missing function " + symbol)),
                 descriptor(Objects.requireNonNull(signatures.get(symbol), symbol)),
                 capture(symbol) ? new Linker.Option[]{Linker.Option.captureCallState("errno")}
-                        : (symbol.equals("fcntl") || symbol.equals("ioctl") || symbol.equals("open")) ? new Linker.Option[]{org.glavo.oruto.nativeabi.PosixCalls.IOCTL_VARIADIC_OPTION}
+                        : (symbol.equals("fcntl") || symbol.equals("open")) ? new Linker.Option[]{org.glavo.oruto.nativeabi.PosixCalls.IOCTL_VARIADIC_OPTION}
                         : new Linker.Option[0]);
     }
 

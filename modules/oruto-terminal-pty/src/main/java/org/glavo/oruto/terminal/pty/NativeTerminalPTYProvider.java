@@ -1,5 +1,6 @@
 package org.glavo.oruto.terminal.pty;
 
+import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.terminal.pty.internal.posix.PosixPTYTransport;
 import org.glavo.oruto.terminal.pty.internal.win32.ConPTYTransport;
 import org.glavo.oruto.terminal.spi.TerminalPTYConfig;
@@ -25,7 +26,7 @@ public final class NativeTerminalPTYProvider implements TerminalPTYProvider {
     /// Host family determines both process argument and environment conventions.
     private static final String OS = System.getProperty("os.name", "");
     /// Selects the ConPTY backend without loading its bindings on Unix.
-    private static final boolean WINDOWS = OS.startsWith("Windows");
+    private static final boolean WINDOWS = HostEnvironmentInfo.isWindows(OS);
 
     /// Creates a provider without loading any native libraries.
     public NativeTerminalPTYProvider() {}
@@ -40,9 +41,9 @@ public final class NativeTerminalPTYProvider implements TerminalPTYProvider {
     @Override public boolean isAvailable() {
         try {
             if (WINDOWS) return WindowsABI.isSupported() && ConPTYTransport.available();
-            return (OS.equals("Linux") || OS.equals("Mac OS X") || OS.equals("FreeBSD"))
+            return (HostEnvironmentInfo.isDesktopUnix(OS) || HostEnvironmentInfo.isMacOS(OS))
                     && ValueLayout.ADDRESS.byteSize() == 8
-                    && !System.getProperty("java.runtime.name", "").contains("Android")
+                    && !HostEnvironmentInfo.isAndroidRuntime()
                     && PosixPTYTransport.available();
         } catch (LinkageError | RuntimeException unavailable) {
             return false;

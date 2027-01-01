@@ -575,4 +575,37 @@ final class PortalTest {
             ui.commitFrame(1_000_000L);
         }
     }
+
+    /// Updating container corner radii on an outer BoxWidget propagates to siblings without clobbering
+    /// a projected portal subtree's logical environment.
+    @Test
+    void containerRadiiPropagationDoesNotClobberPortalEnvironment() {
+        var key = EnvironmentKey.of(() -> "default");
+        var slot = PortalKey.of("radii-slot");
+        var radius = Signal.ofFloat(4f);
+        var projected = BoxWidget.create().fixedSize(20f, 20f);
+        var sibling = BoxWidget.create().fixedSize(20f, 20f);
+        var target = PortalTargetWidget.row(slot);
+        var outerBox = BoxWidget.create()
+                .style(s -> s.bind(org.glavo.oruto.core.style.StyleKey.CORNER_RADII,
+                        () -> org.glavo.oruto.base.geometry.CornerRadii.all(radius.get())))
+                .child(FlexWidget.create(FlexDirection.INLINE).children(target, sibling));
+        var root = new PortalScopeWidget(FlexWidget.create(FlexDirection.BLOCK).children(
+                new EnvironmentProvider(Environment.empty().with(key, "logical-owner"), PortalWidget.to(slot, projected)),
+                new EnvironmentProvider(Environment.empty().with(key, "target-container"), outerBox)));
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(200f, 120f), 1f, Color.WHITE);
+            ui.mount(root);
+            ui.commitFrame(1_000_000L);
+            assertEquals("logical-owner", projected.environment().get(key));
+            assertEquals("target-container", sibling.environment().get(key));
+            assertEquals(4f, sibling.environment().get(Environment.CONTAINER_CORNER_RADII).topLeft());
+
+            radius.set(16f);
+            ui.commitFrame(16_000_000L);
+            assertEquals("logical-owner", projected.environment().get(key));
+            assertEquals(16f, sibling.environment().get(Environment.CONTAINER_CORNER_RADII).topLeft());
+            assertNull(projected.environment().get(Environment.CONTAINER_CORNER_RADII));
+        }
+    }
 }

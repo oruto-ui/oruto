@@ -35,6 +35,7 @@ dependencies {
     add(demo.compileOnlyConfigurationName, libs.jetbrains.annotations)
     add(demo.implementationConfigurationName, files(tasks.jar))
     add(demo.implementationConfigurationName, project(":oruto-win32-abi"))
+    add(demo.runtimeOnlyConfigurationName, project(":oruto-native-input"))
     add(demo.runtimeOnlyConfigurationName, project(":oruto-image-png"))
     for (dep in smokeDeps) {
         add(demo.implementationConfigurationName, project(dep))

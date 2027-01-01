@@ -165,7 +165,9 @@ class AotMetadataGuardrailsTest {
         Path root = repoRoot();
         var allDirs = new ArrayList<String>();
         allDirs.addAll(List.of(System.getProperty("oruto.classes").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.desktopBridges").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
 
         for (String dir : allDirs) {
             Path classesDir = Path.of(dir);

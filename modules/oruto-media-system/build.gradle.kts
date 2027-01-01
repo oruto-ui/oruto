@@ -16,5 +16,5 @@ useModularMainJarInTests()
 tasks.test {
     providers.systemProperty("oruto.media.testVideo").orNull?.let { systemProperty("oruto.media.testVideo", it) }
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    jvmArgs("--enable-native-access=org.glavo.oruto.media.system,org.glavo.oruto.media.mpv,org.glavo.oruto.win32.abi")
+    jvmArgs("--enable-native-access=org.glavo.oruto.media.system,org.glavo.oruto.media.mpv")
 }

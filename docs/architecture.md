@@ -33,9 +33,9 @@
 │            benchmark)                                                   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  App, Controls, Themes, Charts, 3D, WebView, TUI & Tooling              │
-│  (app, app-wasm, widgets, theme-{spectrum2,material3,fluent2}, charts,  │
-│   widgets-document, widgets-filechooser, 3d, particles, webview, tui,   │
-│   audio, media, media-ffmpeg, terminal, devtools)                       │
+│  (app, app-swing, app-wasm, widgets, theme-{spectrum2,material3,fluent2},│
+│   charts, widgets-document, widgets-filechooser, 3d, particles, webview, │
+│   tui, audio, media, media-ffmpeg, terminal, devtools)                   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Runtime (oruto-core: signals, layout, focus, input, animation) │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -49,7 +49,7 @@
 │    gpu-{d3d11,vulkan,metal,gl,web} | tui-native | output-spout          │
 │    webview-system | audio-system | media-{mpv,system} | terminal-pty    │
 │    image-system | platform-swing                                        │
-│    ABI helpers (win32-abi, native-abi, macos-objc)                      │
+│    ABI helpers (win32-abi, native-abi, macos-objc) & native-input       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Foundation & Portable SPIs (oruto-base, oruto-spi)                     │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -57,12 +57,12 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-`modules/` holds **70 published JPMS modules** plus `oruto-bom` (a Gradle platform BOM aligning all module versions). Verification and benchmark suites live under `internal/`. Both use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
+`modules/` holds **73 published JPMS modules** plus `oruto-bom` (a Gradle platform BOM aligning all module versions). Verification and benchmark suites live under `internal/`. Both use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
 
 `examples/` contains `:examples:common` and six runnable applications (`gallery`, `launcher`, `chat`, `android-demo`, `tui-demo`, and `benchmark`).
 
 ```text
-Core & Linker-Free (48 published modules)
+Core & Linker-Free (50 published modules)
   base
   i18n                (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi                 ──► base
@@ -112,9 +112,11 @@ Core & Linker-Free (48 published modules)
   platform-web        ──► spi, image, shader, gpu-web (+ impl image-png)
   platform-wasm       ──► spi, gpu-web                   (compile-only Web Image API)
   audio-wasm          ──► audio                            (optional Web Audio API backend; WebAudioBackendProvider)
+  native-input        ──► spi                            (pure-Java evdev, XKB keysym & GameControllerDB helpers)
 
-Optional Desktop Bridge (1 published module)
-  platform-swing      ──► app, java.desktop
+Optional Desktop Bridges (2 published modules)
+  platform-swing      ──► spi, java.desktop
+  app-swing           ──► app, platform-swing
 
 Native FFM Backends (18 published modules)
   platform-win32      ──► spi, win32-abi, native-abi, font, image (+ impl image-png)

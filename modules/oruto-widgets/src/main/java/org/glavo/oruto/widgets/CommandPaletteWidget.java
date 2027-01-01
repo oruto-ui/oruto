@@ -245,7 +245,7 @@ public final class CommandPaletteWidget extends Component {
                             remaining,
                             null,
                             List.of(),
-                            cont.owner().isDisabled(),
+                            SkinDrawing.isEffectivelyDisabled(cont.owner()),
                             action));
                 }
                 return PickerResults.rank(seqItems, item -> {

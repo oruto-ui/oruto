@@ -205,9 +205,15 @@ final class StyleResolutionPass {
         if (node instanceof BoxWidget && !node.children.isEmpty()) {
             var nextEnv = node.childEnvironment();
             var nextRadii = nextEnv.get(Environment.CONTAINER_CORNER_RADII);
-            var firstChild = node.children.getFirst();
-            if (!Objects.equals(firstChild.environment.get(Environment.CONTAINER_CORNER_RADII), nextRadii)) {
-                propagateContainerRadii(host, firstChild, nextEnv);
+            for (int i = 0, n = node.children.size(); i < n; i++) {
+                var child = node.children.get(i);
+                // Do not let a container's environment overwrite a projected portal subtree's logical context.
+                if (child instanceof MovableContent mc && mc.logicalOwner() != null && mc.logicalOwner() != node) {
+                    continue;
+                }
+                if (!Objects.equals(child.environment.get(Environment.CONTAINER_CORNER_RADII), nextRadii)) {
+                    propagateContainerRadii(host, child, nextEnv);
+                }
             }
         }
         host.markDirtyInternal(node, changes);
