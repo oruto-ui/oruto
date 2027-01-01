@@ -77,6 +77,37 @@ final class LauncherFeaturesTest {
         });
     }
 
+    /// ANSI output, signature recognition, fixes and process lifetime.
+    @Test
+    void crashRecovery() throws IOException {
+        LauncherFixture.run(shell -> {
+            var s = shell.ui.store;
+            var session = s.context.session();
+            s.startSimulatedLaunch();
+            s.stepLaunch(3);
+            s.log.step(7);
+            s.launchOrConsole();
+            session.commit();
+            assertTrue(s.log.session.snapshot().text().contains("FPS"));
+            s.log.crash(CrashScenario.OUT_OF_MEMORY);
+            session.commit();
+            assertTrue(s.log.session.snapshot().text().contains("OutOfMemoryError"));
+            assertEquals(0, session.runtime().activeTickers());
+            assertEquals(CrashScenario.OUT_OF_MEMORY, s.log.diagnose(s.log.failure.get()).fixActionId());
+            s.log.fix();
+            assertEquals(4096, s.memoryMB());
+            s.log.crash(CrashScenario.MISSING_DEPENDENCY);
+            s.log.fix();
+            assertFalse(s.library.current().mods().get().getFirst().enabled());
+            s.log.crash(CrashScenario.OPENGL_CONTEXT);
+            s.log.fix();
+            assertTrue(s.log.compatibility.get());
+            s.stopSimulatedGame();
+            session.commit();
+            assertEquals(0, session.runtime().activeTickers());
+        });
+    }
+
     /// Virtual rows, filter composition, sort order, bulk changes and isolation.
     @Test
     void manifests() throws IOException {

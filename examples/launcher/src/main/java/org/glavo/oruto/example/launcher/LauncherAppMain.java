@@ -19,7 +19,7 @@ public final class LauncherAppMain {
     /// Creates a fresh in-memory library for this window.
     public static ExampleAppHost.MountedApp create(ExampleAppContext context) {
         var shell = new LauncherShell(new LauncherStore(context));
-        return new ExampleAppHost.MountedApp(shell.buildRoot(), () -> {}, shell::runSmokeChecks);
+        return new ExampleAppHost.MountedApp(shell.buildRoot(), shell.ui.store.log::close, shell::runSmokeChecks);
     }
 
     /// Supports the standard example platform, renderer, appearance, language and smoke flags.

@@ -67,6 +67,10 @@ final class LauncherStore {
     final Signal<LaunchPhase> launchPhase = Signal.of(LaunchPhase.IDLE);
     /// Fraction of startup work completed.
     final Signal<Double> launchProgress = Signal.of(0.0);
+    /// Active tools tab.
+    final Signal<Boolean> editingNBT = Signal.of(false);
+    /// Bounded log and crash diagnostics.
+    final GameLog log = new GameLog(this);
     /// Wall time advanced by the deterministic launch clock.
     private double elapsed;
 
@@ -238,6 +242,7 @@ final class LauncherStore {
     /// Opens the live session or begins a new one.
     void launchOrConsole() {
         if (launchPhase.peek() == LaunchPhase.RUNNING || launchPhase.peek() == LaunchPhase.CRASHED) {
+            editingNBT.set(false);
             selectSection(LauncherSection.TOOLS);
         } else if (!starting()) {
             startSimulatedLaunch();
@@ -254,6 +259,7 @@ final class LauncherStore {
 
     /// Starts verification at time zero.
     void startSimulatedLaunch() {
+        log.begin();
         elapsed = 0;
         launchProgress.set(0.0);
         launchPhase.set(LaunchPhase.CHECKING_FILES);
@@ -263,6 +269,7 @@ final class LauncherStore {
     /// Advances startup by virtual seconds, including any crossed boundaries.
     void stepLaunch(double seconds) {
         if (!starting()) return;
+        log.milestones(elapsed, elapsed + seconds);
         elapsed += seconds;
         launchProgress.set(Math.min(1, elapsed / 3));
         launchPhase.set(elapsed < 1 ? LaunchPhase.CHECKING_FILES : elapsed < 2 ? LaunchPhase.PREPARING_LIBS
@@ -271,6 +278,7 @@ final class LauncherStore {
 
     /// Stops startup or a running session.
     void stopSimulatedGame() {
+        if (launchPhase.peek() != LaunchPhase.IDLE) log.stopped();
         launchPhase.set(LaunchPhase.IDLE);
         launchProgress.set(0.0);
     }

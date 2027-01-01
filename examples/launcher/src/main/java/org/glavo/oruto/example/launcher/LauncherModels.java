@@ -201,6 +201,14 @@ final class LauncherModels {
         }
     }
 
+    /// Reproducible terminal failures.
+    @NotNullByDefault
+    enum CrashScenario { OUT_OF_MEMORY, MISSING_DEPENDENCY, OPENGL_CONTEXT }
+
+    /// Actionable diagnosis derived from a log signature.
+    @NotNullByDefault
+    record CrashDiagnosis(String title, String summary, String culprit, String fixLabel, CrashScenario fixActionId) {}
+
     /// Visible stages of the simulated game session.
     @NotNullByDefault
     enum LaunchPhase { IDLE, CHECKING_FILES, PREPARING_LIBS, LAUNCHING_JVM, RUNNING, CRASHED }

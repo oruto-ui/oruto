@@ -19,7 +19,7 @@ final class LauncherFixture {
         var options = ExampleLaunchOptions.parse(new String[]{"--platform=headless", "--backend=cpu", "--smoke", "--locale=en"});
         ExampleAppHost.run(options, new WindowDescriptor("Launcher", new Size(1280, 800), true, true), context -> {
             var shell = new LauncherShell(new LauncherStore(context));
-            return new ExampleAppHost.MountedApp(shell.buildRoot(), () -> {}, () -> scenario.accept(shell));
+            return new ExampleAppHost.MountedApp(shell.buildRoot(), shell.ui.store.log::close, () -> scenario.accept(shell));
         });
     }
 }

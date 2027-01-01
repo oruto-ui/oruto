@@ -57,6 +57,8 @@ final class LauncherShell {
                 seconds -> s.stepLaunch(root.animationsEnabled() ? seconds : 3)));
         root.whenActive(scope -> new LauncherClock(root.runtime(), scope,
                 () -> s.downloads.active() > 0, s.downloads::step));
+        root.whenActive(scope -> new LauncherClock(root.runtime(), scope,
+                () -> s.launchPhase.peek() == LaunchPhase.RUNNING, s.log::step));
         return root;
     }
 

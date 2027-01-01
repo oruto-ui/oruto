@@ -25,6 +25,7 @@ record LauncherSidebarView(LauncherUI ui, LauncherAssets assets) {
                 ActionButton.of(Signal.computed(() -> {
                     String name = ui.label(section);
                     String status = section == LauncherSection.TOOLS && s.launchPhase.get() == LaunchPhase.RUNNING ? "  ●" : "";
+                    if (section == LauncherSection.TOOLS && s.launchPhase.get() == LaunchPhase.CRASHED) status = "  !";
                     if (section == LauncherSection.DOWNLOAD && s.downloads.active() > 0) status = "  " + s.downloads.active();
                     return (compact ? name.substring(0, Math.min(3, name.length())) : name) + status;
                 }), () -> s.selectSection(section)).variant(Signal.computed(() -> s.activeSection.get() == section
