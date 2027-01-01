@@ -27,33 +27,6 @@ import static org.glavo.oruto.spi.gpu.GPUPipelineKind.*;
 final class SceneBatcher extends SceneTraversal {
     /// Transparent attachment initialization.
     private static final GPULoadOp CLEAR = GPULoadOp.clear(Color.TRANSPARENT);
-    /// Coverage brush for isolation masks.
-    private static final Brush WHITE = Brush.solid(Color.WHITE);
-    /// Maps explicitly so changes in either enumeration cannot silently change blending.
-    static GPUBlendState mapBlendMode(BlendMode mode) {
-        return blend(mode);
-    }
-
-    /// Maps explicitly so changes in either enumeration cannot silently change blending.
-    private static GPUBlendState blend(BlendMode mode) {
-        return switch (mode) {
-            case SRC_OVER -> SRC_OVER_PREMULTIPLIED;
-            case SRC -> GPUBlendState.SRC;
-            case CLEAR -> GPUBlendState.CLEAR;
-            case DST_OVER -> GPUBlendState.DST_OVER;
-            case SRC_IN -> GPUBlendState.SRC_IN;
-            case DST_IN -> GPUBlendState.DST_IN;
-            case SRC_OUT -> GPUBlendState.SRC_OUT;
-            case DST_OUT -> GPUBlendState.DST_OUT;
-            case SRC_ATOP -> GPUBlendState.SRC_ATOP;
-            case PLUS -> GPUBlendState.PLUS;
-            case MULTIPLY -> GPUBlendState.MULTIPLY;
-            case SCREEN -> GPUBlendState.SCREEN;
-            case OVERLAY -> GPUBlendState.OVERLAY;
-            case DARKEN -> GPUBlendState.DARKEN;
-            case LIGHTEN -> GPUBlendState.LIGHTEN;
-        };
-    }
     /// Submission state.
     final BatchStream stream;
     /// Frame paint cache.
@@ -93,6 +66,25 @@ final class SceneBatcher extends SceneTraversal {
     /// Retained bounds cursor.
     private int layerCount;
 
+    /// Output color-management configuration controlling the optional RGBA16_FLOAT resolve pass.
+    GPUColorConfig colorConfig = GPUColorConfig.DEFAULT;
+    /// Format used by isolated intermediate layers and optical-glass snapshots in the active frame.
+    private GPUTextureFormat activeLayerFormat = GPUTextureFormat.RGBA8_UNORM;
+    /// Tracks whether the previous frame encountered wide-gamut or HDR images/external surfaces.
+    private boolean hadWideOrHDRMedia;
+    /// Tracks whether the current frame encountered wide-gamut or HDR images/external surfaces.
+    private boolean sawWideOrHDRMedia;
+    /// Tracks whether the current frame sampled an HDR or floating-point texture whose peak is unknown.
+    private boolean sawHDRFloatMedia;
+    /// Subpixel order for the current surface.
+    SubpixelLayout order = SubpixelLayout.NONE;
+    /// Glyph hinting policy for the current surface.
+    GlyphHintingMode hinting = GlyphHintingMode.NONE;
+    /// Logical-to-device scale for glyph rendering.
+    private float displayScale;
+    /// Fully opaque destination eligible for LCD text.
+    private @Nullable GPUTexture opaqueTarget;
+
     /// Allocates frame workspaces without creating GPU storage.
     SceneBatcher(PagedAtlasCache atlas) {
         this.atlas = atlas;
@@ -107,17 +99,6 @@ final class SceneBatcher extends SceneTraversal {
         return render(scene, null, destination, services, damage);
     }
 
-    /// Output color-management configuration controlling the optional RGBA16_FLOAT resolve pass.
-    GPUColorConfig colorConfig = GPUColorConfig.DEFAULT;
-    /// Format used by isolated intermediate layers and optical-glass snapshots in the active frame.
-    private GPUTextureFormat activeLayerFormat = GPUTextureFormat.RGBA8_UNORM;
-    /// Tracks whether the previous frame encountered wide-gamut or HDR images/external surfaces.
-    private boolean hadWideOrHdrMedia;
-    /// Tracks whether the current frame encountered wide-gamut or HDR images/external surfaces.
-    private boolean sawWideOrHdrMedia;
-    /// Tracks whether the current frame sampled an HDR or floating-point texture whose peak is unknown.
-    private boolean sawHdrFloatMedia;
-
     /// Records a sampled scene.
     long render(Scene scene, @Nullable EvaluatedPose pose, GPUTexture destination, GPURenderResources services,
                 @Nullable Rect damage) {
@@ -127,14 +108,14 @@ final class SceneBatcher extends SceneTraversal {
                 || colorConfig.sdrWhiteScale() != 1.0f
                 || colorConfig.pqOutput()
                 || scene.colorFlags() != 0
-                || hadWideOrHdrMedia;
+                || hadWideOrHDRMedia;
         long fence = renderPass(scene, pose, destination, services, damage, forceResolve);
-        if (!forceResolve && sawWideOrHdrMedia) {
+        if (!forceResolve && sawWideOrHDRMedia) {
             // Re-record immediately so the very first frame containing wide-gamut/HDR media uses FP16 resolve.
-            hadWideOrHdrMedia = true;
+            hadWideOrHDRMedia = true;
             fence = renderPass(scene, pose, destination, services, damage, true);
-        } else if (damage == null && !sawWideOrHdrMedia) {
-            hadWideOrHdrMedia = false;
+        } else if (damage == null && !sawWideOrHDRMedia) {
+            hadWideOrHDRMedia = false;
         }
         return fence;
     }
@@ -149,8 +130,8 @@ final class SceneBatcher extends SceneTraversal {
         height = destination.height();
         layerCount = 0;
         rendered = false;
-        sawWideOrHdrMedia = false;
-        sawHdrFloatMedia = false;
+        sawWideOrHDRMedia = false;
+        sawHDRFloatMedia = false;
         strips.reset();
         paint.reset();
         resetTransform(scene.scaleFactor());
@@ -160,8 +141,8 @@ final class SceneBatcher extends SceneTraversal {
         int dl = 0, dt = 0, dr = width, db = height;
         if (damage != null) {
             if (damage.isEmpty()) return stream.fence;
-            intersect(damage.x(), damage.y(), damage.width(), damage.height());
-            if (empty()) return stream.fence;
+            intersectClip(damage.x(), damage.y(), damage.width(), damage.height());
+            if (isClipEmpty()) return stream.fence;
             dl = stream.left;
             dt = stream.top;
             dr = stream.right;
@@ -177,14 +158,14 @@ final class SceneBatcher extends SceneTraversal {
             stream.begin(renderTarget, resolve ? GPULoadOp.dontCare() : GPULoadOp.load(), 0, 0, width, height);
             int i = stream.add(SDF_BOX, GPUBlendState.SRC, null, NEAREST, null);
             stream.put(i, 0, 0, width, height);
-            color(i + 8, clearColor);
+            writeColor(i + 8, clearColor);
         } else {
             if (background.clearColor() != clearColor) background = GPULoadOp.clear(clearColor);
             stream.begin(renderTarget, background, 0, 0, width, height);
         }
         rendered = true;
         visit(scene.root());
-        if (!resolve && sawWideOrHdrMedia) {
+        if (!resolve && sawWideOrHDRMedia) {
             // Abort the direct SDR stream so the caller immediately re-records in RGBA16_FLOAT.
             isolation.clearReferences();
             layerCount = 0;
@@ -198,7 +179,7 @@ final class SceneBatcher extends SceneTraversal {
             stream.right = dr;
             stream.bottom = db;
             BatcherMediaEmitter.emitOutputResolve(stream, destination, intermediate,
-                    damage != null, width, height, colorConfig, sawHdrFloatMedia, scene.peakLuminance());
+                    damage != null, width, height, colorConfig, sawHDRFloatMedia, scene.peakLuminance());
         }
         if (damage == null) external.sweep();
         long fence = stream.submit(strips, external.drainPending3D());
@@ -233,14 +214,25 @@ final class SceneBatcher extends SceneTraversal {
         glyphEmitter.purge();
     }
 
-    /// Projects a local point after double precision accumulation.
-    float projectX(float x, float y) {
-        return x(x, y);
-    }
-
-    /// Projects the vertical coordinate.
-    float projectY(float x, float y) {
-        return y(x, y);
+    /// Maps scene blend modes to hardware blend states.
+    static GPUBlendState mapBlendMode(BlendMode mode) {
+        return switch (mode) {
+            case SRC_OVER -> SRC_OVER_PREMULTIPLIED;
+            case SRC -> GPUBlendState.SRC;
+            case CLEAR -> GPUBlendState.CLEAR;
+            case DST_OVER -> GPUBlendState.DST_OVER;
+            case SRC_IN -> GPUBlendState.SRC_IN;
+            case DST_IN -> GPUBlendState.DST_IN;
+            case SRC_OUT -> GPUBlendState.SRC_OUT;
+            case DST_OUT -> GPUBlendState.DST_OUT;
+            case SRC_ATOP -> GPUBlendState.SRC_ATOP;
+            case PLUS -> GPUBlendState.PLUS;
+            case MULTIPLY -> GPUBlendState.MULTIPLY;
+            case SCREEN -> GPUBlendState.SCREEN;
+            case OVERLAY -> GPUBlendState.OVERLAY;
+            case DARKEN -> GPUBlendState.DARKEN;
+            case LIGHTEN -> GPUBlendState.LIGHTEN;
+        };
     }
 
     /// Projects a horizontal vector component under the active transform.
@@ -264,18 +256,18 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Records that the active frame encountered wide-gamut or HDR media.
-    void markWideOrHdr(boolean hdrFloat) {
-        sawWideOrHdrMedia = true;
-        if (hdrFloat) sawHdrFloatMedia = true;
+    void markWideOrHDR(boolean hdrFloat) {
+        sawWideOrHDRMedia = true;
+        if (hdrFloat) sawHDRFloatMedia = true;
     }
 
     /// Projects a local point after double precision accumulation.
-    private float x(float x, float y) {
+    float projectX(float x, float y) {
         return (float) (matrix[m] * x + matrix[m + 1] * y + matrix[m + 2]);
     }
 
     /// Projects the vertical coordinate.
-    private float y(float x, float y) {
+    float projectY(float x, float y) {
         return (float) (matrix[m + 3] * x + matrix[m + 4] * y + matrix[m + 5]);
     }
 
@@ -285,13 +277,13 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Whether axes are unmixed and forward.
-    private boolean direct() {
+    boolean isDirect() {
         return matrix[m + 1] == 0 && matrix[m + 3] == 0 && matrix[m] > 0 && matrix[m + 4] > 0;
     }
 
     /// Whether axes are unmixed, forward, and uniformly scaled.
-    private boolean uniformDirect() {
-        return direct() && Math.abs(matrix[m] - matrix[m + 4]) <= 1e-5 * Math.max(matrix[m], matrix[m + 4]);
+    boolean isUniformDirect() {
+        return isDirect() && Math.abs(matrix[m] - matrix[m + 4]) <= 1e-5 * Math.max(matrix[m], matrix[m + 4]);
     }
 
     /// Whether a blend mode modifies backdrop pixels even where source alpha is zero.
@@ -302,37 +294,12 @@ final class SceneBatcher extends SceneTraversal {
         };
     }
 
-    /// Whether the current clip has no visible pixels.
-    boolean isClipEmpty() {
-        return empty();
-    }
-
-    /// Intersects a transformed local bounding box with the current scissor.
-    void intersectClip(float x, float y, float w, float h) {
-        intersect(x, y, w, h);
-    }
-
-    /// Writes a linear premultiplied color operand.
-    void writeColor(int i, Color c) {
-        color(i, c);
-    }
-
-    /// Projects an axis-aligned box and its radii.
-    void writeBox(int i, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
-        box(i, x, y, w, h, tl, tr, br, bl);
-    }
-
-    /// Streams sparse coverage rectangles sharing a paint operand.
-    void emitStrips(int first, Brush brush) {
-        emit(first, brush);
-    }
-
     /// Flattens and emits a rounded box contour into the strip rasterizer.
     void emitContour(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                      float expand, FillRule rule, Brush brush, GPUBlendState blend) {
-        start();
+        beginOutline();
         contour(flat, x, y, w, h, tl, tr, br, bl, expand);
-        emit(finish(rule), brush, blend);
+        emitStrips(finish(rule), brush, blend);
     }
 
     /// Materializes a deferred rounded clip scope into an offscreen coverage mask.
@@ -349,12 +316,12 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Whether the current clip has no visible pixels.
-    private boolean empty() {
+    boolean isClipEmpty() {
         return stream.left >= stream.right || stream.top >= stream.bottom;
     }
 
     /// Intersects a transformed local bounding box with the current scissor.
-    private void intersect(float x, float y, float w, float h) {
+    void intersectClip(float x, float y, float w, float h) {
         double cx = x + w * 0.5, cy = y + h * 0.5;
         double px = matrix[m] * cx + matrix[m + 1] * cy + matrix[m + 2];
         double py = matrix[m + 3] * cx + matrix[m + 4] * cy + matrix[m + 5];
@@ -373,12 +340,12 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Starts a vector primitive in the full device grid.
-    private void start() {
-        start(lines);
+    private void beginOutline() {
+        beginOutline(lines);
     }
 
     /// Optionally observes the expanded outline before viewport clipping.
-    private void start(LineSegmentSink sink) {
+    void beginOutline(LineSegmentSink sink) {
         lines.reset(0, 0, width, height);
         flat.begin(matrix[m], matrix[m+1], matrix[m+2], matrix[m+3], matrix[m+4], matrix[m+5],
                 0.003f, true, sink);
@@ -398,7 +365,7 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Writes linear premultiplied color.
-    private void color(int i, Color c) {
+    void writeColor(int i, Color c) {
         Color rgb = paint.linear(c);
         float a = c.alpha();
         stream.put(i, rgb.c0() * a, rgb.c1() * a, rgb.c2() * a, a);
@@ -409,7 +376,7 @@ final class SceneBatcher extends SceneTraversal {
         GradientSpread spread;
         int flags;
         if (brush instanceof SolidBrush solid) {
-            color(i, solid.color());
+            writeColor(i, solid.color());
             return 0;
         } else if (brush instanceof LinearGradient g) {
             float ax = g.start().x(), ay = g.start().y(), bx = g.end().x(), by = g.end().y();
@@ -419,14 +386,14 @@ final class SceneBatcher extends SceneTraversal {
             double ny = matrix[m] * dy - matrix[m + 1] * dx;
             double det = matrix[m] * matrix[m + 4] - matrix[m + 1] * matrix[m + 3];
             double k = nx == 0 && ny == 0 ? 0 : det * (dx * dx + dy * dy) / (nx * nx + ny * ny);
-            float px = x(ax, ay), py = y(ax, ay);
+            float px = projectX(ax, ay), py = projectY(ax, ay);
             stream.put(i, px, py, (float) (px + nx * k), (float) (py + ny * k));
             spread = g.spread();
             flags = GPUInstanceLayout.LINEAR;
         } else {
             RadialGradient g = (RadialGradient) brush;
             float cx = g.center().x(), cy = g.center().y();
-            stream.put(i, x(cx, cy), y(cx, cy), g.radius() * (float) Math.hypot(matrix[m], matrix[m+1]),
+            stream.put(i, projectX(cx, cy), projectY(cx, cy), g.radius() * (float) Math.hypot(matrix[m], matrix[m+1]),
                     g.radius() * (float) Math.hypot(matrix[m+3], matrix[m+4]));
             spread = g.spread();
             flags = GPUInstanceLayout.RADIAL;
@@ -439,18 +406,18 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Streams sparse coverage rectangles sharing a paint operand.
-    private void emit(int first, Brush brush) {
-        emit(first, brush, SRC_OVER_PREMULTIPLIED);
+    void emitStrips(int first, Brush brush) {
+        emitStrips(first, brush, SRC_OVER_PREMULTIPLIED);
     }
 
     /// Uses a custom operator when subtracting an outline from a transformed shadow.
-    private void emit(int first, Brush brush, GPUBlendState mode) {
-        emit(first, brush, mode, 0);
+    private void emitStrips(int first, Brush brush, GPUBlendState mode) {
+        emitStrips(first, brush, mode, 0);
     }
 
     /// A positive device size enables perceptual glyph coverage.
-    private void emit(int first, Brush brush, GPUBlendState mode, float ppem) {
-        if (first == strips.size() || empty()) return;
+    private void emitStrips(int first, Brush brush, GPUBlendState mode, float ppem) {
+        if (first == strips.size() || isClipEmpty()) return;
         paint.prepare(brush);
         int source = -1;
         for (int j = first; j < strips.size(); j++) {
@@ -471,31 +438,31 @@ final class SceneBatcher extends SceneTraversal {
     /// Fills an arbitrary outline.
     @Override
     public void fillPath(Path path, FillRule rule, Brush brush) {
-        materialize();
-        if (empty()) return;
-        start();
+        materializeClip();
+        if (isClipEmpty()) return;
+        beginOutline();
         path.forEach(flat);
-        emit(finish(rule), brush);
+        emitStrips(finish(rule), brush);
     }
 
     /// Expands in local space before device-space subdivision.
     @Override
     public void strokePath(Path path, Stroke stroke, Brush brush) {
-        materialize();
-        if (empty()) return;
+        materializeClip();
+        if (isClipEmpty()) return;
         boolean cacheable = StrokeCoverageCache.accepts(path, stroke);
         int first = strips.size();
         if (cacheable && strokeCache.restore(path, stroke, matrix, m,
                 stream.left, stream.top, stream.right, stream.bottom, strips)) {
-            emit(first, brush);
+            emitStrips(first, brush);
             return;
         }
-        start(cacheable ? strokeCache.observe(0, 0, width, height) : lines);
+        beginOutline(cacheable ? strokeCache.observe(0, 0, width, height) : lines);
         lines.enableAdaptiveSweep(path.verbCount());
         strokes.expandInto(path, stroke, (float) (0.05 / Math.max(1, stretch())), flat);
         finish(FillRule.NON_ZERO);
         if (cacheable) strokeCache.store(path, stroke, matrix, m, strips, first);
-        emit(first, brush);
+        emitStrips(first, brush);
     }
 
     /// Streams glyph outlines with the requested per-run orientation.
@@ -504,41 +471,44 @@ final class SceneBatcher extends SceneTraversal {
         glyphEmitter.drawRun(this, run, x, y, brush, lines, flat, resources);
     }
 
-    /// Package-private bridge invoking color glyph painting from {@link BatcherGlyphEmitter}.
+    /// Paints a color glyph if the active resolver supplies one.
     boolean paintGlyphRunItem(GlyphRun run, int j, Brush brush, double px, double py) {
         return paintGlyph(resources.colors(), run, j, brush, px, py);
     }
 
-    /// Package-private bridge pushing one glyph's transform.
+    /// Saves the transform and applies the glyph placement.
     void pushGlyphTransform(GlyphRun run, double px, double py) {
         pushGlyph(run, px, py);
     }
 
-    /// Package-private bridge computing effective glyph pixel size.
+    /// Returns the effective glyph size in device pixels.
     float computeGlyphSize(GlyphRun run) {
         return glyphSize(run);
     }
 
-    /// Package-private transform/target accessors for {@link BatcherGlyphEmitter}.
-    boolean isDirect() { return direct(); }
-    boolean isUniformDirect() { return uniformDirect(); }
+    /// Logical-to-device scale of the current scene.
     float displayScale() { return displayScale; }
+    /// Destination width in pixels.
     int frameWidth() { return width; }
+    /// Destination height in pixels.
     int frameHeight() { return height; }
+    /// Horizontal translation in device pixels.
     double translateX() { return matrix[m + 2]; }
+    /// Vertical translation in device pixels.
     double translateY() { return matrix[m + 5]; }
+    /// Whether LCD text can use the current destination.
     boolean isOpaqueActiveTarget() { return opaqueTarget == isolation.target(); }
+    /// Whether any rounded clip still needs a mask.
     boolean hasPendingRoundedClip() { return isolation.hasPendingRoundedClip(); }
-    void materializeClip() { materialize(); }
-    void beginOutline(LineSegmentSink sink) { start(sink); }
+    /// Rasterizes the current glyph outline and emits its coverage.
     void emitOutline(boolean deviceGlyph, Brush brush, float ppem) {
-        emit(finish(FillRule.NON_ZERO, deviceGlyph), brush, SRC_OVER_PREMULTIPLIED, ppem);
+        emitStrips(finish(FillRule.NON_ZERO, deviceGlyph), brush, SRC_OVER_PREMULTIPLIED, ppem);
     }
 
     /// Streams each triangle as a four-vertex strip ending in a degenerate triangle.
     @Override
     public void drawTriangleMesh(TriangleMesh mesh) {
-        materialize();
+        materializeClip();
         BatcherMediaEmitter.drawTriangleMesh(this, mesh, resources);
     }
 
@@ -557,8 +527,8 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Projects an axis-aligned box and its radii.
-    private void box(int i, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
-        stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
+    void writeBox(int i, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
+        stream.put(i, projectX(x, y), projectY(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
         float s = scale();
         stream.put(i + 4, tl * s, tr * s, br * s, bl * s);
     }
@@ -580,17 +550,17 @@ final class SceneBatcher extends SceneTraversal {
     public void strokeRoundedRect(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                                   float stroke, Brush brush) {
         checkClip(x, y, w, h, stroke);
-        if (empty()) return;
-        if (!direct() || (tl + tr + br + bl > 0 || stroke > 0) && !uniformDirect()) {
-            start();
+        if (isClipEmpty()) return;
+        if (!isDirect() || (tl + tr + br + bl > 0 || stroke > 0) && !isUniformDirect()) {
+            beginOutline();
             contour(flat, x, y, w, h, tl, tr, br, bl, stroke / 2);
             if (stroke > 0) contour(flat, x, y, w, h, tl, tr, br, bl, -stroke / 2);
-            emit(finish(FillRule.EVEN_ODD), brush);
+            emitStrips(finish(FillRule.EVEN_ODD), brush);
             return;
         }
         paint.prepare(brush);
         int i = stream.add(SDF_BOX, SRC_OVER_PREMULTIPLIED, null, NEAREST, paint.texture);
-        box(i, x, y, w, h, tl, tr, br, bl);
+        writeBox(i, x, y, w, h, tl, tr, br, bl);
         int flags = brush(i + 8, brush);
         stream.put(i + 12, stroke * scale(), paint.v, flags | (stroke > 0 ? GPUInstanceLayout.STROKE : 0), 0);
     }
@@ -599,18 +569,18 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void drawShadow(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                            float dx, float dy, float blur, float spread, Color color, boolean inset) {
-        materialize();
-        if (empty()) return;
-        if (!uniformDirect()) {
+        materializeClip();
+        if (isClipEmpty()) return;
+        if (!isUniformDirect()) {
             transformedShadow(x, y, w, h, tl, tr, br, bl, dx, dy, blur, spread, color, inset);
             return;
         }
         int i = stream.add(SDF_SHADOW, SRC_OVER_PREMULTIPLIED, null, NEAREST, null);
-        box(i, x, y, w, h, tl, tr, br, bl);
+        writeBox(i, x, y, w, h, tl, tr, br, bl);
         float s = scale();
         stream.put(i + 8, (float) (dx * matrix[m]), (float) (dy * matrix[m+4]),
                 Math.copySign(blur * s, inset ? -1 : 1), spread * s);
-        color(i + 12, color);
+        writeColor(i + 12, color);
     }
 
     /// Blurs transformed coverage, then subtracts the original silhouette or its inverse.
@@ -630,11 +600,12 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void pushRoundedRectClip(float x, float y, float w, float h, float tl, float tr, float br, float bl) {
         BatcherIsolationPool.Scope scope = save();
-        intersect(x, y, w, h);
-        if (empty()) return;
-        if ((uniformDirect() || direct() && tl + tr + br + bl == 0) && integral(x(x, y)) && integral(y(x, y))
-                && integral(x(x, y) + matrix[m] * w) && integral(y(x, y) + matrix[m+4] * h)) {
-            double x0 = x(x, y), y0 = y(x, y);
+        intersectClip(x, y, w, h);
+        if (isClipEmpty()) return;
+        if ((isUniformDirect() || isDirect() && tl + tr + br + bl == 0)
+                && integral(projectX(x, y)) && integral(projectY(x, y))
+                && integral(projectX(x, y) + matrix[m] * w) && integral(projectY(x, y) + matrix[m+4] * h)) {
+            double x0 = projectX(x, y), y0 = projectY(x, y);
             double x1 = x0 + matrix[m] * w, y1 = y0 + matrix[m + 4] * h;
             if (tl + tr + br + bl > 0) {
                 scope.pending = true;
@@ -653,7 +624,7 @@ final class SceneBatcher extends SceneTraversal {
             stream.bottom = Math.min(scope.bottom, (int) Math.rint(Math.max(y0, y1)));
             return;
         }
-        start();
+        beginOutline();
         contour(flat, x, y, w, h, tl, tr, br, bl, 0);
         isolation.mask(this, scope, finish(FillRule.NON_ZERO), strips.size(), activeLayerFormat);
     }
@@ -668,9 +639,9 @@ final class SceneBatcher extends SceneTraversal {
     public void pushPathClip(Path path, FillRule rule) {
         BatcherIsolationPool.Scope scope = save();
         Rect rect = path.controlBounds();
-        intersect(rect.x(), rect.y(), rect.width(), rect.height());
-        if (empty()) return;
-        start();
+        intersectClip(rect.x(), rect.y(), rect.width(), rect.height());
+        if (isClipEmpty()) return;
+        beginOutline();
         path.forEach(flat);
         isolation.mask(this, scope, finish(rule), strips.size(), activeLayerFormat);
     }
@@ -713,9 +684,9 @@ final class SceneBatcher extends SceneTraversal {
     public void pushLayer(float opacity, BlendMode mode, boolean bounded, float x, float y, float w, float h,
                           float blur) {
         BatcherIsolationPool.Scope scope = save();
-        if (bounded) intersect(x, y, w, h);
-        if (empty()) return;
-        isolation.isolate(this, scope, opacity, blend(mode), activeLayerFormat);
+        if (bounded) intersectClip(x, y, w, h);
+        if (isClipEmpty()) return;
+        isolation.isolate(this, scope, opacity, mapBlendMode(mode), activeLayerFormat);
         scope.backdropBlur = blur > 0;
         if (blur > 0) {
             BatcherIsolationPool.composite(stream, scope.parent, null, scope.x, scope.y, scope.w, scope.h,
@@ -733,24 +704,20 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void drawExternalSurface(ExternalSurfaceId id, long revision, org.glavo.oruto.base.geometry.Rect dst,
                                     ImageSampling sampling, float opacity) {
-        materialize();
+        materializeClip();
         BatcherMediaEmitter.drawExternalSurface(this, id, dst, sampling, opacity, resources);
     }
 
     /// Tests an analytic box in device coordinates.
     private void checkClip(float x, float y, float w, float h, float stroke) {
         if (!isolation.hasPendingRoundedClip()) return;
-        if (!direct()) materialize();
-        else isolation.corners(this, x(x - stroke, y), y(x, y - stroke), x(x + w + stroke, y), y(x, y + h + stroke));
+        if (!isDirect()) materializeClip();
+        else isolation.corners(this, projectX(x - stroke, y), projectY(x, y - stroke),
+                projectX(x + w + stroke, y), projectY(x, y + h + stroke));
     }
 
     /// Copies the current backdrop including any previously emitted interior draws.
-    private void materialize() {
+    void materializeClip() {
         isolation.materialize(this);
     }
-
-    SubpixelLayout order = SubpixelLayout.NONE;
-    GlyphHintingMode hinting = GlyphHintingMode.NONE;
-    private float displayScale;
-    private @Nullable GPUTexture opaqueTarget;
 }

@@ -90,7 +90,7 @@ final class BatcherMediaEmitter {
         GPUTexture page = region.texture();
         ColorSpace space = region.colorSpace();
         if (space.isWideGamut() || space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT) {
-            batcher.markWideOrHdr(space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT);
+            batcher.markWideOrHDR(space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT);
         }
         int colorMode = switch (space) {
             case SRGB -> 0;
@@ -128,7 +128,7 @@ final class BatcherMediaEmitter {
         @Nullable var frame = batcher.external.resolve(id, resources.externals().resolve(id));
         if (frame == null) return;
         if (frame.texture().format() == GPUTextureFormat.RGBA16_FLOAT) {
-            batcher.markWideOrHdr(true);
+            batcher.markWideOrHDR(true);
         }
         var stream = batcher.stream;
         int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, frame.texture(),
@@ -146,7 +146,7 @@ final class BatcherMediaEmitter {
     /// Emits the full-frame color-management resolve pass from an intermediate FP16 target.
     static void emitOutputResolve(BatchStream stream, GPUTexture destination, GPUTexture intermediate,
                                   boolean loadExisting, int width, int height, GPUColorConfig colorConfig,
-                                  boolean sawHdrFloatMedia, float scenePeakLuminance) {
+                                  boolean sawHDRFloatMedia, float scenePeakLuminance) {
         stream.begin(destination, loadExisting ? org.glavo.oruto.spi.gpu.GPULoadOp.load()
                 : org.glavo.oruto.spi.gpu.GPULoadOp.dontCare(), 0, 0, width, height);
         int i = stream.add(OUTPUT_RESOLVE, GPUBlendState.SRC, intermediate, NEAREST, null);
@@ -160,7 +160,7 @@ final class BatcherMediaEmitter {
         int modeFlags = colorConfig.toneMapping().ordinal()
                 | (colorConfig.policy() == org.glavo.oruto.base.color.ColorManagementPolicy.EXACT_BYPASS ? 4 : 0)
                 | (encoding << 3);
-        float contentPeak = sawHdrFloatMedia ? Float.MAX_VALUE : scenePeakLuminance;
+        float contentPeak = sawHDRFloatMedia ? Float.MAX_VALUE : scenePeakLuminance;
         stream.put(i + 8, colorConfig.targetHeadroom(), contentPeak, colorConfig.sdrWhiteScale(), modeFlags);
         stream.put(i + 12, colorConfig.sdrWhiteNits(), 0f, 0f, 0f);
     }

@@ -37,7 +37,7 @@ final class PaintAtlas {
     /// Identity lookup avoiding linear scans across active FP16 gradients.
     private final IdentityHashMap<Brush, Integer> hdrRampIndex = new IdentityHashMap<>();
     /// Distinct rows referenced this frame and the previous frame's high-water mark.
-    private int count, prevCount, hdrCount, prevHdrCount;
+    private int count, prevCount, hdrCount, prevHDRCount;
     /// Cached conversions by draw order.
     private @Nullable Color[] solids = new Color[64], converted = new Color[64];
     /// Next solid slot and previous frame's high-water mark.
@@ -63,7 +63,7 @@ final class PaintAtlas {
                 ramps[i] = null;
             }
         }
-        for (int i = hdrCount; i < prevHdrCount; i++) {
+        for (int i = hdrCount; i < prevHDRCount; i++) {
             @Nullable Brush stale = hdrRamps[i];
             if (stale != null) {
                 hdrRampIndex.remove(stale);
@@ -75,7 +75,7 @@ final class PaintAtlas {
             Arrays.fill(converted, cursor, prevCursor, null);
         }
         prevCount = count;
-        prevHdrCount = hdrCount;
+        prevHDRCount = hdrCount;
         prevCursor = cursor;
         count = hdrCount = cursor = 0;
         texture = null;
@@ -295,7 +295,7 @@ final class PaintAtlas {
         Arrays.fill(hdrRamps, null);
         Arrays.fill(solids, null);
         Arrays.fill(converted, null);
-        count = prevCount = hdrCount = prevHdrCount = cursor = prevCursor = 0;
+        count = prevCount = hdrCount = prevHDRCount = cursor = prevCursor = 0;
         texture = null;
         v = 0;
     }
