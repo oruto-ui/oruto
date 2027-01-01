@@ -1,5 +1,6 @@
 package org.glavo.oruto.shader.bundle;
 
+import org.glavo.oruto.shader.emit.DXBCVerifier;
 import org.glavo.oruto.shader.emit.SPIRVVerifier;
 import org.glavo.oruto.shader.ir.ShaderStage;
 import org.glavo.oruto.shader.ir.ShaderType;
@@ -206,6 +207,9 @@ public final class ShaderBundleCodec {
             if (target == ShaderTarget.SPIRV_1_3) {
                 check(!key.isEmpty());
                 SPIRVVerifier.verifyEntry(data, key, entries.get(key).stage());
+            } else if (target == ShaderTarget.DXBC_5_0) {
+                check(!key.isEmpty());
+                DXBCVerifier.verifyEntry(data, entries.get(key).stage());
             } else UTF_8.newDecoder().decode(ByteBuffer.wrap(data));
             check(payloads.put(new ShaderBundle.Key(key, target), data) == null);
             covered.add(key);

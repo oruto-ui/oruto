@@ -1,6 +1,7 @@
 package org.glavo.oruto.shader.ui;
 
 import java.util.List;
+import org.glavo.oruto.shader.emit.DXBCEmitter;
 import org.glavo.oruto.shader.emit.GLSLEmitter;
 import org.glavo.oruto.shader.emit.GLSLProfile;
 import org.glavo.oruto.shader.ir.BinaryOp;
@@ -52,6 +53,11 @@ public final class OrutoBlitShaders {
     /// Returns the validated fullscreen blit shader module.
     public static ShaderModule module() {
         return Source.MODULE;
+    }
+
+    /// Standalone Direct3D 11 SM 5.0 blit stage.
+    public static byte[] dxbcBytes(String entryName) {
+        return DXBCEmitter.emit(module(), entryName);
     }
 
     /// Emits GLSL/ESSL source for {@code entryName} under {@code profile}.

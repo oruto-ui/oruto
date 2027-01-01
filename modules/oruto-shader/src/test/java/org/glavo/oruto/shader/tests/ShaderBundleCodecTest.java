@@ -47,13 +47,29 @@ final class ShaderBundleCodecTest {
                         e.vertexInputs().get(i));
             }
             for (var target : List.of(ShaderTarget.HLSL_SM_5_0, ShaderTarget.SPIRV_1_3,
-                    ShaderTarget.WGSL, ShaderTarget.MSL_2_1)) {
+                    ShaderTarget.WGSL, ShaderTarget.MSL_2_1, ShaderTarget.DXBC_5_0)) {
                 byte[] bytes = copy.payload(e.name(), target);
                 assertArrayEquals(bundle.payload(e.name(), target), bytes);
                 Arrays.fill(bytes, (byte) 0);
                 assertArrayEquals(bundle.payload(e.name(), target), copy.payload(e.name(), target));
             }
         }
+    }
+
+    /// The appended binary tag preserves version-one ordinals and enforces checksum validation.
+    @Test void dxbcPayload() {
+        assertArrayEquals(new ShaderTarget[]{ShaderTarget.HLSL_SM_5_0, ShaderTarget.SPIRV_1_3,
+                ShaderTarget.MSL_2_1, ShaderTarget.WGSL, ShaderTarget.ESSL_3_0, ShaderTarget.GLSL_330,
+                ShaderTarget.DXBC_5_0}, ShaderTarget.values());
+        var bytes = ShaderBundleCodec.encode(OrutoUIShaders.compileBundle());
+        var code = OrutoUIShaders.dxbcBytes("vs_sdf_box");
+        assertArrayEquals(code, ShaderBundleCodec.decode(bytes).payload("vs_sdf_box", ShaderTarget.DXBC_5_0));
+        int offset = 0;
+        while (offset <= bytes.length - code.length
+                && !Arrays.equals(bytes, offset, offset + code.length, code, 0, code.length)) offset++;
+        assertTrue(offset <= bytes.length - code.length);
+        bytes[offset + 4] ^= 1;
+        assertThrows(IllegalArgumentException.class, () -> ShaderBundleCodec.decode(bytes));
     }
 
     /// Framing errors are rejected before untrusted lengths can drive allocations.

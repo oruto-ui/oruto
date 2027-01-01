@@ -51,6 +51,11 @@ public final class OrutoUIShaders {
         return compileBundle().payload(entryName, ShaderTarget.SPIRV_1_3);
     }
 
+    /// Standalone Direct3D 11 SM 5.0 program for the requested entry point.
+    public static byte[] dxbcBytes(String entryName) {
+        return compileBundle().payload(entryName, ShaderTarget.DXBC_5_0);
+    }
+
     /// Standalone OpenGL 3.3 Core GLSL source for the requested entry point.
     public static String glsl330Source(String entryName) {
         return new String(compileBundle().payload(entryName, ShaderTarget.GLSL_330), StandardCharsets.UTF_8);

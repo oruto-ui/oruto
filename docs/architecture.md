@@ -255,7 +255,7 @@ See [Software Rasterizer Performance](software-rasterizer-performance.md) for JM
 
 ### 5.2 Shader Pipeline and GPU Backends (`oruto-shader`, `oruto-gpu-*`)
 
-- **Pure-Java Shader IR**: Built-in 2D and 3D shaders are authored once in a typed pure-Java IR (static std140/binding validation, `.orutoshader` bundles) with no external compiler binaries, emitting **SPIR-V 1.1/1.3**, **HLSL SM 5.0**, **MSL**, **WGSL**, and **GLSL 330 Core / ESSL 300**.
+- **Pure-Java Shader IR**: Built-in 2D and 3D shaders are authored once in a typed pure-Java IR (static std140/binding validation, `.orutoshader` bundles) with no external compiler binaries, emitting binary **SPIR-V 1.1/1.3**, **DXBC SM 5.0**, **HLSL SM 5.0**, **MSL**, **WGSL**, and **GLSL 330 Core / ESSL 300**.
 - **Backend & Adapter Selection**: 64-bit Windows prefers D3D11 (with flip-discard, legacy DXGI, and WARP fallbacks), then Vulkan and OpenGL 3.3 Core; 32-bit Windows uses CPU or WGL OpenGL 3.3; macOS uses Metal with `CALayer`/CPU fallback; Linux/BSD use Vulkan, OpenGL 3.3, or GLES 3.0 (including GBM/EGL for `platform-kms`). `GPUAdapterInfo` exposes physical adapters independently of backend choice.
 - **Runtime Switching (`oruto-app`)**: `AppContext` supports live backend and adapter switching (`switchGPU`, `switchBackend`, `switchToCPU`) synchronized behind each window's present barrier, retiring external 3D resources cleanly, rolling back automatically on failure, and propagating the selection to new windows.
 

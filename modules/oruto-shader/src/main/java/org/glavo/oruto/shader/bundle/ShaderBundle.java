@@ -50,6 +50,9 @@ public final class ShaderBundle {
             byte[] code = SPIRVEmitter.emit(module, entry.name());
             SPIRVVerifier.verifyEntry(code, entry.name(), entry.stage());
             data.put(new Key(entry.name(), ShaderTarget.SPIRV_1_3), code);
+            byte[] dxbc = DXBCEmitter.emit(module, entry.name());
+            DXBCVerifier.verifyEntry(dxbc, entry.stage());
+            data.put(new Key(entry.name(), ShaderTarget.DXBC_5_0), dxbc);
             data.put(new Key(entry.name(), ShaderTarget.GLSL_330),
                     GLSLEmitter.emit(module, entry.name(), GLSLProfile.GLSL_330).getBytes(UTF_8));
             data.put(new Key(entry.name(), ShaderTarget.ESSL_3_0),
