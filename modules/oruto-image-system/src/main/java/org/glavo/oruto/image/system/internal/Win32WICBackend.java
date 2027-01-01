@@ -7,6 +7,7 @@ import java.util.List;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.ImageDecodeSession;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -68,6 +69,20 @@ final class Win32WICBackend implements SystemImageBackend {
     private static final FunctionDescriptor DESC_COPY_PIXELS =
             FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS);
 
+    /// Cached unbound COM vtable downcalls honoring Windows stdcall options on 32-bit x86.
+    @NotNullByDefault
+    private static final class COMCalls {
+        private static final Linker.Option[] OPTIONS = WindowsABI.options();
+        static final MethodHandle RELEASE = LINKER.downcallHandle(DESC_RELEASE, OPTIONS);
+        static final MethodHandle CREATE_OUT = LINKER.downcallHandle(DESC_CREATE_OUT, OPTIONS);
+        static final MethodHandle INIT_MEM = LINKER.downcallHandle(DESC_INIT_MEM, OPTIONS);
+        static final MethodHandle CREATE_DECODER_STREAM = LINKER.downcallHandle(DESC_CREATE_DECODER_STREAM, OPTIONS);
+        static final MethodHandle GET_FRAME = LINKER.downcallHandle(DESC_GET_FRAME, OPTIONS);
+        static final MethodHandle GET_SIZE = LINKER.downcallHandle(DESC_GET_SIZE, OPTIONS);
+        static final MethodHandle CONV_INIT = LINKER.downcallHandle(DESC_CONV_INIT, OPTIONS);
+        static final MethodHandle COPY_PIXELS = LINKER.downcallHandle(DESC_COPY_PIXELS, OPTIONS);
+    }
+
     private Win32WICBackend(MethodHandle coInitializeEx, MethodHandle coUninitialize, MethodHandle coCreateInstance) {
         this.coInitializeEx = coInitializeEx;
         this.coUninitialize = coUninitialize;
@@ -77,6 +92,10 @@ final class Win32WICBackend implements SystemImageBackend {
     /// Attempts to bind {@code ole32.dll} COM entry points on Windows.
     static @Nullable Win32WICBackend tryCreate() {
         try {
+            if (!WindowsABI.isSupported()) {
+                return null;
+            }
+            var options = WindowsABI.options();
             var arena = Arena.global();
             var ole32 = SymbolLookup.libraryLookup("ole32.dll", arena);
             var wic = SymbolLookup.libraryLookup("windowscodecs.dll", arena);
@@ -84,11 +103,11 @@ final class Win32WICBackend implements SystemImageBackend {
                 return null;
             }
             var coInit = LINKER.downcallHandle(ole32.findOrThrow("CoInitializeEx"),
-                    FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
+                    FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT), options);
             var coUninit = LINKER.downcallHandle(ole32.findOrThrow("CoUninitialize"),
-                    FunctionDescriptor.ofVoid());
+                    FunctionDescriptor.ofVoid(), options);
             var coCreate = LINKER.downcallHandle(ole32.findOrThrow("CoCreateInstance"),
-                    FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
+                    FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS), options);
             return new Win32WICBackend(coInit, coUninit, coCreate);
         } catch (Throwable ignored) {
             return null;
@@ -131,8 +150,7 @@ final class Win32WICBackend implements SystemImageBackend {
     private static void safeRelease(MemorySegment comPtr) {
         if (comPtr.equals(MemorySegment.NULL)) return;
         try {
-            var fn = LINKER.downcallHandle(vtableSlot(comPtr, 2), DESC_RELEASE);
-            int ignored = (int) fn.invokeExact(comPtr);
+            int ignored = (int) COMCalls.RELEASE.invokeExact(vtableSlot(comPtr, 2), comPtr);
         } catch (Throwable ignored) {
         }
     }
@@ -177,8 +195,7 @@ final class Win32WICBackend implements SystemImageBackend {
                 fPtr = outPtr.get(ADDRESS, 0);
 
                 // CreateStream (vtable slot 14)
-                var createStream = LINKER.downcallHandle(vtableSlot(fPtr, 14), DESC_CREATE_OUT);
-                hr = (int) createStream.invokeExact(fPtr, outPtr);
+                hr = (int) COMCalls.CREATE_OUT.invokeExact(vtableSlot(fPtr, 14), fPtr, outPtr);
                 if (hr != S_OK) throw new UnsupportedImageFormatException("IWICImagingFactory::CreateStream failed");
                 sPtr = outPtr.get(ADDRESS, 0);
 
@@ -189,13 +206,12 @@ final class Win32WICBackend implements SystemImageBackend {
                 }
                 var nativeBytes = arena.allocate(Math.max(1L, byteSize));
                 if (byteSize > 0) MemorySegment.copy(source, 0, nativeBytes, 0, byteSize);
-                var initMem = LINKER.downcallHandle(vtableSlot(sPtr, 16), DESC_INIT_MEM);
-                hr = (int) initMem.invokeExact(sPtr, nativeBytes, (int) byteSize);
+                hr = (int) COMCalls.INIT_MEM.invokeExact(vtableSlot(sPtr, 16), sPtr, nativeBytes, (int) byteSize);
                 if (hr != S_OK) throw new CorruptImageException("IWICStream::InitializeFromMemory failed");
 
                 // CreateDecoderFromStream (vtable slot 4)
-                var createDec = LINKER.downcallHandle(vtableSlot(fPtr, 4), DESC_CREATE_DECODER_STREAM);
-                hr = (int) createDec.invokeExact(fPtr, sPtr, MemorySegment.NULL, WIC_DECODE_METADATA_CACHE_ON_LOAD, outPtr);
+                hr = (int) COMCalls.CREATE_DECODER_STREAM.invokeExact(
+                        vtableSlot(fPtr, 4), fPtr, sPtr, MemorySegment.NULL, WIC_DECODE_METADATA_CACHE_ON_LOAD, outPtr);
                 if (hr != S_OK) {
                     throw new UnsupportedImageFormatException("WIC could not decode " + format.id()
                             + " (HRESULT 0x" + Integer.toHexString(hr) + ")");
@@ -204,8 +220,7 @@ final class Win32WICBackend implements SystemImageBackend {
 
                 // GetFrameCount (vtable slot 12)
                 var countBuf = arena.allocate(JAVA_INT);
-                var getCount = LINKER.downcallHandle(vtableSlot(dPtr, 12), DESC_CREATE_OUT);
-                hr = (int) getCount.invokeExact(dPtr, countBuf);
+                hr = (int) COMCalls.CREATE_OUT.invokeExact(vtableSlot(dPtr, 12), dPtr, countBuf);
                 if (hr != S_OK) throw new CorruptImageException("IWICBitmapDecoder::GetFrameCount failed");
                 int frameCount = Math.max(1, countBuf.get(JAVA_INT, 0));
 
@@ -247,15 +262,13 @@ final class Win32WICBackend implements SystemImageBackend {
 
         private int[] queryFrameSize(MemorySegment decPtr, int frameIndex) throws Throwable {
             var outPtr = arena.allocate(ADDRESS);
-            var getFrame = LINKER.downcallHandle(vtableSlot(decPtr, 13), DESC_GET_FRAME);
-            int hr = (int) getFrame.invokeExact(decPtr, frameIndex, outPtr);
+            int hr = (int) COMCalls.GET_FRAME.invokeExact(vtableSlot(decPtr, 13), decPtr, frameIndex, outPtr);
             if (hr != S_OK) throw new CorruptImageException("IWICBitmapDecoder::GetFrame failed");
             var framePtr = outPtr.get(ADDRESS, 0);
             try {
                 var wBuf = arena.allocate(JAVA_INT);
                 var hBuf = arena.allocate(JAVA_INT);
-                var getSize = LINKER.downcallHandle(vtableSlot(framePtr, 3), DESC_GET_SIZE);
-                hr = (int) getSize.invokeExact(framePtr, wBuf, hBuf);
+                hr = (int) COMCalls.GET_SIZE.invokeExact(vtableSlot(framePtr, 3), framePtr, wBuf, hBuf);
                 if (hr != S_OK) throw new CorruptImageException("IWICBitmapFrameDecode::GetSize failed");
                 return new int[]{wBuf.get(JAVA_INT, 0), hBuf.get(JAVA_INT, 0)};
             } finally {
@@ -283,15 +296,13 @@ final class Win32WICBackend implements SystemImageBackend {
             MemorySegment convPtr = MemorySegment.NULL;
             try (var callArena = Arena.ofConfined()) {
                 var outPtr = callArena.allocate(ADDRESS);
-                var getFrame = LINKER.downcallHandle(vtableSlot(decoder, 13), DESC_GET_FRAME);
-                int hr = (int) getFrame.invokeExact(decoder, index, outPtr);
+                int hr = (int) COMCalls.GET_FRAME.invokeExact(vtableSlot(decoder, 13), decoder, index, outPtr);
                 if (hr != S_OK) throw new CorruptImageException("WIC GetFrame failed");
                 framePtr = outPtr.get(ADDRESS, 0);
 
                 var wBuf = callArena.allocate(JAVA_INT);
                 var hBuf = callArena.allocate(JAVA_INT);
-                var getSize = LINKER.downcallHandle(vtableSlot(framePtr, 3), DESC_GET_SIZE);
-                hr = (int) getSize.invokeExact(framePtr, wBuf, hBuf);
+                hr = (int) COMCalls.GET_SIZE.invokeExact(vtableSlot(framePtr, 3), framePtr, wBuf, hBuf);
                 if (hr != S_OK) throw new CorruptImageException("WIC GetSize failed");
                 int w = wBuf.get(JAVA_INT, 0);
                 int h = hBuf.get(JAVA_INT, 0);
@@ -301,8 +312,7 @@ final class Win32WICBackend implements SystemImageBackend {
                 }
 
                 // CreateFormatConverter (vtable slot 10)
-                var createConv = LINKER.downcallHandle(vtableSlot(factory, 10), DESC_CREATE_OUT);
-                hr = (int) createConv.invokeExact(factory, outPtr);
+                hr = (int) COMCalls.CREATE_OUT.invokeExact(vtableSlot(factory, 10), factory, outPtr);
                 if (hr != S_OK) throw new UnsupportedImageFormatException("WIC CreateFormatConverter failed");
                 convPtr = outPtr.get(ADDRESS, 0);
 
@@ -316,16 +326,16 @@ final class Win32WICBackend implements SystemImageBackend {
                 var guidSeg = callArena.allocateFrom(JAVA_BYTE, guidBytes);
 
                 // IWICFormatConverter::Initialize (vtable slot 8)
-                var convInit = LINKER.downcallHandle(vtableSlot(convPtr, 8), DESC_CONV_INIT);
-                hr = (int) convInit.invokeExact(convPtr, framePtr, guidSeg, 0, MemorySegment.NULL, 0.0, 0);
+                hr = (int) COMCalls.CONV_INIT.invokeExact(
+                        vtableSlot(convPtr, 8), convPtr, framePtr, guidSeg, 0, MemorySegment.NULL, 0.0, 0);
                 if (hr != S_OK) throw new UnsupportedImageFormatException("WIC pixel format conversion failed");
 
                 int stride = w * 4;
                 int totalBytes = Math.multiplyExact(stride, h);
                 var nativePixels = callArena.allocate(totalBytes);
                 // IWICFormatConverter::CopyPixels (vtable slot 7)
-                var copyPixels = LINKER.downcallHandle(vtableSlot(convPtr, 7), DESC_COPY_PIXELS);
-                hr = (int) copyPixels.invokeExact(convPtr, MemorySegment.NULL, stride, totalBytes, nativePixels);
+                hr = (int) COMCalls.COPY_PIXELS.invokeExact(
+                        vtableSlot(convPtr, 7), convPtr, MemorySegment.NULL, stride, totalBytes, nativePixels);
                 if (hr != S_OK) throw new CorruptImageException("WIC CopyPixels failed");
 
                 var out = options.allocator().allocate(w, h, dstFmt, dstAlpha, ColorSpace.SRGB);

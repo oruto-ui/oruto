@@ -2,6 +2,7 @@
 module org.glavo.oruto.image.system {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.image;
+    requires org.glavo.oruto.win32.abi;
 
     exports org.glavo.oruto.image.system;
 

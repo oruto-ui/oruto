@@ -82,11 +82,17 @@ public final class MacOSObjc {
                 .map(ForeignMetadataJSON::formatUpcall).toList();
         return ForeignMetadataJSON.document(calls, callbacks);
     }
+    /// Lazily caches the {@code pthread_main_np} downcall without loading AppKit frameworks.
+    @NotNullByDefault
+    private static final class MainThread {
+        /// Cached handle for {@code pthread_main_np()}.
+        static final MethodHandle CHECK = Linker.nativeLinker().downcallHandle(
+                Linker.nativeLinker().defaultLookup().find("pthread_main_np").orElseThrow(), descriptor("i"));
+    }
+
     /// Checks the process main thread before loading any AppKit framework.
     public static boolean mainThread() {
-        var linker = Linker.nativeLinker();
-        var guard = linker.downcallHandle(linker.defaultLookup().find("pthread_main_np").orElseThrow(), descriptor("i"));
-        try { return (int)guard.invokeExact() != 0; }
+        try { return (int) MainThread.CHECK.invokeExact() != 0; }
         catch (Throwable failure) { throw new IllegalStateException("Cannot verify the AppKit thread", failure); }
     }
     /// Process lifetime matches runtime-registered classes.

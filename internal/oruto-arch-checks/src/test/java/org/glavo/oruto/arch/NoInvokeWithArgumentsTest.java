@@ -57,7 +57,7 @@ final class NoInvokeWithArgumentsTest {
                                 if (el instanceof InvokeInstruction inv) {
                                     String owner = inv.owner().asInternalName();
                                     String name = inv.name().stringValue();
-                                    if (owner.equals("java/lang/invoke/Linker") && name.equals("downcallHandle")) {
+                                    if (owner.equals("java/lang/foreign/Linker") && name.equals("downcallHandle")) {
                                         sawDowncallHandle = true;
                                     } else if (sawDowncallHandle
                                             && owner.equals("java/lang/invoke/MethodHandle")
