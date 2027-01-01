@@ -63,7 +63,7 @@ class AdaptiveScaffoldTest {
                 session.commit();
                 assertEquals(width >= 840 ? SIDEBAR : width >= 600 ? RAIL : DRAWER, shell.activeMode().peek());
             }
-            assertEquals(3, bodies.size());
+            assertEquals(1, bodies.size(), "MovableContent must preserve the single body instance across breakpoints");
             shell.openDrawer();
             session.commit();
             var drawer = Objects.requireNonNull(find(shell, DrawerWidget.class));

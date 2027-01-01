@@ -46,6 +46,8 @@ public final class PortalTargetWidget extends ContainerWidget {
     private CrossAxisAlignment crossAxisAlignment = CrossAxisAlignment.START;
     /// Anchor alignment for {@link LayoutMode#STACK}.
     private Alignment alignment = Alignment.TOP_LEFT;
+    /// Whether {@link LayoutMode#STACK} passes incoming constraints instead of loosening them.
+    private boolean fill;
     /// Optional fallback content shown strictly while zero projected portals are visible.
     private @Nullable WidgetSource emptyFallbackSource;
     /// Retained activity wrapping the optional empty fallback while mounted.
@@ -125,6 +127,16 @@ public final class PortalTargetWidget extends ContainerWidget {
         Objects.requireNonNull(alignment, "alignment");
         if (this.alignment != alignment) {
             this.alignment = alignment;
+            markDirty(DirtyDomain.LAYOUT);
+        }
+        return this;
+    }
+
+    /// Configures whether stack layouts forward incoming constraints directly instead of loosening them.
+    public PortalTargetWidget fill(boolean fill) {
+        checkMutation();
+        if (this.fill != fill) {
+            this.fill = fill;
             markDirty(DirtyDomain.LAYOUT);
         }
         return this;
@@ -338,12 +350,12 @@ public final class PortalTargetWidget extends ContainerWidget {
 
     /// Measures active children stacked at the shared anchor.
     private LayoutMetrics measureStack(LayoutContext cx, BoxConstraints limits, List<Widget> active) {
-        var loose = limits.loosen();
+        var childLimits = fill ? limits : limits.loosen();
         float w = limits.minWidth();
         float h = limits.minHeight();
         for (int i = 0; i < active.size(); i++) {
             var child = active.get(i);
-            var m = cx.layout(child, loose, cx.parentUsesBaseline() && i == 0);
+            var m = cx.layout(child, childLimits, cx.parentUsesBaseline() && i == 0);
             w = Math.max(w, m.width());
             h = Math.max(h, m.height());
         }

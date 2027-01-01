@@ -160,13 +160,21 @@ final class Material3ComponentsTest {
     @Test
     void adaptiveScaffoldSwitchesBreakpointsCleanly() {
         var selected = Signal.of("home");
+        var draftText = Signal.of("Keep me");
+        var draft = new java.util.concurrent.atomic.AtomicReference<org.glavo.oruto.core.control.TextInput>();
+        var bodyBuilds = new java.util.concurrent.atomic.AtomicInteger();
         var scaffold = new M3AdaptiveNavigationScaffoldWidget(
                 () -> List.of(
                         M3NavigationItem.of("home", "Home", BoxWidget.create().size(20, 20)),
                         M3NavigationItem.of("explore", "Explore", BoxWidget.create().size(20, 20)),
                         M3NavigationItem.of("settings", "Settings", BoxWidget.create().size(20, 20))),
                 selected, selected::set,
-                () -> BoxWidget.create().child(M3CardWidget.elevated(BoxWidget.create().size(120, 60))))
+                () -> {
+                    bodyBuilds.incrementAndGet();
+                    var input = org.glavo.oruto.core.control.TextInput.controlled(draftText, draftText::set);
+                    draft.set(input);
+                    return ColumnWidget.create().children(input, M3CardWidget.elevated(BoxWidget.create().size(120, 60)));
+                })
                 .topBar(() -> M3TopAppBarWidget.of("Demo"))
                 .fab(() -> M3FabWidget.of(BoxWidget.create().size(20, 20), "Add", () -> {}));
 
@@ -174,16 +182,25 @@ final class Material3ComponentsTest {
             platform.mount(scaffold, env());
             platform.commit();
             assertEquals(WindowSizeClass.COMPACT, scaffold.activeSizeClass());
+            var mountId = draft.get().mountId();
+            draftText.set("Edited draft");
+            platform.commit();
             assertEquals(0, platform.runtime().activeTickers());
 
             platform.runtime().configureViewport(new Size(700, 800), 1f, Color.WHITE);
             platform.commit();
             platform.commit();
             assertEquals(WindowSizeClass.MEDIUM, scaffold.activeSizeClass());
+            assertEquals(1, bodyBuilds.get());
+            assertEquals(mountId, draft.get().mountId());
+            assertEquals("Edited draft", draft.get().text());
 
             platform.runtime().configureViewport(new Size(1000, 800), 1f, Color.WHITE);
             platform.commit();
             platform.commit();
+            assertEquals(1, bodyBuilds.get());
+            assertEquals(mountId, draft.get().mountId());
+            assertEquals("Edited draft", draft.get().text());
             assertEquals(WindowSizeClass.EXPANDED, scaffold.activeSizeClass());
             assertEquals(WindowSizeClass.LARGE, WindowSizeClass.forWidth(1200f));
             assertEquals(WindowSizeClass.EXTRA_LARGE, WindowSizeClass.forWidth(1600f));

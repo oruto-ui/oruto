@@ -6,6 +6,9 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.PortalScopeWidget;
+import org.glavo.oruto.core.component.PortalTargetWidget;
+import org.glavo.oruto.core.component.PortalWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.WindowSizeClass;
@@ -19,6 +22,7 @@ import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
+import org.glavo.oruto.core.widgets.PortalKey;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.SafeAreaWidget;
 import org.glavo.oruto.spi.controller.UINavigationAction;
@@ -50,6 +54,14 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
     private WindowSizeClass lastSizeClass = WindowSizeClass.COMPACT;
     /// Internal switching container keyed by {@link AdaptiveNavigationMode}.
     private final BreakpointSwitchWidget<AdaptiveNavigationMode> host;
+    /// Scoped portal slot key projecting the persistent body subtree across breakpoint switches.
+    private final PortalKey bodyKey = PortalKey.of("M3AdaptiveNavigationScaffold.body");
+    /// Logical owner keeping the body subtree alive via {@code MovableContent} while clearing consumed safe insets.
+    private final ContainerWidget bodyPortalHost = new ContainerWidget() {
+        @Override public Environment childEnvironment() {
+            return super.childEnvironment().with(Environment.SAFE_INSETS, org.glavo.oruto.base.geometry.Rect.EMPTY);
+        }
+    };
 
     /// Constructs an adaptive scaffold over a reusable destination list (recommended when icons are {@code WidgetSpec}s).
     public M3AdaptiveNavigationScaffoldWidget(List<M3NavigationItem> items,
@@ -69,7 +81,7 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
         this.onSelect = Objects.requireNonNull(onSelect);
         this.bodyFactory = Objects.requireNonNull(bodyFactory);
         this.host = BreakpointSwitchWidget.ofContext(AdaptiveNavigationMode.BOTTOM_BAR, this::resolveMode, this::buildForMode);
-        children(host);
+        children(new PortalScopeWidget(new ContainerWidget().children(host, bodyPortalHost)));
         focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
                 GamepadHint.of(UINavigationAction.PAGE_PREV, "Prev Section"),
                 GamepadHint.of(UINavigationAction.PAGE_NEXT, "Next Section")));
@@ -130,17 +142,27 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
     /// Reactive signal reporting adaptive navigation mode transitions.
     public ReadableSignal<AdaptiveNavigationMode> modeSignal() { return host.activeKey(); }
 
-    /// Constructs the fresh navigation chrome appropriate for {@code mode}, applying {@link Environment#SAFE_INSETS}.
+    /// Materializes the persistent body portal once upon mount.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        if (bodyPortalHost.children().isEmpty()) {
+            bodyPortalHost.children(PortalWidget.to(bodyKey, bodyFactory.get()));
+        }
+    }
+
+    /// Constructs the fresh navigation chrome appropriate for {@code mode}, projecting the live body via {@link PortalWidget}.
     private Widget buildForMode(AdaptiveNavigationMode mode) {
         var items = itemsFactory.get();
         activeItems = items;
-        var body = bodyFactory.get();
-        FlexLayoutData.grow(1f).applyTo(body);
+        var bodyTarget = PortalTargetWidget.stack(bodyKey).fill(true);
+        FlexLayoutData.grow(1f).applyTo(bodyTarget);
 
-        var mainArea = topBarFactory != null
+        @Nullable Widget topBar = topBarFactory != null ? topBarFactory.get() : null;
+        var mainArea = topBar != null
                 ? ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(topBarFactory.get(), body)
-                : body;
+                        .children(topBar, bodyTarget)
+                : bodyTarget;
         FlexLayoutData.grow(1f).applyTo(mainArea);
 
         return switch (mode) {
@@ -192,9 +214,14 @@ public final class M3AdaptiveNavigationScaffoldWidget extends ContainerWidget {
 
         FloatingFabLayer(Widget content, M3NavigationBarWidget navBar, Widget fab) {
             this.content = content;
+            var elevatedFab = new ContainerWidget() {
+                { children(fab); }
+                @Override public boolean isOverlay() { return true; }
+                @Override public int overlayPriority() { return 1; }
+            };
+            this.fab = elevatedFab;
             this.navBar = navBar;
-            this.fab = fab;
-            children(content, fab);
+            children(content, elevatedFab);
         }
 
         @Override

@@ -7,7 +7,11 @@ import java.util.Objects;
 import java.util.function.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.PortalScopeWidget;
+import org.glavo.oruto.core.component.PortalTargetWidget;
+import org.glavo.oruto.core.component.PortalWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.*;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.core.environment.WindowSizeClass;
@@ -63,6 +67,15 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
     private boolean safe = true;
     /// Drawer for the current compact branch.
     private @Nullable DrawerWidget drawer;
+    /// Scoped portal slot key projecting the persistent body subtree across breakpoint switches.
+    private final PortalKey bodyKey = PortalKey.of("AdaptiveScaffold.body");
+    /// Logical owner keeping the body subtree alive via {@code MovableContent} while clearing consumed safe insets.
+    private final ContainerWidget bodyPortalHost = new ContainerWidget() {
+        @Override public Environment childEnvironment() {
+            var env = super.childEnvironment();
+            return safe ? env.with(Environment.SAFE_INSETS, Rect.EMPTY) : env;
+        }
+    };
 
     /// Defers all child construction until a branch is selected.
     private AdaptiveScaffoldWidget(List<AdaptiveDestination> destinations, ReadableSignal<String> selected,
@@ -72,7 +85,7 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
         this.select = Objects.requireNonNull(select);
         this.body = Objects.requireNonNull(body);
         modes = BreakpointSwitchWidget.ofContext(new Layout(AdaptiveNavigationMode.RAIL, 76), this::resolve, this::build);
-        children(modes);
+        children(new PortalScopeWidget(new ContainerWidget().children(modes, bodyPortalHost)));
         focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
                 org.glavo.oruto.core.focus.GamepadHint.of(
                         org.glavo.oruto.spi.controller.UINavigationAction.PAGE_PREV, "Prev Section"),
@@ -263,7 +276,10 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
 
     /// Nested detail and inspector handlers register after the shell.
     @Override protected void onMount() {
-    super.onMount();
+        super.onMount();
+        if (bodyPortalHost.children().isEmpty()) {
+            bodyPortalHost.children(PortalWidget.to(bodyKey, body.get()));
+        }
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session != null) unsubscribe = session.pushBackHandler(() ->
                 drawer != null && drawer.isMounted() && drawer.close());
@@ -276,16 +292,16 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
         drawer = null;
     }
 
-    /// Mounts a new branch only when the navigation presentation changes.
+    /// Mounts fresh navigation chrome on layout changes while preserving the live body via {@link PortalWidget}.
     private Widget build(Layout layout) {
         var mode = layout.mode();
         drawer = null;
-        var content = body.get();
+        var bodyTarget = PortalTargetWidget.stack(bodyKey).fill(true);
         Widget shell = switch (mode) {
-            case TOP_BAR, BOTTOM_BAR -> horizontal(mode, content);
-            case RAIL, SIDEBAR -> AdaptivePairWidget.of(0, navigation(mode), content)
+            case TOP_BAR, BOTTOM_BAR -> horizontal(mode, bodyTarget);
+            case RAIL, SIDEBAR -> AdaptivePairWidget.of(0, navigation(mode), bodyTarget)
                     .fixedFirstWidth(layout.extent()).stretchCrossAxis(true);
-            case DRAWER -> withDrawer(layout, content);
+            case DRAWER -> withDrawer(layout, bodyTarget);
         };
         return safe ? SafeAreaWidget.of(shell).bottom(mode != AdaptiveNavigationMode.BOTTOM_BAR) : shell;
     }

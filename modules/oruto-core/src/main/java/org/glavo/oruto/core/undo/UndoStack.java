@@ -79,8 +79,9 @@ public final class UndoStack {
         if (limit < 0) throw new IllegalArgumentException("undoLimit must be >= 0: " + limit);
         this.undoLimit = limit;
         if (limit > 0) {
-            enforceLimit();
-            syncSignals();
+            if (enforceLimit()) {
+                syncSignals();
+            }
         }
     }
 
@@ -132,9 +133,9 @@ public final class UndoStack {
         syncSignals();
     }
 
-    /// Evicts oldest entries when a positive {@link #undoLimit} is exceeded.
-    private void enforceLimit() {
-        if (undoLimit <= 0 || commands.size() <= undoLimit) return;
+    /// Evicts oldest entries when a positive {@link #undoLimit} is exceeded; returns {@code true} if any were removed.
+    private boolean enforceLimit() {
+        if (undoLimit <= 0 || commands.size() <= undoLimit) return false;
         int excess = commands.size() - undoLimit;
         commands.subList(0, excess).clear();
         index = Math.max(0, index - excess);
@@ -142,6 +143,7 @@ public final class UndoStack {
             cleanIndex -= excess;
             if (cleanIndex < 0) cleanIndex = -1;
         }
+        return true;
     }
 
     /// Reverts the command immediately before {@link #index()}.

@@ -293,4 +293,34 @@ final class Fluent2NavigationViewTest {
                 .content(Box.create());
         assertNotSame(spec.materialize(), spec.materialize());
     }
+
+    @Test
+    void autoBreakpointsPreserveLiveContentState() {
+        var text = Signal.of("Initial");
+        var input = TextInput.controlled(text, text::set);
+        var env = Fluent2Theme.light().environment().with(TextWidget.FONTS, Fluent2TestFonts.chain());
+        try (var h = HeadlessTestPlatform.create(new Size(1200, 700), 1f, Color.WHITE)) {
+            var nav = Fluent2NavigationViewWidget.of("home")
+                    .menuItems(sampleItems())
+                    .paneDisplayMode(Fluent2PaneDisplayMode.AUTO)
+                    .content(input);
+            h.mount(nav, env);
+            h.commit();
+            var mountId = input.mountId();
+            text.set("Preserved across resize");
+            h.commit();
+
+            h.runtime().configureViewport(new Size(700, 700), 1f, Color.WHITE);
+            h.commit();
+            h.commit();
+            assertEquals(mountId, input.mountId());
+            assertEquals("Preserved across resize", input.text());
+
+            h.runtime().configureViewport(new Size(420, 700), 1f, Color.WHITE);
+            h.commit();
+            h.commit();
+            assertEquals(mountId, input.mountId());
+            assertEquals("Preserved across resize", input.text());
+        }
+    }
 }

@@ -22,9 +22,13 @@ import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.PortalScopeWidget;
+import org.glavo.oruto.core.component.PortalTargetWidget;
+import org.glavo.oruto.core.component.PortalWidget;
 import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.widgets.PortalKey;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlBehavior;
@@ -136,6 +140,8 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
     private @Nullable Fluent2NavigationViewController controller;
     /// Attached controller generation token.
     private @Nullable MountId controllerMountId;
+    /// Scoped portal slot key projecting the persistent content stage across breakpoint switches.
+    private final PortalKey contentPortalKey = PortalKey.of("Fluent2NavigationView.content");
     /// Back-stack unsubscribe hook.
     private @Nullable Runnable backUnsubscribe;
     /// Whether the user has toggled the pane open (overlay in compact/minimal) or collapsed (`LEFT`).
@@ -426,7 +432,16 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
         });
         Fluent2PaneDisplayMode seed = displayMode == Fluent2PaneDisplayMode.AUTO
                 ? Fluent2PaneDisplayMode.LEFT : displayMode;
-        return BreakpointSwitchWidget.of(seed, this::classify, this::buildForMode);
+        Widget body = contentBuilder != null
+                ? SwitchWidget.of(selected, key -> contentBuilder.apply(key).materialize())
+                : staticContent != null ? staticContent.materialize() : BoxWidget.create();
+        Widget inner = header == null ? body
+                : ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(header.materialize(), FlexLayoutData.grow(1f).applyTo(body));
+        var contentPortal = PortalWidget.to(contentPortalKey,
+                BoxWidget.create().child(inner).style(s -> s.paddingInline(20f).paddingBlock(16f)));
+        var switcher = BreakpointSwitchWidget.of(seed, this::classify, this::buildForMode);
+        return new PortalScopeWidget(new ContainerWidget().children(switcher, contentPortal));
     }
 
     /// Builds shell layout for one resolved concrete display mode.
@@ -704,17 +719,10 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
         return new ConstrainedBox(bar, 0f, Float.POSITIVE_INFINITY, 48f);
     }
 
-    /// Builds the rounded Windows 11 content stage and optional header.
+    /// Builds the rounded Windows 11 content stage hosting the projected {@code MovableContent} portal target.
     private Widget buildContentStage(boolean leftPane) {
-        Widget body = contentBuilder != null
-                ? SwitchWidget.of(selected, key -> contentBuilder.apply(key).materialize())
-                : staticContent != null ? staticContent.materialize() : BoxWidget.create();
-        Widget inner = header == null ? body
-                : ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(header.materialize(), FlexLayoutData.grow(1f).applyTo(body));
-        var card = BoxWidget.create().child(inner);
-        card.style(s -> {
-            s.paddingInline(20f).paddingBlock(16f);
+        var stage = BoxWidget.create().child(PortalTargetWidget.stack(contentPortalKey).fill(true));
+        stage.style(s -> {
             s.bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surface()));
             if (leftPane) {
                 s.borderWidth(1f);
@@ -725,7 +733,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
                 });
             }
         });
-        return card;
+        return stage;
     }
 
     /// Builds footer item widgets including optional built-in Settings row.
