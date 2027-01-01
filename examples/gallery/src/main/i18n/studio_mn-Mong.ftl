@@ -20,7 +20,7 @@ menu-quit = ᠭᠠᠷᠬᠤ
 menu-language = ᠬᠡᠯᠡ
 menu-automatic = ᠠᠦ᠋ᠲ᠋ᠣ᠋ ᠰᠣᠩᠭᠣᠬᠤ
 menu-theme = ᠥᠩᠭᠡ ᠬᠡᠪ
-theme-spectrum = Adobe Spectrum 2
+theme-spectrum = Spectrum 2
 darkest = ᠬᠠᠮᠤᠭ ᠤᠨ ᠪᠠᠷᠠᠭᠠᠨ
 accent-blue = ᠬᠥᠬᠡ
 accent-indigo = ᠭᠦᠨ ᠬᠥᠬᠡ
@@ -101,7 +101,7 @@ ov-tag-webview = Native / OSR
 
 ## Controls & Forms
 ct-title = ᠵᠠᠯᠠᠭᠤᠷ ᠪᠠ ᠬᠦᠰᠦᠨᠦᠭᠲᠦ
-ct-subtitle = Adobe Spectrum 2 ᠥᠩᠭᠡ᠂ ᠴᠡᠰ ᠪᠠ ᠬᠠᠨᠳᠠᠯᠲᠠ ᠶᠢᠨ ᠬᠡᠪ ᠦᠳ᠃
+ct-subtitle = Spectrum 2 ᠥᠩᠭᠡ᠂ ᠴᠡᠰ ᠪᠠ ᠬᠠᠨᠳᠠᠯᠲᠠ ᠶᠢᠨ ᠬᠡᠪ ᠦᠳ᠃
 ct-pressed = { $label } ᠶᠢ ᠳᠠᠷᠤᠪᠠ
 ct-form-title = ᠠᠵᠢᠯ ᠤᠨ ᠣᠷᠣᠨ ᠤ ᠲᠣᠬᠢᠷᠠᠭᠤᠯᠭ᠎ᠠ
 ct-form-help = ᠰᠢᠯᠭᠠᠯᠲᠠ᠂ ᠭᠤᠷᠪᠠᠨ ᠲᠥᠯᠥᠪ ᠪᠠ ᠬᠦᠷᠢᠶ᠎ᠡ ᠶᠢᠨ ᠵᠠᠯᠠᠭᠤᠷ᠃

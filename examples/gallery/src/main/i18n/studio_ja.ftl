@@ -20,7 +20,7 @@ menu-quit = 終了
 menu-language = 言語
 menu-automatic = 自動（システム設定）
 menu-theme = 外観
-theme-spectrum = Adobe Spectrum 2
+theme-spectrum = Spectrum 2
 darkest = 最も暗い
 accent-blue = ブルー
 accent-indigo = インディゴ
@@ -101,7 +101,7 @@ ov-tag-webview = Native / OSR
 
 ## Controls & Forms
 ct-title = コントロールとフォーム
-ct-subtitle = ルックレスな操作モデルと Adobe Spectrum 2 OKLCH トークン、オーバーレイ、フィードバック。
+ct-subtitle = ルックレスな操作モデルと Spectrum 2 OKLCH トークン、オーバーレイ、フィードバック。
 ct-pressed = 実行: { $label }
 ct-form-title = ワークスペース設定フォーム
 ct-form-help = 検証、3 状態チェックボックス、範囲スライダー、確認ダイアログを含む実践フォーム。

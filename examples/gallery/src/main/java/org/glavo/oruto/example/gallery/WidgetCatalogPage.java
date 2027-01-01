@@ -3,29 +3,39 @@ package org.glavo.oruto.example.gallery;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.Edge;
 import org.glavo.oruto.core.animation.PresenceTransition;
+import org.glavo.oruto.core.component.BuildContext;
+import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.ResponsiveGrid;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.Switch;
-import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.Wrap;
 import org.glavo.oruto.example.gallery.GalleryState.ThemePack;
 import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogCategory;
 import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogEntry;
 import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogPreviewContext;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -33,6 +43,8 @@ import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.ThemeScope;
+import org.glavo.oruto.theme.material3.Material3Elevation;
+import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Badge;
@@ -60,6 +72,10 @@ import org.jetbrains.annotations.Nullable;
 final class WidgetCatalogPage {
     /// Width of the wide desktop left category directory pane.
     private static final float DIRECTORY_WIDTH = 248f;
+    /// Empty transparent shadow used when cards rely on borders or tonal elevation.
+    private static final Shadow NO_SHADOW = Shadow.outer(0f, 0f, 0f, Color.TRANSPARENT);
+    /// Subtle ambient drop shadow applied to non-Material light-mode catalog cards.
+    private static final Shadow LIGHT_CARD_SHADOW = Shadow.outer(0f, 1f, 3f, Color.argb8(0x0E000000));
 
     /// Sentinel wrapper representing "Follow Global" in nullable {@link ComboBox} overrides.
     @NotNullByDefault
@@ -93,9 +109,7 @@ final class WidgetCatalogPage {
         var autoPack = Signal.computed(() -> resolveAutoPack(state));
         var effectivePack = Signal.computed(() -> {
             @Nullable ThemePack forced = autoPack.get();
-            if (forced != null) return forced;
-            @Nullable ThemePack override = state.catalogThemeOverride.get();
-            return override != null ? override : state.themePack.get();
+            return forced != null ? forced : state.themePack.get();
         });
         var previewTheme = Signal.computed(() -> {
             var pack = effectivePack.get();
@@ -104,8 +118,7 @@ final class WidgetCatalogPage {
             @Nullable var densityOverride = state.catalogDensityOverride.get();
             var targetDensity = densityOverride != null ? densityOverride : state.density.get();
             boolean expressive = pack == ThemePack.MATERIAL3
-                    && (state.catalogThemeOverride.get() != null
-                    ? state.catalogExpressive.get() : state.m3Expressive.get());
+                    && (state.m3Expressive.get() || state.catalogExpressive.get());
             return state.buildTheme(pack, app, targetDensity, expressive);
         });
         var isolateHc = Signal.computed(() -> {
@@ -134,8 +147,8 @@ final class WidgetCatalogPage {
         });
 
         var stageScroll = state.vertical()
-                ? ScrollView.horizontal(Box.of(stageBody).padding(16f, 16f))
-                : ScrollView.vertical(Box.of(stageBody).padding(16f, 16f));
+                ? ScrollView.horizontal(Box.of(stageBody).padding(18f, 16f))
+                : ScrollView.vertical(Box.of(stageBody).padding(18f, 16f));
 
         var scopedStage = Switch.of(isolateHc, isolate ->
                 ThemeScope.of(previewTheme, buildStageSurface(stageScroll, activeOverlay))
@@ -200,21 +213,21 @@ final class WidgetCatalogPage {
                     state.catalogCompareMode.set(next);
                 }).size(ControlSize.S).testTag("catalog.compareToggle");
 
-        var packChoices = new ArrayList<Choice<ThemePack>>();
-        packChoices.add(new Choice<>(null, m.catFollowGlobal()));
-        for (var p : ThemePack.values()) {
-            packChoices.add(new Choice<>(p, p.label(m)));
-        }
-        var packSelected = Signal.computed(() -> findChoice(packChoices, state.catalogThemeOverride.get()));
-        var packPicker = ComboBox.controlled(packChoices,
-                choice -> m.catThemePrefix(choice.label()), packSelected,
-                c -> state.catalogThemeOverride.set(c.value()));
+        var packPicker = ComboBox.controlled(
+                        List.of(ThemePack.values()),
+                        pack -> m.catThemePrefix(pack.label(m)),
+                        state.themePack,
+                        state.themePack::set)
+                .testTag("catalog.themePicker");
 
         var packSlot = Switch.of(Signal.computed(state.catalogCompareMode::get), compare -> compare
                 ? Box.create().size(0f, 0f)
                 : packPicker);
 
-        var exclusiveNotice = Switch.of(autoPack, forced -> forced == null
+        var exclusiveNotice = Switch.of(Signal.computed(() -> {
+            @Nullable ThemePack forced = autoPack.get();
+            return forced != null && forced != state.themePack.get() ? forced : null;
+        }), forced -> forced == null
                 ? Box.create().size(0f, 0f)
                 : Badge.of(m.catExclusiveNotice(forced.label(m)), Tone.INFORMATIVE));
 
@@ -227,11 +240,9 @@ final class WidgetCatalogPage {
             if (state.catalogExpressive.get()) count++;
             return count;
         });
-        var hasOverrides = Signal.computedBoolean(() ->
-                state.catalogThemeOverride.get() != null || overrideCount.get() > 0);
+        var hasOverrides = Signal.computedBoolean(() -> overrideCount.get() > 0);
         Runnable resetOverrides = () -> {
             clearOverlay.run();
-            state.catalogThemeOverride.set(null);
             state.catalogAppearanceOverride.set(null);
             state.catalogDensityOverride.set(null);
             state.catalogDisabled.set(false);
@@ -379,16 +390,17 @@ final class WidgetCatalogPage {
         for (var entry : entries) {
             var header = Flex.inline(
                     Flex.grow(1f, Flex.block(
-                            WidgetCatalogPreviews.envText(entry.title().apply(m), 14f, 600f),
-                            WidgetCatalogPreviews.mutedText(entry.apiName())).gap(2f)),
+                            WidgetCatalogPreviews.envText(entry.title().apply(m), 14.5f, 600f),
+                            WidgetCatalogPreviews.mutedText(entry.apiName(), 11.5f)).gap(2f)),
                     ActionButton.of(m.catInspect() + " →", () -> {
                         clearOverlay.run();
                         state.catalogCategory.set(entry.category().id());
                         state.catalogSelectedId.set(entry.id());
                     }).controlStyle(ControlStyle.QUIET).size(ControlSize.S))
                     .gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
-            var preview = entry.cardPreview().apply(ctx, m);
-            cards.add(scopedCard(Flex.block(header, preview).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)));
+            var preview = WidgetCatalogPreviews.previewStage(entry.cardPreview().apply(ctx, m), true);
+            cards.add(scopedCard(Flex.block(header, Flex.grow(1f, preview))
+                    .gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH), false));
         }
         var title = key.query().isEmpty()
                 ? CatalogCategory.fromId(key.categoryId()).label(m)
@@ -396,7 +408,7 @@ final class WidgetCatalogPage {
         return Flex.block(
                 WidgetCatalogPreviews.envText(title, 20f, 700f),
                 WidgetCatalogPreviews.mutedText(m.catSubtitle()),
-                ResponsiveGrid.of(280f, cards.toArray(WidgetSpec[]::new)).gap(14f).uniformRowHeight(false))
+                ResponsiveGrid.of(300f, cards.toArray(WidgetSpec[]::new)).gap(14f).uniformRowHeight(true))
                 .gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
@@ -442,7 +454,8 @@ final class WidgetCatalogPage {
                 Wrap.of(badges).spacing(6f).runSpacing(6f))
                 .gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
-        var body = scopedCard(entry.detailPreview().apply(ctx, m));
+        var body = scopedCard(
+                WidgetCatalogPreviews.previewStage(entry.detailPreview().apply(ctx, m), false), true);
         return Flex.block(header, body).gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
@@ -479,11 +492,14 @@ final class WidgetCatalogPage {
                     var app = appOverride != null ? appOverride : state.appearance.get();
                     @Nullable var densityOverride = state.catalogDensityOverride.get();
                     var targetDensity = densityOverride != null ? densityOverride : state.density.get();
-                    boolean expressive = pack == ThemePack.MATERIAL3 && state.catalogExpressive.get();
+                    boolean expressive = pack == ThemePack.MATERIAL3
+                            && (state.m3Expressive.get() || state.catalogExpressive.get());
                     return state.buildTheme(pack, app, targetDensity, expressive);
                 });
                 var preview = Switch.of(Signal.computed(state.catalogCompareDetail::get),
-                        full -> full ? target.detailPreview().apply(ctx, m) : target.cardPreview().apply(ctx, m));
+                        full -> WidgetCatalogPreviews.previewStage(
+                                full ? target.detailPreview().apply(ctx, m) : target.cardPreview().apply(ctx, m),
+                                !full));
                 var cardContent = Flex.block(
                         Badge.of(pack.label(m), Tone.ACCENT),
                         preview).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
@@ -512,7 +528,9 @@ final class WidgetCatalogPage {
                     return state.buildTheme(pack, variant.app(), targetDensity, variant.expressive());
                 });
                 var preview = Switch.of(Signal.computed(state.catalogCompareDetail::get),
-                        full -> full ? target.detailPreview().apply(ctx, m) : target.cardPreview().apply(ctx, m));
+                        full -> WidgetCatalogPreviews.previewStage(
+                                full ? target.detailPreview().apply(ctx, m) : target.cardPreview().apply(ctx, m),
+                                !full));
                 var cardContent = Flex.block(
                         Badge.of(pack.label(m) + " · " + variant.label(), Tone.ACCENT),
                         preview).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
@@ -531,36 +549,77 @@ final class WidgetCatalogPage {
                 .gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
-    /// Creates a bordered surface card reading colors solely from its enclosing {@link ThemeScope}.
-    private static WidgetSpec scopedCard(WidgetSpec content) {
-        return () -> {
-            var box = Box.of(content).padding(16f, 14f).cornerRadius(12f)
-                    .styleConfigurer(s -> s.borderWidth(1f)).materialize();
-            box.style(s -> s
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
-                    .bind(StyleKey.BORDER_COLOR, () -> {
-                        var t = Theme.from(box.environment());
-                        return t.appearance() == ThemeAppearance.HIGH_CONTRAST
-                                ? t.palette().border() : t.palette().borderSubtle();
-                    }));
-            return box;
-        };
+    /// Creates a theme-native elevated surface card reading colors and elevation from its enclosing {@link ThemeScope}.
+    private static WidgetSpec scopedCard(WidgetSpec content, boolean detail) {
+        float padInline = detail ? 20f : 14f;
+        float padBlock = detail ? 18f : 14f;
+        return () -> new CatalogCardSurface(content, padInline, padBlock);
     }
 
-    /// Creates a comparison card painted with its own theme canvas background and border.
+    /// Creates a comparison card painted with its enclosing theme surface and elevation.
     private static WidgetSpec compareSurfaceCard(WidgetSpec content) {
-        return () -> {
-            var box = Box.of(content).padding(16f, 14f).cornerRadius(12f)
-                    .styleConfigurer(s -> s.borderWidth(1f)).materialize();
+        return () -> new CatalogCardSurface(content, 16f, 14f);
+    }
+
+    /// Returns the card corner radius matching the active design system.
+    private static float cardRadius(Theme theme) {
+        if (theme.extension(Material3Tokens.class) != null) return 16f;
+        return GalleryComponents.isFluent2(theme) ? 8f : 12f;
+    }
+
+    /// Theme-aware elevated card surface keeping all style declarations inside a single sheet.
+    @NotNullByDefault
+    private static final class CatalogCardSurface extends Component implements UnderlayPainter {
+        /// Inner styled container preserving rounded corners, padding, border, and shadow.
+        private final BoxWidget box;
+
+        /// Builds a catalog card wrapping {@code content} with explicit inner padding.
+        CatalogCardSurface(WidgetSpec content, float padInline, float padBlock) {
+            box = BoxWidget.create().child(content.materialize());
             box.style(s -> s
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().canvas()))
+                    .paddingInline(padInline)
+                    .paddingBlock(padBlock)
+                    .borderWidth(1f)
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
+                    .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
+                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(cardRadius(Theme.from(box.environment()))))
                     .bind(StyleKey.BORDER_COLOR, () -> {
                         var t = Theme.from(box.environment());
-                        return t.appearance() == ThemeAppearance.HIGH_CONTRAST
-                                ? t.palette().border() : t.palette().borderSubtle();
+                        if (t.appearance() == ThemeAppearance.HIGH_CONTRAST) return t.palette().border();
+                        return t.extension(Material3Tokens.class) != null
+                                ? Color.TRANSPARENT : t.palette().borderSubtle();
+                    })
+                    .bind(StyleKey.SHADOW, () -> {
+                        var t = Theme.from(box.environment());
+                        return t.appearance() == ThemeAppearance.LIGHT
+                                && t.extension(Material3Tokens.class) == null
+                                ? LIGHT_CARD_SHADOW : NO_SHADOW;
                     }));
+        }
+
+        /// Subscribes to theme updates so Material elevation underlays repaint on live theme switches.
+        @Override
+        protected void onMount() {
+            super.onMount();
+            watchPaint(() -> Theme.from(environment()));
+        }
+
+        /// Delegates layout and rendering to the single styled card container.
+        @Override
+        protected Widget build(BuildContext cx) {
             return box;
-        };
+        }
+
+        /// Draws Material 3 tonal elevation shadow beneath the card when Material tokens are active.
+        @Override
+        public void paintUnderlay(Canvas canvas, Rect bounds) {
+            @Nullable var tokens = GalleryComponents.m3Tokens(environment());
+            if (tokens != null) {
+                Material3Elevation.drawElevation(canvas,
+                        RoundedRect.of(bounds, CornerRadii.all(tokens.shapes().large())),
+                        tokens.colors(), 1, 1f);
+            }
+        }
     }
 
     /// Finds the matching wrapped choice entry for a nullable override value.

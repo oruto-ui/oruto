@@ -2,8 +2,11 @@ package org.glavo.oruto.example.gallery;
 
 import java.util.List;
 import java.util.Set;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.theme.ControlSize;
@@ -18,7 +21,7 @@ import org.glavo.oruto.widgets.ButtonMatrixRow;
 import org.glavo.oruto.widgets.ButtonMatrixSelectionMode;
 import org.glavo.oruto.widgets.ButtonMatrixStyle;
 import org.glavo.oruto.widgets.CommandBar;
-import org.glavo.oruto.widgets.CommandBarFlyout;
+import org.glavo.oruto.widgets.CommandBarFlyoutWidget;
 import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.CommandBarLabelPosition;
 import org.glavo.oruto.widgets.IconButton;
@@ -30,9 +33,11 @@ import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogPreviewContext;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.caption;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.col;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.frame;
+import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.mutedText;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.wrapRow;
 
 /// Action control previews for the widget catalog.
@@ -268,26 +273,80 @@ final class CatalogActionPreviews {
 
     /// Card preview for CommandBarFlyout.
     static WidgetSpec commandBarFlyoutCard(CatalogPreviewContext ctx, StudioMessages m) {
-        return CommandBarFlyout.of(
-                        CommandBarItem.of("Add", StandardIcon.PLUS, () -> ctx.onEvent().accept("Flyout: Add")),
-                        CommandBarItem.of("Check", StandardIcon.CHECK, () -> ctx.onEvent().accept("Flyout: Check")))
-                .secondaryCommands(CommandBarItem.of("More info", () -> ctx.onEvent().accept("Flyout: Info")))
-                .disabled(ctx.disabled());
+        return () -> {
+            var holder = new @Nullable Widget[1];
+            var button = ActionButton.of("Show Flyout", () -> openCommandBarFlyout(ctx, holder[0], false))
+                    .leadingIcon(StandardIcon.PLUS)
+                    .controlStyle(ControlStyle.OUTLINE)
+                    .disabled(ctx.disabled())
+                    .materialize();
+            holder[0] = button;
+            return button;
+        };
     }
 
     /// Detail preview for CommandBarFlyout.
     static WidgetSpec commandBarFlyoutDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        WidgetSpec trigger = () -> {
+            var holder = new @Nullable Widget[1];
+            var button = ActionButton.of("Show CommandBarFlyout", () -> openCommandBarFlyout(ctx, holder[0], true))
+                    .leadingIcon(StandardIcon.PLUS)
+                    .variant(ControlVariant.ACCENT)
+                    .disabled(ctx.disabled())
+                    .materialize();
+            holder[0] = button;
+            return button;
+        };
         return col(
                 caption("Floating Mini-Toolbar with Expandable Secondary Commands"),
-                frame(CommandBarFlyout.of(
+                mutedText("Click the button to anchor a CommandBarFlyout inside the local ThemeScope overlay stack."),
+                wrapRow(trigger));
+    }
+
+    /// Opens a {@link CommandBarFlyoutWidget} anchored to {@code trigger} inside the stage overlay stack.
+    private static void openCommandBarFlyout(CatalogPreviewContext ctx, @Nullable Widget trigger, boolean detail) {
+        var flyout = new CommandBarFlyoutWidget()
+                .primaryCommands(detail
+                        ? List.of(
                                 CommandBarItem.of("New", StandardIcon.PLUS, () -> ctx.onEvent().accept("New")),
                                 CommandBarItem.of("Done", StandardIcon.CHECK, () -> ctx.onEvent().accept("Done")),
                                 CommandBarItem.of("Find", StandardIcon.SEARCH, () -> ctx.onEvent().accept("Find")))
-                        .secondaryCommands(
+                        : List.of(
+                                CommandBarItem.of("Add", StandardIcon.PLUS, () -> ctx.onEvent().accept("Flyout: Add")),
+                                CommandBarItem.of("Check", StandardIcon.CHECK, () -> ctx.onEvent().accept("Flyout: Check"))))
+                .secondaryCommands(detail
+                        ? List.of(
                                 CommandBarItem.of("Inspect", () -> ctx.onEvent().accept("Inspect")),
                                 CommandBarItem.separator(),
                                 CommandBarItem.of("Remove", () -> ctx.onEvent().accept("Remove"))
                                         .withRole(ActionRole.DESTRUCTIVE))
-                        .disabled(ctx.disabled())));
+                        : List.of(
+                                CommandBarItem.of("More info", () -> ctx.onEvent().accept("Flyout: Info"))));
+        flyout.showAt(resolveFlyoutAnchor(trigger));
+        ctx.openStageOverlay().accept(() -> flyout);
+    }
+
+    /// Converts {@code trigger}'s world bounds into coordinates relative to the enclosing stage overlay stack.
+    private static Rect resolveFlyoutAnchor(@Nullable Widget trigger) {
+        var fallback = new Rect(24f, 24f, 120f, 32f);
+        if (trigger == null || !trigger.isMounted()) return fallback;
+        @Nullable var hits = trigger.runtime().lastHitTestSnapshot();
+        if (hits == null) return fallback;
+        @Nullable var triggerHit = hits.entry(trigger, null);
+        if (triggerHit == null) return fallback;
+        @Nullable Widget cursor = trigger.parent();
+        @Nullable Widget overlayStack = null;
+        while (cursor != null) {
+            if (cursor instanceof ScrollViewWidget) {
+                overlayStack = cursor.parent();
+                break;
+            }
+            cursor = cursor.parent();
+        }
+        @Nullable var stackHit = overlayStack == null ? null : hits.entry(overlayStack, null);
+        if (stackHit == null) return fallback;
+        var b = triggerHit.worldBounds();
+        var s = stackHit.worldBounds();
+        return new Rect(b.x() - s.x(), b.y() - s.y(), b.width(), b.height());
     }
 }

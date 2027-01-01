@@ -20,7 +20,7 @@ menu-quit = إنهاء
 menu-language = اللغة
 menu-automatic = تلقائي (النظام)
 menu-theme = المظهر
-theme-spectrum = Adobe Spectrum 2
+theme-spectrum = Spectrum 2
 darkest = داكن جدًا
 accent-blue = أزرق
 accent-indigo = نيلي
@@ -108,7 +108,7 @@ ov-tag-webview = نظام / OSR
 
 ## Controls & Forms
 ct-title = عناصر التحكم والنماذج
-ct-subtitle = سلوكيات وصول موحدة مع رموز Adobe Spectrum 2 OKLCH والطبقات والتنبيهات.
+ct-subtitle = سلوكيات وصول موحدة مع رموز Spectrum 2 OKLCH والطبقات والتنبيهات.
 ct-pressed = تم التفعيل: { $label }
 ct-form-title = نموذج إعدادات مساحة العمل
 ct-form-help = نموذج عملي يعرض التحقق وخانات الاختيار الثلاثية والنطاقات ومربعات الحوار.

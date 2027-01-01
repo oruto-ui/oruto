@@ -1,8 +1,10 @@
 package org.glavo.oruto.example.gallery.tests;
 
 import java.io.IOException;
+import java.lang.foreign.ValueLayout;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
@@ -377,5 +379,96 @@ final class WidgetCatalogTest {
                 }
             });
         }
+    }
+
+    /// Verifies the catalog theme picker updates the global shell theme and card stages use a recessed non-white well.
+    @Test void themePickerSwitchesGlobalThemeAndStageUsesRecessedWell() throws IOException {
+        var previousLocale = Locale.getDefault(Locale.Category.DISPLAY);
+        try {
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.ENGLISH);
+            var clock = new AtomicLong();
+            try (var host = new VirtualOutputHost(clock::get, 1)) {
+                OrutoShowcase.runHeadless(host, PAGE_CATALOG, (runtime, resources) -> {
+                    try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure());
+
+                        // Verify Light mode preview stage well has padding and non-white recessed background.
+                        var stage = findWidgetBySimpleName(runtime.root(), "PreviewStageSurface");
+                        assertNotNull(stage, "Expected PreviewStageSurface inside catalog grid");
+                        var firstButton = findWidgetOfType(stage, ActionButtonWidget.class);
+                        assertNotNull(firstButton, "Expected ActionButtonWidget inside first PreviewStageSurface");
+                        float relX = 0f;
+                        @Nullable Widget cur = firstButton;
+                        while (cur != null && cur != stage) {
+                            relX += Objects.requireNonNull(cur.layoutGeometry()).logicalBounds().x();
+                            cur = cur.parent();
+                        }
+                        assertTrue(relX >= 10f,
+                                "Expected inline padding inside PreviewStageSurface, relX=" + relX);
+                        var hits = Objects.requireNonNull(runtime.lastHitTestSnapshot());
+                        var btnWorld = Objects.requireNonNull(hits.entry(firstButton, null)).worldBounds();
+                        float scale = Objects.requireNonNull(runtime.lastScene()).scaleFactor();
+                        try (var px = platform.renderPixels(resources)) {
+                            int x = Math.round((btnWorld.x() - 6f) * scale);
+                            int y = Math.round(btnWorld.centerY() * scale);
+                            int off = y * px.strideBytes() + x * 4;
+                            int r = Byte.toUnsignedInt(px.segment().get(ValueLayout.JAVA_BYTE, off));
+                            int g = Byte.toUnsignedInt(px.segment().get(ValueLayout.JAVA_BYTE, off + 1));
+                            int b = Byte.toUnsignedInt(px.segment().get(ValueLayout.JAVA_BYTE, off + 2));
+                            int rgb = (r << 16) | (g << 8) | b;
+                            assertNotEquals(0xFFFFFF, rgb,
+                                    "Expected recessed non-white preview stage well in Light mode at (" + x + "," + y + ")");
+                        }
+
+                        // Switch global theme pack directly via catalog.themePicker.
+                        var picker = platform.requireByTestTag("catalog.themePicker");
+                        platform.click(picker);
+                        host.drainPending();
+                        platform.commit();
+                        platform.click(Objects.requireNonNull(
+                                platform.findByRoleAndName(SemanticRole.LIST_ITEM, "Theme: Material 3")));
+                        settleAnimations(clock, host, platform);
+                        assertNotNull(Theme.from(runtime.root().environment()).extension(Material3Tokens.class),
+                                "Selecting Material 3 in catalog theme picker must update global theme");
+
+                        platform.click(platform.requireByTestTag("catalog.themePicker"));
+                        host.drainPending();
+                        platform.commit();
+                        platform.click(Objects.requireNonNull(
+                                platform.findByRoleAndName(SemanticRole.LIST_ITEM, "Theme: Fluent 2")));
+                        settleAnimations(clock, host, platform);
+                        assertEquals(AdaptivePolicy.FLUENT_2,
+                                Theme.from(runtime.root().environment()).extension(AdaptivePolicy.class),
+                                "Selecting Fluent 2 in catalog theme picker must update global theme");
+
+                        platform.click(platform.requireByTestTag("catalog.themePicker"));
+                        host.drainPending();
+                        platform.commit();
+                        platform.click(Objects.requireNonNull(
+                                platform.findByRoleAndName(SemanticRole.LIST_ITEM, "Theme: Spectrum 2")));
+                        settleAnimations(clock, host, platform);
+                        assertNull(Theme.from(runtime.root().environment()).extension(Material3Tokens.class));
+                        assertNotEquals(AdaptivePolicy.FLUENT_2,
+                                Theme.from(runtime.root().environment()).extension(AdaptivePolicy.class));
+                        assertEquals(0, runtime.activeTickers(), "Catalog must settle idle after theme switches");
+                    }
+                });
+            }
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previousLocale);
+        }
+    }
+
+    /// Finds the first descendant widget whose class simple name matches {@code simpleName}.
+    private static @Nullable Widget findWidgetBySimpleName(@Nullable Widget root, String simpleName) {
+        if (root == null) return null;
+        if (simpleName.equals(root.getClass().getSimpleName())) return root;
+        for (var child : root.children()) {
+            var match = findWidgetBySimpleName(child, simpleName);
+            if (match != null) return match;
+        }
+        return null;
     }
 }

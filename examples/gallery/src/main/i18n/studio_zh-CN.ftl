@@ -20,7 +20,7 @@ menu-quit = 退出
 menu-language = 语言
 menu-automatic = 自动（跟随系统）
 menu-theme = 外观
-theme-spectrum = Adobe Spectrum 2
+theme-spectrum = Spectrum 2
 darkest = 极暗
 accent-blue = 蓝色
 accent-indigo = 靛蓝
@@ -101,7 +101,7 @@ ov-tag-webview = 原生 / OSR
 
 ## Controls & Forms
 ct-title = 控件与表单
-ct-subtitle = 无外观无障碍行为模型与 Adobe Spectrum 2 OKLCH 令牌、浮层和实时反馈。
+ct-subtitle = 无外观无障碍行为模型与 Spectrum 2 OKLCH 令牌、浮层和实时反馈。
 ct-pressed = 已触发：{ $label }
 ct-form-title = 工作区设置表单
 ct-form-help = 展示校验、三态复选框、双端范围滑块与确认对话框的完整表单组合。

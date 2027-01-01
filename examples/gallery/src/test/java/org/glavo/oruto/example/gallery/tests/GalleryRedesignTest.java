@@ -279,7 +279,7 @@ final class GalleryRedesignTest {
                                     "Overlapping segment bounds for pack " + packIndex);
                         }
                         assertTrue(options.get(0).bounds().width() >= options.get(2).bounds().width(),
-                                "Adobe Spectrum 2 must not be narrower than Fluent 2 for pack " + packIndex);
+                                "Spectrum 2 must not be narrower than Fluent 2 for pack " + packIndex);
                         platform.click(options.get(packIndex));
                         for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
                         host.drainPending();

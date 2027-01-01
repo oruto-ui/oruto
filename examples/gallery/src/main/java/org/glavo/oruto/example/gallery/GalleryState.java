@@ -243,7 +243,7 @@ final class GalleryState {
     /// Available control skin families.
     @NotNullByDefault
     enum ThemePack {
-        /// Adobe Spectrum 2 styles (default visual baseline).
+        /// Spectrum 2 styles (default visual baseline).
         SPECTRUM2,
         /// Material Design 3 styles and dynamic HCT color tokens.
         MATERIAL3,
@@ -378,8 +378,6 @@ final class GalleryState {
     final Signal<@Nullable String> catalogSelectedId = Signal.of(null);
     /// Search query filtering Widget Catalog categories and entries.
     final Signal<String> widgetCatalogSearch = Signal.of("");
-    /// Local theme pack override for Widget Catalog previews (null follows global {@link #themePack}).
-    final Signal<@Nullable ThemePack> catalogThemeOverride = Signal.of(null);
     /// Local appearance override for Widget Catalog previews (null follows global {@link #appearance}).
     final Signal<@Nullable Spectrum2Appearance> catalogAppearanceOverride = Signal.of(null);
     /// Local density override for Widget Catalog previews (null follows global {@link #density}).
@@ -390,7 +388,7 @@ final class GalleryState {
     final BooleanSignal catalogDisabled = Signal.ofBoolean(false);
     /// Whether continuous motion previews inside the Widget Catalog are enabled (off by default for zero idle cost).
     final BooleanSignal catalogAnimate = Signal.ofBoolean(false);
-    /// Local Material 3 expressive toggle used when {@link #catalogThemeOverride} selects Material 3.
+    /// Local Material 3 expressive motion override for Widget Catalog previews.
     final BooleanSignal catalogExpressive = Signal.ofBoolean(false);
     /// Whether Compare mode renders full detail previews instead of compact card previews.
     final BooleanSignal catalogCompareDetail = Signal.ofBoolean(false);

@@ -20,7 +20,7 @@ menu-quit = Quit
 menu-language = Language
 menu-automatic = Automatic (System)
 menu-theme = Appearance
-theme-spectrum = Adobe Spectrum 2
+theme-spectrum = Spectrum 2
 darkest = Darkest
 accent-blue = Blue
 accent-indigo = Indigo
@@ -104,7 +104,7 @@ ov-tag-webview = Native / OSR
 
 ## Controls & Forms
 ct-title = Controls & Forms
-ct-subtitle = Lookless accessible behaviors paired with Adobe Spectrum 2 OKLCH tokens, overlays, and live feedback.
+ct-subtitle = Lookless accessible behaviors paired with Spectrum 2 OKLCH tokens, overlays, and live feedback.
 ct-pressed = Activated: { $label }
 ct-form-title = Workspace Settings Form
 ct-form-help = Realistic form composition exercising validation, tri-state checkboxes, ranges, and confirmation dialogs.
