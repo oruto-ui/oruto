@@ -56,6 +56,8 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     final MemorySegment hwnd;
     /// Sole owner of GDI resources.
     final DIBPresenter presenter = new DIBPresenter(this);
+    /// Optional DirectComposition / MPO auxiliary plane capability (Windows 8.1+ when dcomp.dll is available).
+    final Win32PlaneComposition planeComposition = new Win32PlaneComposition();
     /// Coalesces wakeups posted concurrently.
     /// Shared frame-pacing wakeup coordinator.
     private final PacedWakeupController pacingController = new PacedWakeupController();
@@ -560,6 +562,9 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             return capabilityType.cast(this);
         if (capabilityType == NativeHandleCapability.class) return capabilityType.cast(this);
         if (capabilityType == SoftwarePresentCapability.class) return capabilityType.cast(presenter);
+        if (capabilityType == PlaneCompositionCapability.class && this instanceof WindowSurface) {
+            return capabilityType.cast(planeComposition);
+        }
         return null;
     }
 
@@ -585,6 +590,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
             loop.report(failure);
         }
         desktop.detach();
+        planeComposition.close();
         presenter.close();
         loop.detach(this);
         state = SurfaceLifecycleState.CLOSED;

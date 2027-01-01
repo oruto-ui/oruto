@@ -20,9 +20,12 @@ import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SoftwareRefreshHint;
 import org.glavo.oruto.spi.surface.SoftwareRegionPresentCapability;
 import org.glavo.oruto.spi.surface.Surface;
+import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
 
 /// Renders translucent scenes with premultiplied alpha. Use one presenter per render thread.
 @NotNullByDefault
@@ -40,6 +43,16 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
     private int fullCleanThreshold = DEFAULT_FULL_CLEAN_THRESHOLD;
     /// Consecutive partial e-paper refreshes submitted since the last full clean cycle.
     private int partialRefreshCount;
+
+    /// Active physical underlay hole-punch rectangles cleared to `alpha = 0` during the primary UI pass.
+    private @UnmodifiableView List<IntRect> underlayHolePunchRects = List.of();
+
+    /// Configures physical pixel rectangles where the primary UI pass punches `alpha = 0` for hardware underlays.
+    @Override
+    public void setUnderlayHolePunchRects(@UnmodifiableView List<IntRect> holePunchRects) {
+        this.underlayHolePunchRects = holePunchRects;
+        renderer.setUnderlayHolePunchRects(holePunchRects);
+    }
 
     /// Snapshot from the last successful presentation.
     private RenderStats lastStats = RenderStats.EMPTY;
@@ -145,7 +158,7 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
                 case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
                 case L8_UNORM -> ScenePixelFormat.L8_UNORM;
             };
-            var alpha = !format.hasAlpha() || scene.backgroundColor().alpha() == 1f
+            var alpha = !format.hasAlpha() || (scene.backgroundColor().alpha() == 1f && underlayHolePunchRects.isEmpty())
                     ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
             boolean dither = format == ScenePixelFormat.RGB565 || format == ScenePixelFormat.RGB565_SWAPPED;
             var target = CPURenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),

@@ -139,6 +139,15 @@ public final class WaylandProtocolDefs {
         define("wp_viewport", 1,
                 "destroy: set_source:ffff set_destination:ii",
                 "");
+        define("zwp_linux_dmabuf_v1", 4,
+                "destroy: create_params:n:zwp_linux_buffer_params_v1 get_default_feedback:4n:zwp_linux_dmabuf_feedback_v1 get_surface_feedback:4no:zwp_linux_dmabuf_feedback_v1:wl_surface",
+                "format:u modifier:3uuu");
+        define("zwp_linux_buffer_params_v1", 4,
+                "destroy: add:hiiuuu create:iiuu create_immed:2niiuu:wl_buffer",
+                "created:n:wl_buffer failed:");
+        define("zwp_linux_dmabuf_feedback_v1", 4,
+                "destroy:",
+                "done: format_table:hu main_device:a tranche_done: tranche_target_device:a tranche_formats:a tranche_flags:u");
         define("xdg_activation_v1", 1,
                 "destroy: get_activation_token:n:xdg_activation_token_v1 activate:so:wl_surface", "");
         define("xdg_activation_token_v1", 1,

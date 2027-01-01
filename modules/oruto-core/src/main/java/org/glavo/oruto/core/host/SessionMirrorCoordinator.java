@@ -14,6 +14,7 @@ import org.glavo.oruto.spi.controller.ControllerInfo;
 import org.glavo.oruto.spi.external.External3DFrame;
 import org.glavo.oruto.spi.external.External3DProducer;
 import org.glavo.oruto.spi.external.ExternalPixelFrame;
+import org.glavo.oruto.spi.external.ExternalPlanarYUVFrame;
 import org.glavo.oruto.spi.external.ExternalSharedFrame;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
@@ -228,6 +229,12 @@ final class SessionMirrorCoordinator implements WindowHostSession.External3DReso
     @Nullable External3DFrame resolveExternal3DFrame(ExternalSurfaceId id) {
         @Nullable var channel = externalChannels.get(id);
         return channel != null && id.equals(channel.viewId()) ? channel.frame3D() : null;
+    }
+
+    /// Resolves a planar YUV (`NV12`/`P010`) frame descriptor for a hardware underlay candidate.
+    @Nullable ExternalPlanarYUVFrame resolveExternalPlanarYUVFrame(ExternalSurfaceId id) {
+        @Nullable var channel = externalChannels.get(id);
+        return channel != null && id.equals(channel.viewId()) ? channel.planarYUVFrame() : null;
     }
 
     /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.

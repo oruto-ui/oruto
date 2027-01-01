@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 abstract class CommandTable extends SceneTraversal {
     /// Operation tags. Clip commands include their geometry.
     static final int BOX = 1, VECTOR = 2, SHADOW = 3, IMAGE = 4, MESH = 5, GLASS = 6, GLYPHS = 7,
-            CLIP = 8, UNCLIP = 9, LAYER = 10, END = 11;
+            CLIP = 8, UNCLIP = 9, LAYER = 10, END = 11, HOLE_CLEAR = 12;
     /// Live commands.
     int count;
     /// High bits hold LCD text, rounded corners, an inset shadow or bounded layer, and cached strips.

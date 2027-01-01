@@ -38,6 +38,8 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
     private final @Nullable MacOSAccessibility accessibility;
     /// Retained CPU target.
     private final MacOSPixels pixels;
+    /// Optional Core Animation sublayer plane compositor (macOS 10.12+).
+    private final MacOSPlaneComposition planeComposition;
     /// Current metrics.
     private volatile SurfaceMetrics metrics;
     /// Current generation.
@@ -109,6 +111,7 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
             accessibility = MacOSAccessibility.isSupported() ? new MacOSAccessibility(this) : null;
             pixels = new MacOSPixels(this);
             metrics = measure();
+            planeComposition = new MacOSPlaneComposition(layer, metrics.scaleFactor());
             MacOSClasses.ROUTES.put(view.address(),this);
             MacOSClasses.ROUTES.put(delegate.address(),this);
             host.surfaces.add(this);
@@ -319,6 +322,7 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
         if (type == AccessibilityCapability.class) return accessibility == null ? null : type.cast(accessibility.bridge);
         if (type == NativeHandleCapability.class && !metalBacked) return null;
         if (type == SoftwarePresentCapability.class) return type.cast(pixels);
+        if (type == PlaneCompositionCapability.class) return type.cast(planeComposition);
         return type.isInstance(this) ? type.cast(this) : null;
     }
     /// Stable identity.
@@ -485,6 +489,7 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
     @Override public void close() {
         if (state==SurfaceLifecycleState.CLOSED) return;
         try (var scope = pool()) {
+            planeComposition.close();
             try {
                 transition(SurfaceLifecycleState.CLOSED);
             } finally {

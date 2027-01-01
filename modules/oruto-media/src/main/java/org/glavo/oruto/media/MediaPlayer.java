@@ -4,9 +4,12 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.media.spi.*;
+import org.glavo.oruto.spi.external.ExternalPixelFrame;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.nativeview.NativeViewHandle;
+import org.glavo.oruto.spi.surface.PlaneBufferHandle;
+import org.glavo.oruto.spi.surface.PlaneCompositionCapability;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -20,6 +23,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /// Owns one engine and video surface. Create and read signals on the UI thread.
 /// Void commands from other threads are posted to the same serial UI executor.
@@ -116,8 +120,46 @@ public final class MediaPlayer implements AutoCloseable {
         else replaceEngine(0);
     }
 
+    /// Whether the active presentation surface advertises hardware planar YUV (`NV12`/`P010`) support.
+    private volatile boolean prefersPlanarYUVOutput;
     /// Borrowed video output, closed by this player.
     public ExternalSurfaceChannel surfaceChannel() { return channel; }
+
+    /// Updates planar YUV delivery eligibility based on the target surface's {@link PlaneCompositionCapability}.
+    public void configurePlaneCapabilities(@Nullable PlaneCompositionCapability capability) {
+        boolean enabled = capability != null
+                && capability.capabilities().supportsAuxiliaryPlanes()
+                && capability.capabilities().supportsYUV();
+        prefersPlanarYUVOutput = enabled;
+        @Nullable var active = engine;
+        if (active != null) {
+            active.setPreferPlanarYUV(enabled);
+        }
+    }
+
+    /// Whether zero-copy planar YUV frame publication is currently enabled.
+    public boolean prefersPlanarYUVOutput() {
+        return prefersPlanarYUVOutput;
+    }
+
+    /// Publishes a planar YUV (`NV12`/`P010`) frame when hardware YUV planes are advertised,
+    /// skipping {@code rgbaFallback} completely; otherwise publishes the fallback RGBA frame automatically.
+    public long publishPlanarYUVFrame(PlaneBufferHandle.PlanarYUVBuffer buffer,
+                                      @Nullable Supplier<@Nullable ExternalPixelFrame> rgbaFallback) {
+        Objects.requireNonNull(buffer, "buffer");
+        if (prefersPlanarYUVOutput) {
+            return channel.submitPlanarYUV(buffer, rgbaFallback);
+        }
+        if (rgbaFallback == null) {
+            return 0L;
+        }
+        @Nullable var fallback = rgbaFallback.get();
+        if (fallback == null) {
+            return 0L;
+        }
+        return channel.submitPixels(fallback.width(), fallback.height(), fallback.strideBytes(),
+                fallback.format(), fallback.premultipliedAlpha(), fallback.pixels(), fallback.dirtyRects());
+    }
 
     /// Optional platform presentation path.
     @Nullable NativeHostMediaEngine nativeHostEngine() {

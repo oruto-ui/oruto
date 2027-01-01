@@ -231,6 +231,9 @@ final class XCBWindowSurface extends XCBSurface implements WindowSurface, Window
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == PointerLockCapability.class) return type.cast(lock);
         if (type == WindowModalityCapability.class) return type.cast(this);
+        if (type == PlaneCompositionCapability.class) {
+            return type.cast(org.glavo.oruto.platform.xdg.internal.wayland.WaylandPlaneComposition.UNSUPPORTED);
+        }
         return super.queryCapability(type);
     }
 

@@ -1,8 +1,10 @@
 package org.glavo.oruto.scene;
 
+import java.util.List;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.resource.RenderStats;
@@ -10,6 +12,7 @@ import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
 
 /// Backend-neutral scene presenter for surfaces that support frame or region presentation.
 @NotNullByDefault
@@ -43,6 +46,10 @@ public interface SceneSurfacePresenter {
                             @Nullable DamageRegion logicalDamage, long presentationId) {
         return present(surface, scene, pose, logicalDamage);
     }
+
+    /// Configures physical pixel rectangles where the primary UI pass must punch `alpha = 0`
+    /// for hardware underlay planes on the next presentation.
+    default void setUnderlayHolePunchRects(@UnmodifiableView List<IntRect> holePunchRects) {}
 
     /// Counters from the last completed presentation.
     default RenderStats lastRenderStats() {

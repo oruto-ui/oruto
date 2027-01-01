@@ -111,10 +111,13 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
         };
     }
 
-    /// Exposes native handles only when a GBM window exists.
+    /// Exposes native handles only when a GBM window exists, and atomic planes when supported.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SoftwarePresentCapability.class || type == DisplayTopologyCapability.class
                 || type == CursorCapability.class || type == HibernationCapability.class) return type.cast(this);
+        if (type == PlaneCompositionCapability.class) {
+            return type.cast(scanout.planeComposition);
+        }
         if (scanout.gbm != null && (type == NativeHandleCapability.class || type == PostSwapBuffersCapability.class))
             return type.cast(this);
         return null;

@@ -919,6 +919,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public @Nullable ExternalSharedFrame resolveExternalSharedFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternalSharedFrame(id); }
     /// Resolves an offscreen hardware Z-buffered 3D frame descriptor for an accelerated main view.
     public @Nullable External3DFrame resolveExternal3DFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternal3DFrame(id); }
+    /// Resolves a planar YUV (`NV12`/`P010`) frame descriptor for a hardware underlay candidate.
+    public @Nullable ExternalPlanarYUVFrame resolveExternalPlanarYUVFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternalPlanarYUVFrame(id); }
     /// Returns a cleanup handle for presenters that run outside the UI thread or outlive the window.
     public External3DResources external3DResources() {
         requireOpen();

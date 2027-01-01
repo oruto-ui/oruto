@@ -66,7 +66,8 @@ final class TileCompositor {
         if (bins.backdrop.owner(tile) != tile) return;
         int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
         if (target.rotation == SurfaceRotation.DEGREES_0 && target.format.hasAlpha()
-                && bins.backdrop.margin(tile) == 0 && uniform(target, tile, x * 32, y * 32, w, h)) {
+                && bins.backdrop.margin(tile) == 0 && !tileOverlapsUnmatchedHole(x * 32, y * 32, w, h)
+                && uniform(target, tile, x * 32, y * 32, w, h)) {
             return;
         }
         renderTile(x * 32, y * 32, tile, w, h);
@@ -140,6 +141,7 @@ final class TileCompositor {
         if (!bins.covered[tile]) {
             TileSDFRasterizer.solid(layers[0], x0, y0, width, background.samples, 0, x0, y0, x0 + width, y0 + height);
         }
+        punchUnmatchedHoles(layers[0]);
         for (int entry = bins.head[tile]; entry >= 0; entry = bins.next[entry]) {
             int i = bins.index[entry];
             if (i < 0) {
@@ -163,6 +165,7 @@ final class TileCompositor {
                     }
                 }
                 case END -> endLayer(t.first[i]);
+                case HOLE_CLEAR -> punchHole(i);
                 case GLASS -> drawGlass(i, entry, x, y, w, h);
                 case BOX -> {
                     int last = bins.next[entry] < 0 || pixels != 1024 || !unmasked[clip] || t.paint[i].opaque()
@@ -171,6 +174,65 @@ final class TileCompositor {
                     else entry = last;
                 }
                 default -> draw(i);
+            }
+        }
+    }
+
+    /// Returns whether a tile intersects any underlay hole not already emitted as a {@code HOLE_CLEAR} command.
+    private boolean tileOverlapsUnmatchedHole(int tx, int ty, int tw, int th) {
+        if (t.holeCount == 0) return false;
+        int tx1 = tx + tw, ty1 = ty + th;
+        for (int i = 0; i < t.holeCount; i++) {
+            if (t.holeMatched[i]) continue;
+            int o = i * 4;
+            if (tx < t.holeCoords[o + 2] && tx1 > t.holeCoords[o]
+                    && ty < t.holeCoords[o + 3] && ty1 > t.holeCoords[o + 1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Punches transparent `alpha = 0` holes for unmatched underlay rects after background clearing.
+    private void punchUnmatchedHoles(float[] dst) {
+        if (t.holeCount == 0) return;
+        for (int i = 0; i < t.holeCount; i++) {
+            if (t.holeMatched[i]) continue;
+            int o = i * 4;
+            clearRect(dst, t.holeCoords[o], t.holeCoords[o + 1], t.holeCoords[o + 2], t.holeCoords[o + 3], null);
+        }
+    }
+
+    /// Executes a {@code HOLE_CLEAR} command inside the active clip region.
+    private void punchHole(int i) {
+        int k = clip * 4;
+        int l = Math.max(bounds[k], t.left[i]);
+        int a = Math.max(bounds[k + 1], t.top[i]);
+        int r = Math.min(bounds[k + 2], t.right[i]);
+        int b = Math.min(bounds[k + 3], t.bottom[i]);
+        clearRect(layers[layer], l, a, r, b, unmasked[clip] ? null : masks[clip]);
+    }
+
+    /// Clears destination RGBA channels to transparent black `(0, 0, 0, 0)` within the tile intersection.
+    private void clearRect(float[] dst, int rx0, int ry0, int rx1, int ry1, float @Nullable [] mask) {
+        int l = Math.max(x0, rx0);
+        int a = Math.max(y0, ry0);
+        int r = Math.min(x0 + width, rx1);
+        int b = Math.min(y0 + height, ry1);
+        if (l >= r || a >= b) return;
+        for (int y = a; y < b; y++) {
+            int p = (y - y0) * width + (l - x0);
+            if (mask == null) {
+                Arrays.fill(dst, p * 4, (p + (r - l)) * 4, 0f);
+            } else {
+                for (int x = l; x < r; x++, p++) {
+                    float keep = 1f - mask[p];
+                    int q = p * 4;
+                    dst[q] *= keep;
+                    dst[q + 1] *= keep;
+                    dst[q + 2] *= keep;
+                    dst[q + 3] *= keep;
+                }
             }
         }
     }

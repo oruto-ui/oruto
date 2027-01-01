@@ -19,6 +19,8 @@ import static java.lang.foreign.ValueLayout.*;
 final class KMSScanout implements AutoCloseable {
     /// Native controller and saved state.
     final KMSDisplay display;
+    /// Optional atomic hardware plane composition capability.
+    final KMSPlaneComposition planeComposition;
     /// Optional EGL target.
     final @Nullable GBMBridge gbm;
     /// Physical horizontal extent.
@@ -85,6 +87,7 @@ final class KMSScanout implements AutoCloseable {
         pollfd.set(JAVA_SHORT, 4, (short) 1);
         errno = arena.allocate(Linker.Option.captureStateLayout());
         gbm = display.rotation == SurfaceRotation.DEGREES_0 ? GBMBridge.create(fd, width, height) : null;
+        planeComposition = new KMSPlaneComposition(fd, crtc, display.planeDiscovery);
     }
 
     /// Records completion without reentering the native library from an upcall.
@@ -176,13 +179,14 @@ final class KMSScanout implements AutoCloseable {
         }
     }
 
-    /// Retires the previous front buffer.
+    /// Retires the previous front buffer and releases any atomic auxiliary FBs replaced by this flip.
     private void advance() {
         release(frontBo);
         front = next;
         frontBo = nextBo;
         next = 0;
         nextBo = NULL;
+        planeComposition.onFlipCompleted(completed);
     }
 
     /// Unlocks a hardware buffer, ignoring the CPU sentinel.
@@ -293,6 +297,7 @@ final class KMSScanout implements AutoCloseable {
         try {
             pause();
         } finally {
+            planeComposition.close();
             release(frontBo);
             release(nextBo);
             retireSoftware();

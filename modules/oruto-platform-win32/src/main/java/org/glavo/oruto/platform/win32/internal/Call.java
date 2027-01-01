@@ -372,7 +372,9 @@ enum Call {
     /// Queries taskbar auto-hide state and position (`APPBARDATA`).
     SHAppBarMessage(PTR_INT, JAVA_INT, ADDRESS),
     /// Current focus owner on this thread.
-    GetFocus(ADDRESS);
+    GetFocus(ADDRESS),
+    /// Optional DirectComposition device factory (`dcomp.dll`, Windows 8.1+).
+    DCompositionCreateDevice(JAVA_INT, ADDRESS, ADDRESS, ADDRESS);
 
     /// Windows MONITORENUMPROC callback signature.
     static final FunctionDescriptor MONITOR = FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT);
@@ -409,7 +411,7 @@ enum Call {
                     .or(SymbolLookup.libraryLookup(system.resolve("ole32.dll"), Arena.global()))
                     .or(SymbolLookup.libraryLookup(system.resolve("advapi32.dll"), Arena.global()))
                     .or(SymbolLookup.libraryLookup(system.resolve("kernel32.dll"), Arena.global()));
-            for (var dll : java.util.List.of("dwmapi.dll", "uiautomationcore.dll", "shcore.dll", "hid.dll", "comdlg32.dll")) {
+            for (var dll : java.util.List.of("dwmapi.dll", "uiautomationcore.dll", "shcore.dll", "hid.dll", "comdlg32.dll", "dcomp.dll")) {
                 try {
                     symbols = symbols.or(SymbolLookup.libraryLookup(system.resolve(dll), Arena.global()));
                 } catch (IllegalArgumentException | UnsatisfiedLinkError ignored) {

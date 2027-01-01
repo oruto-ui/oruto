@@ -22,6 +22,8 @@ final class KMSDisplay {
     final Selection selection;
     /// Resolved clockwise rotation applied during CPU scanout.
     final SurfaceRotation rotation;
+    /// Optional discovered universal planes and atomic modesetting capabilities.
+    final KMSPlaneDiscovery.Discovery planeDiscovery;
     /// Selected timing copied before libdrm frees its array.
     private final MemorySegment mode;
     /// Selected output ID.
@@ -35,10 +37,11 @@ final class KMSDisplay {
 
     /// Captures all state before the first modeset.
     private KMSDisplay(Arena arena, int fd, Selection selection, SurfaceRotation rotation, MemorySegment mode,
-                       List<Connector> connectors, MemorySegment crtc) {
+                       List<Connector> connectors, MemorySegment crtc, KMSPlaneDiscovery.Discovery planeDiscovery) {
         this.fd = fd;
         this.selection = selection;
         this.rotation = rotation;
+        this.planeDiscovery = planeDiscovery;
         this.mode = mode;
         output = arena.allocateFrom(JAVA_INT, selection.connector().id());
         saved = arena.allocate(CRTC).copyFrom(crtc.reinterpret(CRTC.byteSize()));
@@ -92,7 +95,9 @@ final class KMSDisplay {
             if (crtc.address() == 0) return null;
             try {
                 var mode = timings.get(chosen.connector().id()).asSlice(chosen.mode().index() * MODE.byteSize(), MODE);
-                return new KMSDisplay(arena, fd, chosen, rotation, mode, connectors, crtc);
+                int crtcIndex = Math.max(0, controllers.indexOf(chosen.crtc()));
+                var discovery = KMSPlaneDiscovery.discover(fd, crtcIndex);
+                return new KMSDisplay(arena, fd, chosen, rotation, mode, connectors, crtc, discovery);
             } finally {
                 drmModeFreeCrtc.run(crtc);
             }

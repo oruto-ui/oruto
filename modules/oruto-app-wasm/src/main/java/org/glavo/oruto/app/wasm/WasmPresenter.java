@@ -110,6 +110,11 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                         device != null && device.capabilities().supports3DDepthPass())) {
                     case null -> null;
                     case SceneExternalSurface.PixelSurface px -> new GPUExternalSurface.PixelSurface(px.frame());
+                    case SceneExternalSurface.PlanarYUVSurface yuv -> {
+                        @Nullable var fallback = yuv.frame().pixelFallback();
+                        @Nullable var frame = fallback == null ? null : fallback.get();
+                        yield frame == null ? null : new GPUExternalSurface.PixelSurface(frame);
+                    }
                     case SceneExternalSurface.SharedSurface sh -> new GPUExternalSurface.SharedSurface(sh.frame());
                     case SceneExternalSurface.Rendered3D r3d -> new GPUExternalSurface.Rendered3D(
                             r3d.width(), r3d.height(), r3d.revision(), r3d.producer()::render);

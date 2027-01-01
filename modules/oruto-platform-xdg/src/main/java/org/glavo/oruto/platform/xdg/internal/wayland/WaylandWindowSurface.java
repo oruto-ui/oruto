@@ -118,6 +118,7 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
             dialogHint = host.create(dialogManager, 1, "xdg_dialog_v1", role);
             host.request(dialogHint, 1); // xdg_dialog_v1.set_modal
         }
+        planeComposition = new WaylandPlaneComposition(host, surface);
         if (!descriptor.decorated()) setTitlebarMode(TitlebarMode.MERGED);
         else decorationChanged(TitlebarMode.SYSTEM);
         configure();
@@ -171,8 +172,12 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         return new WaylandPopupSurface(this, anchor, size);
     }
 
+    /// Optional auxiliary subsurface plane compositor (`wl_subcompositor` + `wp_viewporter` + `zwp_linux_dmabuf_v1`).
+    private final WaylandPlaneComposition planeComposition;
+
     /// Releases child popups before destroying the parent.
     @Override protected void destroy() {
+        planeComposition.close();
         for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var s : List.copyOf(host.surfaces.values()).reversed()) {
             if (s instanceof WaylandPopupSurface popup && popup.owner == this) popup.close();
@@ -241,6 +246,7 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == PointerLockCapability.class) return type.cast(lock);
         if (type == WindowModalityCapability.class) return type.cast(this);
+        if (type == PlaneCompositionCapability.class) return type.cast(planeComposition);
         return super.queryCapability(type);
     }
 

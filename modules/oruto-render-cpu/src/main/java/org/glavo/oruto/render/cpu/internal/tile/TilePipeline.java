@@ -230,11 +230,22 @@ public final class TilePipeline {
         return cache.stats();
     }
 
+    /// Configures physical underlay hole-punch rectangles cleared to `alpha = 0` during composition.
+    public void setUnderlayHolePunchRects(java.util.List<IntRect> holePunchRects) {
+        t.setUnderlayHolePunchRects(holePunchRects);
+    }
+
+    /// Returns whether any underlay hole-punch rectangle is currently configured.
+    public boolean hasUnderlayHolePunchRects() {
+        return t.holeCount > 0;
+    }
+
     /// Flattens once in full-frame coordinates. Wide bands may need commands outside initial damage.
     private void prepare(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
                          int width, int height, ColorSpace colorSpace, SceneRenderResources resources,
                          @Nullable EvaluatedPose pose, @Nullable DamageRegion damage, boolean limit) {
         t.usePose(pose);
+        t.resetHoleMatches();
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
         if (t.rasterCache != null) {
             t.rasterCache.beginFrame();

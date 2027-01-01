@@ -31,7 +31,7 @@ public final class AppRenderResources {
                 ColorSpace.SRGB);
     }
 
-    /// Resolves depth-tested 3D passes and shared textures before falling back to pixel frames.
+    /// Resolves depth-tested 3D passes, planar YUV frames, and shared textures before falling back to pixel frames.
     public static @Nullable SceneExternalSurface externalSurface(@Nullable WindowHostSession session,
                                                                  ExternalSurfaceId id, boolean depthPass) {
         if (session == null) return null;
@@ -42,6 +42,8 @@ public final class AppRenderResources {
                         scene.producer());
             }
         }
+        @Nullable var yuv = session.resolveExternalPlanarYUVFrame(id);
+        if (yuv != null) return new SceneExternalSurface.PlanarYUVSurface(yuv);
         @Nullable var shared = session.resolveExternalSharedFrame(id);
         if (shared != null) return new SceneExternalSurface.SharedSurface(shared);
         @Nullable var pixels = session.resolveExternalPixelFrame(id);

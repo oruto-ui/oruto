@@ -3,6 +3,7 @@ package org.glavo.oruto.spi.external;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.output.*;
+import org.glavo.oruto.spi.surface.PlaneBufferHandle;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
@@ -48,7 +49,9 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     private @Nullable SharedSnapshot retained;
     /// Latest offscreen hardware 3D descriptor.
     private @Nullable External3DFrame frame3d;
-    /// Lazy software pixel fallback supplier for the active 3D revision.
+    /// Latest planar YUV (`NV12` or `P010`) descriptor for zero-copy hardware underlay offload.
+    private @Nullable ExternalPlanarYUVFrame planarYUV;
+    /// Lazy software pixel fallback supplier for the active 3D or planar YUV revision.
     private @Nullable Supplier<@Nullable ExternalPixelFrame> fallback3d;
     /// Visible popup.
     private @Nullable ExternalPopupFrame overlay;
@@ -83,7 +86,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         synchronized (this) {
             check();
             boolean resize = w != width || h != height || type != format;
-            boolean all = resize || shared != null || retained != null || frame3d != null || alpha != premultiplied || dirty.isEmpty();
+            boolean all = resize || shared != null || retained != null || frame3d != null || planarYUV != null || alpha != premultiplied || dirty.isEmpty();
             if (resize) {
                 int newStride = w * type.bytesPerPixel();
                 long size = (long) newStride * h;
@@ -119,6 +122,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             premultiplied = alpha;
             pixels = null;
             frame3d = null;
+            planarYUV = null;
             fallback3d = null;
             release = discard();
             result = ++revision;
@@ -170,7 +174,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             lazyRevision = revision;
             if (snapshot != null) {
                 snapshot.retain();
-            } else if (frame3d == null) {
+            } else if (frame3d == null && planarYUV == null) {
                 if (width == 0) return null;
                 pixels = new ExternalPixelFrame(revision, width, height, stride, format, premultiplied,
                         snapshot(staging), pending);
@@ -218,6 +222,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             result = ++revision;
             shared = new ExternalSharedFrame(result, descriptor, alpha, callback);
             frame3d = null;
+            planarYUV = null;
             fallback3d = null;
             pixels = null;
             pending.clear();
@@ -246,6 +251,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
                 result = ++revision;
                 retained = next;
                 frame3d = null;
+                planarYUV = null;
                 fallback3d = null;
                 pixels = null;
                 pending.clear();
@@ -330,6 +336,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             release = discard();
             result = ++revision;
             frame3d = new External3DFrame(result, w, h, producer);
+            planarYUV = null;
             fallback3d = pixelFallback;
             pixels = null;
             pending.clear();
@@ -337,6 +344,34 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         if (release != null) release.run();
         signal();
         return result;
+    }
+
+    /// Publishes a planar YUV (`NV12`/`P010`) frame with an optional lazy RGBA fallback supplier.
+    /// Consumers assigned a hardware YUV plane read {@link #planarYUVFrame()} directly without
+    /// triggering {@code pixelFallback}.
+    public long submitPlanarYUV(PlaneBufferHandle.PlanarYUVBuffer buffer,
+                                @Nullable Supplier<@Nullable ExternalPixelFrame> pixelFallback) {
+        Objects.requireNonNull(buffer, "buffer");
+        @Nullable Runnable release;
+        long result;
+        synchronized (this) {
+            check();
+            release = discard();
+            result = ++revision;
+            planarYUV = new ExternalPlanarYUVFrame(result, buffer, pixelFallback);
+            frame3d = null;
+            fallback3d = pixelFallback;
+            pixels = null;
+            pending.clear();
+        }
+        if (release != null) release.run();
+        signal();
+        return result;
+    }
+
+    /// Latest planar YUV frame descriptor, or {@code null} when inactive or closed.
+    public synchronized @Nullable ExternalPlanarYUVFrame planarYUVFrame() {
+        return closed ? null : planarYUV;
     }
 
     /// Latest offscreen hardware 3D frame descriptor, or null when inactive or closed.
@@ -392,6 +427,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             listener = null;
             pixels = null;
             frame3d = null;
+            planarYUV = null;
             fallback3d = null;
             overlay = null;
             release = discard();

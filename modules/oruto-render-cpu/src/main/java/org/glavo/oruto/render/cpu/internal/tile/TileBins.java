@@ -163,7 +163,7 @@ final class TileBins {
             int tag = t.kind(i), clip = clips[depth];
             int l = depth == 0 ? 0 : cmdL[clip], r = depth == 0 ? t.width : cmdR[clip];
             int a = depth == 0 ? 0 : cmdT[clip], b = depth == 0 ? t.height : cmdB[clip];
-            if (tag <= CLIP) {
+            if (tag <= CLIP || tag == HOLE_CLEAR) {
                 l = Math.max(l, t.left[i]);
                 r = Math.min(r, t.right[i]);
                 a = Math.max(a, t.top[i]);
@@ -277,8 +277,8 @@ final class TileBins {
             // Cut only between root-level draws so no clip or layer can be left unpaired.
             if (kind == END || kind == UNCLIP) scope++;
             if (kind == LAYER || kind == CLIP) scope--;
-            boolean opaque = scope == 0 && kind == BOX && t.first[i] < 0 && t.border[i] == 0
-                    && t.scale[i] > 0 && t.paint[i].opaque();
+            boolean opaque = scope == 0 && ((kind == BOX && t.first[i] < 0 && t.border[i] == 0
+                    && t.scale[i] > 0 && t.paint[i].opaque()) || kind == HOLE_CLEAR);
             if (kind == MESH) {
                 for (int p = t.last[i] - 8; p >= t.first[i]; p -= 8) {
                     add(t, ~p, Math.max(t.faces[p + 4], cmdL[i]), Math.max(t.faces[p + 5], cmdT[i]),

@@ -21,6 +21,7 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.GPUSceneRendererProvider;
 import org.glavo.oruto.scene.GPUSceneSession;
+import org.glavo.oruto.scene.PlaneAssignmentPlanner;
 import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.scene.SoftwareRendererProvider;
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -37,6 +38,8 @@ import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
+import org.glavo.oruto.spi.surface.PlaneCompositionCapability;
+import org.glavo.oruto.spi.surface.PlaneRole;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
 import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.Surface;
@@ -123,6 +126,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private volatile GlyphHintingMode textHinting = GlyphHintingMode.NONE;
     /// Counters belong to the current presentation thread, including popup rendering.
     private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
+    /// Reusable hardware-plane planner per presentation thread for zero steady-state allocations.
+    private final ThreadLocal<PlaneAssignmentPlanner> planePlanners = ThreadLocal.withInitial(PlaneAssignmentPlanner::new);
 
     /// Creates a presenter over an {@link AppAssets} store.
     public AppPresenter(Surface window, AppAssets assets, @Nullable GPUBackend hal,
@@ -587,7 +592,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         }
     }
 
-    /// Publishes counters only after a successful CPU submission.
+    /// Publishes counters only after a successful CPU submission, coordinating optional hardware planes.
     private boolean presentCPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
         if (cpuProvider == null) {
             throw new IllegalStateException("No software scene renderer module (oruto-render-cpu) on module path");
@@ -599,7 +604,39 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         presenter.configureText(textSubpixel, textHinting);
         presenter.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
                 colorController.toneMapping(), colorController.policy());
-        if (!presenter.present(surface, scene, pose, damage)) return false;
+        @Nullable var planeCap = surface.queryCapability(PlaneCompositionCapability.class);
+        @Nullable PlaneAssignmentPlanner.Plan plan = null;
+        if (planeCap != null && planeCap.capabilities().supportsAuxiliaryPlanes()) {
+            @Nullable var attached = session();
+            plan = planePlanners.get().evaluate(scene, pose, planeCap.capabilities(), planeCap, (id, rev) -> {
+                @Nullable var yuv = attached == null ? null : attached.resolveExternalPlanarYUVFrame(id);
+                if (yuv == null) return null;
+                var buf = yuv.buffer();
+                return new PlaneAssignmentPlanner.ExternalCandidate(
+                        PlaneRole.UNDERLAY,
+                        new Rect(0, 0, buf.width(), buf.height()),
+                        60f,
+                        buf);
+            });
+            presenter.setUnderlayHolePunchRects(plan.holePunchRects());
+        } else {
+            presenter.setUnderlayHolePunchRects(List.of());
+        }
+        boolean presented = presenter.present(surface, scene, pose, damage);
+        if (!presented) {
+            if (planeCap != null) planeCap.clearAuxPlanes();
+            return false;
+        }
+        if (planeCap != null) {
+            if (plan == null || plan.isEmpty()) {
+                planeCap.clearAuxPlanes();
+            } else if (!planeCap.commitPlanes(plan.planes())) {
+                // Driver rejected the plane commit after dry-run; repaint once with standard composition.
+                planeCap.clearAuxPlanes();
+                presenter.setUnderlayHolePunchRects(List.of());
+                if (!presenter.present(surface, scene, pose, null)) return false;
+            }
+        }
         metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
         return true;
     }

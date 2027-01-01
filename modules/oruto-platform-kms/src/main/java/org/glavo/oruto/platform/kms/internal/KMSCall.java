@@ -49,6 +49,36 @@ public enum KMSCall {
     drmModeGetProperty(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
     /// Optional drmModeFreeProperty entry point.
     drmModeFreeProperty(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmSetClientCap entry point for universal planes and atomic modesetting.
+    drmSetClientCap(Library.DRM, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG)),
+    /// Optional drmModeGetPlaneResources entry point.
+    drmModeGetPlaneResources(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT)),
+    /// Optional drmModeFreePlaneResources entry point.
+    drmModeFreePlaneResources(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmModeGetPlane entry point.
+    drmModeGetPlane(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
+    /// Optional drmModeFreePlane entry point.
+    drmModeFreePlane(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmModeObjectGetProperties entry point.
+    drmModeObjectGetProperties(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT)),
+    /// Optional drmModeFreeObjectProperties entry point.
+    drmModeFreeObjectProperties(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmModeGetPropertyBlob entry point.
+    drmModeGetPropertyBlob(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
+    /// Optional drmModeFreePropertyBlob entry point.
+    drmModeFreePropertyBlob(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmModeAddFB2 entry point for multi-plane YUV/RGB framebuffers.
+    drmModeAddFB2(Library.DRM, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT)),
+    /// Optional drmPrimeFDToHandle entry point for importing DMA-BUF file descriptors.
+    drmPrimeFDToHandle(Library.DRM, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS)),
+    /// Optional drmModeAtomicAlloc entry point.
+    drmModeAtomicAlloc(Library.DRM, FunctionDescriptor.of(ADDRESS)),
+    /// Optional drmModeAtomicFree entry point.
+    drmModeAtomicFree(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmModeAtomicAddProperty entry point.
+    drmModeAtomicAddProperty(Library.DRM, FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_LONG)),
+    /// Optional drmModeAtomicCommit entry point.
+    drmModeAtomicCommit(Library.DRM, FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)),
     /// drmModeGetEncoder entry point.
     drmModeGetEncoder(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
     /// drmModeFreeEncoder entry point.
@@ -327,7 +357,22 @@ public enum KMSCall {
                 || this == inotify_init1
                 || this == inotify_add_watch
                 || this == drmModeGetProperty
-                || this == drmModeFreeProperty;
+                || this == drmModeFreeProperty
+                || this == drmSetClientCap
+                || this == drmModeGetPlaneResources
+                || this == drmModeFreePlaneResources
+                || this == drmModeGetPlane
+                || this == drmModeFreePlane
+                || this == drmModeObjectGetProperties
+                || this == drmModeFreeObjectProperties
+                || this == drmModeGetPropertyBlob
+                || this == drmModeFreePropertyBlob
+                || this == drmModeAddFB2
+                || this == drmPrimeFDToHandle
+                || this == drmModeAtomicAlloc
+                || this == drmModeAtomicFree
+                || this == drmModeAtomicAddProperty
+                || this == drmModeAtomicCommit;
     }
 
     /// Calls a function returning an integer.
@@ -388,6 +433,70 @@ public enum KMSCall {
     int result(int a0, long a1, MemorySegment a2) {
         try {
             return (int) handle().invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning an integer with two long arguments (for example {@code drmSetClientCap}).
+    int result(int a0, long a1, long a2) {
+        try {
+            return (int) handle().invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning a pointer with no arguments (for example {@code drmModeAtomicAlloc}).
+    MemorySegment pointer() {
+        try {
+            return (MemorySegment) handle().invokeExact();
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning a pointer with three int arguments (for example {@code drmModeObjectGetProperties}).
+    MemorySegment pointer(int a0, int a1, int a2) {
+        try {
+            return (MemorySegment) handle().invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning an integer for {@code drmModeAtomicAddProperty}.
+    int result(MemorySegment a0, int a1, int a2, long a3) {
+        try {
+            return (int) handle().invokeExact(a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning an integer for {@code drmModeAtomicCommit}.
+    int result(int a0, MemorySegment a1, int a2, MemorySegment a3) {
+        try {
+            return (int) handle().invokeExact(a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning an integer for {@code drmPrimeFDToHandle}.
+    int result(int a0, int a1, MemorySegment a2) {
+        try {
+            return (int) handle().invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Calls a function returning an integer for {@code drmModeAddFB2}.
+    int result(int a0, int a1, int a2, int a3, MemorySegment a4, MemorySegment a5,
+               MemorySegment a6, MemorySegment a7, int a8) {
+        try {
+            return (int) handle().invokeExact(a0, a1, a2, a3, a4, a5, a6, a7, a8);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
         }

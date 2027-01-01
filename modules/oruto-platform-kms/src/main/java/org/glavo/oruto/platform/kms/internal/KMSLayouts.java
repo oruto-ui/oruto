@@ -39,6 +39,27 @@ public final class KMSLayouts {
     /// Single DRM enum entry (`drm_mode_property_enum`).
     public static final MemoryLayout PROPERTY_ENUM = structLayout(JAVA_LONG.withName("value"),
             sequenceLayout(32, JAVA_BYTE).withName("name"));
+    /// DRM property blob metadata (`drmModePropertyBlobRes`).
+    public static final MemoryLayout PROPERTY_BLOB = structLayout(JAVA_INT.withName("id"),
+            JAVA_INT.withName("length"), JAVA_LONG.withName("data"));
+    /// DRM plane enumeration list (`drmModePlaneRes`).
+    public static final MemoryLayout PLANE_RESOURCES = structLayout(JAVA_INT.withName("countPlanes"),
+            paddingLayout(4), JAVA_LONG.withName("planes"));
+    /// DRM plane metadata (`drmModePlane`).
+    public static final MemoryLayout PLANE = structLayout(JAVA_INT.withName("countFormats"),
+            paddingLayout(4), JAVA_LONG.withName("formats"),
+            JAVA_INT.withName("crtcId"), JAVA_INT.withName("fbId"),
+            JAVA_INT.withName("crtcX"), JAVA_INT.withName("crtcY"),
+            JAVA_INT.withName("x"), JAVA_INT.withName("y"),
+            JAVA_INT.withName("possibleCrtcs"), JAVA_INT.withName("gammaSize"));
+    /// DRM object property listing (`drmModeObjectProperties`).
+    public static final MemoryLayout OBJECT_PROPERTIES = structLayout(JAVA_INT.withName("countProps"),
+            paddingLayout(4), JAVA_LONG.withName("props"), JAVA_LONG.withName("propValues"));
+    /// Header of a DRM `IN_FORMATS` blob (`drm_format_modifier_blob`).
+    public static final MemoryLayout FORMAT_MODIFIER_BLOB = structLayout(
+            JAVA_INT.withName("version"), JAVA_INT.withName("flags"),
+            JAVA_INT.withName("countFormats"), JAVA_INT.withName("formatsOffset"),
+            JAVA_INT.withName("countModifiers"), JAVA_INT.withName("modifiersOffset"));
     /// Packed scanout timings.
     public static final MemoryLayout MODE = structLayout(JAVA_INT, JAVA_SHORT.withName("width"),
             sequenceLayout(4, JAVA_SHORT), JAVA_SHORT.withName("height"), sequenceLayout(4, JAVA_SHORT),

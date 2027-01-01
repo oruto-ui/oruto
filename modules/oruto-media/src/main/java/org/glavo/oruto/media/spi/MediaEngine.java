@@ -49,6 +49,9 @@ public interface MediaEngine extends AutoCloseable {
     /// Selects a stream by identifier, or disables the given kind with null.
     void selectTrack(MediaTrackKind kind, @Nullable String trackId);
 
+    /// Hints whether the presentation surface can accept zero-copy planar YUV (`NV12`/`P010`) frames.
+    default void setPreferPlanarYUV(boolean preferPlanarYUV) {}
+
     /// Stops all output and releases backend resources. The player owns the surface.
     @Override void close();
 }

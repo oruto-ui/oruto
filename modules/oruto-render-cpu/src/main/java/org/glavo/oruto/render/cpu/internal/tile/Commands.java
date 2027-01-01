@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu.internal.tile;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
@@ -116,6 +117,46 @@ final class Commands extends CommandTable {
     private int[] layerStack = new int[16];
     /// Current depth in {@link #layerStack}.
     private int layerDepth;
+    /// Physical rectangles (`x0, y0, x1, y1`) where assigned hardware underlays require `alpha = 0` punch-through.
+    int[] holeCoords = new int[0];
+    /// Number of active underlay hole-punch rectangles in {@link #holeCoords}.
+    int holeCount;
+    /// Bitmask/flags tracking which configured hole rectangles were matched by an external surface command.
+    boolean[] holeMatched = new boolean[0];
+
+    /// Updates the physical underlay hole-punch rectangles for subsequent frames without steady-state allocation.
+    void setUnderlayHolePunchRects(java.util.List<IntRect> rects) {
+        int count = rects.size();
+        if (count == 0) {
+            holeCount = 0;
+            return;
+        }
+        if (holeCoords.length < count * 4) {
+            holeCoords = new int[count * 4];
+        }
+        if (holeMatched.length < count) {
+            holeMatched = new boolean[count];
+        }
+        int out = 0;
+        for (int i = 0; i < count; i++) {
+            var r = rects.get(i);
+            if (r.isEmpty()) continue;
+            holeCoords[out * 4] = r.x();
+            holeCoords[out * 4 + 1] = r.y();
+            holeCoords[out * 4 + 2] = r.right();
+            holeCoords[out * 4 + 3] = r.bottom();
+            holeMatched[out] = false;
+            out++;
+        }
+        holeCount = out;
+    }
+
+    /// Resets per-frame hole-match tracking before flattening a scene.
+    void resetHoleMatches() {
+        for (int i = 0; i < holeCount; i++) {
+            holeMatched[i] = false;
+        }
+    }
 
     /// Appends a physical position, texture coordinate and premultiplied linear color.
     private void vertex(TriangleMesh mesh, int id) {
@@ -645,12 +686,63 @@ final class Commands extends CommandTable {
         return true;
     }
 
-    /// Uses ordinary image filtering and clip coverage.
+    /// Uses ordinary image filtering and clip coverage, or punches a transparent underlay hole when promoted.
     @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, Rect destination,
                              ImageSampling sampling, float opacity) {
         if (!visible(destination, 0, 0, 0)) return;
+        if (holeCount > 0 && !planning) {
+            int match = matchHole(destination);
+            if (match >= 0) {
+                emitHoleClear(match);
+                return;
+            }
+        }
         image(resources.externals().resolve(id), destination.x(), destination.y(), destination.width(),
                 destination.height(), false, 0, 0, 0, 0, sampling, opacity);
+    }
+
+    /// Finds an active underlay hole matching the mapped physical bounds of {@code destination}.
+    private int matchHole(Rect destination) {
+        double lx0 = destination.x(), ly0 = destination.y(), lx1 = destination.maxX(), ly1 = destination.maxY();
+        double m00 = matrix[m], m01 = matrix[m + 1], m02 = matrix[m + 2];
+        double m10 = matrix[m + 3], m11 = matrix[m + 4], m12 = matrix[m + 5];
+        double ax = m00 * lx0 + m01 * ly0 + m02, ay = m10 * lx0 + m11 * ly0 + m12;
+        double bx = m00 * lx1 + m01 * ly0 + m02, by = m10 * lx1 + m11 * ly0 + m12;
+        double cx = m00 * lx0 + m01 * ly1 + m02, cy = m10 * lx0 + m11 * ly1 + m12;
+        double dx = m00 * lx1 + m01 * ly1 + m02, dy = m10 * lx1 + m11 * ly1 + m12;
+        int x0 = (int) Math.round(Math.min(Math.min(ax, bx), Math.min(cx, dx)));
+        int y0 = (int) Math.round(Math.min(Math.min(ay, by), Math.min(cy, dy)));
+        int x1 = (int) Math.round(Math.max(Math.max(ax, bx), Math.max(cx, dx)));
+        int y1 = (int) Math.round(Math.max(Math.max(ay, by), Math.max(cy, dy)));
+        for (int i = 0; i < holeCount; i++) {
+            int o = i * 4;
+            int hx0 = holeCoords[o], hy0 = holeCoords[o + 1], hx1 = holeCoords[o + 2], hy1 = holeCoords[o + 3];
+            if (x0 < hx1 && x1 > hx0 && y0 < hy1 && y1 > hy0
+                    && Math.abs(x0 - hx0) <= 2 && Math.abs(y0 - hy0) <= 2
+                    && Math.abs(x1 - hx1) <= 2 && Math.abs(y1 - hy1) <= 2) {
+                holeMatched[i] = true;
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// Emits a `CLEAR` punch-through command over the exact physical underlay hole rectangle.
+    private void emitHoleClear(int holeIndex) {
+        int o = holeIndex * 4;
+        int x0 = Math.max(0, holeCoords[o]);
+        int y0 = Math.max(0, holeCoords[o + 1]);
+        int x1 = Math.min(width, holeCoords[o + 2]);
+        int y1 = Math.min(height, holeCoords[o + 3]);
+        if (x0 >= x1 || y0 >= y1) return;
+        int i = add(HOLE_CLEAR);
+        left[i] = x0;
+        top[i] = y0;
+        right[i] = x1;
+        bottom[i] = y1;
+        first[i] = -1;
+        scale[i] = 1f;
+        opacity[i] = 1f;
     }
 
     /// Queues borrowed rows for rasterization.

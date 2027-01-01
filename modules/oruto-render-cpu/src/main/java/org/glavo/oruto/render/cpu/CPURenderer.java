@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.cpu;
 
+import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
@@ -19,6 +20,7 @@ import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.SoftwareRegionSession;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
 
 /// Reusable synchronous CPU renderer. Calls on one instance must not overlap.
 /// Large draws can use helpers with shared source images. Caller-confined targets use
@@ -142,6 +144,11 @@ public final class CPURenderer {
         this.order = layout;
         this.hinting = hinting;
         pipeline.configureText(layout, hinting);
+    }
+
+    /// Configures physical underlay hole-punch rectangles cleared to `alpha = 0` during composition.
+    public void setUnderlayHolePunchRects(@UnmodifiableView List<IntRect> holePunchRects) {
+        pipeline.setUnderlayHolePunchRects(holePunchRects);
     }
 
     /// Configures HDR tone mapping and color-management policy using BT.2408 reference white (203 nits).
