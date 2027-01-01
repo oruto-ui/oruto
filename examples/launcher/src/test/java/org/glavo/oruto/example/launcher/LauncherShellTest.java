@@ -83,6 +83,12 @@ final class LauncherShellTest {
             s.selectSection(LauncherSection.ACCOUNTS);
             session.commit();
             assertEquals(1f, shell.studio.camera.azimuthRad());
+            s.updateSettings(d -> d.reducedMotion = true);
+            session.commit();
+            assertEquals(0, session.runtime().activeTickers());
+            s.updateSettings(d -> d.reducedMotion = false);
+            session.commit();
+            assertEquals(1, session.runtime().activeTickers());
             shell.studio.setPose(CharacterPose.STATIC);
             session.commit();
             assertEquals(0, session.runtime().activeTickers());
@@ -144,7 +150,7 @@ final class LauncherShellTest {
                 s.applyTheme(family);
                 for (var appearance : new ThemeAppearance[]{ThemeAppearance.LIGHT, ThemeAppearance.DARK}) {
                     s.context.setThemeAppearance(appearance);
-                    for (var page : new LauncherSection[]{LauncherSection.HOME, LauncherSection.ACCOUNTS, LauncherSection.SETTINGS}) {
+                    for (var page : LauncherSection.values()) {
                         s.selectSection(page);
                         s.context.session().commit();
                         assertEquals(appearance, s.context.theme().get().appearance());

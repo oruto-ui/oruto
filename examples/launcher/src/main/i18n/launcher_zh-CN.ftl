@@ -213,3 +213,11 @@ estimated = 预计大小
 select-all = 全选
 select-none = 清空选择
 selected = 已选择
+
+## Compact rail
+rail-home = 主页
+rail-instances = 实例
+rail-download = 下载
+rail-accounts = 皮肤
+rail-tools = 工具
+rail-settings = 设置

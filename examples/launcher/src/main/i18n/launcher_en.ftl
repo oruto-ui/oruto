@@ -213,3 +213,11 @@ estimated = Estimated size
 select-all = Select all
 select-none = Select none
 selected = Selected
+
+## Compact rail
+rail-home = Home
+rail-instances = Library
+rail-download = Files
+rail-accounts = Skins
+rail-tools = Tools
+rail-settings = Setup

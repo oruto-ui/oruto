@@ -4,6 +4,8 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.BreakpointSwitch;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.KeepAliveController;
@@ -49,7 +51,7 @@ final class LauncherShell {
         var rail = Switch.of(s.context.locale(), _ -> BreakpointSwitch.ofCompact(850, sidebar::build));
         var body = Flex.row(rail, Flex.grow(1, Switch.keepAlive(s.activeSection, key ->
                 Switch.of(s.context.locale(), _ -> workspace(key))).cacheController(pages)))
-                .crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH).gap(16);
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).gap(16);
         var content = column(Switch.of(s.context.locale(), _ -> BreakpointSwitch.ofCompact(760, this::header)), Flex.grow(1, body));
         var root = Stack.of(background, Box.of(content).padding(16), ui.overlay())
                 .animationsEnabled(Signal.computedBoolean(() -> !s.settings.get().reducedMotion())).materialize();
@@ -73,7 +75,7 @@ final class LauncherShell {
                 s.context.theme().get().appearance() == ThemeAppearance.DARK ? ui.m().light() : ui.m().dark()),
                 s.context::toggleTheme);
         var language = ActionButton.of(ui.m().language(), s::toggleLanguage);
-        var title = org.glavo.oruto.core.widgets.Text.of(Signal.computed(() ->
+        var title = Text.of(Signal.computed(() ->
                 (compact ? "" : "ORUTO    /    ") + ui.label(s.activeSection.get()))).fontWeight(700).fontSize(18);
         return Box.of(compact ? bar(title, toggle, language)
                 : row(Flex.grow(1, title), Box.of(ui.familyPicker()).width(165), toggle, language))
@@ -82,7 +84,6 @@ final class LauncherShell {
 
     /// Creates a page on its first visit.
     private WidgetSpec workspace(LauncherSection section) {
-        var s = ui.store;
         return switch (section) {
             case HOME -> new LauncherHomeView(ui).build();
             case INSTANCES -> manager.build();

@@ -69,8 +69,10 @@ final class LauncherBackdrop extends Widget implements OverlayPainter {
                         Brush.solid(Color.argb8(0xaaffffea)));
             }
             float r = Math.min(w * 0.11f, h * 0.18f);
-            c.fillCircle(w * 0.79f, h * 0.38f, r * 1.18f, Brush.solid(Color.argb8(0x37fff5cd)));
-            c.fillCircle(w * 0.79f, h * 0.38f, r, Brush.solid(Color.argb8(0xfffff1cd)));
+            if (h <= 300) {
+                c.fillCircle(w * 0.79f, h * 0.38f, r * 1.18f, Brush.solid(Color.argb8(0x37fff5cd)));
+                c.fillCircle(w * 0.79f, h * 0.38f, r, Brush.solid(Color.argb8(0xfffff1cd)));
+            }
             float dx = w / 96;
             for (int layer = 0; layer < 4; layer++) {
                 var ink = Brush.solid(top.lerpOklab(layer == 0 ? low : Color.BLACK, layer == 0 ? 0.38f : 0.13f * layer));
