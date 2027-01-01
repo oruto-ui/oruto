@@ -53,6 +53,27 @@ final class ZeroBoxingPropsTest {
         assertEquals(1, probe.offsetCalls);
     }
 
+    /// A sleeping branch must apply missed modifier changes before it receives input again.
+    @Test
+    void disabledModifierCatchesUpWhenBranchResumes() {
+        var page = Signal.of(0);
+        var disabled = Signal.ofBoolean(false);
+        var button = org.glavo.oruto.core.widgets.Box.empty().disabled(disabled).materialize();
+        try (var runtime = new UIRuntime()) {
+            runtime.mount(org.glavo.oruto.core.widgets.Switch.keepAlive(page,
+                    key -> key == 0 ? () -> button : org.glavo.oruto.core.widgets.Box.empty()).materialize());
+            runtime.commitFrame(0);
+            page.set(1);
+            runtime.commitFrame(1);
+            disabled.set(true);
+            runtime.commitFrame(2);
+            page.set(0);
+            runtime.commitFrame(3);
+            assertTrue(button.isDisabled());
+            assertNull(runtime.lastFailure());
+        }
+    }
+
     @Test
     void dynamicPropsUpdateDeduplicateAndDisposeOnUnmount() {
         var textSig = Signal.of("a");

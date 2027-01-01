@@ -338,13 +338,14 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Only input and post-commit callbacks may mutate mounted descriptions.
     protected final void checkExternalMutation() {
         checkThread();
-        if (applyingReactiveProp && phase == REACTIVE_PROPAGATION) return;
+        // Mount and reactivation can catch up a property changed while its scope was paused.
+        if (applyingReactiveProp && (phase == REACTIVE_PROPAGATION || phase == STRUCTURAL_RECONCILIATION)) return;
         if (phase != IDLE && phase != EVENT_BATCH && phase != POST_COMMIT_EFFECTS) {
             throw new CommitPhaseViolationException(phase, "Mounted tree mutation");
         }
     }
 
-    /// Executes a framework-owned reactive property setter during propagation.
+    /// Executes a framework-owned reactive property setter during propagation or reconciliation.
     private static void applyReactivePropInternal(Widget node, Runnable action) {
         var host = node.host();
         host.checkThread();
