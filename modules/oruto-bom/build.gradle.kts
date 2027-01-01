@@ -1,9 +1,7 @@
 plugins {
     `java-platform`
+    id("oruto.maven-publish")
 }
-
-group = "org.glavo.oruto"
-version = "0.1.0-SNAPSHOT"
 
 dependencies {
     constraints {

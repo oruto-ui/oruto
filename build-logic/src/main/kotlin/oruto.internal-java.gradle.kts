@@ -2,9 +2,6 @@ plugins {
     java
 }
 
-group = "org.glavo.oruto"
-version = "0.1.0-SNAPSHOT"
-
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 
 tasks.withType<JavaCompile>().configureEach {

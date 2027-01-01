@@ -2,8 +2,11 @@ plugins {
     `java-library`
 }
 
-group = "org.glavo.oruto"
-version = "0.1.0-SNAPSHOT"
+// Examples and internal tools also use this convention.
+if (projectDir.parentFile == rootProject.file("modules")) {
+    java.withSourcesJar()
+    pluginManager.apply("oruto.maven-publish")
+}
 
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 

@@ -58,6 +58,27 @@ public record CounterView(IntSignal count) implements View {
 ./gradlew :examples:benchmark:run
 ```
 
+## Development builds
+
+After the Windows, macOS, and Linux checks pass on a push to `main`, GitHub Actions publishes the libraries and BOM to [Glavo/snapshot](https://cnb.cool/Glavo/snapshot). Use the first eight characters of the commit SHA from the successful run as a fixed Maven version.
+
+```kotlin
+repositories {
+    maven("https://maven.cnb.cool/Glavo/snapshot/-/packages/") {
+        content { includeGroup("org.glavo.oruto") }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation(platform("org.glavo.oruto:oruto-bom:<short-sha>"))
+    implementation("org.glavo.oruto:oruto-app")
+    implementation("org.glavo.oruto:oruto-widgets")
+}
+```
+
+Maintainers must set the `CNB_TOKEN` repository secret to a [CNB access token](https://docs.cnb.cool/en/guide/access-token.html) with package read and write access scoped to `Glavo/snapshot`. The registry must accept Maven release versions. Re-running a commit reuses its version and may fail if the registry disallows overwrites.
+
 ## Shrinkable Deployment Profiles
 
 JPMS closure boundaries are enforced by `ModuleShrinkabilityGuardrailsTest`. See [Architecture](docs/architecture.md#23-deployment--shrinkability-profiles) for full details.
