@@ -32,14 +32,7 @@ public class ContainerWidget extends Widget {
 
     /// Applies validated materialized children immediately before mount or queues replacement.
     private ContainerWidget applyChildren(List<Widget> next) {
-        if (mountScope == null) {
-            WidgetHost.validate(this, next);
-            for (var old : children) old.parent = null;
-            children = next;
-            for (var child : children) child.parent = this;
-        } else {
-            host().queue(this, () -> host().replace(this, next));
-        }
+        replaceChildren(next);
         return this;
     }
 }

@@ -28,6 +28,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.ClipShape;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.LayerSpec;
 import org.glavo.oruto.scene.RasterCachePolicy;
@@ -419,6 +420,7 @@ public final class SceneProjector {
         }
 
         @Nullable List<Elevated> childElevated = order.hasElevated(widget) ? new ArrayList<>() : null;
+        @Nullable ClipShape controlClip = null;
         SceneNode result;
         if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
             if (activeMarqueeTrack != null) {
@@ -431,6 +433,9 @@ public final class SceneProjector {
                 result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
             }
         } else {
+            if (widget instanceof Control<?, ?> control && !widget.children().isEmpty()) {
+                controlClip = resolveControlContentClip(control, bounds, scale);
+            }
             var children = new ArrayList<SceneNode>(widget.children().size());
             var ordered = order.children(widget);
             if (widget.isViewportClipBoundary()) change = null;
@@ -446,6 +451,8 @@ public final class SceneProjector {
                 content = new ScrollNode(id, bounds, 0, 0, content);
             } else if (widget instanceof BoxWidget box && box.clipContent()) {
                 content = new ClipNode(id, PaintOrder.contentClip(box, bounds, scale), content);
+            } else if (controlClip != null) {
+                content = new ClipNode(id, controlClip, content);
             }
             if (tape.isEmpty() && foregroundTape.isEmpty()) {
                 result = content;
@@ -512,7 +519,8 @@ public final class SceneProjector {
         boolean hasTransformOrClip = projected != null
                 || (flip != null && (flip.transform() != null || flip.clip() != null))
                 || arrival != null;
-        boolean clips = widget.isViewportClipBoundary() || widget instanceof BoxWidget box && box.clipContent();
+        boolean clips = widget.isViewportClipBoundary() || widget instanceof BoxWidget box && box.clipContent()
+                || controlClip != null;
         RasterCachePolicy cachePolicy = widget.rasterCachePolicy();
         boolean hasRasterCache = cachePolicy != RasterCachePolicy.NONE;
         boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer
@@ -548,6 +556,10 @@ public final class SceneProjector {
                     }
                 } else if (widget instanceof BoxWidget box && box.clipContent()) {
                     var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), PaintOrder.contentClip(box, bounds, scale),
+                            new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
+                    result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
+                } else if (controlClip != null) {
+                    var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), controlClip,
                             new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
                     result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
                 } else {
@@ -611,6 +623,13 @@ public final class SceneProjector {
             parentElevated.addAll(propagatedElevated);
         }
         return result;
+    }
+
+    /// Resolves an optional content-child clip shape for controls hosting child widgets.
+    private static @Nullable ClipShape resolveControlContentClip(Control<?, ?> control, Rect bounds, float scale) {
+        @Nullable ClipShape shape = control.contentClipShape(bounds, scale);
+        if (shape != null) return shape;
+        return control.clipsContentChildren() ? new RectClip(bounds) : null;
     }
 
     /// Fades both sides independently within one shared moving coordinate system.

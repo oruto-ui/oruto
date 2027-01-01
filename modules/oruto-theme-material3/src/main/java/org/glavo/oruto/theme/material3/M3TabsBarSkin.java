@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.material3;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -45,6 +46,23 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
 
     /// Releases unfinished transitions on replacement.
     @Override public void uninstall(TabsWidget.Bar<K> c) { feedback.detach(); }
+
+    /// Returns MD3 contrasting foreground ink for custom tab header content.
+    @Override
+    protected Color headerInk(TabsWidget.Bar<K> c, int index) {
+        var colors = tokens(c).colors();
+        var item = c.items().get(index);
+        boolean disabled = item.disabled() || c.isEffectivelyDisabled();
+        boolean selected = c.selectedKey().equals(item.key());
+        return disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                : selected ? colors.primary() : colors.onSurfaceVariant();
+    }
+
+    /// Reserves `24dp` for MD3 tab close buttons.
+    @Override
+    protected float closeSlotExtent() {
+        return 24f;
+    }
 
     /// Measures tabs at MD3 `64dp` when icons are stacked above labels, or `48dp` for text-only tabs.
     @Override
@@ -105,15 +123,17 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
                             selected ? colors.primary() : colors.onSurface(), colors.primary(),
                             hovered, focused, pressed, false, part);
                 }
-                float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 24f : 0f));
-                var body = slot(c, tab, 0f, span, thickness(c, tab));
-                if (!c.isVerticalWriting() && item.icon() != null && body.height() >= 60f) {
-                    var iconRect = new Rect(body.centerX() - 12f, body.y() + 10f, 24f, 24f);
-                    VectorIcons.paint(clip, item.icon(), iconRect, ink, 1.8f);
-                    var textRect = new Rect(body.x(), body.y() + 38f, body.width(), Math.max(0f, body.height() - 42f));
-                    centered(clip, textRect, shaped, ink);
-                } else {
-                    content(c, clip, body, shaped, item.icon(), null, 24f, ICON_GAP, ICON_STROKE, ink);
+                if (c.headerWidget(index) == null) {
+                    float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 24f : 0f));
+                    var body = slot(c, tab, 0f, span, thickness(c, tab));
+                    if (!c.isVerticalWriting() && item.icon() != null && body.height() >= 60f) {
+                        var iconRect = new Rect(body.centerX() - 12f, body.y() + 10f, 24f, 24f);
+                        VectorIcons.paint(clip, item.icon(), iconRect, ink, 1.8f);
+                        var textRect = new Rect(body.x(), body.y() + 38f, body.width(), Math.max(0f, body.height() - 42f));
+                        centered(clip, textRect, shaped, ink);
+                    } else {
+                        content(c, clip, body, shaped, item.icon(), null, 24f, ICON_GAP, ICON_STROKE, ink);
+                    }
                 }
                 if (c.isClosable(index)) {
                     var close = button(c, tab);

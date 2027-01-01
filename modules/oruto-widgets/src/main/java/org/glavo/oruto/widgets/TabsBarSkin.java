@@ -7,9 +7,11 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
@@ -31,26 +33,53 @@ final class TabsBarSkin {
     /// Static helper namespace only.
     private TabsBarSkin() {}
 
-    /// Uses the largest natural label to size the tabs.
-    static <K> LayoutMetrics measure(TabsWidget.Bar<K> c, BoxConstraints limits, List<@Nullable TextLayoutResult> labels) {
+    /// Uses the largest natural label or custom header widget to size and place the tabs.
+    static <K> LayoutMetrics measure(TabsWidget.Skin<K> skin, TabsWidget.Bar<K> c, LayoutContext cx,
+                                     BoxConstraints limits, List<@Nullable TextLayoutResult> labels) {
         labels.clear();
         var theme = c.theme();
-        float extent = 60;
-        int index = 0;
-        for (var item : c.items()) {
-            @Nullable var shape = c.label(item.label());
-            labels.add(shape);
-            float inline = shape == null ? item.label().length() * 8f
-                    : c.vertical() ? shape.extent().height() : shape.extent().width();
-            float natural = inline + 2 * theme.padding(ControlSize.M) + (item.icon() == null ? 0 : 20);
-            extent = Math.max(extent, natural);
-            c.starts[index + 1] = c.starts[index] + Math.clamp(natural + (c.isClosable(index) ? 22 : 0), 84, 220);
-            index++;
-        }
-        extent = c.owner.workspace() ? c.starts[index] : extent * labels.size();
+        boolean vertical = c.vertical();
         float h = theme.height(ControlSize.M);
-        var size = limits.constrain(c.vertical() ? new Size(h, extent) : new Size(extent, h));
-        float available = c.vertical() ? size.height() : size.width();
+        float maxBlock = limits.maxBlock(cx.writingMode());
+        float headerBlock = Float.isFinite(maxBlock) ? Math.max(h, Math.min(maxBlock, h)) : h;
+        float closePad = skin.closeSlotExtent();
+        float pad = theme.padding(ControlSize.M);
+        float extent = 60;
+        int n = c.items().size();
+        var mode = cx.writingMode();
+        float maxBarInline = limits.maxInline(mode);
+        @Nullable LayoutMetrics[] headerMetrics = null;
+        for (int index = 0; index < n; index++) {
+            var item = c.items().get(index);
+            @Nullable Widget header = c.headerWidget(index);
+            float itemClose = c.isClosable(index) ? closePad : 0f;
+            float natural;
+            if (header != null) {
+                labels.add(null);
+                float maxHeaderInline = c.owner.workspace()
+                        ? Math.max(0f, 220f - itemClose - 2f * pad)
+                        : Float.isFinite(maxBarInline)
+                                ? Math.max(0f, maxBarInline / Math.max(1, n) - itemClose - 8f)
+                                : Float.POSITIVE_INFINITY;
+                var hm = cx.layout(header, BoxConstraints.fromLogical(mode, 0f, maxHeaderInline, 0f, headerBlock));
+                if (headerMetrics == null) headerMetrics = new LayoutMetrics[n];
+                headerMetrics[index] = hm;
+                float inline = vertical ? hm.height() : hm.width();
+                natural = inline + 2f * pad;
+                h = Math.max(h, vertical ? hm.width() : hm.height());
+            } else {
+                @Nullable var shape = c.label(item.label());
+                labels.add(shape);
+                float inline = shape == null ? item.label().length() * 8f
+                        : vertical ? shape.extent().height() : shape.extent().width();
+                natural = inline + 2 * pad + (item.icon() == null ? 0 : 20);
+            }
+            extent = Math.max(extent, natural);
+            c.starts[index + 1] = c.starts[index] + Math.clamp(natural + itemClose, 84, 220);
+        }
+        extent = c.owner.workspace() ? c.starts[n] : extent * labels.size();
+        var size = limits.constrain(vertical ? new Size(h, extent) : new Size(extent, h));
+        float available = vertical ? size.height() : size.width();
         c.track = c.owner.workspace() && extent > available ? Math.max(0, available - h) : available;
         if (c.owner.workspace()) {
             if (c.pending && c.active >= 0) {
@@ -58,6 +87,21 @@ final class TabsBarSkin {
                 c.pending = false;
             }
             c.offset = Math.clamp(c.offset, 0, Math.max(0, extent - c.track));
+        }
+        if (headerMetrics != null) {
+            var barRect = new Rect(0f, 0f, size.width(), size.height());
+            for (int i = 0; i < n; i++) {
+                @Nullable Widget header = c.headerWidget(i);
+                @Nullable LayoutMetrics hm = headerMetrics[i];
+                if (header == null || hm == null) continue;
+                var tab = skin.segment(c, barRect, i);
+                float itemClose = c.isClosable(i) ? closePad : 0f;
+                float span = Math.max(0f, SkinDrawing.length(c, tab) - itemClose);
+                var body = SkinDrawing.slot(c, tab, 0f, span, SkinDrawing.thickness(c, tab));
+                cx.place(header,
+                        body.centerX() - hm.width() * 0.5f,
+                        body.centerY() - hm.height() * 0.5f);
+            }
         }
         return LayoutMetrics.of(size.width(), size.height());
     }
@@ -151,10 +195,12 @@ final class TabsBarSkin {
                     clip.fillRoundedRect(SkinDrawing.rounded(tab.inset(2, 3), SkinDrawing.thickness(c, tab) / 2),
                             Brush.solid(fill));
                 }
-                float span = Math.max(0, SkinDrawing.length(c, tab) - (c.isClosable(index) ? 22 : 0));
-                var body = SkinDrawing.slot(c, tab, 0, span, SkinDrawing.thickness(c, tab));
-                SkinDrawing.content(c, clip, body, skin.measuredLabel(index), item.icon(), null, 14,
-                        DefaultSkinDrawing.ICON_GAP, DefaultSkinDrawing.ICON_STROKE, ink);
+                if (c.headerWidget(index) == null) {
+                    float span = Math.max(0, SkinDrawing.length(c, tab) - (c.isClosable(index) ? 22 : 0));
+                    var body = SkinDrawing.slot(c, tab, 0, span, SkinDrawing.thickness(c, tab));
+                    SkinDrawing.content(c, clip, body, skin.measuredLabel(index), item.icon(), null, 14,
+                            DefaultSkinDrawing.ICON_GAP, DefaultSkinDrawing.ICON_STROKE, ink);
+                }
                 if (c.isClosable(index)) {
                     var close = skin.button(c, tab);
                     if (!disabled && c.hasPartPseudoState(c.closePart(index), PseudoState.HOVERED)) {

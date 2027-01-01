@@ -1,5 +1,6 @@
 package org.glavo.oruto.theme.material3;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -116,10 +117,22 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
     /// Uses MD3 `17dp` divider slot height.
     @Override protected float separatorExtent(C c) { return 17f; }
 
-    /// Uses MD3 `48dp` (`44dp` expressive) menu row height and `17dp` separator slots.
+    /// Uses MD3 `48dp` (`44dp` expressive) menu row height and `17dp` separator slots, expanding for custom content.
     @Override protected float rowExtent(C c, int index) {
         if (isSeparatorItem(c, index)) return 17f;
-        return tokens(c).motion().expressive() ? 44f : 48f;
+        float base = tokens(c).motion().expressive() ? 44f : 48f;
+        float custom = super.rowExtent(c, index);
+        return Math.max(base, custom);
+    }
+
+    /// Uses MD3 `12dp` gap before trailing shortcut hints.
+    @Override protected float shortcutGap() { return 12f; }
+
+    /// Returns MD3 contrasting foreground ink for custom popup row content.
+    @Override protected Color rowInk(C c, int index, boolean active, boolean selected, boolean disabled) {
+        var colors = tokens(c).colors();
+        return disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                : selected ? colors.onSecondaryContainer() : colors.onSurface();
     }
 
     /// Clamps minimum MD3 menu panel width to `112dp`.
@@ -226,10 +239,12 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
             drawStartText(canvas, area, hint, secondaryInk, vertical, rtl);
             trailing += size + 12f;
         }
-        var labelArea = vertical
-                ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0f, r.height() - lead - trailing))
-                : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
-                        Math.max(0f, r.width() - lead - trailing), r.height());
-        drawStartText(canvas, labelArea, measureItemLabel(c, itemLabel(c, i)), ink, vertical, rtl);
+        if (!hasCustomContentAt(c, i)) {
+            var labelArea = vertical
+                    ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0f, r.height() - lead - trailing))
+                    : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
+                            Math.max(0f, r.width() - lead - trailing), r.height());
+            drawStartText(canvas, labelArea, measureItemLabel(c, itemLabel(c, i)), ink, vertical, rtl);
+        }
     }
 }

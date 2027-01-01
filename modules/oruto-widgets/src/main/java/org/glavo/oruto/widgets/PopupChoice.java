@@ -1,7 +1,9 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusManager;
@@ -129,6 +131,33 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     /// Returns the live display label for entry {@code index}.
     String labelAt(int index) { return labels.get(index); }
 
+    /// Reports whether any entry uses a custom widget content slot.
+    boolean hasCustomContent() { return false; }
+
+    /// Reports whether entry {@code index} renders a custom widget content slot.
+    boolean hasCustomContentAt(int index) { return false; }
+
+    /// Returns the hosted wrapper widget for custom entry {@code index}, or {@code null}.
+    @Nullable Widget customContentWidget(int index) { return null; }
+
+    /// Records the latest measured size of custom row {@code index} for popup panel sizing.
+    void recordCustomRowSize(int index, float width, float height) {}
+
+    /// Returns the last measured logical width of custom row {@code index}, or {@code NaN}.
+    float customRowWidth(int index) { return Float.NaN; }
+
+    /// Returns the last measured logical height of custom row {@code index}, or {@code NaN}.
+    float customRowHeight(int index) { return Float.NaN; }
+
+    /// Replaces the subset of custom row wrappers currently visible in open popup panels.
+    void updateVisibleCustomRows(Set<Integer> visible) {}
+
+    /// Notified when popup expansion changes so subclasses can mount or clear custom row widgets.
+    void onExpandedChanged(boolean expanded) {}
+
+    /// Notified when the highlighted item changes so custom rows can refresh inherited ink.
+    void onHighlightChanged() {}
+
     /// Current highlight, separate from the accepted selection.
     public final int highlightedIndex() { return active; }
 
@@ -206,6 +235,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         ensureActiveVisible = true;
         expanded = true;
         prefix = "";
+        onExpandedChanged(true);
+        if (hasCustomContent()) markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }
@@ -267,6 +298,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             }
         }
         focusRestorer.clear();
+        onExpandedChanged(false);
+        if (hasCustomContent()) markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }
@@ -281,6 +314,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         active = -1;
         scrollIndex = -1;
         ensureActiveVisible = false;
+        onExpandedChanged(false);
         super.onUnmount();
     }
 
@@ -307,6 +341,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 mayScroll |= index < scrollIndex || index >= scrollIndex + count;
             }
         }
+        onHighlightChanged();
+        if (hasCustomContent() && mayScroll) markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         if (mayScroll) markDirty(DirtyDomain.SEMANTICS);
     }
@@ -329,6 +365,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         if (next == current && scrollIndex >= 0) return;
         scrollIndex = next;
         ensureActiveVisible = false;
+        if (hasCustomContent()) markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }
@@ -517,6 +554,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 };
                 inline += padding * 2;
                 var size = limits.constrain(vertical ? new Size(block, inline) : new Size(inline, block));
+                layoutCustomRows(c, cx, new Rect(0f, 0f, size.width(), size.height()));
                 return LayoutMetrics.of(size.width(), size.height());
             }
             float width = 132;
@@ -531,7 +569,84 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             }
             float h = c.theme().height(ControlSize.M);
             var size = limits.constrain(mode.isVertical() ? new Size(h, width) : new Size(width, h));
+            layoutCustomRows(c, cx, new Rect(0f, 0f, size.width(), size.height()));
             return LayoutMetrics.of(size.width(), size.height());
+        }
+
+        /// Measures each custom row wrapper once and places visible rows inside their open popup panels.
+        private void layoutCustomRows(C c, LayoutContext cx, Rect triggerRect) {
+            if (!c.hasCustomContent() || c.children().isEmpty()) return;
+            var mode = c.environment().get(Environment.WRITING_MODE);
+            boolean vertical = mode.isVertical();
+            boolean rtl = !vertical && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float maxPanelW = maxPanelWidth(c);
+            int count = c.labels.size();
+            var measured = new @Nullable LayoutMetrics[count];
+            for (int i = 0; i < count; i++) {
+                @Nullable Widget w = c.customContentWidget(i);
+                if (w == null) continue;
+                int parent = c.parentIndex(i);
+                float lead = leadingGutter(c, parent);
+                float trailing = rowTrailing(c, parent, i, vertical);
+                float maxInline = Float.isFinite(maxPanelW)
+                        ? Math.max(0f, maxPanelW - lead - trailing) : Float.POSITIVE_INFINITY;
+                var hm = cx.layout(w, BoxConstraints.fromLogical(mode, 0f, maxInline, 0f, Float.POSITIVE_INFINITY));
+                measured[i] = hm;
+                c.recordCustomRowSize(i, hm.width(), hm.height());
+            }
+            var visible = new HashSet<Integer>();
+            if (c.isExpanded() && c.layoutGeometry() != null) {
+                var panel = c.popup(triggerRect);
+                for (var level : c.panels(triggerRect, panel)) {
+                    var rows = level.rows();
+                    int parent = rows.isEmpty() ? -1 : c.parentIndex(rows.getFirst().index());
+                    float lead = leadingGutter(c, parent);
+                    for (var slot : rows) {
+                        int i = slot.index();
+                        @Nullable Widget w = c.customContentWidget(i);
+                        @Nullable LayoutMetrics hm = measured[i];
+                        if (w == null || hm == null) continue;
+                        var r = slot.rect();
+                        float trailing = rowTrailing(c, parent, i, vertical);
+                        var area = vertical
+                                ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0f, r.height() - lead - trailing))
+                                : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
+                                        Math.max(0f, r.width() - lead - trailing), r.height());
+                        float px = vertical ? area.centerX() - hm.width() * 0.5f
+                                : rtl ? area.maxX() - hm.width() : area.x();
+                        float py = vertical ? area.y() : area.centerY() - hm.height() * 0.5f;
+                        cx.place(w, px, py);
+                        visible.add(i);
+                    }
+                }
+            }
+            for (int i = 0; i < count; i++) {
+                if (visible.contains(i)) continue;
+                @Nullable Widget w = c.customContentWidget(i);
+                if (w == null) continue;
+                cx.place(w, 0f, 0f);
+            }
+            c.updateVisibleCustomRows(visible);
+        }
+
+        /// Computes trailing gutter space reserved for submenu chevrons and formatted shortcut labels.
+        private float rowTrailing(C c, int parent, int i, boolean vertical) {
+            float trailing = trailingGutter(c, c.hasBranchItem(parent), i);
+            String shortcut = c.hint(i);
+            if (!shortcut.isEmpty()) {
+                var hint = c.hintLabel(shortcut);
+                trailing += PopupChoiceLayout.inlineSize(shortcut, hint, vertical) + shortcutGap();
+            }
+            return trailing;
+        }
+
+        /// Gap separating a row's main body from its trailing shortcut hint.
+        protected float shortcutGap() { return 24f; }
+
+        /// Returns the contrasting foreground ink inherited by custom popup row content.
+        protected Color rowInk(C c, int index, boolean active, boolean selected, boolean disabled) {
+            var p = c.theme().palette();
+            return disabled ? p.textDisabled() : c.destructiveAt(index) ? p.negative() : p.textPrimary();
         }
 
         /// Only visible rows are projected. The scroll window stays stable during pointer hover.
@@ -600,7 +715,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
 
         /// Logical extent of row `index` inside popup panels.
         protected float rowExtent(C c, int index) {
-            return c.separator(index) ? separatorExtent(c) : c.defaultRowExtent();
+            if (c.separator(index)) return separatorExtent(c);
+            float base = c.defaultRowExtent();
+            if (c.hasCustomContentAt(index)) {
+                boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
+                float measured = vertical ? c.customRowWidth(index) : c.customRowHeight(index);
+                if (Float.isFinite(measured)) return Math.max(base, measured + 8f);
+            }
+            return base;
         }
 
         /// Minimum inline width for a popup panel.
@@ -655,6 +777,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         /// Optional shortcut hint of row `index`.
         protected final String itemHint(C c, int index) { return c.hint(index); }
 
+        /// Whether row `index` renders a custom widget content slot instead of a plain text label.
+        protected final boolean hasCustomContentAt(C c, int index) { return c.hasCustomContentAt(index); }
+
         /// Shapes a shortcut hint label.
         protected final @Nullable TextLayoutResult itemHintLayout(C c, String shortcut) {
             return c.hintLabel(shortcut);
@@ -708,11 +833,13 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 drawStart(canvas, area, hint, hintInk, vertical, rtl);
                 trailing += size + 24;
             }
-            var labelArea = vertical
-                    ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0, r.height() - lead - trailing))
-                    : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
-                            Math.max(0, r.width() - lead - trailing), r.height());
-            drawStart(canvas, labelArea, c.menuItemLabel(c.labelAt(i)), ink, vertical, rtl);
+            if (!c.hasCustomContentAt(i)) {
+                var labelArea = vertical
+                        ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0, r.height() - lead - trailing))
+                        : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
+                                Math.max(0, r.width() - lead - trailing), r.height());
+                drawStart(canvas, labelArea, c.menuItemLabel(c.labelAt(i)), ink, vertical, rtl);
+            }
         }
 
         /// Paints the panel outline after the clipped rows.

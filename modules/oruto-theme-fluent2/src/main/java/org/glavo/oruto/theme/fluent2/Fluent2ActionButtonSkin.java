@@ -23,24 +23,51 @@ import static org.glavo.oruto.widgets.SkinDrawing.border;
 import static org.glavo.oruto.widgets.SkinDrawing.content;
 import static org.glavo.oruto.widgets.SkinDrawing.label;
 import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.measureContentButton;
 import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 import static org.glavo.oruto.widgets.SkinDrawing.span;
 
 /// Fluent 2 `4dp` button with 1px top-light gradient elevation border and RTL-aware leading/trailing icons.
 @NotNullByDefault
-final class Fluent2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
+final class Fluent2ActionButtonSkin implements ControlSkin<ActionButtonWidget>, ActionButtonWidget.ContentSkin {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
+
+    /// Resolves Fluent 2 contrasting foreground ink for hybrid content slots.
+    @Override
+    public Color contentInk(ActionButtonWidget c) {
+        var p = c.theme().palette();
+        boolean disabled = c.isEffectivelyDisabled();
+        boolean filled = c.controlStyle() == ControlStyle.FILL;
+        boolean accent = c.variant() == ControlVariant.ACCENT;
+        boolean negative = c.variant() == ControlVariant.NEGATIVE;
+        return disabled ? p.textDisabled()
+                : accent && filled ? p.onAccent()
+                : negative && filled ? p.onNegative()
+                : negative ? p.negative()
+                : accent ? p.accent()
+                : p.textPrimary();
+    }
+
+    /// Uses Fluent 2's small rounded corner radius for hybrid content clipping.
+    @Override
+    public float contentCornerRadius(ActionButtonWidget c, Rect box) {
+        return c.theme().metrics().radiusSm();
+    }
 
     @Override
     public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         var theme = c.theme();
         float h = theme.height(c.size());
+        float pad = theme.padding(c.size());
+        if (c.contentSlot() != null) {
+            caption = null;
+            return measureContentButton(c, cx, limits, pad, 0f, h);
+        }
         caption = label(c, c.label(), c.size(), c.variant() == ControlVariant.ACCENT ? 600 : 500);
         float textW = advance(c, caption, c.label());
         float iconEdge = Math.max(14f, theme.fontSize(c.size()));
         float contentW = span(textW, c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP);
-        float pad = theme.padding(c.size());
         return measureBox(c, limits, Math.max(h, contentW + pad * 2f), h);
     }
 
@@ -87,8 +114,10 @@ final class Fluent2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
                 : negative ? p.negative()
                 : accent ? p.accent()
                 : p.textPrimary();
-        float iconEdge = Math.max(14f, theme.fontSize(c.size()));
-        content(c, canvas, box, caption, c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP, ICON_STROKE, ink);
+        if (c.contentSlot() == null) {
+            float iconEdge = Math.max(14f, theme.fontSize(c.size()));
+            content(c, canvas, box, caption, c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP, ICON_STROKE, ink);
+        }
         focus(c, canvas, box, r, null);
     }
 }

@@ -350,9 +350,12 @@ public final class HitTestSnapshot {
         }
     }
 
-    /// Matches the viewport and box content boundaries in the scene.
+    /// Matches the viewport, box, and hybrid control content boundaries in the scene.
     private static boolean clipsChildren(Widget widget) {
-        return widget.isViewportClipBoundary() || widget instanceof BoxWidget box && box.clipContent();
+        return widget.isViewportClipBoundary()
+                || widget instanceof BoxWidget box && box.clipContent()
+                || widget instanceof Control<?, ?> control && !control.children().isEmpty()
+                        && control.clipsContentChildren();
     }
 
     /// Standalone snapshots have no staged scene from which to borrow resolved decorators.

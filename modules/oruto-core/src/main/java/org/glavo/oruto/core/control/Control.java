@@ -30,6 +30,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.ClipShape;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextAlign;
@@ -101,6 +102,35 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Current input behavior.
     public final B behavior() {
         return behavior;
+    }
+
+    /// Replaces this control's optional hosted content children while keeping leaf controls zero-allocation.
+    protected final void setControlChildren(Widget... contentChildren) {
+        Objects.requireNonNull(contentChildren, "contentChildren");
+        replaceChildren(contentChildren.length == 0 ? List.of() : List.of(contentChildren));
+    }
+
+    /// Replaces this control's optional hosted content children from a list.
+    protected final void setControlChildren(List<? extends Widget> contentChildren) {
+        Objects.requireNonNull(contentChildren, "contentChildren");
+        replaceChildren(contentChildren.isEmpty() ? List.of() : List.copyOf(contentChildren));
+    }
+
+    /// Returns the single hosted content widget when present, or {@code null} for zero-allocation leaf controls.
+    public final @Nullable Widget contentSlot() {
+        var current = children();
+        return current.isEmpty() ? null : current.getFirst();
+    }
+
+    /// Reports whether hosted content children clip to this control's bounds during hit testing and projection.
+    public boolean clipsContentChildren() {
+        return false;
+    }
+
+    /// Optional clip shape constraining hosted content children without clipping outer focus rings or shadows.
+    /// Defaults to {@code null} (unclipped, or {@code RectClip(bounds)} when {@link #clipsContentChildren()} is {@code true}).
+    public @Nullable ClipShape contentClipShape(Rect bounds, float scale) {
+        return null;
     }
 
     /// Returns the attached {@link MutableInteractionSource}, or {@code null} when unused.

@@ -25,6 +25,7 @@ import static org.glavo.oruto.widgets.SkinDrawing.border;
 import static org.glavo.oruto.widgets.SkinDrawing.content;
 import static org.glavo.oruto.widgets.SkinDrawing.length;
 import static org.glavo.oruto.widgets.SkinDrawing.measureBox;
+import static org.glavo.oruto.widgets.SkinDrawing.measureContentButton;
 import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 import static org.glavo.oruto.widgets.SkinDrawing.slot;
 import static org.glavo.oruto.widgets.SkinDrawing.span;
@@ -32,19 +33,54 @@ import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
 /// Material Design 3 button skin supporting Filled, Filled Tonal, Elevated, Outlined, Text, and Error emphases.
 @NotNullByDefault
-final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget> {
+final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget>
+        implements ActionButtonWidget.ContentSkin {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
-    /// Reserves MD3 pill horizontal padding around label and icons using fixed type-scale sizing.
+    /// Resolves MD3 contrasting foreground ink for hybrid content slots.
+    @Override
+    public Color contentInk(ActionButtonWidget c) {
+        var tokens = tokens(c);
+        var colors = tokens.colors();
+        boolean disabled = c.isEffectivelyDisabled();
+        if (disabled) {
+            return withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA);
+        }
+        ControlStyle style = c.controlStyle();
+        ControlVariant variant = c.variant();
+        Color ink = colors.primary();
+        if (style == ControlStyle.FILL) {
+            ink = switch (variant) {
+                case ACCENT -> colors.onPrimary();
+                case PRIMARY -> colors.onSecondaryContainer();
+                case SECONDARY -> colors.primary();
+                case NEGATIVE -> colors.onError();
+            };
+        } else if (variant == ControlVariant.NEGATIVE) {
+            ink = colors.error();
+        }
+        if (c.overridesStyle(StyleKey.FOREGROUND)) {
+            Color presentedFg = c.presented(StyleKey.FOREGROUND);
+            if (presentedFg.alpha() > 0f) return presentedFg;
+        }
+        return ink;
+    }
+
+    /// Reserves MD3 pill horizontal padding around label and icons or measures a hybrid content slot.
     @Override
     public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         var tokens = tokens(c);
         boolean expressive = tokens.motion().expressive();
-        caption = label(c, c.label(), tokens.typography().labelLarge());
         float h = height(c.theme(), c.size());
         float[] pads = paddings(c.controlStyle(), expressive, h,
                 c.leadingIcon() != null, c.trailingIcon() != null);
+        if (c.contentSlot() != null) {
+            caption = null;
+            float pad = Math.min(pads[0], pads[1]);
+            return measureContentButton(c, cx, limits, pad, 0f, 48f, h);
+        }
+        caption = label(c, c.label(), tokens.typography().labelLarge());
         float iconEdge = iconEdge(expressive, h);
         float contentSpan = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), iconEdge, ICON_GAP);
         return measureBox(c, limits, Math.max(48f, Math.max(h, contentSpan + pads[0] + pads[1])), h);
@@ -157,12 +193,14 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget> {
             feedback.paint(c, canvas, box, shape, ink, hovered, focused, pressed, null);
         }
 
-        @Nullable StandardIcon leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0
-                ? StandardIcon.CHEVRON_DOWN : c.leadingIcon();
-        float[] pads = paddings(style, expressive, block, leading != null, c.trailingIcon() != null);
-        float iconEdge = iconEdge(expressive, block);
-        var inner = slot(c, box, pads[0], Math.max(0f, length(c, box) - pads[0] - pads[1]), block);
-        content(c, canvas, inner, caption, leading, c.trailingIcon(), iconEdge, ICON_GAP, ICON_STROKE, ink);
+        if (c.contentSlot() == null) {
+            @Nullable StandardIcon leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0
+                    ? StandardIcon.CHEVRON_DOWN : c.leadingIcon();
+            float[] pads = paddings(style, expressive, block, leading != null, c.trailingIcon() != null);
+            float iconEdge = iconEdge(expressive, block);
+            var inner = slot(c, box, pads[0], Math.max(0f, length(c, box) - pads[0] - pads[1]), block);
+            content(c, canvas, inner, caption, leading, c.trailingIcon(), iconEdge, ICON_GAP, ICON_STROKE, ink);
+        }
         outerFocusRing(c, canvas, box, box, radius, null, tokens);
     }
 }

@@ -43,9 +43,11 @@ final class Fluent2TabsBarSkin<K> extends TabsWidget.Skin<K> {
                             : pressed ? p.surfaceActive() : p.surfaceHover();
                     clip.fillRoundedRect(rounded(tab.inset(2f, 3f), 4f), Brush.solid(fill));
                 }
-                float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 22f : 0f));
-                var body = slot(c, tab, 0f, span, thickness(c, tab));
-                content(c, clip, body, measuredLabel(index), item.icon(), null, 14f, ICON_GAP, ICON_STROKE, ink);
+                if (c.headerWidget(index) == null) {
+                    float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 22f : 0f));
+                    var body = slot(c, tab, 0f, span, thickness(c, tab));
+                    content(c, clip, body, measuredLabel(index), item.icon(), null, 14f, ICON_GAP, ICON_STROKE, ink);
+                }
                 if (c.isClosable(index)) {
                     var close = button(c, tab);
                     if (!disabled && c.hasPartPseudoState(c.closePart(index), PseudoState.HOVERED)) {

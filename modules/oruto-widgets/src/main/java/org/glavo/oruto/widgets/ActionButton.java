@@ -3,6 +3,7 @@ package org.glavo.oruto.widgets;
 import java.util.Objects;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.Prop;
@@ -24,6 +25,10 @@ public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
     private final @Nullable Runnable onClick;
     /// Optional unified {@link UIAction} source.
     private final @Nullable UIAction action;
+    /// Optional custom non-interactive content spec.
+    private final @Nullable WidgetSpec content;
+    /// Optional accessible name for hybrid custom-content buttons.
+    private final @Nullable String accessibleName;
     /// Optional variant slot.
     private final @Nullable Prop<ControlVariant> variant;
     /// Optional control style.
@@ -45,6 +50,8 @@ public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
             @Nullable Prop<String> label,
             @Nullable Runnable onClick,
             @Nullable UIAction action,
+            @Nullable WidgetSpec content,
+            @Nullable String accessibleName,
             @Nullable Prop<ControlVariant> variant,
             @Nullable ControlStyle controlStyle,
             @Nullable ControlSize size,
@@ -57,6 +64,8 @@ public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
         this.label = label;
         this.onClick = onClick;
         this.action = action;
+        this.content = content;
+        this.accessibleName = accessibleName;
         this.variant = variant;
         this.controlStyle = controlStyle;
         this.size = size;
@@ -69,73 +78,85 @@ public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
     /// Creates a button spec with a static label and click handler.
     public static ActionButton of(String label, Runnable onClick) {
         return new ActionButton(WidgetModifiers.EMPTY, Prop.of(Objects.requireNonNull(label, "label")),
-                Objects.requireNonNull(onClick, "onClick"), null, null, null, null, null, null, null, null);
+                Objects.requireNonNull(onClick, "onClick"), null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a button spec with a reactive label signal and click handler.
     public static ActionButton of(ReadableSignal<String> label, Runnable onClick) {
         return new ActionButton(WidgetModifiers.EMPTY, Prop.bind(label),
-                Objects.requireNonNull(onClick, "onClick"), null, null, null, null, null, null, null, null);
+                Objects.requireNonNull(onClick, "onClick"), null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a button spec driven by a unified {@link UIAction}.
     public static ActionButton of(UIAction action) {
         return new ActionButton(WidgetModifiers.EMPTY, null, null, Objects.requireNonNull(action, "action"),
+                null, null, null, null, null, null, null, null, null);
+    }
+
+    /// Creates a hybrid button spec with custom non-interactive content whose semantics merge into the button.
+    public static ActionButton of(WidgetSpec content, Runnable onClick) {
+        return of("", content, onClick);
+    }
+
+    /// Creates a hybrid button spec with an explicit accessible name and custom non-interactive content.
+    public static ActionButton of(String accessibleName, WidgetSpec content, Runnable onClick) {
+        return new ActionButton(WidgetModifiers.EMPTY, null, Objects.requireNonNull(onClick, "onClick"), null,
+                Objects.requireNonNull(content, "content"), Objects.requireNonNull(accessibleName, "accessibleName"),
                 null, null, null, null, null, null, null);
     }
 
     @Override
     protected ActionButton withModifiers(WidgetModifiers next) {
-        return new ActionButton(next, label, onClick, action, variant, controlStyle, size,
+        return new ActionButton(next, label, onClick, action, content, accessibleName, variant, controlStyle, size,
                 role, leadingIcon, trailingIcon, accelerator);
     }
 
     /// Returns a copy with static control variant.
     public ActionButton variant(ControlVariant variant) {
-        return new ActionButton(modifiers, label, onClick, action,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName,
                 Prop.of(Objects.requireNonNull(variant, "variant")), controlStyle, size,
                 role, leadingIcon, trailingIcon, accelerator);
     }
 
     /// Returns a copy binding reactive control variant.
     public ActionButton variant(ReadableSignal<ControlVariant> signal) {
-        return new ActionButton(modifiers, label, onClick, action, Prop.bind(signal),
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, Prop.bind(signal),
                 controlStyle, size, role, leadingIcon, trailingIcon, accelerator);
     }
 
     /// Returns a copy with control style.
     public ActionButton controlStyle(ControlStyle style) {
-        return new ActionButton(modifiers, label, onClick, action, variant,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, variant,
                 Objects.requireNonNull(style, "style"), size, role, leadingIcon, trailingIcon, accelerator);
     }
 
     /// Returns a copy with control size.
     public ActionButton size(ControlSize size) {
-        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, variant, controlStyle,
                 Objects.requireNonNull(size, "size"), role, leadingIcon, trailingIcon, accelerator);
     }
 
     /// Returns a copy with semantic action role.
     public ActionButton role(ActionRole role) {
-        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, variant, controlStyle,
                 size, Objects.requireNonNull(role, "role"), leadingIcon, trailingIcon, accelerator);
     }
 
     /// Returns a copy with optional leading icon.
     public ActionButton leadingIcon(@Nullable StandardIcon icon) {
-        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, variant, controlStyle,
                 size, role, icon, trailingIcon, accelerator);
     }
 
     /// Returns a copy with optional trailing icon.
     public ActionButton trailingIcon(@Nullable StandardIcon icon) {
-        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, variant, controlStyle,
                 size, role, leadingIcon, icon, accelerator);
     }
 
     /// Returns a copy binding a keyboard accelerator.
     public ActionButton accelerator(KeyboardAccelerator accelerator) {
-        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+        return new ActionButton(modifiers, label, onClick, action, content, accessibleName, variant, controlStyle,
                 size, role, leadingIcon, trailingIcon, Objects.requireNonNull(accelerator, "accelerator"));
     }
 
@@ -144,6 +165,10 @@ public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
         ActionButtonWidget button;
         if (action != null) {
             button = ActionButtonWidget.of(action);
+        } else if (content != null) {
+            button = ActionButtonWidget.ofContent(
+                    Objects.requireNonNullElse(accessibleName, ""), content.materialize(),
+                    Objects.requireNonNull(onClick));
         } else {
             var lbl = Objects.requireNonNull(label);
             button = lbl.isDynamic()

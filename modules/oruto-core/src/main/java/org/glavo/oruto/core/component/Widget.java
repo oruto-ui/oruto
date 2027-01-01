@@ -353,6 +353,21 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return children;
     }
 
+    /// Replaces direct children before mount or queues reconciliation through the active host.
+    protected final void replaceChildren(List<Widget> next) {
+        Objects.requireNonNull(next, "next");
+        if (children.isEmpty() && next.isEmpty()) return;
+        var immutable = next.isEmpty() ? List.<Widget>of() : List.copyOf(next);
+        if (mountScope == null) {
+            WidgetHost.validate(this, immutable);
+            for (var old : children) old.parent = null;
+            children = immutable;
+            for (var child : children) child.parent = this;
+        } else {
+            host().queue(this, () -> host().replace(this, immutable));
+        }
+    }
+
     /// Returns the subset of mounted children participating in painting, hit-testing, focus, and semantics.
     /// Defaults to all mounted children.
     public @Unmodifiable List<Widget> activeChildren() {

@@ -10,6 +10,7 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
@@ -31,6 +32,33 @@ public final class SkinDrawing {
     /// Constrains preferred inline and block dimensions in the control's active writing mode.
     public static LayoutMetrics measureBox(ThemedControl<?> c, BoxConstraints limits, float inline, float block) {
         var size = limits.constrain(c.isVerticalWriting() ? new Size(block, inline) : new Size(inline, block));
+        return LayoutMetrics.of(size.width(), size.height());
+    }
+
+    /// Measures and centers a hybrid {@link ActionButtonWidget} content slot inside logical padding.
+    public static LayoutMetrics measureContentButton(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits,
+                                                     float padInline, float padBlock, float minHeight) {
+        return measureContentButton(c, cx, limits, padInline, padBlock, minHeight, minHeight);
+    }
+
+    /// Measures and centers a hybrid {@link ActionButtonWidget} content slot inside logical padding with distinct minimum inline and block extents.
+    public static LayoutMetrics measureContentButton(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits,
+                                                     float padInline, float padBlock, float minInline, float minBlock) {
+        @Nullable Widget slot = c.contentSlot();
+        if (slot == null) {
+            return measureBox(c, limits, minInline, minBlock);
+        }
+        boolean vertical = c.isVerticalWriting();
+        float padX = vertical ? padBlock : padInline;
+        float padY = vertical ? padInline : padBlock;
+        var inner = limits.deflate(2f * padX, 2f * padY);
+        var childMetrics = cx.layout(slot, inner);
+        float minW = vertical ? minBlock : minInline;
+        float minH = vertical ? minInline : minBlock;
+        var size = limits.constrain(new Size(
+                Math.max(minW, childMetrics.width() + 2f * padX),
+                Math.max(minH, childMetrics.height() + 2f * padY)));
+        cx.place(slot, (size.width() - childMetrics.width()) * 0.5f, (size.height() - childMetrics.height()) * 0.5f);
         return LayoutMetrics.of(size.width(), size.height());
     }
 

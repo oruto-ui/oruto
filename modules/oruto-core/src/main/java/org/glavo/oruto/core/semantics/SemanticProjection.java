@@ -304,7 +304,8 @@ final class SemanticProjection {
         if ((node.flags() & SemanticFlag.FOCUSABLE.mask()) != 0) return true;
         if (props.mergePolicy() != SemanticMergePolicy.NONE) return true;
         Widget widget = target.widget();
-        if (widget instanceof Control<?, ?> || widget instanceof ScrollableViewport) return true;
+        if ((widget instanceof Control<?, ?> && widget.hitTestPolicy() != HitTestPolicy.PASSTHROUGH)
+                || widget instanceof ScrollableViewport) return true;
         if (node.role() == SemanticRole.DIALOG || (node.flags() & SemanticFlag.MODAL.mask()) != 0) return true;
         return hasInteractiveAction(node.actions()) || !node.customActions().isEmpty();
     }

@@ -107,9 +107,16 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
                     break;
                 }
             }
+            boolean hasFgOverride = false;
+            for (@Nullable org.glavo.oruto.core.component.Widget w = icon; w != null; w = w.parent()) {
+                if (w.overridesStyle(StyleKey.FOREGROUND)) {
+                    hasFgOverride = true;
+                    break;
+                }
+            }
             Color ink = disabled ? palette.textDisabled()
                     : icon.color != null ? icon.color
-                    : icon.overridesStyle(StyleKey.FOREGROUND) ? icon.presented(StyleKey.FOREGROUND)
+                    : hasFgOverride ? icon.presented(StyleKey.FOREGROUND)
                     : palette.textPrimary();
             float stroke = Math.clamp(Math.min(box.width(), box.height()) * (1.5f / 16f), 1.0f, 2.5f);
             VectorIcons.paint(canvas, icon.icon, box, ink, stroke);

@@ -128,8 +128,20 @@ final class PopupChoiceLayout {
             if (!shortcut.isEmpty()) {
                 trailing = Math.max(trailing, trailing + 24f + inlineSize(shortcut, c.hintLabel(shortcut), vertical));
             }
-            @Nullable var shaped = s != null ? s.measureItemLabel(c, text) : c.menuItemLabel(text);
-            width = Math.max(width, leading + inlineSize(text, shaped, vertical) + trailing);
+            float inlineWidth;
+            if (c.hasCustomContentAt(i)) {
+                float measured = vertical ? c.customRowHeight(i) : c.customRowWidth(i);
+                if (Float.isFinite(measured)) {
+                    inlineWidth = measured;
+                } else {
+                    @Nullable var shaped = s != null ? s.measureItemLabel(c, text) : c.menuItemLabel(text);
+                    inlineWidth = inlineSize(text, shaped, vertical);
+                }
+            } else {
+                @Nullable var shaped = s != null ? s.measureItemLabel(c, text) : c.menuItemLabel(text);
+                inlineWidth = inlineSize(text, shaped, vertical);
+            }
+            width = Math.max(width, leading + inlineWidth + trailing);
         }
         return Math.min(maxW, width);
     }

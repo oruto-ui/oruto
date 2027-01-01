@@ -10,9 +10,11 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.UIRuntime;
@@ -22,9 +24,14 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.saveable.BranchRetentionPolicy;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.ActivityWidget;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.KeepAliveController;
+import org.glavo.oruto.scene.ClipShape;
+import org.glavo.oruto.scene.RectClip;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.input.HoverBoundary;
@@ -382,6 +389,12 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         @Unmodifiable List<PartId> ids = List.of();
         /// Per-key auxiliary action identities.
         @Unmodifiable List<PartId> closes = List.of();
+        /// Lazily allocated custom header wrappers keyed by tab key; null when all tabs are plain text/icon.
+        private @Nullable HashMap<K, HeaderSlot> headerWidgets;
+
+        /// Hosted custom header wrapper paired with its caller-supplied widget.
+        @NotNullByDefault
+        private record HeaderSlot(BoxWidget wrapper, Widget content) {}
         /// Natural cumulative inline positions.
         float[] starts = new float[1];
         /// Track width and scroll position in logical inline units.
@@ -533,23 +546,129 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         /// Proposed destination index, or -1 when no tab is being reordered.
         public int dropIndex() { return dragging ? target : -1; }
 
-        /// Reuses focus tokens when tabs move or change their presentation.
+        /// Reuses focus tokens and custom header widgets when tabs move or change their presentation.
         private void sync(List<TabItem<K>> next) {
             var old = new HashMap<K, Integer>();
             for (int i = 0; i < ids.size(); i++) old.put(owner.items.get(i).key(), i);
             var tabs = new ArrayList<PartId>();
             var buttons = new ArrayList<PartId>();
             var seen = new HashSet<K>();
+            boolean hasCustomHeader = false;
             for (var item : next) {
                 if (!seen.add(item.key())) throw new IllegalArgumentException("Duplicate tab key");
                 @Nullable Integer i = old.get(item.key());
                 tabs.add(i == null ? PartId.of(item.label()) : ids.get(i));
                 buttons.add(i == null ? PartId.of("Close " + item.label()) : closes.get(i));
+                if (item.headerBuilder() != null) hasCustomHeader = true;
             }
             ids = List.copyOf(tabs);
             closes = List.copyOf(buttons);
             owner.items = List.copyOf(next);
             starts = new float[ids.size() + 1];
+            syncHeaders(next, hasCustomHeader);
+        }
+
+        /// Lazily materializes, reuses by key, or clears custom tab header widgets.
+        private void syncHeaders(List<TabItem<K>> next, boolean hasCustomHeader) {
+            if (!hasCustomHeader) {
+                if (headerWidgets != null) {
+                    headerWidgets = null;
+                    applyHeaderChildren(List.of());
+                }
+                return;
+            }
+            var previous = headerWidgets;
+            var updated = new HashMap<K, HeaderSlot>();
+            var ordered = new ArrayList<Widget>();
+            for (int i = 0; i < next.size(); i++) {
+                var item = next.get(i);
+                var builder = item.headerBuilder();
+                if (builder == null) continue;
+                @Nullable HeaderSlot slot = previous == null ? null : previous.get(item.key());
+                if (slot == null) {
+                    K key = item.key();
+                    var raw = Objects.requireNonNull(builder.get(), "header").materialize();
+                    var wrapper = BoxWidget.create().child(raw);
+                    wrapper.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+                    wrapper.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
+                        if (isMounted()) {
+                            owner.selected.get();
+                            owner.itemsSource.get();
+                            org.glavo.oruto.theme.Theme.from(environment());
+                        }
+                        return resolveHeaderInkByKey(key);
+                    }));
+                    slot = new HeaderSlot(wrapper, raw);
+                }
+                updated.put(item.key(), slot);
+                ordered.add(slot.wrapper());
+            }
+            headerWidgets = updated;
+            applyHeaderChildren(ordered);
+        }
+
+        /// Replaces hosted custom header children safely, deferring structural edits during reactive propagation.
+        private void applyHeaderChildren(List<Widget> ordered) {
+            if (ordered.equals(children())) return;
+            if (isMounted() && runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION) {
+                var guard = mountGuard();
+                var snapshot = List.copyOf(ordered);
+                runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive()) setControlChildren(snapshot);
+                });
+            } else {
+                setControlChildren(ordered);
+            }
+        }
+
+        /// Returns the hosted header wrapper widget for tab {@code index} when attached, or {@code null} for plain tabs.
+        public @Nullable Widget headerWidget(int index) {
+            if (headerWidgets == null || index < 0 || index >= owner.items.size()) return null;
+            @Nullable HeaderSlot slot = headerWidgets.get(owner.items.get(index).key());
+            return slot != null && slot.wrapper().parent() == this ? slot.wrapper() : null;
+        }
+
+        /// Returns the caller-supplied header widget for tab {@code key}, or {@code null} if none exists.
+        public @Nullable Widget headerContent(K key) {
+            if (headerWidgets == null) return null;
+            @Nullable HeaderSlot slot = headerWidgets.get(key);
+            return slot == null ? null : slot.content();
+        }
+
+        /// Resolves contrasting foreground ink for the tab identified by {@code key}.
+        private Color resolveHeaderInkByKey(K key) {
+            for (int i = 0; i < owner.items.size(); i++) {
+                if (owner.items.get(i).key().equals(key)) {
+                    return resolveHeaderInk(i);
+                }
+            }
+            return theme().palette().textSecondary();
+        }
+
+        /// Resolves the contrasting foreground ink for tab {@code index} using the active skin.
+        private Color resolveHeaderInk(int index) {
+            if (skin() instanceof Skin<K> s) {
+                return s.headerInk(this, index);
+            }
+            var item = owner.items.get(index);
+            var p = theme().palette();
+            boolean disabled = item.disabled() || isEffectivelyDisabled();
+            boolean selected = selectedKey().equals(item.key());
+            return disabled ? p.textDisabled() : selected ? p.textPrimary() : p.textSecondary();
+        }
+
+        /// Clips scrolling custom tab header widgets cleanly to the visible tab track.
+        @Override
+        public boolean clipsContentChildren() {
+            return headerWidgets != null && !headerWidgets.isEmpty();
+        }
+
+        /// Clips custom header widgets to the visible track excluding the overflow menu button.
+        @Override
+        public @Nullable ClipShape contentClipShape(Rect bounds, float scale) {
+            if (headerWidgets == null || headerWidgets.isEmpty()) return null;
+            Rect view = skin() instanceof Skin<K> s ? s.track(this, bounds) : bounds;
+            return new RectClip(view);
         }
 
         /// Watches externally controlled page changes safely.
@@ -657,9 +776,23 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         /// Creates a per-bar skin with standard tab scrolling and hit geometry.
         public Skin() {}
 
-        /// Uses the largest natural label to size the tabs.
+        /// Uses the largest natural label or custom header widget to size the tabs.
         @Override public LayoutMetrics measure(Bar<K> c, LayoutContext cx, BoxConstraints limits) {
-            return TabsBarSkin.measure(c, limits, labels);
+            return TabsBarSkin.measure(this, c, cx, limits, labels);
+        }
+
+        /// Returns the contrasting foreground ink inherited by custom header content on tab {@code index}.
+        protected Color headerInk(Bar<K> c, int index) {
+            var item = c.items().get(index);
+            var p = c.theme().palette();
+            boolean disabled = item.disabled() || c.isEffectivelyDisabled();
+            boolean selected = c.selectedKey().equals(item.key());
+            return disabled ? p.textDisabled() : selected ? p.textPrimary() : p.textSecondary();
+        }
+
+        /// Returns the logical inline space reserved for a closable tab's close button.
+        protected float closeSlotExtent() {
+            return 22f;
         }
 
         /// Returns the label retained by the latest measurement, or null if unavailable.
