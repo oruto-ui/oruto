@@ -93,6 +93,7 @@ JPMS closure boundaries are enforced by `ModuleShrinkabilityGuardrailsTest`. See
 
 The repository also includes focused optional modules that stay outside the core/app closure unless explicitly depended on:
 
+- `oruto-audio`, `oruto-audio-system`, and `oruto-media-ffmpeg` — pure-Java audio output contracts/mixer, optional OS-native FFM audio backends (WASAPI / CoreAudio / PulseAudio-ALSA / AAudio), and `Linker`-free FFmpeg/FFprobe CLI tooling.
 - `oruto-widgets-document` — structured rich-text editing, HTML clipboard, pagination, and vector PDF export.
 - `oruto-widgets-filechooser` — pure-Java theme-aware `FileChooser` and fallback `FileDialogHost` (`NATIVE_WITH_FALLBACK` / `BUILT_IN`) for DRM/KMS, TUI, and cross-platform consistency.
 - `oruto-particles` — 2D particle simulation and batched `TriangleMesh` rendering via `ParticleLayer` and `ParticleSystemController`.

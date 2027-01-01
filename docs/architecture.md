@@ -18,8 +18,8 @@
 
 ### 1.2 Scope and Non-Goals
 
-- **In Scope**: Reactive UI runtime, layout, typography, 2D/3D graphics, SVG, vector PDF, charts, lookless controls and themes, embedded WebViews, media playback contracts and presentation (in `oruto-media`), terminal UI, shared-texture output, build-time localization, DevTools, and headless testing.
-- **Non-Goals**: Real-time audio DSP, camera/capture pipelines, video codec engines, and OS-restricted out-of-process widget archives (Apple WidgetKit / Android RemoteViews) belong in external libraries feeding Oruto via `Signal`s, `ExternalSurfaceChannel` frames, or deep-link commands.
+- **In Scope**: Reactive UI runtime, layout, typography, 2D/3D graphics, SVG, vector PDF, charts, lookless controls and themes, embedded WebViews, audio output (`oruto-audio`, `oruto-audio-system`), media playback and CLI tooling (`oruto-media`, `oruto-media-ffmpeg`), terminal UI, shared-texture output, build-time localization, DevTools, and headless testing.
+- **Non-Goals**: Real-time audio DSP graphs/effects, camera/capture pipelines, in-process video codec engines, and OS-restricted out-of-process widget archives (Apple WidgetKit / Android RemoteViews) belong in external libraries feeding Oruto via `Signal`s, `ExternalSurfaceChannel` frames, or deep-link commands.
 
 ---
 
@@ -29,12 +29,13 @@
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Examples (common, gallery, chat, android-demo, tui-demo, benchmark)    │
+│  Examples (common, gallery, chat, launcher, android-demo, tui-demo,     │
+│            benchmark)                                                   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  App, Controls, Themes, Charts, 3D, WebView, TUI & Tooling              │
 │  (app, app-wasm, widgets, theme-{spectrum2,material3,fluent2}, charts,  │
 │   widgets-document, widgets-filechooser, 3d, particles, webview, tui,   │
-│   media, terminal, devtools)                                            │
+│   audio, media, media-ffmpeg, terminal, devtools)                       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Runtime (oruto-core: signals, layout, focus, input, animation) │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -46,7 +47,8 @@
 ├───────────────────────────────────┴─────────────────────────────────────┤
 │  Hosts & Backends: platform-{win32,macos,xdg,sdl3,kms,android,web,wasm} │
 │    gpu-{d3d11,vulkan,metal,gl,web} | tui-native | output-spout          │
-│    webview-system | media-{mpv,system} | terminal-pty | platform-swing  │
+│    webview-system | audio-system | media-{mpv,system} | terminal-pty    │
+│    image-system | platform-swing                                        │
 │    ABI helpers (win32-abi, native-abi, macos-objc)                      │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Foundation & Portable SPIs (oruto-base, oruto-spi)                     │
@@ -55,13 +57,14 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-The `modules/` directory contains 67 published JPMS modules and the Gradle BOM. Verification and benchmark tools live under `internal/`. Both directories use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
+The `modules/` directory contains 70 published JPMS modules and the Gradle BOM. Verification and benchmark tools live under `internal/`. Both directories use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
 
-The six projects under `examples/` include the shared `:examples:common` library and five runnable applications. The benchmark app compares representative rendering workloads and also supports a headless smoke test.
+The seven projects under `examples/` include the shared `:examples:common` library and six runnable applications. The benchmark app compares representative rendering workloads and also supports a headless smoke test.
 
 ```sh
 ./gradlew :examples:gallery:runGallery
 ./gradlew :examples:chat:run
+./gradlew :examples:launcher:run
 ./gradlew :examples:android-demo:run
 ./gradlew :examples:tui-demo:runTuiDemo
 ./gradlew :examples:benchmark:run
@@ -69,7 +72,7 @@ The six projects under `examples/` include the shared `:examples:common` library
 ```
 
 ```text
-Core & Linker-Free (46 published modules)
+Core & Linker-Free (48 published modules)
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
@@ -104,7 +107,9 @@ Core & Linker-Free (46 published modules)
   charts           ──► base, scene, text, core, theme
   charts-3d        ──► charts, 3d                        (JPMS: org.glavo.oruto.charts.scene3d)
   devtools         ──► core, widgets
-  media            ──► core, spi
+  audio            ──► base, spi                       (audio contracts, ring buffer, WAV decoder, mixer, null fallback)
+  media            ──► core, spi, image
+  media-ffmpeg     ──► media                           (pure-Java, Linker-free FFmpeg/FFprobe CLI backend)
   terminal         ──► core
   webview          ──► core, spi
   test             ──► core, image (+ impl render-cpu, image-png)
@@ -115,11 +120,13 @@ Core & Linker-Free (46 published modules)
   tui-widgets      ──► tui, widgets                      (TUI themes & widget skins)
   gpu-web          ──► spi
   platform-web     ──► spi, image, shader, gpu-web (+ impl image-png)
-  platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
+  platform-wasm    ──► spi, gpu-web, audio (compile-only Web Image API; provides WebAudioBackendProvider)
 
-Examples (6 projects plus the gallery Wasm source set)
+Examples (7 projects plus the gallery Wasm source set)
   examples/common  ──► i18n, app (+ runtime image-png, image-qoi)
   examples/chat    ──► examples/common, widgets, widgets-editor, render-cpu (+ runtime render-gpu)
+  examples/launcher ──► examples/common, widgets, widgets-collection, widgets-filechooser, 3d, charts,
+                        terminal, theme-spectrum2, theme-material3, theme-fluent2
   examples/android-demo ──► examples/common, widgets, widgets-editor, theme-material3, platform-android
   examples/tui-demo ──► tui-widgets (+ runtime tui-native, win32-abi)
   examples/benchmark ──► examples/common, core, widgets, widgets-collection, widgets-svg, charts,
@@ -134,7 +141,7 @@ Examples (6 projects plus the gallery Wasm source set)
 Optional Desktop Bridge:
   platform-swing   ──► app, java.desktop
 
-Native FFM Backends (17 published modules)
+Native FFM Backends (18 published modules)
   platform-win32   ──► spi, win32-abi, native-abi, font, image (+ impl image-png)
   platform-macos   ──► spi, macos-objc, native-abi
   platform-xdg     ──► spi, native-abi, image (+ impl image-png)
@@ -150,6 +157,7 @@ Native FFM Backends (17 published modules)
   webview-system   ──► webview
   media-mpv        ──► media, native-abi              (optional desktop gallery runtime)
   media-system     ──► media, macos-objc              (optional desktop gallery runtime)
+  audio-system     ──► audio                          (optional WASAPI / CoreAudio / PulseAudio-ALSA / AAudio backend)
   terminal-pty     ──► terminal, win32-abi         (optional desktop gallery runtime)
   image-system     ──► image                       (optional WIC / ImageIO / AImageDecoder / Linux codec fallback)
 
@@ -216,7 +224,7 @@ Each `OrutoSession` owns its UI state and resource lifetime. Sessions may share 
 - **Interactive Directives, `InteractionSource` & Universal Semantics**: Zero-wrapper `WidgetDirective`s in `WidgetDirectives` provide `clickable`, `combinedClickable`, `toggleable`, `triStateToggleable`, `selectable`, `autoFocus`, `clickOutside`, `longPress`, `observeSize`, and `observeViewport`, paired with `Widget.onSlotRecycle` for virtual slot state reset. `org.glavo.oruto.core.interaction` introduces on-demand, zero-default-allocation synchronous `InteractionSource` / `MutableInteractionSource` (`PressInteraction`, `HoverInteraction`, `FocusInteraction`, `DragInteraction` with optional `PartId` scoping and same-frame down+up integrity) and theme-neutral `Indication` (`Environment.INDICATION`), while `PseudoState`-only skins remain allocation-free. Any `Widget` can register standard (`SemanticActionHandler`, `CLICK`, `LONG_CLICK`, `CUSTOM`) and custom (`SemanticCustomAction`) semantic actions alongside `SemanticMergePolicy` (`MERGE_DESCENDANTS`, `CLEAR_AND_SET`), with merged (AT default) and unmerged (`SemanticsBus.unmergedNodes()`) tree views.
 - Optional `oruto-widgets-osk` provides a theme-aware on-screen keyboard (`OSKKeyboard`, `OSKHost`, `OSKLayouts`, `OSKTriggerPolicy`) built on `ButtonMatrixWidget` (non-transitive `widgets` dependency) with a pluggable `OSKInputMethodEngine` candidate bar, gamepad/rotary navigation, and e-paper awareness. Optional `oruto-widgets-filechooser` provides an async virtual-thread `FileChooser` (`FileSystemSource`, `LocalFileSystemSource.rooted(jailRoot)`) and `FileDialogHost` (`FileDialogPolicy.NATIVE_WITH_FALLBACK` / `BUILT_IN`) implementing `FileDialogCapability` for DRM/KMS, TUI, and cross-platform consistency.
 - **Theme Architecture (Spectrum 2 Default Baseline + Optional Full Design-System Modules)**:
-  - `oruto-theme` and `oruto-widgets` keep public APIs design-system-neutral while targeting a **Spectrum 2 default visual baseline** so applications look cohesive out of the box without pulling extra theme modules (target migration tracked in `local/slice-171-spectrum2-default-theme-baseline.md`). `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium.STANDARD`, `OLED`, `E_PAPER`). `Theme` supports typed immutable extensions (`extension`, `withExtension`), custom appearance resolvers (`withAppearanceResolver`), and `Environment.INDICATION`, paired with cross-platform `SystemAppearance.accentColor`, `transparencyEnabled`, `dynamicScrollbars`, and corresponding `Environment` keys.
+  - `oruto-theme` and `oruto-widgets` keep public APIs design-system-neutral while following a **Spectrum 2 default visual baseline** so applications look cohesive out of the box without pulling extra theme modules. `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium.STANDARD`, `OLED`, `E_PAPER`). `Theme` supports typed immutable extensions (`extension`, `withExtension`), custom appearance resolvers (`withAppearanceResolver`), and `Environment.INDICATION`, paired with cross-platform `SystemAppearance.accentColor`, `transparencyEnabled`, `dynamicScrollbars`, and corresponding `Environment` keys.
   - `oruto-theme-spectrum2` is the full Adobe Spectrum 2 extension pack supplying the 7 official `Spectrum2Accent` ramps, `Spectrum2Appearance.DARKEST` workstation preset, `AdaptivePolicy.SPECTRUM_2`, and Spectrum 2-specific controls/customizations beyond the neutral default baseline.
   - `oruto-theme-material3` provides a pure-Java CAM16/HCT dynamic color engine, 9 official MD3 scheme variants, `ImageSeedExtractor`, 46-role color tokens, shape/type/elevation/motion scales, 21 MD3 control skin registrations, unified `M3Indication` (`M3StateLayer` / `M3Ripple`), and 26 declarative components including `M3AdaptiveNavigationScaffold`, `M3Dialog`, `M3Text`, and gesture-driven `M3BottomSheet`.
   - Optional `oruto-theme-fluent2` delivers Light/Dark/High-Contrast and dynamic-accent themes with `AdaptivePolicy.FLUENT_2`, the full 20-control skin suite, 1px top-light gradient `Fluent2ElevationBorder` strokes, reactive `Fluent2Surface` (under `.component`) / `Fluent2Acrylic` (Mica/Acrylic live auto-degradation on unfocused, battery-saver, or disabled-transparency states), 8-step `Fluent2TypeScale` / `Fluent2Text`, and WinUI 3 declarative components (`Fluent2Card`, `Fluent2SettingsCard`, `Fluent2InfoBar`, `Fluent2Expander`, `Fluent2NavItem`).
@@ -351,13 +359,16 @@ In multi-session mode each authenticated browser connection receives a separate 
 - **Browser-Local Execution (`platform-wasm`, `app-wasm`) & Offline PWA**: Runs inline inside a single browser canvas compiled with GraalVM Web Image, sharing `gpu-web` and the browser WebGPU/WebGL2 renderer assets with `platform-web` and falling back to region-streamed Canvas 2D software frames without remounting UI state. Supports live backend switching, WebGL2 context restoration, deferred font/asset loading, IME, clipboard, sandboxed iframes, a projected ARIA DOM tree, and `WasmPWACapability` paired with `GenerateWasmPwaTask` so standard static distributions (`webDist`) work both as ordinary web pages and as installable offline PWAs. See [oruto-app-wasm README](../modules/oruto-app-wasm/README.md) and [Gallery README](../examples/gallery/README.md).
 - **Semantics, Testing, DevTools, & Localization**: A lazily activated semantic tree (supporting descendant merging, `clearAndSetSemantics`, custom actions, and unmerged inspection) backs Win32 UIA, macOS `NSAccessibility`, Linux D-Bus `AT-SPI2`, and browser ARIA overlays, paired with deterministic headless testing (`oruto-test`). `oruto-devtools` adds an optional live inspector (`F12` / `Alt+Shift+D`), hardware/display-medium simulation presets (`HardwareSimulationPreset`, e.g. `320×240 RGB565 + Rotary`, `E-Paper`, `720p Gamepad`, `90° Portrait`, with non-focus-stealing virtual rotary/D-pad controls), and reflection-free `HotReloadCoordinator` (JBR DCEVM-compatible). `oruto-app` (`OrutoApp`) handles standard app bootstrap, and `oruto-i18n` compiles localization bundles with CLDR 48 plurals at build time (see [oruto-i18n README](../modules/oruto-i18n/README.md)).
 
-### 7.5 Media Playback (`oruto-media`)
+### 7.5 Audio Output and Media Playback (`oruto-audio`, `oruto-media`)
+
+`oruto-audio` provides pure-Java, `Linker`-free low-latency audio output contracts (`AudioConfig`, `AudioDeviceInfo`, `AudioBackendProvider`, `AudioOutputSession`), a lock-free ring buffer, WAV decoding, mixing, and a null fallback (`NullAudioBackendProvider`). `oruto-audio-system` supplies optional OS-native FFM output backends (Windows WASAPI, macOS CoreAudio, Linux/FreeBSD PulseAudio/ALSA, and Android AAudio), while `oruto-platform-wasm` registers `WebAudioBackendProvider`.
 
 `MediaPlayer` owns a generation-tagged decoder session. `Video` / `VideoWidget` presents the current frame, `MediaControls` exposes a skinnable, accessible toolbar, and `MediaPlayerView` combines them. Backend selectors and ordered fallback handle unavailable or unsupported sources. `switchBackend` preserves playback intent, position and live controls.
 
 - **Browser**: `web-video` presents an HTML video element through a native view slot. The portable Gallery and Wasm build also support a deterministic synthetic preview.
 - **libmpv**: `oruto-media-mpv` (priority 200) probes a user-supplied or system installation and renders software RGBA frames. Desktop Gallery diagnostics apply a library path only after a successful probe.
-- **System**: `oruto-media-system` (priority 150) uses Windows Media Foundation and D3D11 staging, macOS AVFoundation with IOSurface sharing and lazy pixel readback, or GStreamer playbin and appsink on Linux and FreeBSD. Codec availability depends on the host. Neither desktop provider bundles native binaries.
+- **System**: `oruto-media-system` (priority 150) uses Windows Media Foundation and D3D11 staging, macOS AVFoundation with IOSurface sharing and lazy pixel readback, or GStreamer playbin and appsink on desktop Linux and FreeBSD (excluding Android). Codec availability depends on the host. Neither desktop provider bundles native binaries.
+- **FFmpeg CLI**: `oruto-media-ffmpeg` provides a pure-Java, `Linker`-free `MediaToolProvider` wrapping external `ffmpeg`/`ffprobe` binaries for offline probing and processing pipelines.
 
 ### 7.6 Embedded Terminals (`oruto-terminal`, `oruto-terminal-pty`)
 
@@ -384,7 +395,7 @@ Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared librar
 
 ### 8.2 Guardrails, Packaging, and Runtime Tuning
 
-- **Static guardrails** run in `:oruto-arch-checks` during `./gradlew check --configuration-cache`. The linker-free checks cover 46 published modules, 6 example projects and the gallery Wasm source set. Separate checks cover the `oruto-platform-swing` desktop bridge, 17 native backends and 3 ABI helpers (`oruto-win32-abi`, `oruto-native-abi` and `oruto-macos-objc`). The FFM checks scan all 20 modules in `oruto.ffmModules` for `invokeWithArguments` and uncached downcalls. Other checks validate native backend `reachability-metadata.json` files and classpath resources and require constant `Class` literals for `ServiceLoader` calls with public zero-argument providers.
+- **Static guardrails** run in `:oruto-arch-checks` during `./gradlew check --configuration-cache`. The linker-free checks cover 48 published modules, 7 example projects and the gallery Wasm source set. Separate checks cover the `oruto-platform-swing` desktop bridge, 18 native backends and 3 ABI helpers (`oruto-win32-abi`, `oruto-native-abi` and `oruto-macos-objc`). The FFM checks scan all 21 modules in `oruto.ffmModules` for `invokeWithArguments` and uncached downcalls. Other checks validate native backend `reachability-metadata.json` files and classpath resources and require constant `Class` literals for `ServiceLoader` calls with public zero-argument providers.
 - **Opt-In GraalVM 25 Native Binary**: With `GRAALVM_HOME` set (or via `.github/workflows/native-image.yml` on dispatch / `v*` tags), run:
   ```sh
   ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4
