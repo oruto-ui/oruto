@@ -26,6 +26,7 @@ import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.TriangleMesh;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.tree.ClipNode;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.GroupNode;
@@ -90,8 +91,10 @@ public final class TUISceneRenderer implements DisplayListSink {
     private final Deque<CellClip> clips = new ArrayDeque<>();
     /// Cumulative opacity stack.
     private final Deque<Float> opacities = new ArrayDeque<>();
-    /// Target buffer active during {@link #render(Scene, CellBuffer)}.
+    /// Target buffer active during {@link #render(Scene, EvaluatedPose, CellBuffer)}.
     private @Nullable CellBuffer target;
+    /// Optional composition pose evaluated for the current frame.
+    private @Nullable EvaluatedPose activePose;
 
     /// Creates a scene renderer with an optional font face lookup function.
     public TUISceneRenderer(@Nullable Function<FontResourceId, @Nullable FontFace> fontResolver) {
@@ -105,9 +108,16 @@ public final class TUISceneRenderer implements DisplayListSink {
 
     /// Clears {@code buffer} to the scene background and replays the entire scene graph into it.
     public void render(Scene scene, CellBuffer buffer) {
+        render(scene, null, buffer);
+    }
+
+    /// Clears {@code buffer} to the scene background and replays {@code scene} honoring {@code pose}
+    /// overrides on animated transforms, layer opacities, and clips.
+    public void render(Scene scene, @Nullable EvaluatedPose pose, CellBuffer buffer) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(buffer, "buffer");
         target = buffer;
+        activePose = pose;
         transforms.clear();
         clips.clear();
         opacities.clear();
@@ -120,6 +130,7 @@ public final class TUISceneRenderer implements DisplayListSink {
         try {
             visitNode(scene.root());
         } finally {
+            activePose = null;
             target = null;
         }
     }
@@ -133,7 +144,7 @@ public final class TUISceneRenderer implements DisplayListSink {
                 }
             }
             case TransformNode t -> {
-                pushAffine(t.transform());
+                pushAffine(t.effectiveTransform(activePose));
                 try {
                     visitNode(t.child());
                 } finally {
@@ -141,7 +152,12 @@ public final class TUISceneRenderer implements DisplayListSink {
                 }
             }
             case ClipNode c -> {
-                pushClipShape(c.clip());
+                if (c.compositionSlot() != 0 && activePose != null) {
+                    Rect b = c.effectiveClipBounds(activePose);
+                    pushRectClip(b.x(), b.y(), b.width(), b.height());
+                } else {
+                    pushClipShape(c.clip());
+                }
                 try {
                     visitNode(c.child());
                 } finally {
@@ -149,7 +165,7 @@ public final class TUISceneRenderer implements DisplayListSink {
                 }
             }
             case LayerNode l -> {
-                float nextOpacity = currentOpacity() * l.spec().opacity();
+                float nextOpacity = currentOpacity() * l.effectiveOpacity(activePose);
                 opacities.push(nextOpacity);
                 boolean hasBounds = l.spec().bounds() != null;
                 if (hasBounds) {

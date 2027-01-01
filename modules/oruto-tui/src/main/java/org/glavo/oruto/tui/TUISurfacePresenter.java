@@ -66,7 +66,7 @@ public final class TUISurfacePresenter implements SurfacePresenter {
         } else if (logicalDamage == null) {
             differ.invalidateAll();
         }
-        renderer.render(scene, backBuffer);
+        renderer.render(scene, pose, backBuffer);
         byte[] delta = differ.diff(backBuffer);
         if (delta.length > 0) {
             try {

@@ -437,17 +437,13 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
                 GPUTextureFormat.RGBA8_UNORM, true, pixels, List.of());
     }
 
-    /// Supplies RGBA bytes for both forced software rendering and lazy fallback.
+    /// Supplies RGBA bytes for both forced software rendering and lazy fallback directly into a heap {@link MemorySegment}.
     private MemorySegment rasterizePixels(Scene3D scene, int width, int height) {
-        int[] pixels;
+        var pixels = MemorySegment.ofArray(new byte[Math.multiplyExact(width, Math.multiplyExact(height, 4))]);
         synchronized (softwareLock) {
-            pixels = software.render(scene, width, height);
+            software.render(scene, width, height, pixels);
         }
-        // Convert the private RRGGBBAA snapshot without a native byte-swapping bulk copy.
-        if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-            for (int i = 0; i < pixels.length; i++) pixels[i] = Integer.reverseBytes(pixels[i]);
-        }
-        return MemorySegment.ofArray(pixels);
+        return pixels;
     }
 
     /// Applies the enabled camera operations together for a single touch sample.
