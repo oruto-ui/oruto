@@ -46,7 +46,6 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.input.AccessKeyManager;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitShape;
@@ -65,10 +64,8 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.layout.LayoutParticipant;
-import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
-import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.spec.WidgetDirective;
 import org.glavo.oruto.core.style.PseudoState;
@@ -79,9 +76,6 @@ import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -99,34 +93,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Thin retained node. A mount owns its effects, while extension slots are paid for on demand.
 @NotNullByDefault
 public abstract non-sealed class Widget implements WidgetSource, LayoutParticipant {
-    /// Sparse direct and bubbling callbacks.
-    private static final PropertyKey<EnumMap<FocusEventKind, Consumer<FocusEvent>>> FOCUS_EVENTS = new PropertyKey<>();
-    /// Optional reactive attachment.
-    private static final PropertyKey<FocusHandle> HANDLE = new PropertyKey<>();
-    /// Optional spatial overrides.
-    private static final PropertyKey<FocusNeighbors> NEIGHBORS = new PropertyKey<>();
-    /// Optional delegated {@link FocusEditable} handler for wrapped focusable controls.
-    private static final PropertyKey<FocusEditable> FOCUS_EDITABLE = new PropertyKey<>();
-
-    /// Optional semantic handlers share the sparse event store.
-    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UINavigationEvent>>>> NAVIGATION = new PropertyKey<>();
-    /// Optional raw gamepad button listeners.
-    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<GamepadButtonEvent>>>> GAMEPAD_BUTTON = new PropertyKey<>();
-    /// Optional raw gamepad axis listeners.
-    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<GamepadAxisEvent>>>> GAMEPAD_AXIS = new PropertyKey<>();
-
-    /// Optional policy registration.
-    private static final PropertyKey<HitTestPolicy> POLICY = new PropertyKey<>();
-    /// Optional slop registration.
-    private static final PropertyKey<Boolean> SLOP = new PropertyKey<>();
-    /// Optional non-rectangular hit mask evaluated in local bounds coordinates.
-    private static final PropertyKey<HitShape> HIT_SHAPE = new PropertyKey<>();
-    /// Optional device-agnostic outward logical hit expansion.
-    private static final PropertyKey<Insets> HIT_INSETS = new PropertyKey<>();
-    /// Optional focusable registration.
-    private static final PropertyKey<Boolean> FOCUSABLE = new PropertyKey<>();
-    /// Optional focus scope registration.
-    private static final PropertyKey<FocusScopeConfig> FOCUS_SCOPE = new PropertyKey<>();
     /// Optional tag registration.
     private static final PropertyKey<String> TAG = new PropertyKey<>();
     /// Optional name registration.
@@ -135,26 +101,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<Boolean> SENSITIVE = new PropertyKey<>();
     /// Optional opt-out from inherited redaction reasons.
     private static final PropertyKey<Boolean> UNREDACTED = new PropertyKey<>();
-    /// Optional focus-chain contextual values keyed by identity.
-    private static final PropertyKey<Map<FocusedValueKey<?>, Object>> FOCUSED_VALUES = new PropertyKey<>();
-    /// Optional bubbling bring-into-view handler.
-    private static final PropertyKey<Consumer<BringIntoViewEvent>> BRING_INTO_VIEW = new PropertyKey<>();
-    /// Optional effective-viewport visibility listener.
-    private static final PropertyKey<Consumer<EffectiveViewport>> EFFECTIVE_VIEWPORT_LISTENER = new PropertyKey<>();
-    /// Optional lazily created signal for effective-viewport visibility.
-    private static final PropertyKey<Signal<EffectiveViewport>> EFFECTIVE_VIEWPORT_SIGNAL = new PropertyKey<>();
-    /// Optional keyboard accelerator bindings owned by this widget.
-    private static final PropertyKey<List<AcceleratorBinding>> ACCELERATORS = new PropertyKey<>();
-    /// Optional platform-resolved standard shortcut bindings owned by this widget.
-    private static final PropertyKey<List<StandardShortcutBinding>> STANDARD_SHORTCUTS = new PropertyKey<>();
-    /// Optional normalized access-key mnemonic sequence.
-    private static final PropertyKey<String> ACCESS_KEY = new PropertyKey<>();
-    /// Marks this widget as a nested access-key scope boundary.
-    private static final PropertyKey<Boolean> ACCESS_KEY_SCOPE = new PropertyKey<>();
-    /// Optional custom handler invoked when this widget's access key matches.
-    private static final PropertyKey<Runnable> ON_ACCESS_KEY = new PropertyKey<>();
-    /// Optional shortcut-override negotiation handler consulted before window-scoped accelerators fire.
-    private static final PropertyKey<Consumer<ShortcutOverrideEvent>> SHORTCUT_OVERRIDE = new PropertyKey<>();
     /// Optional pre-mount dynamic property effect binders attached on every mount.
     private static final PropertyKey<List<Consumer<EffectScope>>> MOUNT_EFFECTS = new PropertyKey<>();
     /// Optional foreground activation callbacks invoked for each active scope lifetime.
@@ -180,20 +126,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
             Runnable action,
             @Nullable BooleanSupplier enabled,
             @Nullable String description) {}
-    /// Optional pointer registration.
-    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
-    /// Optional keyboard registration.
-    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<KeyEvent>>>> KEYBOARD = new PropertyKey<>();
     /// Independent of user business keys.
     private static final AtomicLong NEXT = new AtomicLong();
-    /// Optional in-app drag source handler.
-    private static final PropertyKey<DragSourceHandler> DRAG_SOURCE = new PropertyKey<>();
-    /// Optional custom drag activation distance in logical units.
-    private static final PropertyKey<Float> DRAG_THRESHOLD = new PropertyKey<>();
-    /// Non-default drag initiation policy.
-    private static final PropertyKey<DragActivation> DRAG_ACTIVATION = new PropertyKey<>();
-    /// Optional in-app drop target handler.
-    private static final PropertyKey<WidgetDropHandler> DROP_TARGET = new PropertyKey<>();
     /// Sheet installed by the application.
     static final PropertyKey<StyleSheet> SHEET = WidgetStyleSupport.SHEET;
     /// Style state exists only while needed.
@@ -790,40 +724,37 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Selects how this widget participates in geometric hit testing.
     public final Widget hitTestPolicy(HitTestPolicy policy) {
-        return setProperty(POLICY, Objects.requireNonNull(policy));
+        return setProperty(WidgetInputSupport.POLICY, Objects.requireNonNull(policy));
     }
 
     /// Containers are transparent to input until a target registration is present.
     public final HitTestPolicy hitTestPolicy() {
-        @Nullable HitTestPolicy policy = property(POLICY);
-        if (policy != null) return policy;
-        return hasGestureRecognizers() || property(POINTER) != null || property(DRAG_SOURCE) != null
-                || property(DROP_TARGET) != null || isFocusable() ? HitTestPolicy.OPAQUE : HitTestPolicy.PASSTHROUGH;
+        return WidgetInputSupport.hitTestPolicy(this);
     }
 
     /// Enables a minimum 44 dp target for direct touch.
     public final Widget touchSlopEnabled(boolean enabled) {
-        return setProperty(SLOP, enabled ? Boolean.TRUE : null);
+        return setProperty(WidgetInputSupport.SLOP, enabled ? Boolean.TRUE : null);
     }
 
     /// Whether the widget itself accepts expanded touch hits.
     public final boolean touchSlopEnabled() {
-        return Boolean.TRUE.equals(property(SLOP));
+        return Boolean.TRUE.equals(property(WidgetInputSupport.SLOP));
     }
 
     /// Sets an immutable non-rectangular hit mask evaluated in local bounds coordinates.
     public final Widget hitShape(@Nullable HitShape shape) {
-        return setProperty(HIT_SHAPE, shape);
+        return setProperty(WidgetInputSupport.HIT_SHAPE, shape);
     }
 
     /// Returns the optional local {@link HitShape}, or {@code null} for rectangular bounds.
     public final @Nullable HitShape hitShape() {
-        return property(HIT_SHAPE);
+        return property(WidgetInputSupport.HIT_SHAPE);
     }
 
     /// Sets device-agnostic outward logical hit expansion (null or zero clears expansion).
     public final Widget hitInsets(@Nullable Insets expansion) {
-        return setProperty(HIT_INSETS, expansion == null || expansion.isZero() ? null : expansion);
+        return setProperty(WidgetInputSupport.HIT_INSETS, expansion == null || expansion.isZero() ? null : expansion);
     }
 
     /// Sets uniform device-agnostic outward logical hit expansion on all four edges.
@@ -833,7 +764,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Returns the optional outward logical {@link Insets}, or {@code null}.
     public final @Nullable Insets hitInsets() {
-        return property(HIT_INSETS);
+        return property(WidgetInputSupport.HIT_INSETS);
     }
 
     /// Enables or disables interaction for this subtree.
@@ -848,22 +779,22 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Enables whole-widget focus independently of focusable subparts.
     public final Widget focusable(boolean enabled) {
-        return setProperty(FOCUSABLE, enabled ? Boolean.TRUE : null);
+        return setProperty(WidgetFocusSupport.FOCUSABLE, enabled ? Boolean.TRUE : null);
     }
 
     /// Whether this widget itself can receive focus.
     public final boolean isFocusable() {
-        return Boolean.TRUE.equals(property(FOCUSABLE));
+        return Boolean.TRUE.equals(property(WidgetFocusSupport.FOCUSABLE));
     }
 
     /// Configures sequential traversal and optional focus containment.
     public final Widget focusScope(FocusScopeConfig config) {
-        return setProperty(FOCUS_SCOPE, Objects.requireNonNull(config));
+        return setProperty(WidgetFocusSupport.FOCUS_SCOPE, Objects.requireNonNull(config));
     }
 
     /// Local navigation policy.
     public final FocusScopeConfig focusScope() {
-        return Objects.requireNonNullElse(property(FOCUS_SCOPE), FocusScopeConfig.DEFAULT);
+        return Objects.requireNonNullElse(property(WidgetFocusSupport.FOCUS_SCOPE), FocusScopeConfig.DEFAULT);
     }
 
     /// Assigns or clears the declarative device-navigation group on this widget's {@link FocusScopeConfig}.
@@ -924,46 +855,22 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Attaches or removes a typed contextual value surfaced along the active focus chain.
     public final <T> Widget focusedValue(FocusedValueKey<T> key, @Nullable T value) {
-        checkMutation();
-        Objects.requireNonNull(key, "key");
-        @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
-        if (value == null) {
-            if (map == null || !map.containsKey(key)) return this;
-            map.remove(key);
-            if (map.isEmpty()) store(FOCUSED_VALUES, null);
-        } else {
-            if (map == null) {
-                map = new IdentityHashMap<>();
-                store(FOCUSED_VALUES, map);
-            }
-            if (Objects.equals(map.get(key), value)) return this;
-            map.put(key, value);
-        }
-        if (isMounted() && runtime().focusManager().isAncestorOrSelfFocused(this)) {
-            runtime().focusManager().refreshFocusedValues();
-        }
-        return this;
+        return WidgetFocusSupport.focusedValue(this, key, value);
     }
 
     /// Reads a focused value attached directly to this widget without walking ancestors.
-    @SuppressWarnings("unchecked")
     public final <T> @Nullable T localFocusedValue(FocusedValueKey<T> key) {
-        Objects.requireNonNull(key, "key");
-        @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
-        return map == null ? null : (T) map.get(key);
+        return WidgetFocusSupport.localFocusedValue(this, key);
     }
 
     /// Returns a read-only view of this widget's local focused-value bindings.
     public final @UnmodifiableView Map<FocusedValueKey<?>, Object> localFocusedValuesMap() {
-        @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
-        return map == null ? Map.of() : Collections.unmodifiableMap(map);
+        return WidgetFocusSupport.localFocusedValuesMap(this);
     }
 
     /// Installs or clears a handler invoked during bubbling {@link #bringIntoView} traversal.
     public final Widget onBringIntoView(@Nullable Consumer<BringIntoViewEvent> handler) {
-        checkMutation();
-        store(BRING_INTO_VIEW, handler);
-        return this;
+        return WidgetBringIntoViewSupport.onBringIntoView(this, handler);
     }
 
     /// Bubbles a minimal animated reveal request from this widget up the tree.
@@ -975,95 +882,32 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// If layout geometry is not yet available, defers once until after the next commit.
     public final void bringIntoView(BringIntoViewOptions options) {
         Objects.requireNonNull(options, "options");
-        dispatchBringIntoView(options, true);
-    }
-
-    /// Executes synchronous bubbling reveal traversal with optional one-shot deferral.
-    private void dispatchBringIntoView(BringIntoViewOptions options, boolean allowDefer) {
-        if (!isMounted()) throw new IllegalStateException("Detached widget");
-        host().checkThread();
-        @Nullable LayoutGeometry geo = layoutGeometry();
-        if (geo == null) {
-            // Allow hidden containers (e.g., collapsed Activity-backed Disclosure) to expand before layout.
-            for (@Nullable Widget ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
-                @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
-                if (handler != null) {
-                    Rect fallback = options.targetRect() != null ? options.targetRect() : new Rect(0f, 0f, 0f, 0f);
-                    var event = new BringIntoViewEvent(this, fallback, options);
-                    handler.accept(event);
-                    if (event.isHandled()) return;
-                }
-            }
-            if (allowDefer) {
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    if (guard.isAlive()) dispatchBringIntoView(options, false);
-                });
-            }
-            return;
-        }
-        Rect initial = options.targetRect() != null
-                ? options.targetRect()
-                : new Rect(0f, 0f, geo.logicalBounds().width(), geo.logicalBounds().height());
-        var event = new BringIntoViewEvent(this, initial, options);
-        Widget child = this;
-        for (@Nullable Widget ancestor = child.parent; ancestor != null; child = ancestor, ancestor = ancestor.parent) {
-            Rect rect = event.targetRect();
-            if (child.layoutGeometry() != null) {
-                Rect cb = PaintOrder.bounds(child);
-                rect = new Rect(rect.x() + cb.x(), rect.y() + cb.y(), rect.width(), rect.height());
-            }
-            if (ancestor instanceof ScrollableViewport vp) {
-                rect = new Rect(
-                        rect.x() - (float) vp.scrollTranslationX(),
-                        rect.y() - (float) vp.scrollTranslationY(),
-                        rect.width(), rect.height());
-            }
-            event.setTargetRect(rect);
-            @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
-            if (handler != null) {
-                handler.accept(event);
-                if (event.isHandled()) return;
-            }
-            if (ancestor instanceof BringIntoViewParticipant participant) {
-                participant.handleBringIntoView(event);
-                if (event.isHandled()) return;
-            }
-        }
+        WidgetBringIntoViewSupport.dispatchBringIntoView(this, options, true);
     }
 
     /// Registers or clears an opt-in callback notified after commit when clipped visibility changes.
     public final Widget onEffectiveViewportChanged(@Nullable Consumer<EffectiveViewport> listener) {
-        checkMutation();
-        store(EFFECTIVE_VIEWPORT_LISTENER, listener);
-        if (isMounted()) runtime().syncEffectiveViewportObserver(this);
-        return this;
+        return WidgetBringIntoViewSupport.onEffectiveViewportChanged(this, listener);
     }
 
     /// Returns a lazily created reactive signal tracking this widget's effective viewport.
     public final ReadableSignal<EffectiveViewport> effectiveViewportSignal() {
-        @Nullable Signal<EffectiveViewport> signal = property(EFFECTIVE_VIEWPORT_SIGNAL);
-        if (signal == null) {
-            signal = Signal.of(EffectiveViewport.EMPTY);
-            store(EFFECTIVE_VIEWPORT_SIGNAL, signal);
-            if (isMounted()) runtime().syncEffectiveViewportObserver(this);
-        }
-        return signal;
+        return WidgetBringIntoViewSupport.effectiveViewportSignal(this);
     }
 
     /// Reports whether this widget has an active effective-viewport listener or signal.
     public final boolean hasEffectiveViewportObserver() {
-        return property(EFFECTIVE_VIEWPORT_LISTENER) != null || property(EFFECTIVE_VIEWPORT_SIGNAL) != null;
+        return effectiveViewportListener() != null || localEffectiveViewportSignal() != null;
     }
 
     /// Returns the attached effective-viewport listener, if any.
     public final @Nullable Consumer<EffectiveViewport> effectiveViewportListener() {
-        return property(EFFECTIVE_VIEWPORT_LISTENER);
+        return property(WidgetBringIntoViewSupport.EFFECTIVE_VIEWPORT_LISTENER);
     }
 
     /// Returns the lazily created effective-viewport signal, if any.
     public final @Nullable Signal<EffectiveViewport> localEffectiveViewportSignal() {
-        return property(EFFECTIVE_VIEWPORT_SIGNAL);
+        return property(WidgetBringIntoViewSupport.EFFECTIVE_VIEWPORT_SIGNAL);
     }
 
     /// Attaches a single-source {@link KeyboardAccelerator} binding to this widget.
@@ -1079,18 +923,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Attaches a single-source {@link KeyboardAccelerator} binding with an optional enabled predicate and label.
     public final Widget accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
                                     Runnable action, @Nullable String description) {
-        checkMutation();
-        Objects.requireNonNull(accelerator, "accelerator");
-        Objects.requireNonNull(action, "action");
-        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        if (list == null) {
-            list = new ArrayList<>(2);
-            store(ACCELERATORS, list);
-        }
-        list.add(new AcceleratorBinding(accelerator, action, enabled, description));
-        if (isMounted()) runtime().syncAcceleratorOwner(this);
-        markDirty(DirtyDomain.SEMANTICS);
-        return this;
+        return WidgetShortcutSupport.accelerator(this, accelerator, enabled, action, description);
     }
 
     /// Attaches a platform-aware {@link StandardShortcut} resolved dynamically from {@link Environment#SHORTCUT_PLATFORM}.
@@ -1106,219 +939,103 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Attaches a conditionally enabled platform-aware {@link StandardShortcut} with an optional prefix-hint label.
     public final Widget standardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled,
                                          Runnable action, @Nullable String description) {
-        checkMutation();
-        Objects.requireNonNull(shortcut, "shortcut");
-        Objects.requireNonNull(action, "action");
-        @Nullable List<StandardShortcutBinding> list = property(STANDARD_SHORTCUTS);
-        if (list == null) {
-            list = new ArrayList<>(2);
-            store(STANDARD_SHORTCUTS, list);
-        }
-        list.add(new StandardShortcutBinding(shortcut, action, enabled, description));
-        if (isMounted()) runtime().syncAcceleratorOwner(this);
-        markDirty(DirtyDomain.SEMANTICS);
-        return this;
+        return WidgetShortcutSupport.standardShortcut(this, shortcut, enabled, action, description);
     }
 
     /// Returns all {@link KeyboardAccelerator} declarations attached to this widget, resolving standard shortcuts
     /// against {@link Environment#SHORTCUT_PLATFORM}.
     public final @Unmodifiable List<KeyboardAccelerator> accelerators() {
-        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
-        if ((list == null || list.isEmpty()) && (std == null || std.isEmpty())) return List.of();
-        var result = new ArrayList<KeyboardAccelerator>((list == null ? 0 : list.size()) + (std == null ? 0 : std.size()));
-        if (list != null) {
-            for (var binding : list) result.add(binding.accelerator());
-        }
-        if (std != null && !std.isEmpty()) {
-            var platform = environment().get(Environment.SHORTCUT_PLATFORM);
-            for (var binding : std) result.addAll(binding.shortcut().resolve(platform));
-        }
-        return List.copyOf(result);
+        return WidgetShortcutSupport.accelerators(this);
     }
 
     /// Returns all active accelerator bindings including platform-resolved {@link StandardShortcut} entries.
     public final @Unmodifiable List<AcceleratorBinding> acceleratorBindings() {
-        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
-        if (std == null || std.isEmpty()) return list == null ? List.of() : List.copyOf(list);
-        var platform = environment().get(Environment.SHORTCUT_PLATFORM);
-        var combined = new ArrayList<AcceleratorBinding>((list == null ? 0 : list.size()) + std.size() * 2);
-        if (list != null) combined.addAll(list);
-        for (var binding : std) {
-            for (var acc : binding.shortcut().resolve(platform)) {
-                combined.add(new AcceleratorBinding(acc, binding.action(), binding.enabled(), binding.description()));
-            }
-        }
-        return List.copyOf(combined);
+        return WidgetShortcutSupport.acceleratorBindings(this);
     }
 
     /// Reports whether this widget owns any explicit or standard keyboard accelerator bindings.
     public final boolean hasAccelerators() {
-        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        if (list != null && !list.isEmpty()) return true;
-        @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
-        return std != null && !std.isEmpty();
+        return WidgetShortcutSupport.hasAccelerators(this);
     }
 
     /// Assigns or clears a `1..3` character ASCII access-key mnemonic for KeyTip discovery.
     public final Widget accessKey(@Nullable String sequence) {
-        checkMutation();
-        @Nullable String normalized = sequence == null ? null : AccessKeyManager.normalizeSequence(sequence);
-        store(ACCESS_KEY, normalized);
-        if (isMounted()) runtime().accessKeyManager().syncWidget(this);
-        return this;
+        return WidgetShortcutSupport.accessKey(this, sequence);
     }
 
     /// Returns the normalized access-key mnemonic, if any.
     public final @Nullable String accessKey() {
-        return property(ACCESS_KEY);
+        return property(WidgetShortcutSupport.ACCESS_KEY);
     }
 
     /// Marks or unmarks this widget as a nested access-key scope boundary.
     public final Widget accessKeyScope(boolean isScope) {
-        checkMutation();
-        store(ACCESS_KEY_SCOPE, isScope ? Boolean.TRUE : null);
-        return this;
+        return WidgetShortcutSupport.accessKeyScope(this, isScope);
     }
 
     /// Reports whether this widget defines a nested access-key scope.
     public final boolean isAccessKeyScope() {
-        return Boolean.TRUE.equals(property(ACCESS_KEY_SCOPE));
+        return Boolean.TRUE.equals(property(WidgetShortcutSupport.ACCESS_KEY_SCOPE));
     }
 
     /// Registers a handler allowing this widget to preempt window-scoped accelerators when it or a descendant has focus.
     public final Widget onShortcutOverride(@Nullable Consumer<ShortcutOverrideEvent> handler) {
-        checkMutation();
-        store(SHORTCUT_OVERRIDE, handler);
-        return this;
+        return WidgetShortcutSupport.onShortcutOverride(this, handler);
     }
 
     /// Returns this widget's shortcut-override handler, if registered.
     public final @Nullable Consumer<ShortcutOverrideEvent> shortcutOverrideHandler() {
-        return property(SHORTCUT_OVERRIDE);
+        return property(WidgetShortcutSupport.SHORTCUT_OVERRIDE);
     }
 
     /// Installs or clears the callback invoked when this widget's access key is triggered.
     public final Widget onAccessKeyInvoked(@Nullable Runnable handler) {
-        checkMutation();
-        store(ON_ACCESS_KEY, handler);
-        return this;
+        return WidgetShortcutSupport.onAccessKeyInvoked(this, handler);
     }
 
     /// Activates this widget via its access-key handler, falling back to keyboard focus when focusable.
     public void invokeAccessKey() {
-        @Nullable Runnable handler = property(ON_ACCESS_KEY);
-        if (handler != null) {
-            handler.run();
-        } else if (isMounted() && isFocusable()) {
-            runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.KEYBOARD);
-        }
+        WidgetShortcutSupport.invokeAccessKey(this);
     }
-
-    /// Appends a listener to a sparse per-phase chain.
-    private <E> Widget listen(PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<E>>>> key,
-                              EventPhase phase, Consumer<RoutedEventContext<E>> listener) {
-        checkMutation();
-        Objects.requireNonNull(phase);
-        Objects.requireNonNull(listener);
-        @Nullable EnumMap<EventPhase, Consumer<RoutedEventContext<E>>> handlers = property(key);
-        if (handlers == null) {
-            handlers = new EnumMap<>(EventPhase.class);
-            store(key, handlers);
-        }
-        handlers.merge(phase, listener, Consumer::andThen);
-        markDirty(DirtyDomain.SEMANTICS);
-        return this;
-    }
-
-    /// Registrations in tie-breaking order, absent on widgets without gestures.
-    private static final PropertyKey<ArrayList<GestureRecognizer>> RECOGNIZERS = new PropertyKey<>();
 
     /// Adds a recognizer by identity for subsequent presses.
     public final Widget addGestureRecognizer(GestureRecognizer recognizer) {
-        checkMutation();
-        Objects.requireNonNull(recognizer);
-        @Nullable var recognizers = property(RECOGNIZERS);
-        if (recognizers == null) {
-            recognizers = new ArrayList<>();
-            store(RECOGNIZERS, recognizers);
-            invalidateGestureTarget();
-        }
-        for (var existing : recognizers) if (existing == recognizer) return this;
-        recognizers.add(recognizer);
-        return this;
+        return WidgetInputSupport.addGestureRecognizer(this, recognizer);
     }
 
     /// Removes a registration by identity without cancelling already enrolled entries.
     public final Widget removeGestureRecognizer(GestureRecognizer recognizer) {
-        checkMutation();
-        Objects.requireNonNull(recognizer);
-        @Nullable var recognizers = property(RECOGNIZERS);
-        if (recognizers == null) return this;
-        for (int i = 0; i < recognizers.size(); i++) {
-            if (recognizers.get(i) != recognizer) continue;
-            recognizers.remove(i);
-            if (recognizers.isEmpty()) {
-                store(RECOGNIZERS, null);
-                invalidateGestureTarget();
-            }
-            break;
-        }
-        return this;
-    }
-
-    /// Refreshes the implicit hit policy after the first addition or last removal.
-    private void invalidateGestureTarget() {
-        if (isMounted()) {
-            host().markHitGeometryDirty();
-            markDirty(DirtyDomain.SEMANTICS);
-        }
+        return WidgetInputSupport.removeGestureRecognizer(this, recognizer);
     }
 
     /// Snapshot of recognizers in registration order.
     public final @Unmodifiable List<GestureRecognizer> gestureRecognizers() {
-        @Nullable var recognizers = property(RECOGNIZERS);
-        return recognizers == null ? List.of() : List.copyOf(recognizers);
+        return WidgetInputSupport.gestureRecognizers(this);
     }
 
     /// Whether this widget has any recognizers for future presses.
     public final boolean hasGestureRecognizers() {
-        return property(RECOGNIZERS) != null;
+        return property(WidgetInputSupport.RECOGNIZERS) != null;
     }
 
     /// Receives borrowed pointer cursors in registration order.
     public final Widget onPointer(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
-        boolean first = property(POINTER) == null;
-        listen(POINTER, phase, listener);
-        if (first && isMounted()) host().markHitGeometryDirty();
-        return this;
+        return WidgetInputSupport.onPointer(this, phase, listener);
     }
 
     /// Receives borrowed key cursors in registration order.
     public final Widget onKey(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
-        return listen(KEYBOARD, phase, listener);
-    }
-
-    /// Dispatches the current phase without creating iterators.
-    private <E> void deliver(PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<E>>>> key,
-                             RoutedEventContext<E> context) {
-        if (context.currentTarget() != this) throw new IllegalArgumentException("Incorrect route target");
-        @Nullable EnumMap<EventPhase, Consumer<RoutedEventContext<E>>> handlers = property(key);
-        if (handlers != null) {
-            @Nullable Consumer<RoutedEventContext<E>> handler = handlers.get(context.phase());
-            if (handler != null) handler.accept(context);
-        }
+        return WidgetInputSupport.listen(this, WidgetInputSupport.KEYBOARD, phase, listener);
     }
 
     /// Delivers a live pointer cursor at this node.
     public final void deliverPointer(RoutedEventContext<PointerEvent> context) {
-        deliver(POINTER, context);
+        WidgetInputSupport.deliver(this, WidgetInputSupport.POINTER, context);
     }
 
     /// Delivers a live key cursor at this node.
     public final void deliverKey(RoutedEventContext<KeyEvent> context) {
-        deliver(KEYBOARD, context);
+        WidgetInputSupport.deliver(this, WidgetInputSupport.KEYBOARD, context);
     }
 
     /// Focus restoration is private to the host's retirement path.
@@ -1336,11 +1053,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Clears states belonging only to the retired generation.
     final void resetInteraction() {
-        var handle = focusHandle();
-        if (handle != null) {
-            store(HANDLE, null);
-            handle.bind(null);
-        }
+        WidgetFocusSupport.releaseHandle(this);
         clearTransientInteraction();
     }
 
@@ -1819,12 +1532,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Installs a semantic handler for one routing phase.
     public final Widget onNavigation(EventPhase phase, Consumer<RoutedEventContext<UINavigationEvent>> listener) {
-        return listen(NAVIGATION, phase, listener);
+        return WidgetInputSupport.listen(this, WidgetInputSupport.NAVIGATION, phase, listener);
     }
 
     /// Delivers the current navigation phase.
     public final void deliverNavigation(RoutedEventContext<UINavigationEvent> context) {
-        deliver(NAVIGATION, context);
+        WidgetInputSupport.deliver(this, WidgetInputSupport.NAVIGATION, context);
     }
 
     /// Listens for raw gamepad button events at target or during bubbling.
@@ -1835,12 +1548,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Installs a raw gamepad button handler for one routing phase.
     public final Widget onGamepadButton(EventPhase phase, Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
-        return listen(GAMEPAD_BUTTON, phase, listener);
+        return WidgetInputSupport.listen(this, WidgetInputSupport.GAMEPAD_BUTTON, phase, listener);
     }
 
     /// Delivers the current raw gamepad button phase.
     public final void deliverGamepadButton(RoutedEventContext<GamepadButtonEvent> context) {
-        deliver(GAMEPAD_BUTTON, context);
+        WidgetInputSupport.deliver(this, WidgetInputSupport.GAMEPAD_BUTTON, context);
     }
 
     /// Listens for raw gamepad axis events at target or during bubbling.
@@ -1851,87 +1564,65 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Installs a raw gamepad axis handler for one routing phase.
     public final Widget onGamepadAxis(EventPhase phase, Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
-        return listen(GAMEPAD_AXIS, phase, listener);
+        return WidgetInputSupport.listen(this, WidgetInputSupport.GAMEPAD_AXIS, phase, listener);
     }
 
     /// Delivers the current raw gamepad axis phase.
     public final void deliverGamepadAxis(RoutedEventContext<GamepadAxisEvent> context) {
-        deliver(GAMEPAD_AXIS, context);
+        WidgetInputSupport.deliver(this, WidgetInputSupport.GAMEPAD_AXIS, context);
     }
 
     /// Focus service of this mount.
     public final FocusManager focusManager() { return runtime().focusManager(); }
 
     /// Replaces explicit spatial links.
-    public final Widget focusNeighbors(FocusNeighbors neighbors) { return setProperty(NEIGHBORS, neighbors); }
+    public final Widget focusNeighbors(FocusNeighbors neighbors) { return setProperty(WidgetFocusSupport.NEIGHBORS, neighbors); }
 
     /// Returns explicit spatial links when present.
-    public final @Nullable FocusNeighbors focusNeighbors() { return property(NEIGHBORS); }
+    public final @Nullable FocusNeighbors focusNeighbors() { return property(WidgetFocusSupport.NEIGHBORS); }
 
     /// Returns this widget's focus attachment.
-    public final @Nullable FocusHandle focusHandle() { return property(HANDLE); }
+    public final @Nullable FocusHandle focusHandle() { return property(WidgetFocusSupport.HANDLE); }
 
     /// Attaches a {@link FocusEditable} delegate for composite controls wrapping a final focusable child.
     public final Widget focusEditable(@Nullable FocusEditable editable) {
-        return setProperty(FOCUS_EDITABLE, editable);
+        return setProperty(WidgetFocusSupport.FOCUS_EDITABLE, editable);
     }
 
     /// Resolves this widget's direct or delegated {@link FocusEditable}, or {@code null}.
     public final @Nullable FocusEditable resolvedFocusEditable() {
         if (this instanceof FocusEditable editable) return editable;
-        return property(FOCUS_EDITABLE);
+        return property(WidgetFocusSupport.FOCUS_EDITABLE);
     }
 
     /// Transfers exclusive ownership of the handle.
     public final Widget focusHandle(@Nullable FocusHandle handle) {
-        checkMutation();
-        var old = focusHandle();
-        if (old == handle) return this;
-        if (handle != null && handle.owner() != null) handle.owner().focusHandle(null);
-        store(HANDLE, handle);
-        if (old != null) old.bind(null);
-        if (handle != null) handle.bind(this);
-        return this;
-    }
-
-    /// Appends a callback in registration order.
-    private Widget listenFocus(FocusEventKind kind, Consumer<FocusEvent> listener) {
-        checkMutation();
-        var events = property(FOCUS_EVENTS);
-        if (events == null) {
-            events = new EnumMap<>(FocusEventKind.class);
-            store(FOCUS_EVENTS, events);
-        }
-        events.merge(kind, listener, Consumer::andThen);
-        return this;
+        return WidgetFocusSupport.focusHandle(this, handle);
     }
 
     /// Delivers one direct or bubbling notification.
     public final void deliverFocus(FocusEvent event) {
-        var events = property(FOCUS_EVENTS);
-        if (events == null) return;
-        var callback = events.get(event.kind());
-        if (callback != null) callback.accept(event);
+        WidgetFocusSupport.deliverFocus(this, event);
     }
 
     /// Observes FOCUS events.
     public final Widget onFocus(Consumer<FocusEvent> listener) {
-        return listenFocus(FocusEventKind.FOCUS, listener);
+        return WidgetFocusSupport.listenFocus(this, FocusEventKind.FOCUS, listener);
     }
 
     /// Observes BLUR events.
     public final Widget onBlur(Consumer<FocusEvent> listener) {
-        return listenFocus(FocusEventKind.BLUR, listener);
+        return WidgetFocusSupport.listenFocus(this, FocusEventKind.BLUR, listener);
     }
 
     /// Observes FOCUS_IN events.
     public final Widget onFocusIn(Consumer<FocusEvent> listener) {
-        return listenFocus(FocusEventKind.FOCUS_IN, listener);
+        return WidgetFocusSupport.listenFocus(this, FocusEventKind.FOCUS_IN, listener);
     }
 
     /// Observes FOCUS_OUT events.
     public final Widget onFocusOut(Consumer<FocusEvent> listener) {
-        return listenFocus(FocusEventKind.FOCUS_OUT, listener);
+        return WidgetFocusSupport.listenFocus(this, FocusEventKind.FOCUS_OUT, listener);
     }
 
     /// Installs or clears an in-app drag source handler using default pointer thresholds.
@@ -1952,41 +1643,32 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Sets the activation distance or long-press tolerance. Negative values use pointer defaults.
     public final Widget dragSource(@Nullable DragSourceHandler handler, float thresholdDp, DragActivation activation) {
-        checkMutation();
-        Objects.requireNonNull(activation);
-        if (handler != null && Float.isNaN(thresholdDp)) {
-            throw new IllegalArgumentException("Drag threshold must not be NaN");
-        }
-        setProperty(DRAG_SOURCE, handler);
-        store(DRAG_ACTIVATION, handler == null || activation == DragActivation.DRAG ? null : activation);
-        store(DRAG_THRESHOLD, handler == null || thresholdDp < 0f ? null : thresholdDp);
-        return this;
+        return WidgetDragDropSupport.dragSource(this, handler, thresholdDp, activation);
     }
 
     /// Drag initiation policy, defaulting to movement.
     public final DragActivation dragActivation() {
-        return Objects.requireNonNullElse(property(DRAG_ACTIVATION), DragActivation.DRAG);
+        return WidgetDragDropSupport.dragActivation(this);
     }
 
     /// Returns the attached drag source handler, or {@code null} if absent.
     public final @Nullable DragSourceHandler dragSource() {
-        return property(DRAG_SOURCE);
+        return property(WidgetDragDropSupport.DRAG_SOURCE);
     }
 
     /// Returns the explicit drag activation threshold in dp, or {@code -1f} when using defaults.
     public final float dragThresholdDp() {
-        @Nullable Float value = property(DRAG_THRESHOLD);
-        return value == null ? -1f : value;
+        return WidgetDragDropSupport.dragThresholdDp(this);
     }
 
     /// Installs or clears an in-app drop target handler.
     public final Widget dropTarget(@Nullable WidgetDropHandler handler) {
-        return setProperty(DROP_TARGET, handler);
+        return setProperty(WidgetDragDropSupport.DROP_TARGET, handler);
     }
 
     /// Returns the attached drop target handler, or {@code null} if absent.
     public final @Nullable WidgetDropHandler dropTarget() {
-        return property(DROP_TARGET);
+        return property(WidgetDragDropSupport.DROP_TARGET);
     }
 
     /// Allows inline targets to refine the default cursor.
