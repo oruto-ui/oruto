@@ -21,16 +21,25 @@ import org.jetbrains.annotations.Unmodifiable;
 final class MockLauncherFileSystem implements FileSystemSource {
     /// Virtual root with an absolute drive on platforms that need one.
     private static final Path ROOT = Path.of("/").toAbsolutePath().normalize();
+    /// Limits executable selection to the JDK tree.
+    private final boolean runtimesOnly;
     /// Negative sizes indicate directories.
     private final Map<Path, Long> entries = new LinkedHashMap<>();
 
     /// Seeds the installation and download trees.
     MockLauncherFileSystem() {
+        this(false);
+    }
+
+    /// A picker for extensionless Java executables exposes no unrelated files.
+    MockLauncherFileSystem(boolean runtimesOnly) {
+        this.runtimesOnly = runtimesOnly;
         entries.put(ROOT, -1L);
         for (var runtime : LauncherStore.RUNTIMES) {
             put(runtime.path(), 65_536);
             put(runtime.path() + "w", 65_536);
         }
+        if (runtimesOnly) return;
         for (int i = 1; i <= 4; i++) {
             put("/Users/player/games/instances/" + i + "/saves/level.dat", 8192);
         }
@@ -64,7 +73,9 @@ final class MockLauncherFileSystem implements FileSystemSource {
     /// Quick access to virtual locations.
     @Override
     public @Unmodifiable List<FilePlace> places() {
-        return List.of(new FilePlace("jdks", "JDK", defaultDirectory(), FilePlaceKind.BOOKMARK),
+        var jdks = new FilePlace("jdks", "JDK", defaultDirectory(), FilePlaceKind.BOOKMARK);
+        if (runtimesOnly) return List.of(jdks);
+        return List.of(jdks,
                 new FilePlace("instances", "instances", key("/Users/player/games/instances"), FilePlaceKind.BOOKMARK),
                 new FilePlace("downloads", "Downloads", key("/Users/player/Downloads"), FilePlaceKind.DOWNLOADS));
     }
@@ -90,6 +101,15 @@ final class MockLauncherFileSystem implements FileSystemSource {
                     FileEntry.extractExtension(name, dir)));
         }
         return List.copyOf(result);
+    }
+
+    /// Checks typed configuration overrides without accepting unknown paths.
+    boolean validPath(String value, boolean directory) {
+        if (value.isBlank()) return true;
+        @Nullable Path path = resolveInput(ROOT, value);
+        if (path == null || !exists(path)) return false;
+        return directory ? isDirectory(path) : LauncherStore.RUNTIMES.stream()
+                .anyMatch(runtime -> runtime.path().equals(display(path)) || (runtime.path() + "w").equals(display(path)));
     }
 
     /// Virtual payload size in bytes.
@@ -122,7 +142,7 @@ final class MockLauncherFileSystem implements FileSystemSource {
     /// Stops at the virtual root.
     @Override
     public @Nullable Path parentOf(Path path) {
-        return path.equals(ROOT) ? null : path.getParent();
+        return path.equals(runtimesOnly ? defaultDirectory() : ROOT) ? null : path.getParent();
     }
 
     /// Resolves typed absolute or relative names without querying the host.
@@ -139,6 +159,6 @@ final class MockLauncherFileSystem implements FileSystemSource {
     /// Only the drive containing the virtual root is addressable.
     @Override
     public boolean isWithinRoot(Path path) {
-        return path.normalize().startsWith(ROOT);
+        return path.normalize().startsWith(runtimesOnly ? defaultDirectory() : ROOT);
     }
 }

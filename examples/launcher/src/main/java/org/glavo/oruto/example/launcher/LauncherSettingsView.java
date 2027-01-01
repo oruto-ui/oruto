@@ -73,11 +73,8 @@ record LauncherSettingsView(LauncherUI ui) {
 
     /// Only the virtual runtime binaries are accepted.
     void browseJava() {
-        ui.browse(ui.m().runtime(), "/opt/jdks", FileDialogMode.OPEN_FILE, path -> {
-            if (LauncherStore.RUNTIMES.stream().anyMatch(r -> r.path().equals(path) || (r.path() + "w").equals(path))) {
-                ui.store.updateSettings(d -> d.selectedJavaPath = path);
-            }
-        });
+        ui.browse(new MockLauncherFileSystem(true), ui.m().runtime(), "/opt/jdks", FileDialogMode.OPEN_FILE,
+                path -> ui.store.updateSettings(d -> d.selectedJavaPath = path));
     }
 
     /// Theme, palette, scenic swatches and motion.

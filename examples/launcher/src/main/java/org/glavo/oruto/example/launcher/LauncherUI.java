@@ -206,13 +206,19 @@ final class LauncherUI {
 
     /// Opens the virtual disk with optional extension filters.
     void browse(String title, String directory, FileDialogMode mode, Consumer<String> accept, String... extensions) {
+        browse(store.disk, title, directory, mode, accept, extensions);
+    }
+
+    /// Restricts browsing to the given virtual tree.
+    void browse(MockLauncherFileSystem source, String title, String directory, FileDialogMode mode,
+                Consumer<String> accept, String... extensions) {
         var options = FileChooserOptions.builder(mode).title(title).initialDirectory(MockLauncherFileSystem.key(directory))
-                .allowAllFilesFilter(extensions.length == 0)
+                .allowCreateDirectory(mode == FileDialogMode.SELECT_DIRECTORY).allowAllFilesFilter(extensions.length == 0)
                 .filters(extensions.length == 0 ? List.of() : List.of(new FileFilter(title, List.of(extensions)))).build();
         var chooser = FileChooser.of(options, paths -> {
             close();
             accept.accept(MockLauncherFileSystem.display(paths.getFirst()));
-        }, this::close).fileSystem(store.disk);
+        }, this::close).fileSystem(source);
         var dispatchers = new TaskDispatchers(store.context.jobs(), store.context.host().eventLoop()::post,
                 ProgressDeliveryPolicy.FRAME_PACED);
         show(title, EnvironmentScope.with(TaskDispatchers.KEY, dispatchers, Box.of(chooser).height(520)));

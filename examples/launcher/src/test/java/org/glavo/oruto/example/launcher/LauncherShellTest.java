@@ -112,6 +112,12 @@ final class LauncherShellTest {
             var path = MockLauncherFileSystem.key(LauncherStore.RUNTIMES.get(1).path());
             assertTrue(s.disk.exists(path));
             assertFalse(s.disk.isDirectory(path));
+            assertFalse(s.disk.validPath("bad|path", true));
+            assertFalse(s.disk.validPath("/Users/player/Downloads/Lanterns.jar", false));
+            assertTrue(s.disk.validPath("/opt/jdks/graalvm-25/bin/javaw", false));
+            var runtimes = new MockLauncherFileSystem(true);
+            assertFalse(runtimes.isWithinRoot(MockLauncherFileSystem.key("/Users/player")));
+            assertNull(runtimes.parentOf(runtimes.defaultDirectory()));
             new LauncherSettingsView(shell.ui).browseJava();
             session.commit();
             var nodes = new java.util.ArrayDeque<org.glavo.oruto.core.component.Widget>();

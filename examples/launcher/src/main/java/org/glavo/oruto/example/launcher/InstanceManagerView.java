@@ -87,15 +87,18 @@ final class InstanceManagerView {
         var width = Signal.of((double) c.windowWidth());
         var height = Signal.of((double) c.windowHeight());
         var full = Signal.of(c.fullscreen());
+        var invalidJava = Signal.computedBoolean(() -> !s.disk.validPath(javaPath.get(), false));
+        var invalidDir = Signal.computedBoolean(() -> !s.disk.validPath(dir.get(), true));
         return column(ui.note(m.inherit()), NumberField.controlled(memory, memory::set).range(0, 16384).step(512).suffix(" MB"),
-                TextField.controlled(javaPath, javaPath::set).placeholder(m.runtime()),
-                TextField.controlled(dir, dir::set).placeholder(m.directory()),
+                TextField.controlled(javaPath, javaPath::set).placeholder(m.runtime()).invalid(invalidJava),
+                TextField.controlled(dir, dir::set).placeholder(m.directory()).invalid(invalidDir),
                 TextField.controlled(args, args::set).placeholder(m.arguments()),
                 row(Flex.grow(1, NumberField.controlled(width, width::set).range(320, 7680)), ui.note("×"),
                         Flex.grow(1, NumberField.controlled(height, height::set).range(240, 4320))),
                 check(m.fullscreen(), full::get, full::set), primary(m.save(), () ->
                         s.library.update(s.instance(), s.instance().modCount(), new InstanceConfig(
                                 memory.peek().intValue(), javaPath.peek(), dir.peek(), args.peek(),
-                                width.peek().intValue(), height.peek().intValue(), full.peek()))));
+                                width.peek().intValue(), height.peek().intValue(), full.peek())))
+                        .disabled(Signal.computedBoolean(() -> invalidJava.get() || invalidDir.get())));
     }
 }
