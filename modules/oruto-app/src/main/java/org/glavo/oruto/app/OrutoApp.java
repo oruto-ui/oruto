@@ -119,12 +119,13 @@ public final class OrutoApp {
         }
     }
 
-    /// Selects the optimal platform host provider matching {@code requestedPlatform}.
+    /// Selects the optimal platform host provider matching {@code requestedPlatform} (supports {@code "auto"} and {@code "native-only"}).
     public static PlatformHostProvider selectPlatform(String requestedPlatform, List<PlatformHostProvider> providers) {
         String id = Objects.requireNonNull(requestedPlatform, "requestedPlatform").toLowerCase(Locale.ROOT);
         boolean auto = id.equals("auto");
+        boolean nativeOnly = id.equals("native-only");
         var available = providers.stream()
-                .filter(p -> auto || p.id().equals(id))
+                .filter(p -> auto || (nativeOnly ? p.kind() == PlatformHostKind.NATIVE : p.id().equals(id)))
                 .filter(PlatformHostProvider::isAvailable)
                 .sorted(Comparator.comparingInt(PlatformHostProvider::priority).reversed())
                 .toList();

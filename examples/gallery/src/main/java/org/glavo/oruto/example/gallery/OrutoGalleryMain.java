@@ -136,21 +136,9 @@ public final class OrutoGalleryMain {
     /// Entry point only.
     private OrutoGalleryMain() {}
 
-    /// Chooses a provider without opening any endpoint.
+    /// Chooses a provider without opening any endpoint (delegates to {@link org.glavo.oruto.app.OrutoApp#selectPlatform}).
     public static PlatformHostProvider selectPlatform(String id, List<PlatformHostProvider> providers) {
-        boolean auto = id.equals("auto");
-        boolean nativeOnly = id.equals("native-only");
-        var available = providers.stream()
-                .filter(p -> auto || (nativeOnly ? p.kind() == PlatformHostKind.NATIVE : p.id().equals(id)))
-                .filter(PlatformHostProvider::isAvailable)
-                .sorted(Comparator.comparingInt(PlatformHostProvider::priority).reversed()).toList();
-        if (!auto && !available.isEmpty()) return available.getFirst();
-        if (auto) {
-            for (var kind : List.of(PlatformHostKind.NATIVE, PlatformHostKind.WEB)) {
-                for (var p : available) if (p.kind() == kind) return p;
-            }
-        }
-        throw new IllegalStateException("No available platform for " + id + " in the current OS session");
+        return org.glavo.oruto.app.OrutoApp.selectPlatform(id, providers);
     }
 
     /// Maps only explicitly supported browser arguments to host settings.

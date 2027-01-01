@@ -255,10 +255,7 @@ public final class AppContext {
     /// Captures a standalone vector snapshot of a mounted widget belonging to any open window.
     public WidgetSnapshot captureSubtreeScene(Widget target, SubtreeSnapshotOptions options) {
         requirePlatformThread();
-        Objects.requireNonNull(target, "target");
-        Objects.requireNonNull(options, "options");
-        var owner = findOwningWindow(target);
-        return owner.session().runtime().captureSubtreeScene(target, options);
+        return WidgetSnapshotter.captureScene(findOwningWindow(target), target, options);
     }
 
     /// Renders a mounted widget subtree into an owned RGBA8 sRGB {@link PixelBuffer}.
@@ -269,33 +266,10 @@ public final class AppContext {
     /// Renders a mounted widget subtree into an owned RGBA8 sRGB {@link PixelBuffer}.
     public PixelBuffer snapshotWidget(Widget target, SubtreeSnapshotOptions options) {
         requirePlatformThread();
-        Objects.requireNonNull(target, "target");
-        Objects.requireNonNull(options, "options");
-        var owner = findOwningWindow(target);
-        var snapshot = owner.session().runtime().captureSubtreeScene(target, options);
-        if (snapshot.isEmpty()) {
-            throw new IllegalArgumentException("Cannot rasterize an empty widget snapshot");
-        }
-        @Nullable var presenter = windowPresenters.get(owner);
-        @Nullable SoftwareRendererProvider provider = presenter != null ? presenter.cpuProvider() : null;
-        if (provider == null) {
-            provider = ServiceLoader.load(SoftwareRendererProvider.class).findFirst()
-                    .orElseThrow(() -> new IllegalStateException("No SoftwareRendererProvider available"));
-        }
-        int width = snapshot.physicalWidth();
-        int height = snapshot.physicalHeight();
-        boolean opaque = options.backgroundColor().alpha() == 1f;
-        var buffer = PixelBuffer.allocateHeap(width, height, PixelFormat.RGBA8_UNORM,
-                opaque ? AlphaMode.OPAQUE : AlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
-        try {
-            var resources = assets.renderResources(id -> AppRenderResources.image(owner.session(), id));
-            provider.renderToBuffer(snapshot.scene(), resources, buffer.segment(), width, height,
-                    buffer.strideBytes(), opaque ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED);
-            return buffer;
-        } catch (RuntimeException | Error ex) {
-            buffer.close();
-            throw ex;
-        }
+        return WidgetSnapshotter.rasterize(findOwningWindow(target), target, options, assets, owner -> {
+            @Nullable var presenter = windowPresenters.get(owner);
+            return presenter != null ? presenter.cpuProvider() : null;
+        });
     }
 
     /// Renders a mounted widget subtree and encodes the result as PNG bytes.
@@ -305,9 +279,11 @@ public final class AppContext {
 
     /// Renders a mounted widget subtree and encodes the result as PNG bytes.
     public byte[] snapshotWidgetPNG(Widget target, SubtreeSnapshotOptions options) {
-        try (var buffer = snapshotWidget(target, options)) {
-            return assets.codecs().encodeToBytes(ImageFormat.PNG, buffer, EncodeOptions.defaults());
-        }
+        requirePlatformThread();
+        return WidgetSnapshotter.encodePNG(findOwningWindow(target), target, options, assets, owner -> {
+            @Nullable var presenter = windowPresenters.get(owner);
+            return presenter != null ? presenter.cpuProvider() : null;
+        });
     }
 
     /// Renders a mounted widget subtree and pins the bitmap into {@link #assets()} as a reusable image.
@@ -317,12 +293,11 @@ public final class AppContext {
 
     /// Renders a mounted widget subtree and pins the bitmap into {@link #assets()} as a reusable image.
     public ImageResourceId snapshotWidgetToImage(Widget target, SubtreeSnapshotOptions options) {
-        try (var buffer = snapshotWidget(target, options)) {
-            var alpha = buffer.alphaMode() == AlphaMode.OPAQUE
-                    ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
-            return assets.registerPixels(buffer.width(), buffer.height(), buffer.strideBytes(),
-                    ScenePixelFormat.RGBA8_UNORM, alpha, buffer.segment());
-        }
+        requirePlatformThread();
+        return WidgetSnapshotter.pinImage(findOwningWindow(target), target, options, assets, owner -> {
+            @Nullable var presenter = windowPresenters.get(owner);
+            return presenter != null ? presenter.cpuProvider() : null;
+        });
     }
 
     /// Locates the open window whose root widget owns {@code target}.

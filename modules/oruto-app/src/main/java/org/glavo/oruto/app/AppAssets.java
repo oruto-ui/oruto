@@ -354,7 +354,7 @@ public final class AppAssets implements AutoCloseable {
     }
 
     /// Minimal procedural CFF font ensuring readable labels on fontless headless environments.
-    private static FontFace fallbackFace() {
+    public static FontFace fallbackFace() {
         String alphabet = "? ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./";
         String[] rows = {
                 "72102", "00000", "25755", "65656", "34443", "65556", "74647", "74644",

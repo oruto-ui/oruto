@@ -689,7 +689,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
             left.add(textLabel(paneTitle, Fluent2TypeScale.BODY_STRONG, false, false));
         }
 
-        var navRow = new TopNavOverflowBar<>(this, menuItems);
+        var navRow = new Fluent2TopNavOverflowBar<>(this, menuItems);
         navRow.focusScope(FocusScopeConfig.DEFAULT.withRememberLastFocus(true)
                 .withTabNavigation(org.glavo.oruto.core.focus.TabNavigationMode.ONCE));
         navRow.onKey(EventPhase.BUBBLING, this::handleTopBarArrowKeys);
@@ -906,8 +906,13 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
     }
 
     /// Interactive WinUI 3 navigation row supporting vertical selection pill, hierarchy chevron, and `TOP` pill.
+    /// Allows {@link Fluent2TopNavOverflowBar} to dispatch item selections cleanly.
+    void selectFromBar(K key) {
+        onSelect.accept(key);
+    }
+
     @NotNullByDefault
-    private static final class NavRow<K> extends Control<NavRow<K>, ControlBehavior<NavRow<K>>> {
+    static final class NavRow<K> extends Control<NavRow<K>, ControlBehavior<NavRow<K>>> {
         private final Fluent2NavigationViewWidget<K> owner;
         private final Fluent2NavigationEntry.Item<K> item;
         private final int depth;
@@ -1135,125 +1140,6 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
             var m = cx.layout(child, new BoxConstraints(loW, hiW, loH, limits.maxHeight()), false);
             cx.place(child, 0f, 0f);
             return m;
-        }
-    }
-
-    /// Horizontal `TOP` mode navigation strip with automatic overflow into a `...` flyout button.
-    @NotNullByDefault
-    private static final class TopNavOverflowBar<K> extends ContainerWidget {
-        private final Fluent2NavigationViewWidget<K> owner;
-        private final List<NavRow<K>> rows = new ArrayList<>();
-        private final List<Fluent2NavigationEntry.Item<K>> items = new ArrayList<>();
-        private final Fluent2FlyoutWidget overflow;
-        private @Unmodifiable List<Widget> active = List.of();
-        private int fitCount;
-        private int overflowCount;
-
-        TopNavOverflowBar(Fluent2NavigationViewWidget<K> owner, List<Fluent2NavigationEntry<K>> entries) {
-            this.owner = owner;
-            var all = new ArrayList<Widget>();
-            for (var entry : entries) {
-                if (entry instanceof Fluent2NavigationEntry.Item<K> item) {
-                    items.add(item);
-                    var row = new NavRow<>(owner, item, 0, !item.children().isEmpty(), false, true);
-                    rows.add(row);
-                    all.add(row);
-                }
-            }
-            var trigger = org.glavo.oruto.widgets.ActionButtonWidget.of("...", this::toggleOverflow)
-                    .controlStyle(ControlStyle.QUIET)
-                    .size(ControlSize.S);
-            trigger.semanticName("More navigation items");
-            overflow = Fluent2FlyoutWidget.of(trigger, this::buildOverflowMenu).padding(4f, 4f);
-            all.add(overflow);
-            children(all.toArray(Widget[]::new));
-            active = List.copyOf(all);
-        }
-
-        private void toggleOverflow() {
-            overflow.toggle();
-        }
-
-        private WidgetSource buildOverflowMenu() {
-            var menuRows = new ArrayList<Widget>();
-            for (int i = fitCount; i < items.size(); i++) {
-                var item = items.get(i);
-                var btn = org.glavo.oruto.widgets.ActionButtonWidget.of(item.label(), () -> {
-                    owner.onSelect.accept(item.key());
-                    overflow.close();
-                }).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
-                if (item.disabled()) btn.disabled(true);
-                menuRows.add(btn);
-            }
-            return ColumnWidget.create().gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(menuRows.toArray(Widget[]::new));
-        }
-
-        int overflowCount() {
-            return overflowCount;
-        }
-
-        @Override
-        public @Unmodifiable List<Widget> activeChildren() {
-            return active;
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float maxW = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : Float.POSITIVE_INFINITY;
-            float gap = 4f;
-            var loose = new BoxConstraints(0f, Float.POSITIVE_INFINITY, 0f, 36f);
-            float overflowW = cx.intrinsic(overflow, IntrinsicKind.MAX_INLINE, 36f);
-            if (!(overflowW > 0f)) overflowW = 36f;
-
-            var widths = new float[rows.size()];
-            float totalW = 0f;
-            for (int i = 0; i < rows.size(); i++) {
-                var m = cx.layout(rows.get(i), loose, false);
-                widths[i] = m.width();
-                totalW += widths[i] + (i > 0 ? gap : 0f);
-            }
-
-            int fitted = rows.size();
-            if (totalW > maxW) {
-                float used = overflowW;
-                fitted = 0;
-                for (int i = 0; i < rows.size(); i++) {
-                    float needed = widths[i] + (fitted > 0 ? gap : 0f) + gap;
-                    if (used + needed <= maxW) {
-                        used += widths[i] + gap;
-                        fitted++;
-                    } else {
-                        break;
-                    }
-                }
-            }
-
-            fitCount = fitted;
-            overflowCount = rows.size() - fitted;
-            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            var nextActive = new ArrayList<Widget>(fitted + (overflowCount > 0 ? 1 : 0));
-            float cursor = 0f;
-            float totalUsed = 0f;
-            for (int i = 0; i < fitted; i++) totalUsed += widths[i] + (i > 0 ? gap : 0f);
-            if (overflowCount > 0) totalUsed += (fitted > 0 ? gap : 0f) + overflowW;
-
-            float width = Float.isFinite(maxW) ? Math.min(maxW, Math.max(limits.minWidth(), totalUsed))
-                    : Math.max(limits.minWidth(), totalUsed);
-            for (int i = 0; i < fitted; i++) {
-                float x = rtl ? width - cursor - widths[i] : cursor;
-                cx.place(rows.get(i), x, 0f);
-                nextActive.add(rows.get(i));
-                cursor += widths[i] + gap;
-            }
-            if (overflowCount > 0) {
-                var om = cx.layout(overflow, BoxConstraints.tightFor(overflowW, 36f), false);
-                float ox = rtl ? width - cursor - om.width() : cursor;
-                cx.place(overflow, ox, 0f);
-                nextActive.add(overflow);
-            }
-            active = List.copyOf(nextActive);
-            return LayoutMetrics.of(width, 36f);
         }
     }
 }
