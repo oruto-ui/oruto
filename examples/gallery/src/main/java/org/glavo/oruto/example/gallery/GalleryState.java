@@ -969,7 +969,7 @@ final class GalleryState {
         page.set(clampedPage);
         switch (clampedPage) {
             case PAGE_DESIGN -> designTab.set(Math.clamp(targetTab, 0, 3));
-            case PAGE_DATA -> dataTab.set(Math.clamp(targetTab, 0, 4));
+            case PAGE_DATA -> dataTab.set(Math.clamp(targetTab, 0, DATA_TAB_WRITER));
             case PAGE_GRAPHICS -> graphicsTab.set(Math.clamp(targetTab, 0, 3));
             case PAGE_PLATFORM -> platformTab.set(Math.clamp(targetTab, 0, 3));
             case PAGE_CATALOG -> {

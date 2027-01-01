@@ -116,9 +116,9 @@ public final class OrutoGalleryMain {
               --preview=<file>                 Save a PNG preview and exit.
               --export-pdf=<file>              Save a PDF and exit. Use --platform=headless
                                                to export without a display.
-              --preview-page=<index>           Zero-based gallery room (0 Overview, 1 Design System,
-                                               2 Typography, 3 Data & Editing, 4 Graphics & 3D,
-                                               5 Hybrid & Platform).
+              --preview-page=<index>           Zero-based gallery room (0 Overview, 1 Controls & Forms,
+                                               2 Typography & i18n, 3 Data & Editing, 4 Graphics & Motion,
+                                               5 Hybrid & Platform, 6 Widget Catalog).
               --preview-tab=<index>            Zero-based sub-tab inside the preview room (default 0).
               --preview-size=<width>x<height>  Window size in logical pixels for previews (default 1240x820).
               --preview-theme=<theme>          light, dark, or high-contrast.

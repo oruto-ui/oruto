@@ -32,7 +32,12 @@ final class GalleryHelpTest {
             assertTrue(help.contains("--preview-tab="));
             assertTrue(help.contains("--preview-size="));
             assertTrue(help.contains("0 Overview"));
+            assertTrue(help.contains("1 Controls & Forms"));
+            assertTrue(help.contains("2 Typography & i18n"));
+            assertTrue(help.contains("3 Data & Editing"));
+            assertTrue(help.contains("4 Graphics & Motion"));
             assertTrue(help.contains("5 Hybrid & Platform"));
+            assertTrue(help.contains("6 Widget Catalog"));
             assertTrue(help.contains("--enable-local-terminal"));
         } finally {
             process.destroyForcibly();

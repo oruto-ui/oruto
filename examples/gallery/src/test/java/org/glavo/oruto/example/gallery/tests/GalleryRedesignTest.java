@@ -73,6 +73,26 @@ final class GalleryRedesignTest {
         }
     }
 
+    /// Opening Data & Editing at sub-tab 5 selects the Rich Writer tab instead of clamping to 4.
+    @Test void opensDataWriterTabFiveWithoutClamping() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 3, 5, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(runtime.lastFailure());
+                    var bar = platform.requireByTestTag("collection-tabs");
+                    var tabs = platform.findAll(n -> n.role() == SemanticRole.TAB
+                            && n.widgetNodeId() == bar.widgetNodeId());
+                    assertEquals(6, tabs.size());
+                    assertTrue(tabs.get(5).hasFlag(SemanticFlag.SELECTED),
+                            "Expected DATA_TAB_WRITER (index 5) selected");
+                }
+            });
+        }
+    }
+
     /// Keeps the font name visible beside or below all three theme choices.
     @Test void overviewReservesSpaceForFontPicker() throws IOException {
         var previous = Locale.getDefault(Locale.Category.DISPLAY);

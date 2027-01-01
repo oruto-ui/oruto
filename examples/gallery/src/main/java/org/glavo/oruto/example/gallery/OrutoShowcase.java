@@ -162,7 +162,13 @@ public final class OrutoShowcase {
     /// Runs a synchronous driver against a mounted gallery with bundled assets and no native window.
     public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UIRuntime, SceneRenderResources> driver)
             throws IOException {
-        runHeadless(host, page, null, driver);
+        runHeadless(host, page, 0, null, driver);
+    }
+
+    /// Runs a synchronous driver against a mounted gallery room and sub-tab with no native window.
+    public static void runHeadless(VirtualOutputHost host, int page, int tab,
+                                   BiConsumer<UIRuntime, SceneRenderResources> driver) throws IOException {
+        runHeadless(host, page, tab, null, driver);
     }
 
     /// Launches a terminal session for headless gallery tests without spawning native OS shells.
@@ -176,9 +182,16 @@ public final class OrutoShowcase {
     /// Runs a synchronous headless gallery with an optional custom terminal session launcher.
     public static void runHeadless(VirtualOutputHost host, int page, @Nullable TerminalLauncher terminalLauncher,
                                    BiConsumer<UIRuntime, SceneRenderResources> driver) throws IOException {
+        runHeadless(host, page, 0, terminalLauncher, driver);
+    }
+
+    /// Runs a synchronous headless gallery room and sub-tab with an optional custom terminal session launcher.
+    private static void runHeadless(VirtualOutputHost host, int page, int tab,
+                                    @Nullable TerminalLauncher terminalLauncher,
+                                    BiConsumer<UIRuntime, SceneRenderResources> driver) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker)) {
-            showWindow(host, null, null, page, 0, 1240, 820, null, null, "cpu", "raster", true, false,
+            showWindow(host, null, null, page, tab, 1240, 820, null, null, "cpu", "raster", true, false,
                     null, tracker, fonts, Objects.requireNonNull(driver), false, terminalLauncher);
         }
     }

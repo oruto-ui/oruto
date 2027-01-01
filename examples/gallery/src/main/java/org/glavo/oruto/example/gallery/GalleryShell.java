@@ -80,7 +80,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Responsive gallery shell, commands, Appearance Studio, and six-room routing for a single window.
+/// Responsive gallery shell, commands, Appearance Studio, and seven-room routing for a single window.
 @NotNullByDefault
 record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface window, DemoFonts fonts,
                     CaptureUtility utility, EditorPage.FileActions files, FontActions picker,
