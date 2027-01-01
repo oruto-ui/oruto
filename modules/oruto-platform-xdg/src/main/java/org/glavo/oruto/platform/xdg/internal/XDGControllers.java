@@ -102,7 +102,7 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
                 long count = read(monitor, data);
                 if (count < 0) return;
                 if (count == 0) { stopMonitor(); return; }
-                EvdevDeviceMapper.inotify(data.asSlice(0, count), (name, mask) -> {
+                EvdevProtocol.inotify(data.asSlice(0, count), (name, mask) -> {
                     if (name.isEmpty()) scan();
                     else if ((mask & 0x240) != 0) remove(ROOT.resolve(name));
                     else attach(ROOT.resolve(name));
@@ -161,7 +161,7 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
                         ControllerGlyphStyle.infer(id.vendor(), id.product(), label,
                                 SteamVirtualGamepadDetector.isSteamDeckEnvironment(System.getenv("SteamDeck"))),
                         rumble, false, false, -1, false, "evdev");
-                var pad = new Pad(path, fd, info, new EvdevDeviceMapper(id, keys, abs));
+                var pad = new Pad(path, fd, info, EvdevProtocol.gamepadMapper(id, keys, abs));
                 pad.sync(abs);
                 loop.watchFd(fd, pad::drain);
                 pads.put(path, pad);
@@ -205,7 +205,7 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
         /// Hardware features.
         final ControllerInfo info;
         /// Buffered kernel controls.
-        final EvdevDeviceMapper mapper;
+        final LinuxEvdevGamepadMapper mapper;
         /// Published values.
         final ControllerTransitions transitions;
         /// Calibration limits.
@@ -218,7 +218,7 @@ public final class XDGControllers implements ControllerCapability, AutoCloseable
         @Nullable Runnable cancel;
 
         /// Takes ownership after registration.
-        Pad(Path path, int fd, ControllerInfo info, EvdevDeviceMapper mapper) {
+        Pad(Path path, int fd, ControllerInfo info, LinuxEvdevGamepadMapper mapper) {
             this.path = path;
             this.fd = fd;
             this.info = info;

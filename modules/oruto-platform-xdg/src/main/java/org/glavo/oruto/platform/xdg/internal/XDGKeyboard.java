@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.xdg.internal;
 
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
+import org.glavo.oruto.spi.surface.LinuxEvdevKeymap;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.HashMap;
@@ -129,8 +130,8 @@ public final class XDGKeyboard implements AutoCloseable {
         @Nullable String shifted = (modifiers & 1) != 0 ? logical : null;
         boolean altGraph = (rawMask & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,
-                vk != 0 ? vk : XDGKeymap.evdev(evdev), evdev, text, modifiers, System.nanoTime(),
-                XDGKeymap.hidUsage(evdev), logical, shifted, altGraph);
+                vk != 0 ? vk : LinuxEvdevKeymap.virtualKey(evdev), evdev, text, modifiers, System.nanoTime(),
+                LinuxEvdevKeymap.hidUsage(evdev), logical, shifted, altGraph);
     }
 
     /// Retires a previous layout before a replacement.

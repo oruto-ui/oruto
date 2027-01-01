@@ -20,7 +20,7 @@ final class XDGKeymapAndCursorTest {
     @Test void functionKeys() {
         for (int i = 0; i < 12; i++) {
             int scan = i < 10 ? 59 + i : 77 + i;
-            assertEquals(112 + i, XDGKeymap.evdev(scan));
+            assertEquals(112 + i, LinuxEvdevKeymap.virtualKey(scan));
             assertEquals(112 + i, XDGKeymap.keysym(0xffbe + i));
             assertNull(XDGKeymap.x11Key(scan + 8, 0, 0, true).text());
         }
@@ -32,7 +32,7 @@ final class XDGKeymapAndCursorTest {
                 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44);
         for (int i = 0; i < 26; i++) {
             int code = scans.get(i);
-            assertEquals('A' + i, XDGKeymap.evdev(code));
+            assertEquals('A' + i, LinuxEvdevKeymap.virtualKey(code));
             assertEquals('A' + i, XDGKeymap.keysym('a' + i));
             assertEquals('A' + i, XDGKeymap.keysym('A' + i));
             assertEquals(Character.toString('a' + i), XDGKeymap.x11Key(code + 8, 0, 0, true).text());
@@ -40,7 +40,7 @@ final class XDGKeymapAndCursorTest {
             assertNull(XDGKeymap.x11Key(code + 8, 0, 0, false).text());
         }
         for (int i = 0; i < 10; i++) {
-            assertEquals('0' + i, XDGKeymap.evdev(i == 0 ? 11 : i + 1));
+            assertEquals('0' + i, LinuxEvdevKeymap.virtualKey(i == 0 ? 11 : i + 1));
             assertEquals('0' + i, XDGKeymap.keysym('0' + i));
         }
         assertEquals("!", XDGKeymap.x11Key(10, 0, 1, true).text());
@@ -57,16 +57,16 @@ final class XDGKeymapAndCursorTest {
                 0xff55, 0xff51, 0xff53, 0xff57, 0xff54, 0xff56, 0xff63, 0xffff, 0xffeb, 0xffec};
         int @Unmodifiable [] virtual = {27, 8, 9, 13, 17, 16, 18, 32, 36, 38, 33, 37, 39, 35, 40, 34, 45, 46, 91, 92};
         for (int i = 0; i < codes.length; i++) {
-            assertEquals(virtual[i], XDGKeymap.evdev(codes[i]));
+            assertEquals(virtual[i], LinuxEvdevKeymap.virtualKey(codes[i]));
             assertEquals(virtual[i], XDGKeymap.keysym(symbols[i]));
         }
-        assertEquals(188, XDGKeymap.evdev(51));
-        assertEquals(190, XDGKeymap.evdev(52));
+        assertEquals(188, LinuxEvdevKeymap.virtualKey(51));
+        assertEquals(190, LinuxEvdevKeymap.virtualKey(52));
         assertEquals(188, XDGKeymap.keysym(','));
         assertEquals(190, XDGKeymap.keysym('.'));
-        assertEquals(0xE4, XDGKeymap.hidUsage(97));
-        assertEquals(0xE6, XDGKeymap.hidUsage(100));
-        assertEquals(0x68, XDGKeymap.hidUsage(183));
+        assertEquals(0xE4, LinuxEvdevKeymap.hidUsage(97));
+        assertEquals(0xE6, LinuxEvdevKeymap.hidUsage(100));
+        assertEquals(0x68, LinuxEvdevKeymap.hidUsage(183));
         assertEquals(124, XDGKeymap.keysym(0xffca));
         assertEquals(135, XDGKeymap.keysym(0xffd5));
         assertEquals("a", XDGKeymap.x11Key(38, 'a', 4, true).logicalCharacter());

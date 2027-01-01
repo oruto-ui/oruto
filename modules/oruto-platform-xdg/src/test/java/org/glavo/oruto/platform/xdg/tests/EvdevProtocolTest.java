@@ -55,9 +55,9 @@ final class EvdevProtocolTest {
                 data.setString(i + 16, "event12");
             }
             var events = new ArrayList<String>();
-            EvdevDeviceMapper.inotify(data, (name, mask) -> events.add(name + mask));
+            EvdevProtocol.inotify(data, (name, mask) -> events.add(name + mask));
             assertEquals(List.of("event12256", "event12512"), events);
-            EvdevDeviceMapper.inotify(data.asSlice(0, 22), (name, mask) -> fail());
+            EvdevProtocol.inotify(data.asSlice(0, 22), (name, mask) -> fail());
         }
     }
 
@@ -65,7 +65,7 @@ final class EvdevProtocolTest {
     @Test void mapping() {
         for (var id : List.of(new InputId(3, 0x54c, 0xce6, 42), new InputId(3, 0x57e, 0x2009, 42),
                 new InputId(3, 0, 0, 0))) {
-            var map = new EvdevDeviceMapper(id, bits(0x130,0x131,0x133,0x134,0x136,0x137,0x138,0x139),
+            var map = EvdevProtocol.gamepadMapper(id, bits(0x130,0x131,0x133,0x134,0x136,0x137,0x138,0x139),
                     bits(0,1,2,3,4,5,16,17));
             var state = new ControllerTransitions(1);
             var keys = new ArrayList<GamepadButton>();

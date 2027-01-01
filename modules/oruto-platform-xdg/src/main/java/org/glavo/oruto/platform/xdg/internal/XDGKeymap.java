@@ -17,16 +17,6 @@ public final class XDGKeymap {
     /// Static mappings only.
     private XDGKeymap() {}
 
-    /// Evdev scan code to the host virtual key namespace.
-    public static int evdev(int code) {
-        return LinuxEvdevKeymap.virtualKey(code);
-    }
-
-    /// Evdev scan code to normalized USB HID usage code.
-    public static int hidUsage(int code) {
-        return LinuxEvdevKeymap.hidUsage(code);
-    }
-
     /// X keysym to host virtual key. Punctuation must not alias navigation keys.
     public static int keysym(int sym) {
         if (sym >= 'a' && sym <= 'z') return sym - 32;
@@ -103,13 +93,13 @@ public final class XDGKeymap {
                 : ((state & 1) != 0 ? logical : null);
         boolean altGraph = (state & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,
-                vk == 0 ? evdev(scan) : vk, scan, text, mask, System.nanoTime(),
+                vk == 0 ? LinuxEvdevKeymap.virtualKey(scan) : vk, scan, text, mask, System.nanoTime(),
                 hid, logical, shifted, altGraph);
     }
 
     /// Applies Shift and Caps Lock only to printable keys.
     private static @Nullable String fallback(int code, int state) {
-        int vk = evdev(code);
+        int vk = LinuxEvdevKeymap.virtualKey(code);
         if (vk >= 'A' && vk <= 'Z') {
             return Character.toString((state & 3) == 1 || (state & 3) == 2 ? vk : vk + 32);
         }
