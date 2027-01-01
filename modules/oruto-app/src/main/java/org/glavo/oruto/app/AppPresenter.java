@@ -70,8 +70,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final @Nullable GPUSceneRendererProvider gpuProvider;
     /// Optional discovered software scene renderer provider.
     private final @Nullable SoftwareRendererProvider cpuProvider;
-    /// Current factory index, retained across hibernation.
-    private int candidateIndex;
+    /// Hardware candidate cursor, remote GPU negotiation, and recovery helper.
+    private final AppBackendSwitcher backendSwitcher;
     /// Optional browser remote GPU capability for WebGPU/WebGL2 negotiation.
     private final @Nullable RemoteGPUCapability remote;
     /// Retains an explicit browser raster choice across remote renegotiations.
@@ -164,6 +164,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         this.gpuProvider = gpuProvider;
         this.cpuProvider = cpuProvider;
         this.candidates = gpuProvider == null ? List.of() : List.copyOf(gpuCandidates);
+        this.backendSwitcher = new AppBackendSwitcher(this.candidates);
         @Nullable var hal = this.candidates.isEmpty() ? null : this.candidates.getFirst();
         this.remote = gpuProvider == null ? null : remote;
         this.atlasBudgetBytes = Math.max(AppLaunchConfig.MIN_ATLAS_BUDGET_BYTES, atlasBudgetBytes);
@@ -376,7 +377,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter, null);
         }
         var prevCandidates = this.candidates;
-        int prevIndex = this.candidateIndex;
+        int prevIndex = backendSwitcher.candidateIndex();
         boolean wasUsingGPU = isUsingGPU();
         @Nullable var prevAdapter = this.activeAdapter;
         @Nullable var prevTargetAdapter = this.targetAdapter;
@@ -390,7 +391,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             openGPU(target);
             var resolved = resolveActiveAdapter(target, Objects.requireNonNull(gpuSession).device());
             candidates = List.of(target);
-            candidateIndex = 0;
+            backendSwitcher.setCandidates(candidates);
+            backendSwitcher.setCandidateIndex(0);
             fallback = new FallbackSurfacePresenter(this::presentGPU, this::recover);
             publishBackend(target.backendId(), resolved);
             return new GPUSwitchResult(true, activeId, activeLabel, activeAdapter,
@@ -403,7 +405,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                     targetAdapter = prevTargetAdapter;
                     openGPU(prevFactory);
                     candidates = prevCandidates;
-                    candidateIndex = prevIndex;
+                    backendSwitcher.setCandidates(candidates);
+                    backendSwitcher.setCandidateIndex(prevIndex);
                     fallback = new FallbackSurfacePresenter(this::presentGPU, this::recover);
                     publishBackend(prevId, prevAdapter);
                 } catch (RuntimeException recoveryFailure) {
@@ -411,7 +414,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                     resetSurface();
                     targetAdapter = null;
                     candidates = List.of();
-                    candidateIndex = 0;
+                    backendSwitcher.setCandidates(candidates);
+                    backendSwitcher.setCandidateIndex(0);
                     fallback = null;
                     if (cpuProvider != null) {
                         publishBackend("cpu", null);
@@ -420,7 +424,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             } else {
                 targetAdapter = null;
                 candidates = prevCandidates;
-                candidateIndex = prevIndex;
+                backendSwitcher.setCandidates(candidates);
+                backendSwitcher.setCandidateIndex(prevIndex);
                 fallback = null;
                 publishBackend(prevId, prevAdapter);
             }
@@ -447,7 +452,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         closeGPU();
         resetSurface();
         candidates = List.of();
-        candidateIndex = 0;
+        backendSwitcher.setCandidates(candidates);
+        backendSwitcher.setCandidateIndex(0);
         fallback = null;
         targetAdapter = null;
         publishBackend("cpu", null);
@@ -619,65 +625,52 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Presents through negotiated browser remote WebGPU/WebGL2, falling back to raster PNG on loss.
     private boolean presentRemote(RemoteGPUCapability capability, Scene scene, @Nullable EvaluatedPose pose,
                                   @Nullable DamageRegion damage, long presentationId) {
-        if (gpuSession == null && !capability.isRemoteGPUReady()) publishBackend("raster", null);
-        if (gpuSession != null && (gpuSession.device().isLost() || !capability.isRemoteGPUReady())) {
-            closeGPU();
-            damage = null;
-            publishBackend("raster", null);
-        }
-        if (preferRemoteGPU && capability.isRemoteGPUReady()) {
-            try {
-                if (gpuSession == null) {
-                    @Nullable var factory = capability.createRemoteGPUBackend();
-                    if (factory == null) return presentCPU(window, scene, pose, null);
-                    openGPU(factory);
-                    var caps = Objects.requireNonNull(gpuSession).device().capabilities();
-                    String id = remoteBackendId(caps);
-                    publishBackend(id, synthesizeAdapter(id, factory.adapterIndex(), caps));
-                    damage = null;
-                }
-                return submitGPU(scene, pose, damage, presentationId);
-            } catch (GPUDeviceLostException lost) {
-                return recover(window, scene, pose, null, presentationId);
-            }
-        }
-        return presentCPU(window, scene, pose, damage);
+        return backendSwitcher.presentRemote(
+                capability, preferRemoteGPU, window, scene, pose, damage, presentationId, switcherCallbacks());
     }
 
     /// Exhausts GPU candidates before the fallback presenter commits to software.
     private boolean presentGPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                @Nullable DamageRegion damage, long presentationId) {
-        while (candidateIndex < candidates.size()) {
-            if (gpuSession == null) {
-                var next = candidates.get(candidateIndex);
-                try {
-                    openGPU(next);
-                } catch (IllegalStateException | UnsupportedOperationException | GPUDeviceLostException unavailable) {
-                    advanceCandidate();
-                    continue;
-                }
-                var resolved = resolveActiveAdapter(next, Objects.requireNonNull(gpuSession).device());
-                publishBackend(next.backendId(), resolved);
-                damage = null;
-            }
-            try {
-                if (submitGPU(scene, pose, damage, presentationId)) return true;
-            } catch (GPUDeviceLostException lost) {
-                // Retry the same submission against a fresh surface.
-            }
-            closeGPU();
-            advanceCandidate();
-        }
-        return false;
+        return backendSwitcher.presentGPU(scene, pose, damage, presentationId, switcherCallbacks());
     }
 
-    /// Releases flip-model ownership before the next hardware attempt.
-    private void advanceCandidate() {
-        if (++candidateIndex < candidates.size()) resetSurface();
+    /// Builds callbacks bridging {@link AppBackendSwitcher} to this presenter's GPU/CPU resources.
+    private AppBackendSwitcher.Callbacks switcherCallbacks() {
+        return new AppBackendSwitcher.Callbacks() {
+            @Override public void openGPU(GPUBackend factory) { AppPresenter.this.openGPU(factory); }
+            @Override public void closeGPU() { AppPresenter.this.closeGPU(); }
+            @Override public boolean hasGPUSession() { return gpuSession != null; }
+            @Override public boolean isGPUDeviceLost() { return gpuSession != null && gpuSession.device().isLost(); }
+            @Override public boolean submitGPU(Scene scene, @Nullable EvaluatedPose pose,
+                                               @Nullable DamageRegion damage, long presentationId) {
+                return AppPresenter.this.submitGPU(scene, pose, damage, presentationId);
+            }
+            @Override public boolean presentCPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+                                                @Nullable DamageRegion damage) {
+                return AppPresenter.this.presentCPU(surface, scene, pose, damage);
+            }
+            @Override public void publishRemoteReady(GPUBackend factory) {
+                var caps = Objects.requireNonNull(gpuSession).device().capabilities();
+                String id = remoteBackendId(caps);
+                AppPresenter.this.publishBackend(id, synthesizeAdapter(id, factory.adapterIndex(), caps));
+            }
+            @Override public void publishCandidateReady(GPUBackend factory) {
+                var resolved = resolveActiveAdapter(factory, Objects.requireNonNull(gpuSession).device());
+                AppPresenter.this.publishBackend(factory.backendId(), resolved);
+            }
+            @Override public void publishBackend(String id) { AppPresenter.this.publishBackend(id, null); }
+            @Override public void resetSurface() { AppPresenter.this.resetSurface(); }
+            @Override public void disableFallback() {
+                targetAdapter = null;
+                fallback = null;
+            }
+            @Override public boolean hasCPUProvider() { return cpuProvider != null; }
+        };
     }
 
     /// Device factories shared with secondary windows, each with its own fallback cursor.
-    @Unmodifiable List<GPUBackend> gpuCandidates() { return candidates; }
+    @Unmodifiable List<GPUBackend> gpuCandidates() { return backendSwitcher.candidates(); }
 
     /// Allocates a device generation via the discovered {@link GPUSceneRendererProvider}.
     private void openGPU(GPUBackend factory) {

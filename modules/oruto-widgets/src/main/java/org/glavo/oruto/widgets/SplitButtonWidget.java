@@ -79,7 +79,7 @@ public final class SplitButtonWidget extends ContainerWidget {
     public static final PartId MENU_PART = PartId.of("menu");
 
     /// Primary segment label (or accessible fallback when using custom content).
-    private final String label;
+    final String label;
     /// Primary segment click callback.
     private final Runnable onPrimaryAction;
     /// Standard dropdown menu items when no custom flyout supplier is active.
@@ -108,17 +108,17 @@ public final class SplitButtonWidget extends ContainerWidget {
     }
 
     /// Color intent.
-    private ControlVariant variant = ControlVariant.SECONDARY;
+    ControlVariant variant = ControlVariant.SECONDARY;
     /// Surface treatment.
-    private ControlStyle treatment = ControlStyle.FILL;
+    ControlStyle treatment = ControlStyle.FILL;
     /// Whether the segments render with elevated container styling and drop shadow.
     private boolean elevated;
     /// Optional explicit segment metrics overriding the theme's {@link ControlSize} defaults.
     private @Nullable SegmentMetrics segmentMetrics;
     /// Density-relative size tier.
-    private ControlSize size = ControlSize.M;
+    ControlSize size = ControlSize.M;
     /// Optional leading icon on the primary segment.
-    private @Nullable StandardIcon leadingIcon;
+    @Nullable StandardIcon leadingIcon;
     /// Optional custom non-interactive content widget inside the primary segment.
     private @Nullable Widget customContent;
     /// Accessible label for {@link #MENU_PART}.
@@ -538,7 +538,7 @@ public final class SplitButtonWidget extends ContainerWidget {
 
         /// Creates the dual-segment bar owned by {@code owner}.
         Bar(SplitButtonWidget owner) {
-            super(new BarBehavior(), new DefaultBarSkin());
+            super(new SplitButtonBarSupport.BarBehavior(), new SplitButtonBarSupport.DefaultBarSkin());
             this.owner = owner;
             focusable(true);
             semanticName(owner.label);
@@ -708,231 +708,6 @@ public final class SplitButtonWidget extends ContainerWidget {
 
     /// Computes horizontal (RTL-aware) or vertical segment split bounds for {@code bar}.
     static void computeDefaultSplit(Bar bar, Rect box) {
-        if (box.isEmpty()) {
-            bar.setPartBounds(Rect.EMPTY, Rect.EMPTY);
-            return;
-        }
-        float h = SkinDrawing.thickness(bar, box);
-        float len = SkinDrawing.length(bar, box);
-        float menuExtent = Math.min(len * 0.5f, Math.max(24f, Math.round(h * 0.85f)));
-        float primaryExtent = Math.max(0f, len - menuExtent);
-        Rect primary = SkinDrawing.slot(bar, box, 0f, primaryExtent, h);
-        Rect menu = SkinDrawing.slot(bar, box, primaryExtent, menuExtent, h);
-        bar.setPartBounds(primary, menu);
-    }
-
-    /// Pointer, keyboard, and semantic action handling across {@link #PRIMARY_PART} and {@link #MENU_PART}.
-    @NotNullByDefault
-    private static final class BarBehavior implements ControlBehavior<Bar> {
-        /// Whether a pointer press is active on {@link #armedPart}.
-        private @Nullable PartId armedPart;
-        /// Active pointer identifier during capture.
-        private int pointerId;
-
-        @Override
-        public void pointer(Bar bar, RoutedEventContext<PointerEvent> cx) {
-            var e = cx.event();
-            if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) {
-                return;
-            }
-            @Nullable PartId part = cx.targetPartId();
-            if (e.action() == PointerAction.DOWN && armedPart == null && (part == PRIMARY_PART || part == MENU_PART)) {
-                bar.focusManager().requestFocus(new FocusTarget(bar, part), FocusOrigin.POINTER);
-                pointerId = e.pointerId();
-                armedPart = part;
-                bar.runtime().inputDispatcher().setPointerCapture(pointerId, bar, part, PointerCaptureMode.INTERRUPTIBLE);
-                bar.setPartPseudoState(part, PseudoState.PRESSED, true);
-                if (part == PRIMARY_PART) bar.syncContentInk();
-            } else if (armedPart != null && pointerId == e.pointerId() && e.action() == PointerAction.MOVE) {
-                var hits = bar.runtime().lastHitTestSnapshot();
-                boolean inside = hits != null && FormControl.isOverTarget(hits, e, bar, armedPart);
-                bar.setPartPseudoState(armedPart, PseudoState.PRESSED, inside);
-                if (armedPart == PRIMARY_PART) bar.syncContentInk();
-            } else if (armedPart != null && pointerId == e.pointerId()
-                    && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
-                PartId released = armedPart;
-                armedPart = null;
-                bar.runtime().inputDispatcher().releasePointerCapture(pointerId);
-                bar.setPartPseudoState(released, PseudoState.PRESSED, false);
-                if (released == PRIMARY_PART) bar.syncContentInk();
-                if (e.action() == PointerAction.UP) {
-                    var hits = bar.runtime().lastHitTestSnapshot();
-                    if (hits != null && FormControl.isOverTarget(hits, e, bar, released)) {
-                        activatePart(bar, released);
-                    }
-                }
-            }
-        }
-
-        @Override
-        public void key(Bar bar, RoutedEventContext<KeyEvent> cx) {
-            var e = cx.event();
-            if (e.action() != KeyAction.DOWN) return;
-            @Nullable PartId part = cx.targetPartId();
-            if (part != PRIMARY_PART && part != MENU_PART) return;
-            boolean alt = (e.modifiersMask() & KeyEvent.ALT) != 0;
-            boolean rtl = !bar.isVerticalWriting()
-                    && bar.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            PhysicalKey key = e.physicalKey();
-            if ((key == PhysicalKey.ENTER || key == PhysicalKey.SPACE)
-                    && (e.modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META | KeyEvent.SHIFT)) == 0) {
-                activatePart(bar, part);
-                cx.preventDefault();
-            } else if (alt && key == PhysicalKey.DOWN) {
-                bar.owner.openMenu();
-                cx.preventDefault();
-            } else if (part == MENU_PART && key == PhysicalKey.DOWN && !alt) {
-                bar.owner.openMenu();
-                cx.preventDefault();
-            } else if (key == (rtl ? PhysicalKey.LEFT : PhysicalKey.RIGHT) && part == PRIMARY_PART) {
-                bar.focusManager().requestFocus(new FocusTarget(bar, MENU_PART), FocusOrigin.KEYBOARD);
-                cx.preventDefault();
-            } else if (key == (rtl ? PhysicalKey.RIGHT : PhysicalKey.LEFT) && part == MENU_PART) {
-                bar.focusManager().requestFocus(new FocusTarget(bar, PRIMARY_PART), FocusOrigin.KEYBOARD);
-                cx.preventDefault();
-            }
-        }
-
-        @Override
-        public boolean perform(Bar bar, @Nullable PartId part, SemanticAction action, @Nullable Object value) {
-            if (action != SemanticAction.CLICK || bar.isEffectivelyDisabled()) return false;
-            if (part == PRIMARY_PART) {
-                bar.owner.triggerPrimary();
-                return true;
-            }
-            if (part == MENU_PART) {
-                bar.owner.toggleMenu();
-                return true;
-            }
-            return false;
-        }
-
-        private static void activatePart(Bar bar, PartId part) {
-            if (part == PRIMARY_PART) bar.owner.triggerPrimary();
-            else if (part == MENU_PART) bar.owner.toggleMenu();
-        }
-    }
-
-    /// Default Spectrum 2 split-button skin with pill silhouette, internal hairline divider, and per-part states.
-    @NotNullByDefault
-    private static final class DefaultBarSkin implements BarSkin {
-        /// Cached shaped label from latest measure pass.
-        private @Nullable TextLayoutResult caption;
-
-        @Override
-        public Color primaryInk(Bar bar) {
-            return Bar.defaultPrimaryInk(bar);
-        }
-
-        @Override
-        public LayoutMetrics measure(Bar bar, LayoutContext cx, BoxConstraints limits) {
-            var o = bar.owner;
-            float h = bar.theme().height(o.size);
-            float pad = bar.theme().padding(o.size);
-            float menuW = Math.max(24f, Math.round(h * 0.85f));
-            @Nullable Widget slot = bar.contentSlot();
-            float primaryW;
-            if (slot != null) {
-                caption = null;
-                boolean vertical = bar.isVerticalWriting();
-                var inner = limits.deflate(vertical ? 4f : pad * 2f + menuW, vertical ? pad * 2f + menuW : 4f);
-                var cm = cx.layout(slot, inner);
-                primaryW = Math.max(h, (vertical ? cm.height() : cm.width()) + pad * 2f);
-                var size = limits.constrain(vertical ? new Size(h, primaryW + menuW) : new Size(primaryW + menuW, h));
-                computeDefaultSplit(bar, new Rect(0f, 0f, size.width(), size.height()));
-                var pb = bar.primaryBounds();
-                cx.place(slot, pb.centerX() - cm.width() * 0.5f, pb.centerY() - cm.height() * 0.5f);
-                return LayoutMetrics.of(size.width(), size.height());
-            }
-            caption = SkinDrawing.label(bar, o.label, o.size, 600);
-            float edge = bar.theme().fontSize(o.size) + 2f;
-            float contentW = SkinDrawing.span(SkinDrawing.advance(bar, caption, o.label),
-                    o.leadingIcon, null, edge, DefaultSkinDrawing.ICON_GAP);
-            primaryW = Math.max(h, contentW + pad * 2f);
-            var metrics = SkinDrawing.measureBox(bar, limits, primaryW + menuW, h);
-            computeDefaultSplit(bar, new Rect(0f, 0f, metrics.width(), metrics.height()));
-            return metrics;
-        }
-
-        @Override
-        public void paint(Bar bar, Canvas canvas, Rect box, float scale) {
-            if (box.isEmpty()) return;
-            computeDefaultSplit(bar, box);
-            var theme = bar.theme();
-            var p = theme.palette();
-            var o = bar.owner;
-            boolean disabled = bar.isEffectivelyDisabled();
-            boolean filled = o.treatment == ControlStyle.FILL || o.isChecked();
-            boolean accent = o.isChecked() || o.variant == ControlVariant.ACCENT;
-            boolean negative = o.variant == ControlVariant.NEGATIVE && !o.isChecked();
-            float radius = SkinDrawing.thickness(bar, box) * 0.5f;
-            var outer = SkinDrawing.rounded(box, radius);
-            var pb = bar.primaryBounds();
-            var mb = bar.menuBounds();
-
-            Color baseBg = disabled ? p.surfaceSubtle()
-                    : !filled ? Color.TRANSPARENT
-                    : accent ? p.accent()
-                    : negative ? p.negative()
-                    : p.textPrimary();
-            if (baseBg.alpha() > 0f) {
-                canvas.fillRoundedRect(outer, Brush.solid(baseBg));
-            }
-            // Per-part hover/press tint clipped cleanly to the pill outer contour.
-            canvas.withClip(outer, clip -> {
-                paintPartOverlay(bar, clip, pb, PRIMARY_PART, filled, accent, negative);
-                paintPartOverlay(bar, clip, mb, MENU_PART, filled, accent, negative);
-            });
-            if (o.treatment == ControlStyle.OUTLINE
-                    || theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
-                SkinDrawing.border(canvas, box, radius, 1.5f,
-                        disabled ? p.textDisabled() : accent ? p.accent() : negative ? p.negative() : p.borderStrong());
-            }
-
-            Color ink = Bar.defaultPrimaryInk(bar);
-            Color divider = disabled ? p.borderSubtle()
-                    : filled ? ThemeContrast.withAlpha(ink, 0.28f)
-                    : p.borderStrong();
-            if (bar.isVerticalWriting()) {
-                canvas.fillRect(new Rect(box.x() + 4f, pb.maxY() - 0.5f, box.width() - 8f, 1f), Brush.solid(divider));
-            } else {
-                float divX = bar.isRtlHorizontal() ? pb.x() - 0.5f : pb.maxX() - 0.5f;
-                canvas.fillRect(new Rect(divX, box.y() + 4f, 1f, box.height() - 8f), Brush.solid(divider));
-            }
-
-            if (bar.contentSlot() == null) {
-                float edge = theme.fontSize(o.size) + 2f;
-                SkinDrawing.content(bar, canvas, pb, caption, o.leadingIcon, null,
-                        edge, DefaultSkinDrawing.ICON_GAP, DefaultSkinDrawing.ICON_STROKE, ink);
-            }
-            float chevronEdge = Math.max(12f, theme.fontSize(o.size));
-            var chevronRect = new Rect(mb.centerX() - chevronEdge * 0.5f, mb.centerY() - chevronEdge * 0.5f,
-                    chevronEdge, chevronEdge);
-            VectorIcons.paint(canvas, o.isMenuOpen() ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN,
-                    chevronRect, ink, DefaultSkinDrawing.ICON_STROKE);
-            DefaultSkinDrawing.focus(bar, canvas, box, pb, radius, PRIMARY_PART);
-            DefaultSkinDrawing.focus(bar, canvas, box, mb, radius, MENU_PART);
-        }
-
-        private static void paintPartOverlay(Bar bar, Canvas canvas, Rect rect, PartId part,
-                                             boolean filled, boolean accent, boolean negative) {
-            if (bar.isEffectivelyDisabled() || rect.isEmpty()) return;
-            boolean pressed = bar.hasPartPseudoState(part, PseudoState.PRESSED)
-                    || (part == MENU_PART && bar.owner.isMenuOpen());
-            boolean hovered = bar.hasPartPseudoState(part, PseudoState.HOVERED);
-            if (!pressed && !hovered) return;
-            var p = bar.theme().palette();
-            Color overlay;
-            if (!filled) {
-                overlay = pressed ? p.surfaceActive() : p.surfaceHover();
-            } else if (accent) {
-                overlay = pressed ? p.accentActive() : p.accentHover();
-            } else if (negative) {
-                overlay = p.negativeHover();
-            } else {
-                overlay = p.textPrimary().lerpOklab(p.surface(), pressed ? 0.22f : 0.12f);
-            }
-            canvas.fillRect(rect, Brush.solid(overlay));
-        }
+        SplitButtonBarSupport.computeDefaultSplit(bar, box);
     }
 }

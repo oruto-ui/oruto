@@ -737,11 +737,7 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
 
     /// Translates first, then zooms about the new focal point in the scale's visual space.
     private static AxisRange transformAxis(AxisSpec spec, AxisRange range, double focal, double delta, double factor) {
-        var scale = spec.scale();
-        if (delta != 0) range = scale.panNormalized(range, spec.inverted() ? -delta : delta);
-        if (factor == 1) return range;
-        double anchor = scale.fromNormalized(spec.inverted() ? 1 - focal : focal, range);
-        return scale.zoomRange(range, anchor, factor);
+        return CartesianInteractionSupport.transformAxis(spec, range, focal, delta, factor);
     }
 
     /// Handles single-click visibility toggle and double-click trace isolation/restore in the legend.
@@ -760,78 +756,15 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
         var pr = layout.plotRect;
         float cx = Math.clamp(lx, pr.x(), pr.maxX());
         float cy = Math.clamp(ly, pr.y(), pr.maxY());
-        float dx = Math.abs(cx - dragStartX);
-        float dy = Math.abs(cy - dragStartY);
-        if (dx < 6f && dy < 6f) {
+        if (Math.abs(cx - dragStartX) < 6f && Math.abs(cy - dragStartY) < 6f) {
             clearSelection();
             return;
         }
-        double x0 = layout.screenToX(Math.min(dragStartX, cx));
-        double x1 = layout.screenToX(Math.max(dragStartX, cx));
-        double y0 = layout.screenToY(Math.max(dragStartY, cy), YAxisSlot.PRIMARY);
-        double y1 = layout.screenToY(Math.min(dragStartY, cy), YAxisSlot.PRIMARY);
-        if (!Double.isFinite(x0) || !Double.isFinite(x1) || !Double.isFinite(y0) || !Double.isFinite(y1)) return;
-        var xBounds = AxisRange.safe(Math.min(x0, x1), Math.max(x0, x1));
-        var yBounds = AxisRange.safe(Math.min(y0, y1), Math.max(y0, y1));
-        @Nullable AxisRange y2Bounds = null;
-        if (layout.y2Range != null && layout.y2Spec != null) {
-            double sy0 = layout.screenToY(Math.max(dragStartY, cy), YAxisSlot.SECONDARY);
-            double sy1 = layout.screenToY(Math.min(dragStartY, cy), YAxisSlot.SECONDARY);
-            if (Double.isFinite(sy0) && Double.isFinite(sy1)) {
-                y2Bounds = AxisRange.safe(Math.min(sy0, sy1), Math.max(sy0, sy1));
-            }
-        }
-
-        var model = modelSource.peek();
-        var hidden = hiddenTraces.peek();
-        var map = new java.util.LinkedHashMap<String, int[]>();
-        for (var trace : model.traces()) {
-            if (hidden.contains(trace.id())) continue;
-            AxisRange targetY = (trace.yAxis() == YAxisSlot.SECONDARY && y2Bounds != null) ? y2Bounds : yBounds;
-            int[] matched = collectSelectedIndices(trace, xBounds, targetY);
-            if (matched.length > 0) map.put(trace.id(), matched);
-        }
-        var selection = map.isEmpty() ? null : new ChartSelection(xBounds, yBounds, y2Bounds, map);
+        @Nullable var selection = CartesianInteractionSupport.computeBoxSelection(
+                layout, modelSource.peek(), hiddenTraces.peek(), dragStartX, dragStartY, lx, ly);
+        if (selection == null) return;
         selectionSignal.set(selection);
         if (selectionListener != null) selectionListener.accept(selection);
-    }
-
-    /// Collects sorted primitive indices belonging to {@code trace} inside {@code xBounds x yBounds}.
-    private static int[] collectSelectedIndices(org.glavo.oruto.charts.trace.Trace trace,
-                                                AxisRange xBounds, AxisRange yBounds) {
-        var buf = new org.glavo.oruto.charts.data.DataDecimator.IndexBuffer(64);
-        switch (trace) {
-            case ScatterTrace s -> {
-                for (int i = 0; i < s.pointCount(); i++) {
-                    if (xBounds.contains(s.x().get(i)) && yBounds.contains(s.y().get(i))) buf.add(i);
-                }
-            }
-            case LineTrace l -> {
-                for (int i = 0; i < l.pointCount(); i++) {
-                    if (xBounds.contains(l.x().get(i)) && yBounds.contains(l.y().get(i))) buf.add(i);
-                }
-            }
-            case AreaTrace a -> {
-                for (int i = 0; i < a.pointCount(); i++) {
-                    if (xBounds.contains(a.x().get(i)) && yBounds.contains(a.y().get(i))) buf.add(i);
-                }
-            }
-            case BarTrace b -> {
-                for (int i = 0; i < b.pointCount(); i++) {
-                    double yv = b.y().get(i);
-                    double lo = Math.min(0.0, yv), hi = Math.max(0.0, yv);
-                    if (xBounds.contains(b.x().get(i)) && hi >= yBounds.min() && lo <= yBounds.max()) buf.add(i);
-                }
-            }
-            case CandlestickTrace c -> {
-                for (int i = 0; i < c.pointCount(); i++) {
-                    if (xBounds.contains(c.x().get(i))
-                            && c.high().get(i) >= yBounds.min() && c.low().get(i) <= yBounds.max()) buf.add(i);
-                }
-            }
-            default -> {}
-        }
-        return buf.toArray();
     }
 
     /// Dispatches one ModeBar button action.
@@ -854,9 +787,6 @@ public final class CartesianChartWidget extends Widget implements OverlayPainter
 
     /// Finds the ModeBar button index under local coordinates {@code (lx, ly)}, or {@code -1}.
     private static int findModeBarButton(ChartLayout layout, float lx, float ly) {
-        for (int i = 0; i < layout.modeBarButtons.size(); i++) {
-            if (layout.modeBarButtons.get(i).bounds().contains(lx, ly)) return i;
-        }
-        return -1;
+        return CartesianInteractionSupport.findModeBarButton(layout, lx, ly);
     }
 }
