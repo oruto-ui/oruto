@@ -1,6 +1,7 @@
 package org.glavo.oruto.webview.system.internal;
 
 import org.jetbrains.annotations.*;
+import org.glavo.oruto.macos.objc.ObjcRuntime;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.webview.*;
@@ -24,6 +25,14 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     private static final SymbolLookup LIB = libraries();
     /// Dynamic Objective-C dispatch.
     private static final MemorySegment SEND = LIB.find("objc_msgSend").orElse(NULL);
+    /// Lazily initialized Objective-C runtime bridge for class/selector lookup and ABI dispatch.
+    private static final @Nullable ObjcRuntime OBJC = createRuntime();
+
+    private static @Nullable ObjcRuntime createRuntime() {
+        if (SEND.address() == 0) return null;
+        var linker = Linker.nativeLinker();
+        return new ObjcRuntime((name, fd) -> linker.downcallHandle(symbol(LIB, name), fd));
+    }
     /// Delegate to engine routing on the main thread.
     private static final Map<Long, WkWebViewEngine> LIVE = new ConcurrentHashMap<>();
     /// Unique block context numbers.
@@ -106,22 +115,14 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
         return receiver.address() != 0 && (byte)call("bppp", SEND, receiver, sel("respondsToSelector:"), sel(selector)) != 0;
     }
 
-    /// Loads a system framework.
+    /// Loads a system framework via {@link ObjcRuntime#frameworkPath}.
     private static SymbolLookup framework(String name) {
-        return SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name + ".framework/" + name, Arena.global());
+        return SymbolLookup.libraryLookup(ObjcRuntime.frameworkPath(name), Arena.global());
     }
-    /// Resolves a selector or class by name.
-    private static MemorySegment lookup(String function, String name) {
-        try (var a = Arena.ofConfined()) { return (MemorySegment)call("pp", symbol(LIB, function), a.allocateFrom(name)); }
-    }
-    /// Cached Objective-C selector handles.
-    private static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
-    /// Cached Objective-C class handles.
-    private static final Map<String, MemorySegment> CLASSES = new ConcurrentHashMap<>();
-    /// Borrows a cached selector.
-    private static MemorySegment sel(String name) { return SELECTORS.computeIfAbsent(name, n -> lookup("sel_registerName", n)); }
-    /// Borrows a cached class.
-    private static MemorySegment cls(String name) { return CLASSES.computeIfAbsent(name, n -> lookup("objc_getClass", n)); }
+    /// Borrows a cached selector managed by {@link ObjcRuntime}.
+    private static MemorySegment sel(String name) { return Objects.requireNonNull(OBJC).selector(name); }
+    /// Borrows a cached Objective-C class via {@link ObjcRuntime}.
+    private static MemorySegment cls(String name) { return Objects.requireNonNull(OBJC).cls(name); }
     /// Sends an object-returning message.
     private static MemorySegment ptr(MemorySegment obj, String name) {
         return (MemorySegment)call("ppp", SEND, obj, sel(name));

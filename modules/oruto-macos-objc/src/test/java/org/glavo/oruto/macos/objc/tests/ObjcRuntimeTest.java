@@ -67,4 +67,18 @@ final class ObjcRuntimeTest {
         assertEquals(List.of("sel_registerName init", "objc_getClass Example", "CFRelease 42",
                 "objc_autoreleasePoolPop 17"), events);
     }
+
+    @Test void frameworkPathAndDescriptor() {
+        assertEquals("/System/Library/Frameworks/WebKit.framework/WebKit", ObjcRuntime.frameworkPath("WebKit"));
+        var msg = ObjcRuntime.descriptor("vpl", true, c -> {
+            throw new AssertionError("unexpected " + c);
+        });
+        assertTrue(msg.returnLayout().isEmpty());
+        assertEquals(4, msg.argumentLayouts().size());
+        var fn = ObjcRuntime.descriptor("pp", false, c -> {
+            throw new AssertionError("unexpected " + c);
+        });
+        assertTrue(fn.returnLayout().isPresent());
+        assertEquals(1, fn.argumentLayouts().size());
+    }
 }

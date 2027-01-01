@@ -67,10 +67,9 @@ public final class MacOSObjc {
     }
     /// Inserts receiver and selector for messages.
     private static String full(String code) { return code.charAt(0) + "pp" + code.substring(1); }
-    /// Fixed non-variadic ABI.
+    /// Fixed non-variadic ABI decoded via {@link ObjcRuntime#descriptor}.
     private static FunctionDescriptor descriptor(String code) {
-        var args = code.substring(1).chars().mapToObj(c -> layout((char)c)).toArray(MemoryLayout[]::new);
-        return code.startsWith("v") ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(layout(code.charAt(0)), args);
+        return ObjcRuntime.descriptor(code, false, c -> layout((char) c));
     }
     /// All ABI descriptors used by the module.
     public static String metadata() {
@@ -105,11 +104,10 @@ public final class MacOSObjc {
             var linker = Linker.nativeLinker();
             var symbols = linker.defaultLookup().or(SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global()));
             for (var name : List.of("Foundation","CoreGraphics","CoreFoundation","QuartzCore","AppKit","Carbon","IOKit"))
-                symbols = symbols.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
-                        + ".framework/" + name, Arena.global()));
+                symbols = symbols.or(SymbolLookup.libraryLookup(ObjcRuntime.frameworkPath(name), Arena.global()));
             try {
                 symbols = symbols.or(SymbolLookup.libraryLookup(
-                        "/System/Library/Frameworks/GameController.framework/GameController", Arena.global()));
+                        ObjcRuntime.frameworkPath("GameController"), Arena.global()));
             } catch (IllegalArgumentException ignored) {
                 // Desktop services remain available without game controllers.
             }
@@ -124,7 +122,7 @@ public final class MacOSObjc {
             });
             for (var code : MESSAGES) {
                 var fd = descriptor(full(code));
-                var dispatch = ObjcRuntime.messageSymbol(fd.returnLayout().orElse(ADDRESS).byteSize());
+                var dispatch = ObjcRuntime.messageSymbol(fd);
                 HANDLES.put(code, linker.downcallHandle(symbol(dispatch), fd));
             }
             EXACT.putAll(HANDLES);

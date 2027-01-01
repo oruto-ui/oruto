@@ -2,15 +2,24 @@ package org.glavo.oruto.macos.objc;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandle;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.function.IntFunction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_DOUBLE;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.foreign.ValueLayout.JAVA_SHORT;
 
 /// Objective-C runtime bindings. The owning bridge supplies its framework lookup and native access.
 @NotNullByDefault
@@ -41,6 +50,55 @@ public final class ObjcRuntime {
         push = bind.apply("objc_autoreleasePoolPush", SIGNATURES.get("p"));
         pop = bind.apply("objc_autoreleasePoolPop", SIGNATURES.get("vp"));
         release = bind.apply("CFRelease", SIGNATURES.get("vp"));
+    }
+
+    /// Resolves the canonical macOS system framework binary path.
+    public static String frameworkPath(String frameworkName) {
+        Objects.requireNonNull(frameworkName, "frameworkName");
+        return "/System/Library/Frameworks/" + frameworkName + ".framework/" + frameworkName;
+    }
+
+    /// Decodes a compact ABI signature into a {@link FunctionDescriptor}, optionally prepending
+    /// the implicit Objective-C receiver ({@code self}) and selector ({@code _cmd}) pointer parameters.
+    public static FunctionDescriptor descriptor(
+            String code, boolean message, IntFunction<MemoryLayout> extraLayout) {
+        Objects.requireNonNull(code, "code");
+        Objects.requireNonNull(extraLayout, "extraLayout");
+        if (code.isEmpty()) {
+            throw new IllegalArgumentException("Empty Objective-C signature");
+        }
+        int prefix = message ? 2 : 0;
+        var args = new MemoryLayout[prefix + code.length() - 1];
+        if (message) {
+            args[0] = ADDRESS;
+            args[1] = ADDRESS;
+        }
+        for (int i = 1; i < code.length(); i++) {
+            args[i - 1 + prefix] = resolveLayout(code.charAt(i), extraLayout);
+        }
+        char ret = code.charAt(0);
+        return ret == 'v'
+                ? FunctionDescriptor.ofVoid(args)
+                : FunctionDescriptor.of(resolveLayout(ret, extraLayout), args);
+    }
+
+    /// Maps primitive Objective-C ABI codes and delegates aggregate codes to {@code extraLayout}.
+    private static MemoryLayout resolveLayout(char c, IntFunction<MemoryLayout> extraLayout) {
+        return switch (c) {
+            case 'p' -> ADDRESS;
+            case 'b' -> JAVA_BYTE;
+            case 's' -> JAVA_SHORT;
+            case 'i' -> JAVA_INT;
+            case 'l' -> JAVA_LONG;
+            case 'f' -> JAVA_FLOAT;
+            case 'd' -> JAVA_DOUBLE;
+            default -> extraLayout.apply(c);
+        };
+    }
+
+    /// Selects the message entry point ({@code objc_msgSend} vs {@code objc_msgSend_stret}) for {@code descriptor}.
+    public static String messageSymbol(FunctionDescriptor descriptor) {
+        return messageSymbol(descriptor.returnLayout().orElse(ADDRESS).byteSize());
     }
 
     /// Selects the message entry point for the current ABI and native result size in bytes.

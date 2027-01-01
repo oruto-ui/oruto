@@ -51,14 +51,9 @@ public final class MetalObjc {
         };
     }
 
-    /// Adds the two Objective-C arguments before the declared parameters.
+    /// Adds the two Objective-C arguments before the declared parameters via {@link ObjcRuntime#descriptor}.
     private static FunctionDescriptor descriptor(String code, boolean message) {
-        int prefix = message ? 2 : 0;
-        var args = new MemoryLayout[prefix + code.length() - 1];
-        if (message) args[0] = args[1] = ADDRESS;
-        for (int i = 1; i < code.length(); i++) args[i - 1 + prefix] = layout(code.charAt(i));
-        return code.charAt(0) == 'v' ? FunctionDescriptor.ofVoid(args)
-                : FunctionDescriptor.of(layout(code.charAt(0)), args);
+        return ObjcRuntime.descriptor(code, message, c -> layout((char) c));
     }
 
     /// Produces the published metadata without initializing a linker.
@@ -110,8 +105,7 @@ public final class MetalObjc {
             var objc = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global());
             var lookup = objc;
             for (String name : List.of("Foundation", "QuartzCore", "Metal", "IOSurface", "CoreFoundation", "CoreGraphics")) {
-                var fw = SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
-                        + ".framework/" + name, Arena.global());
+                var fw = SymbolLookup.libraryLookup(ObjcRuntime.frameworkPath(name), Arena.global());
                 if (name.equals("CoreGraphics")) CORE_GRAPHICS = fw;
                 lookup = lookup.or(fw);
             }
@@ -124,7 +118,7 @@ public final class MetalObjc {
             }
             for (var code : MESSAGES) {
                 var fd = descriptor(code, true);
-                var dispatch = ObjcRuntime.messageSymbol(fd.returnLayout().orElse(ADDRESS).byteSize());
+                var dispatch = ObjcRuntime.messageSymbol(fd);
                 CALLS.put(code, linker.downcallHandle(objc.find(dispatch).orElseThrow(), fd));
             }
             EXACT.putAll(CALLS);
