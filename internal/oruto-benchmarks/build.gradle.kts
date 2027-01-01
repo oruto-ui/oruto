@@ -17,11 +17,10 @@ dependencies {
     implementation(project(":oruto-render-cpu"))
     implementation(libs.jmh.core)
     annotationProcessor(libs.jmh.annprocess)
-    compileOnly(libs.jetbrains.annotations)
 }
 
 /** Configuration-cache-safe provider splitting optional `-PjmhArgs` while ignoring blank inputs. */
-class JmhArgumentProvider(private val raw: Provider<String>) : CommandLineArgumentProvider {
+class JmhArgumentProvider(@get:Input val raw: Provider<String>) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> {
         val trimmed = raw.get().trim()
         return if (trimmed.isEmpty()) emptyList() else trimmed.split(Regex("\\s+"))

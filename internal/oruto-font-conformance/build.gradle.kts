@@ -37,11 +37,6 @@ dependencies {
             runtimeOnly("org.lwjgl:$artifact::$classifier")
         }
     }
-    compileOnly(libs.jetbrains.annotations)
-    testCompileOnly(libs.jetbrains.annotations)
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 // Compile the same in-memory SFNT builder exported by the text module's test fixture configuration.
@@ -68,7 +63,7 @@ abstract class ConformanceArguments : CommandLineArgumentProvider {
 
 val arguments = objects.newInstance<ConformanceArguments>()
 arguments.properties.put("nativeHost", (classifier != null).toString())
-arguments.properties.put("reportDir", layout.buildDirectory.dir("reports/conformance").get().asFile.absolutePath)
+arguments.properties.put("reportDir", layout.buildDirectory.dir("reports/conformance").map { it.asFile.absolutePath })
 for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "maxFonts", "fontFilter", "workers", "fuzzIterations", "reportDir", "seed")) {
     providers.gradleProperty("oruto.conformance.$key").orNull?.let {
         arguments.properties.put(key, if (key.endsWith("Dir")) rootProject.file(it).absolutePath else it)
@@ -76,11 +71,13 @@ for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "maxFonts", "fontFil
 }
 
 val nativeFlags = listOf("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
+val hasExternalFonts = arguments.properties.map { props ->
+    props.keys.any { it in setOf("fontDir", "systemFonts", "harfbuzzDir") }
+}
 tasks.test {
-    useJUnitPlatform()
     jvmArgs(nativeFlags)
     jvmArgumentProviders.add(arguments)
-    if (arguments.properties.get().keys.any { it in setOf("fontDir", "systemFonts", "harfbuzzDir") }) outputs.upToDateWhen { false }
+    outputs.upToDateWhen { !hasExternalFonts.get() }
 }
 
 // A long-running system sweep must keep the same classpath when another build refreshes module jars.

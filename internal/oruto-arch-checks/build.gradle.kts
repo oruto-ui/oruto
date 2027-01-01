@@ -67,10 +67,6 @@ dependencies {
         processedResources(project(path = ":examples:$example", configuration = "architectureResources"))
     }
     browserClasses(project(path = ":examples:gallery", configuration = "wasmArchitectureClasses"))
-    testCompileOnly(libs.jetbrains.annotations)
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 abstract class CoreClassPaths : CommandLineArgumentProvider {
@@ -89,10 +85,6 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     @get:Classpath
     abstract val browser: ConfigurableFileCollection
 
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val resources: ConfigurableFileCollection
-
     @get:Input
     abstract val ffmModules: ListProperty<String>
 
@@ -107,7 +99,6 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
         "-Doruto.desktopBridges=${desktopBridges.asPath}",
         "-Doruto.backends=${backends.asPath}",
         "-Doruto.abi=${abiHelpers.asPath}",
-        "-Doruto.resources=${resources.asPath}",
         "-Doruto.ffmModules=${ffmModules.get().joinToString(",")}",
         "-Doruto.backendCount=${backendCount.get()}",
         "-Doruto.browser=${browser.singleFile}",
@@ -120,7 +111,6 @@ classPaths.directories.from(coreClasses)
 classPaths.desktopBridges.from(desktopBridgeClasses)
 classPaths.backends.from(platformClasses)
 classPaths.abiHelpers.from(abiClasses)
-classPaths.resources.from(processedResources)
 classPaths.ffmModules.set((ffmAbiModules + ffmBackendModules).map { "oruto-$it" })
 classPaths.backendCount.set(ffmBackendModules.size)
 classPaths.browser.from(browserClasses)

@@ -16,6 +16,9 @@ exportInternalsToTests("org.glavo.oruto.gpu.gl/org.glavo.oruto.gpu.gl.internal=o
 useModularMainJarInTests()
 
 tasks.test {
-    systemProperty("oruto.gl.pipelineCacheDir", layout.buildDirectory.dir("test-program-cache").get().asFile.absolutePath)
+    val cacheDir = layout.buildDirectory.dir("test-program-cache")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Doruto.gl.pipelineCacheDir=${cacheDir.get().asFile.absolutePath}")
+    })
     jvmArgs("--enable-native-access=org.glavo.oruto.gpu.gl,org.glavo.oruto.platform.win32")
 }

@@ -6,6 +6,12 @@ plugins {
 // Examples and internal tools also use this convention.
 if (projectDir.parentFile == rootProject.file("modules")) {
     java.withSourcesJar()
+    val enableJavadoc = providers.gradleProperty("oruto.javadoc").map { it.toBooleanStrict() }
+        .orElse(providers.gradleProperty("oruto.release").map { it.toBooleanStrict() })
+        .orElse(false)
+    if (enableJavadoc.get()) {
+        java.withJavadocJar()
+    }
     pluginManager.apply("oruto.maven-publish")
 }
 

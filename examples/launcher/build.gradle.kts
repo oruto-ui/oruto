@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    api(project(":examples:common"))
     implementation(project(":oruto-widgets"))
     implementation(project(":oruto-widgets-collection"))
     implementation(project(":oruto-widgets-filechooser"))

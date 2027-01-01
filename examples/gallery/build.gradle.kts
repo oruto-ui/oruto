@@ -27,7 +27,9 @@ val generateGalleryIcons = tasks.register<JavaExec>("generateGalleryIcons") {
     outputs.dir(destination)
     classpath = icons.runtimeClasspath
     mainClass.set("org.glavo.oruto.example.gallery.GenerateGalleryIcons")
-    args(mark.asFile, destination.get().asFile, darkMark.asFile)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(mark.asFile.absolutePath, destination.get().asFile.absolutePath, darkMark.asFile.absolutePath)
+    })
 }
 
 val mongolianFontAsset = configurations.create("mongolianFontAsset") {
@@ -48,6 +50,9 @@ tasks.processResources {
         into("org/glavo/oruto/example/gallery")
     }
     from(mongolianFontAsset) {
+        into("org/glavo/oruto/example/gallery/fonts")
+    }
+    from(mongolianFontLicense) {
         into("org/glavo/oruto/example/gallery/fonts")
     }
     from(logomarks) { into("org/glavo/oruto/example/gallery") }

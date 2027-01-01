@@ -31,7 +31,6 @@ dependencies {
 exampleApp {
     mainModule.set("org.glavo.oruto.example.android")
     mainClass.set("org.glavo.oruto.example.android.AndroidDemoApp")
-    useExampleCommon.set(false)
 }
 
 val androidAbi = providers.gradleProperty("oruto.android.abi").orElse("arm64-v8a")

@@ -59,8 +59,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Browser input and WebGPU resource lifetimes
-        run: node --test modules/oruto-platform-web/src/test/js/*.test.mjs
+      - name: Browser input, WebGPU lifetimes, and PWA service worker
+        run: |
+          node --test modules/oruto-platform-web/src/test/js/*.test.mjs
+          ./gradlew :examples:gallery:generatePwaTestFixture --configuration-cache
+          node --test examples/gallery/src/test/js/wasm-pwa-sw.test.mjs
+      - name: Validate Maven POM and Gradle metadata generation
+        run: ./gradlew generatePomFileForMavenPublication generateMetadataFileForMavenPublication --configuration-cache
       - name: Prepare headless desktops and Lavapipe
         run: |
           sudo apt-get update
@@ -74,7 +79,7 @@ jobs:
       - name: Full checks with X11 and D-Bus
         # EGL probes close the last X11 connection before opening the actual device.
         run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ./gradlew check --configuration-cache
-      - name: Wayland and GLES under Weston
+      - name: Wayland, GLES, and Vulkan under Weston
         run: |
           export WAYLAND_DISPLAY=wayland-oruto
           weston --backend=headless --socket=wayland-oruto --idle-time=0 &
@@ -87,4 +92,4 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           dbus-run-session -- ./gradlew :oruto-platform-xdg:test :examples:gallery:xdgGallerySmoke \
-            :examples:gallery:xdgGlesGallerySmoke --rerun-tasks
+            :examples:gallery:xdgGlesGallerySmoke :examples:gallery:xdgVulkanGallerySmoke --rerun-tasks --configuration-cache

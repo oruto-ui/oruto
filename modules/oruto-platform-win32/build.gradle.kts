@@ -119,6 +119,8 @@ tasks.register<Exec>("nativeImageSmoke") {
             true
         }
     }
-    executable(imageFile.get().asFile)
+    doFirst {
+        executable(imageFile.get().asFile)
+    }
     args("--smoke")
 }

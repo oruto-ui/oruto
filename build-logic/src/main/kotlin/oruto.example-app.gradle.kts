@@ -31,9 +31,6 @@ interface ExampleAppExtension {
     /** Output executable name for the opt-in GraalVM native-image task. */
     val nativeImageName: Property<String>
 
-    /** Whether to add `:examples:common` to the `api` configuration (default `true`). */
-    val useExampleCommon: Property<Boolean>
-
     /** Additional JPMS module names appended to `--enable-native-access` on `run`. */
     val extraNativeAccessModules: ListProperty<String>
 }
@@ -43,7 +40,6 @@ exampleApp.i18nPackage.convention(exampleApp.mainClass.map { it.substringBeforeL
 exampleApp.i18nBaseLocale.convention("en")
 exampleApp.archiveName.convention("oruto-${project.name}-all.jar")
 exampleApp.nativeImageName.convention("oruto-${project.name}")
-exampleApp.useExampleCommon.convention(true)
 exampleApp.extraNativeAccessModules.convention(emptyList())
 
 dependencies {
@@ -51,12 +47,6 @@ dependencies {
         "platform-macos", "platform-xdg", "platform-sdl3", "platform-win32", "platform-web",
         "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl")) {
         runtimeOnly(project(":oruto-$backend"))
-    }
-}
-
-afterEvaluate {
-    if (exampleApp.useExampleCommon.get()) {
-        dependencies.add("api", project(":examples:common"))
     }
 }
 

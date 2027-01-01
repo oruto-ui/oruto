@@ -16,8 +16,11 @@ exportInternalsToTests("org.glavo.oruto.gpu.vulkan/org.glavo.oruto.gpu.vulkan.in
 useModularMainJarInTests()
 
 tasks.test {
+    val cacheDir = layout.buildDirectory.dir("test-pipeline-cache")
     systemProperty("oruto.vulkan.requireDevice", providers.systemProperty("oruto.vulkan.requireDevice").getOrElse("false"))
     systemProperty("oruto.vulkan.validation", providers.systemProperty("oruto.vulkan.validation").getOrElse("false"))
-    systemProperty("oruto.vulkan.pipelineCacheDir", layout.buildDirectory.dir("test-pipeline-cache").get().asFile.absolutePath)
-    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.vulkan,org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Doruto.vulkan.pipelineCacheDir=${cacheDir.get().asFile.absolutePath}")
+    })
+    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.vulkan,org.glavo.oruto.platform.win32")
 }
