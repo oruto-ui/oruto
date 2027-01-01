@@ -41,7 +41,7 @@ public final class LatestTaskSlot {
             owner.checkActive();
             requestEpoch = Math.incrementExact(requestEpoch);
             var source = new CancellationSource();
-            var scope = new EffectScope(owner.scheduler);
+            var scope = owner.childScope();
             cancellation = source;
             current = scope;
             scope.onDispose(source::cancel);

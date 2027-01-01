@@ -50,6 +50,11 @@ public final class IntrinsicContext {
         return engine.contribution(this, owner, child);
     }
 
+    /// Queries a child's intrinsic extent for this context's kind at a specific perpendicular {@code crossExtent}.
+    public float intrinsic(Widget child, float crossExtent) {
+        return engine.contribution(this, owner, child, crossExtent);
+    }
+
     /// Trial layout is forbidden during any intrinsic query.
     public LayoutMetrics layout(Widget child, BoxConstraints constraints, boolean parentUsesBaseline) {
         throw new IllegalStateException("Cannot run layout inside an intrinsic query");

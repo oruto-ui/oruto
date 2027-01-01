@@ -59,6 +59,7 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
         checkMutation();
         shapeBuilder = Objects.requireNonNull(builder, "builder");
         invalidateCache();
+        markHitGeometryDirty();
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -70,6 +71,7 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
         if (fillRule != value) {
             fillRule = value;
             cachedWorldClip = null;
+            markHitGeometryDirty();
             markDirty(DirtyDomain.PAINT);
         }
         return this;
@@ -85,6 +87,7 @@ public final class ClipPathWidget extends ContainerWidget implements ContentClip
         checkMutation();
         if (clipHitTest != enabled) {
             clipHitTest = enabled;
+            markHitGeometryDirty();
             markDirty(DirtyDomain.PAINT);
         }
         return this;

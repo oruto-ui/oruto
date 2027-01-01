@@ -335,6 +335,7 @@ public final class FocusManager {
 
     /// Assigns or clears the custom unclipped focus ring style for {@code group}.
     public void setGroupRingStyle(NavigationGroupId group, @Nullable FocusVisualStyle style) {
+        runtime.checkThread();
         groupCoordinator.setRingStyle(group, style);
     }
 
@@ -739,14 +740,18 @@ public final class FocusManager {
         if (focused != null) change(null, Objects.requireNonNull(origin), false, true);
     }
 
-    /// Deactivates the editor without losing its restoration point.
+    /// Deactivates the editor without losing its restoration point or primary workspace context.
     public void suspendWindowFocus() {
+        runtime.checkThread();
+        var savedPrimary = lastPrimaryFocus;
         suspended = focused == null ? null : new SavedFocus(focused, visible);
         clearFocus();
+        lastPrimaryFocus = savedPrimary;
     }
 
     /// Restores once, unless another target has already taken focus.
     public boolean restoreWindowFocus() {
+        runtime.checkThread();
         var saved = suspended;
         suspended = null;
         return focused == null && saved != null && saved.guard().isAlive()
@@ -755,12 +760,14 @@ public final class FocusManager {
 
     /// Drops focus when the published tree no longer accepts the existing target.
     public void validateFocus() {
+        runtime.checkThread();
         @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
         if (snapshot != null) validateFocus(snapshot);
     }
 
     /// Drops focus against a candidate or published hit snapshot.
     public void validateFocus(HitTestSnapshot snapshot) {
+        runtime.checkThread();
         groupCoordinator.validate(snapshot);
         if (focused == null) return;
         var widget = focused.widget();
@@ -810,6 +817,7 @@ public final class FocusManager {
 
     /// Enters a scope through a remembered, preferred or first sequential target.
     public boolean focusInitial(@Nullable Widget root, FocusOrigin cause) {
+        runtime.checkThread();
         var snapshot = runtime.lastHitTestSnapshot();
         if (snapshot == null) return false;
         if (root != null && root.focusScope().rememberLastFocus()) {

@@ -15,6 +15,7 @@ import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// General-purpose 2D CSS-grade grid layout container supporting explicit and implicit tracks,
@@ -610,7 +611,8 @@ public final class GridWidget extends ContainerWidget {
             placements[i] = GridPlacement.get(items.get(i));
         }
 
-        // Measure single-row items in Auto / MinMax rows directly once with exact cell width.
+        // Measure single-row items in Auto / MinMax rows without forcing track minB onto non-stretched items,
+        // and defer final layout for STRETCH items until row heights settle.
         for (int i = 0; i < items.size(); i++) {
             if (occ.rowSpans[i] != 1) continue;
             int r = occ.rows[i];
@@ -623,18 +625,26 @@ public final class GridWidget extends ContainerWidget {
             float cellW = spannedSize(colSizes, occ.cols[i], occ.colSpans[i], columnGap);
             float minI = hAlign == GridCellAlign.STRETCH ? cellW : 0f;
             float maxI = cellW;
-            float minB = track instanceof GridTrack.MinMax mm ? mm.minSize() : 0f;
             float maxB = track instanceof GridTrack.MinMax mm ? mm.maxSize() : Float.POSITIVE_INFINITY;
             boolean needBaseline = (vAlign == GridCellAlign.BASELINE && !vertical)
                     || (cx.parentUsesBaseline() && r == 0);
-            var metrics = cx.layout(child, BoxConstraints.fromLogical(mode, minI, maxI, minB, maxB), needBaseline);
-            measured[i] = true;
-            float childB = metrics.blockSize(mode);
-            if (vAlign == GridCellAlign.BASELINE && !vertical) {
-                float b = metrics.hasBaseline(baselineKind) ? metrics.baseline(baselineKind) : childB;
-                rowAbove[r] = Math.max(rowAbove[r], b);
-                rowBelow[r] = Math.max(rowBelow[r], childB - b);
-                childB = Math.max(childB, rowAbove[r] + rowBelow[r]);
+            float childB;
+            if (vAlign == GridCellAlign.STRETCH) {
+                childB = Math.min(maxB, cx.intrinsic(child, IntrinsicKind.MAX_BLOCK, cellW));
+                if (needBaseline) {
+                    var metrics = cx.layout(child, BoxConstraints.fromLogical(mode, minI, maxI, 0f, maxB), true);
+                    childB = Math.max(childB, metrics.blockSize(mode));
+                }
+            } else {
+                var metrics = cx.layout(child, BoxConstraints.fromLogical(mode, minI, maxI, 0f, maxB), needBaseline);
+                measured[i] = true;
+                childB = metrics.blockSize(mode);
+                if (vAlign == GridCellAlign.BASELINE && !vertical) {
+                    float b = metrics.hasBaseline(baselineKind) ? metrics.baseline(baselineKind) : childB;
+                    rowAbove[r] = Math.max(rowAbove[r], b);
+                    rowBelow[r] = Math.max(rowBelow[r], childB - b);
+                    childB = Math.max(childB, rowAbove[r] + rowBelow[r]);
+                }
             }
             growSingleTrack(track, r, childB, childB, rowBases, rowLimits, rowFlex);
         }
@@ -788,8 +798,30 @@ public final class GridWidget extends ContainerWidget {
         float[] limits = new float[rowCount];
         float[] flex = new float[rowCount];
         initTrackBounds(rowTracks, bases, limits);
+        float @Nullable [] colSizes = null;
+        if (Float.isFinite(crossExtent)) {
+            int colCount = occ.colCount;
+            var colTracks = buildTracks(columns, autoColumns, colCount);
+            float[] cBases = new float[colCount];
+            float[] cLimits = new float[colCount];
+            float[] cFlex = new float[colCount];
+            initTrackBounds(colTracks, cBases, cLimits);
+            for (int i = 0; i < items.size(); i++) {
+                float colExtent = cx.lineExtent(items.get(i));
+                int c = occ.cols[i];
+                int cs = occ.colSpans[i];
+                if (cs == 1) {
+                    growSingleTrack(colTracks[c], c, colExtent, colExtent, cBases, cLimits, cFlex);
+                } else {
+                    distributeSpan(colTracks, c, cs, columnGap, colExtent, colExtent, cBases, cLimits, cFlex, false);
+                }
+            }
+            colSizes = resolveTracks(colTracks, cBases, cLimits, cFlex, columnGap, crossExtent);
+        }
         for (int i = 0; i < items.size(); i++) {
-            float value = cx.intrinsic(items.get(i));
+            float value = colSizes != null
+                    ? cx.intrinsic(items.get(i), spannedSize(colSizes, occ.cols[i], occ.colSpans[i], columnGap))
+                    : cx.intrinsic(items.get(i));
             int r = occ.rows[i];
             int rs = occ.rowSpans[i];
             if (rs == 1) {
@@ -800,6 +832,12 @@ public final class GridWidget extends ContainerWidget {
         }
         float[] sizes = resolveTracks(rowTracks, bases, limits, flex, rowGap, Float.POSITIVE_INFINITY);
         return spannedSize(sizes, 0, rowCount, rowGap);
+    }
+
+    /// Block intrinsic probes need companion child inline extents to compute exact column widths.
+    @Override
+    public boolean needsIntrinsicLineBreaks(IntrinsicKind kind) {
+        return !AdaptiveLayout.inline(kind);
     }
 
     /// Exports the first row's baseline when the grid has at least one child.

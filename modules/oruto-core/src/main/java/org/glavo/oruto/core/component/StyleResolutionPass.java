@@ -223,7 +223,12 @@ final class StyleResolutionPass {
         if (!node.children.isEmpty()) {
             var inherited = node.childEnvironment();
             for (int i = 0, n = node.children.size(); i < n; i++) {
-                propagateContainerRadii(host, node.children.get(i), inherited);
+                var child = node.children.get(i);
+                // Do not let a PortalTarget's container environment overwrite a projected subtree's logical context.
+                if (child instanceof MovableContent mc && mc.logicalOwner() != null && mc.logicalOwner() != node) {
+                    continue;
+                }
+                propagateContainerRadii(host, child, inherited);
             }
         }
     }

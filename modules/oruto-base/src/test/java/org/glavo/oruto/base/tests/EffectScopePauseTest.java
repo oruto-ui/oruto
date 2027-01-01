@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.base.reactive.LatestTaskSlot;
 import org.glavo.oruto.base.reactive.Signal;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -72,6 +73,28 @@ final class EffectScopePauseTest {
 
             assertEquals(2, dirtyRuns.get());
             assertEquals(1, cleanRuns.get(), "Clean effect must not replay on resume");
+        }
+    }
+
+    /// Pausing a parent scope must pause effects registered inside an active {@link LatestTaskSlot} handle.
+    @Test
+    void latestTaskSlotInheritsParentPause() {
+        var source = Signal.ofInt(0);
+        var runs = new AtomicInteger();
+        try (var owner = new EffectScope()) {
+            var slot = LatestTaskSlot.in(owner);
+            var handle = slot.start();
+            handle.taskScope().effect(() -> {
+                source.get();
+                runs.incrementAndGet();
+            });
+            assertEquals(1, runs.get());
+            owner.setPaused(true);
+            source.set(1);
+            source.set(2);
+            assertEquals(1, runs.get(), "Task-scoped effect must pause with parent EffectScope");
+            owner.setPaused(false);
+            assertEquals(2, runs.get(), "Task-scoped effect must replay once when parent resumes");
         }
     }
 

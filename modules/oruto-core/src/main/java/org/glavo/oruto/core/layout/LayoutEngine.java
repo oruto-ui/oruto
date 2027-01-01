@@ -81,6 +81,8 @@ public final class LayoutEngine {
     private @Nullable LayoutContext active;
     /// Non-null only while reading precomputed intrinsic contributions.
     private @Nullable IntrinsicContext probeContext;
+    /// Monotonic identifier isolating each top-level intrinsic probe from prior probes in the same pass.
+    private long probeEpoch;
     /// Remaining budget for the entire pass.
     private int remaining;
     /// Initial budget at pass entry.
@@ -473,6 +475,7 @@ public final class LayoutEngine {
     /// Computes optional companion dimensions in the same iterative traversal.
     private float probe(Widget child, IntrinsicKind kind, float cross, boolean both) {
         if (!(cross >= 0)) throw new IllegalArgumentException("Invalid intrinsic cross constraint");
+        long epoch = ++probeEpoch;
         entry(child).intrinsicConsumer = true;
         var work = new ArrayDeque<Probe>();
         work.push(new Probe(child, Objects.requireNonNull(kind), both));
@@ -485,7 +488,7 @@ public final class LayoutEngine {
                     work.pop();
                     continue;
                 }
-                if (remaining == 0 || e.probed == pass || e.requested == pass) {
+                if (remaining == 0 || e.probed == epoch || e.requested == pass) {
                     fallbacks++;
                     return 0;
                 }
@@ -499,7 +502,7 @@ public final class LayoutEngine {
                         step.both || Float.isFinite(cross) && step.node.needsIntrinsicLineBreaks(step.kind)));
                 continue;
             }
-            e.probed = pass;
+            e.probed = epoch;
             probeContext = new IntrinsicContext(this, step.node, step.kind, cross);
             try {
                 boolean inline = step.kind == IntrinsicKind.MIN_INLINE || step.kind == IntrinsicKind.MAX_INLINE;
@@ -543,6 +546,27 @@ public final class LayoutEngine {
         var e = entry(child);
         var requested = local(owner, child, context.kind());
         return e.kind == requested ? e.natural : e.perpendicular;
+    }
+
+    /// Evaluates a direct child's intrinsic contribution under a resolved perpendicular {@code crossExtent}.
+    float contribution(IntrinsicContext context, Widget owner, Widget child, float crossExtent) {
+        if (context != probeContext || child.parent() != owner) {
+            throw new IllegalStateException("Invalid intrinsic child");
+        }
+        var e = entry(child);
+        var requested = local(owner, child, context.kind());
+        if (e.kind == requested && e.cross == crossExtent) {
+            return e.natural;
+        }
+        if (!(crossExtent >= 0) || remaining == 0 || e.requested == pass) {
+            return e.kind == requested ? e.natural : e.perpendicular;
+        }
+        var saved = probeContext;
+        try {
+            return probe(child, requested, crossExtent, false);
+        } finally {
+            probeContext = saved;
+        }
     }
 
     /// Reads a precomputed orthogonal contribution for line breaking.

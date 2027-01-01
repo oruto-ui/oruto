@@ -419,7 +419,7 @@ public final class SceneProjector {
             boolean hasBorder = bw > 0 && borderColor.alpha() > 0;
             if (insetShadow || hasBorder) {
                 var area = new Rect(0, 0, bounds.width(), bounds.height());
-                var shape = RoundedRect.of(area, box.presented(CORNER_RADII));
+                var shape = RoundedRect.of(area, box.resolvedCornerRadii(scale));
                 foregroundPaint = SceneNodePainters.foregroundDecoration(shape, shadow, bw, borderColor);
                 boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
                 foregroundTape = !repaint && prior != null && foregroundPaint.equals(prior.foregroundPaint())

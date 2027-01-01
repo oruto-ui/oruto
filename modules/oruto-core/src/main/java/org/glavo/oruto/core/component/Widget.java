@@ -1682,6 +1682,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         var previous = rasterCachePolicy();
         if (previous != policy) {
             setProperty(WidgetPaintHintSupport.RASTER_CACHE, policy == RasterCachePolicy.NONE ? null : policy);
+            markHitGeometryDirty();
             markDirty(DirtyDomain.PAINT);
         }
         return this;

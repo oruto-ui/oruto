@@ -177,6 +177,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         controllers = new SessionControllerAndCursorCoordinator(this, cursor, envCoordinator, imeCoordinator);
         envCoordinator.configure(surface.metrics(), false);
         @Nullable HostAccessibility createdAccessibility = null;
+        @Nullable ControllerSubscriptions createdPads = null;
         boolean listenerInstalled = false;
         try {
             ui.setMonotonicClock(host::nanoTime);
@@ -191,11 +192,19 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             accessibility = createdAccessibility;
             imeCoordinator.initialize();
             envCoordinator.attachSubscriptions();
-            pads = ControllerSubscriptions.attach(host, controllers.router, controllerPolicy);
+            createdPads = ControllerSubscriptions.attach(host, controllers.router, controllerPolicy);
+            pads = createdPads;
             mirrorCoordinator = new SessionMirrorCoordinator(surface, controllerPolicy, pads, popups,
                     this::input, imeCoordinator, () -> modalBlocked);
             syncConnectedControllers();
         } catch (RuntimeException | Error ex) {
+            if (createdPads != null) {
+                try {
+                    createdPads.remove(controllers.router);
+                } catch (RuntimeException | Error cleanup) {
+                    if (cleanup != ex) ex.addSuppressed(cleanup);
+                }
+            }
             try {
                 envCoordinator.detachSubscriptions();
             } catch (RuntimeException | Error cleanup) {
@@ -663,7 +672,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             active = state == SurfaceLifecycleState.ACTIVE;
             if (active) pump.invalidateDamage();
             if (!active) controllers.router.reset();
-            if (state == SurfaceLifecycleState.CLOSED) close();
+            if (state == SurfaceLifecycleState.CLOSED) {
+                close();
+                return;
+            }
             if (state == SurfaceLifecycleState.HIBERNATED && !hibernated) {
                 hibernated = true;
                 pump.hibernate();

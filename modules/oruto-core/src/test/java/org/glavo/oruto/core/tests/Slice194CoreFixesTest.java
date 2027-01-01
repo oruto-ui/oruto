@@ -5,22 +5,31 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusScopeRole;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.MirroringSurfacePresenter;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.interaction.MutableInteractionSource;
+import org.glavo.oruto.core.widgets.GridCellAlign;
+import org.glavo.oruto.core.widgets.GridPlacement;
+import org.glavo.oruto.core.widgets.GridTrack;
 import org.glavo.oruto.core.scroll.AnchoredDragState;
 import org.glavo.oruto.core.scroll.DraggableAnchors;
 import org.glavo.oruto.core.semantics.SemanticAction;
@@ -30,11 +39,15 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ClipPathWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.GridWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceKind;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -245,6 +258,101 @@ final class Slice194CoreFixesTest {
             assertEquals(SemanticRole.SWITCH, muteNode.role());
             assertEquals("Mute", muteNode.name());
             assertTrue(muteNode.actions().contains(SemanticAction.CLICK));
+        }
+    }
+
+    /// ClipPathWidget.clipHitTest() must mark hit geometry dirty so hit snapshots update immediately.
+    @Test
+    void clipPathWidgetClipHitTestInvalidatesHitSnapshot() {
+        var clicks = new AtomicInteger();
+        var inner = BoxWidget.create().size(100, 100)
+                .use(WidgetDirectives.clickable(clicks::incrementAndGet));
+        var clip = ClipPathWidget.of(r -> {
+            var b = Path.builder();
+            b.moveTo(0, 0);
+            b.lineTo(20, 0);
+            b.lineTo(20, 20);
+            b.lineTo(0, 20);
+            b.lineTo(0, 0);
+            return b.build();
+        }, inner);
+        try (var h = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.WHITE)) {
+            h.mount(clip, env());
+            h.click(80, 80);
+            assertEquals(0, clicks.get(), "Point outside clipped silhouette must miss");
+
+            clip.clipHitTest(false);
+            h.commit();
+            h.click(80, 80);
+            assertEquals(1, clicks.get(), "Disabling clipHitTest must invalidate hit snapshot immediately");
+        }
+    }
+
+    /// Single-row Auto/MinMax GridWidget rows must stretch default items to final height and keep non-stretched items natural.
+    @Test
+    void gridWidgetAutoAndMinMaxRowAlignment() {
+        var stretched = BoxWidget.create().size(40, 20);
+        var tall = BoxWidget.create().size(40, 80);
+        var startAligned = BoxWidget.create().size(40, 20);
+        var grid = GridWidget.create()
+                .columns(GridTrack.px(60), GridTrack.px(60), GridTrack.px(60))
+                .rows(new GridTrack.MinMax(50, 200))
+                .child(stretched, GridPlacement.at(0, 0))
+                .child(tall, GridPlacement.at(1, 0))
+                .child(startAligned, new GridPlacement(2, 0, 1, 1, null, GridCellAlign.START));
+        try (var h = HeadlessTestPlatform.create(new Size(240, 200), 1f, Color.WHITE)) {
+            h.mount(grid, env());
+            assertEquals(80f, stretched.layoutGeometry().logicalBounds().height(), 0.5f);
+            assertEquals(80f, tall.layoutGeometry().logicalBounds().height(), 0.5f);
+            assertEquals(20f, startAligned.layoutGeometry().logicalBounds().height(), 0.5f);
+        }
+    }
+
+    /// Synthetic navigation key delivery must visit AT_TARGET phase before invoking Control.handleKey().
+    @Test
+    void syntheticKeyVisitsAtTargetPhase() {
+        var phases = new AtomicInteger();
+        var button = Button.of("Go");
+        button.onKey(EventPhase.AT_TARGET, cx -> {
+            if (cx.phase() == EventPhase.AT_TARGET) phases.incrementAndGet();
+        });
+        try (var h = HeadlessTestPlatform.create(new Size(120, 80), 1f, Color.WHITE)) {
+            h.mount(button, env());
+            assertTrue(h.runtime().focusManager().requestFocus(new FocusTarget(button), FocusOrigin.KEYBOARD, true));
+            h.sendNavigation(UINavigationAction.CONFIRM);
+            assertTrue(phases.get() >= 1, "Expected AT_TARGET phase to be visited for synthetic key");
+        }
+    }
+
+    /// suspendWindowFocus() must preserve lastPrimaryFocus across window deactivation.
+    @Test
+    void focusManagerSuspendPreservesLastPrimaryFocus() {
+        var primary = BoxWidget.create().size(60, 40).focusable(true);
+        primary.focusScope(primary.focusScope().withRole(FocusScopeRole.PRIMARY));
+        try (var h = HeadlessTestPlatform.create(new Size(120, 80), 1f, Color.WHITE)) {
+            h.mount(primary, env());
+            var fm = h.runtime().focusManager();
+            assertTrue(fm.requestFocus(new FocusTarget(primary), FocusOrigin.KEYBOARD, true));
+            assertEquals(new FocusTarget(primary), fm.lastPrimaryFocus());
+            fm.suspendWindowFocus();
+            assertNull(fm.currentFocus());
+            assertEquals(new FocusTarget(primary), fm.lastPrimaryFocus(),
+                    "suspendWindowFocus must retain lastPrimaryFocus for auxiliary restoration");
+            assertTrue(fm.restoreWindowFocus());
+            assertEquals(new FocusTarget(primary), fm.currentFocus());
+        }
+    }
+
+    /// CLOSED lifecycle callback must return immediately after closing without touching the closed pump.
+    @Test
+    void windowHostSessionClosedLifecycleDoesNotTouchClosedPump() {
+        SurfacePresenter presenter = (surface, scene, pose, damage, id) -> true;
+        try (var host = new VirtualOutputHost();
+             var session = new WindowHostSession(host, host.createWindow(
+                     new WindowDescriptor("CloseTest", new Size(80, 60), false, false)), new UIRuntime(),
+                     presenter, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            session.mount(BoxWidget.create());
+            assertDoesNotThrow(() -> session.onLifecycleChanged(SurfaceLifecycleState.CLOSED));
         }
     }
 }

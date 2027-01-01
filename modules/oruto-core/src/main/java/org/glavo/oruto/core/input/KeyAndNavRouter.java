@@ -390,6 +390,7 @@ final class KeyAndNavRouter {
         try {
             boolean anyObservers = dispatcher.traverse(ctx, Widget::deliverKey);
             if (!ctx.isDefaultPrevented() && focus.widget() instanceof Control<?, ?> control) {
+                ctx.visit(focus.widget(), EventPhase.AT_TARGET);
                 control.handleKey(ctx);
             }
             if (anyObservers) dispatcher.observe(ctx, Widget::deliverKeyObserved);
