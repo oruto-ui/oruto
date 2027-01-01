@@ -95,7 +95,7 @@ public final class Win32ClipboardTest {
                     .putBytes("application/x-oruto-test", new byte[]{3, 2, 1})
                     .putLazy(DataTransfer.IMAGE_PNG, () -> {
                         images.incrementAndGet();
-                        return CfDIBCodecTest.png();
+                        return CFDIBCodecTest.png();
                     })
                     .putLazy(mime, () -> {
                         calls.incrementAndGet();
@@ -103,7 +103,7 @@ public final class Win32ClipboardTest {
                     }).build());
             assertTrue(clipboard.hasFormat(mime));
             assertEquals(0, images.get());
-            assertArrayEquals(CfDIBCodecTest.png(), ((Win32Clipboard) clipboard).readBitmapPNG());
+            assertArrayEquals(CFDIBCodecTest.png(), ((Win32Clipboard) clipboard).readBitmapPNG());
             assertEquals(1, images.get());
             assertEquals(0, calls.get());
             var result = clipboard.readAsync();
@@ -114,7 +114,7 @@ public final class Win32ClipboardTest {
             assertTrue(observed > 0, "Expected WM_CLIPBOARDUPDATE");
             clipboard.setChangeListener(null);
             var data = result.join();
-            assertArrayEquals(CfDIBCodecTest.png(), data.getBytes(DataTransfer.IMAGE_PNG));
+            assertArrayEquals(CFDIBCodecTest.png(), data.getBytes(DataTransfer.IMAGE_PNG));
             assertEquals(1, images.get());
             assertEquals(text, data.getText());
             assertEquals(html, data.getHTML());

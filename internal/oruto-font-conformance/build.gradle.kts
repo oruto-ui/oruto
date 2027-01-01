@@ -56,7 +56,7 @@ tasks.processResources {
             exclude("slice.woff2")
         }
         from(rootProject.file("examples/gallery/src/wasm/fonts"))
-        from(rootProject.file("examples/common/src/main/resources/org/glavo/oruto/example/common/fonts"))
+        from(rootProject.file("modules/oruto-font/src/test/resources/org/glavo/oruto/font/tests/fonts"))
         include("*.ttf", "*.woff", "*.woff2")
     }
 }

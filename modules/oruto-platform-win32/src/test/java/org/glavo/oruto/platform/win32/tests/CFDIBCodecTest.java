@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Packed bitmap orientation, padding and alpha.
 @NotNullByDefault
-class CfDIBCodecTest {
+class CFDIBCodecTest {
     /// Two rows with distinct colors.
     static byte[] png() {
         var dib = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
