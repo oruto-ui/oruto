@@ -128,6 +128,35 @@ final class PortalTest {
         }
     }
 
+    /// A projected child counts as part of its logical overlay for outside-press detection.
+    @Test
+    void projectedPressStaysInsideOwningOverlay() {
+        var slot = PortalKey.of("overlay");
+        var outside = new AtomicInteger();
+        var inside = new AtomicInteger();
+        var child = BoxWidget.create().fixedSize(60, 24);
+        child.onPointer(EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() == PointerAction.DOWN) inside.incrementAndGet();
+        });
+        var overlay = new ContainerWidget() {
+            @Override public boolean isOverlay() { return true; }
+            @Override public void onOutsidePress() { outside.incrementAndGet(); }
+        };
+        overlay.children(PortalWidget.to(slot, child));
+        var root = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.START)
+                .children(overlay, BoxWidget.create().fixedSize(100, 80), PortalTargetWidget.row(slot));
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(320, 200), 1f, Color.WHITE);
+            ui.mount(root);
+            ui.commitFrame(0);
+            click(ui, 20, 90);
+            assertEquals(1, inside.get());
+            assertEquals(0, outside.get());
+            click(ui, 20, 40);
+            assertEquals(1, outside.get());
+        }
+    }
+
     /// Unmounting a Portal cleanly disposes its projected child and restores the target's emptyFallback.
     @Test
     void logicalUnmountDisposesProjectedChildAndShowsEmptyFallback() {

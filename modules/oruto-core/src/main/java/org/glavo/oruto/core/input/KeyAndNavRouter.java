@@ -3,8 +3,10 @@ package org.glavo.oruto.core.input;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
@@ -37,8 +39,6 @@ final class KeyAndNavRouter {
     private final ArrayList<Runnable> dismissals = new ArrayList<>();
     /// Optional interceptor preceding focus resolution.
     private @Nullable Predicate<KeyEvent> keyFilter;
-    /// Whether the currently dispatched group navigation event may promote a TextInputClient to primary focus.
-    boolean promoteGroupTextInput = true;
 
     /// Creates a router bound to {@code dispatcher}.
     KeyAndNavRouter(InputDispatcher dispatcher, UIRuntime runtime) {
@@ -63,9 +63,14 @@ final class KeyAndNavRouter {
     }
 
     /// Registers dismissal of non-activating hints without replacing application filters.
-    void onTransientDismiss(EffectScope scope, Runnable listener) {
-        dismissals.add(listener);
-        scope.onDispose(() -> dismissals.remove(listener));
+    Subscription onTransientDismiss(EffectScope scope, Runnable listener) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(listener, "listener");
+        if (scope.isDisposed()) throw new IllegalStateException("EffectScope is disposed");
+        Runnable entry = listener::run;
+        Subscription cleanup = scope.onDispose(() -> dismissals.remove(entry));
+        dismissals.add(entry);
+        return cleanup;
     }
 
     /// Closes transient hints without consuming the triggering event.
@@ -205,12 +210,12 @@ final class KeyAndNavRouter {
     }
 
     /// Routes a semantic navigation intent within the current focus scope or bound navigation group.
-    boolean navigation(UINavigationEvent event) {
+    boolean navigation(UINavigationEvent event, boolean promoteTextInput) {
         var manager = runtime.focusManager();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
         if (event.targetGroup() != null) {
-            return groupNavigation(event, event.targetGroup(), frame, manager);
+            return groupNavigation(event, event.targetGroup(), frame, manager, promoteTextInput);
         }
         manager.validateFocus();
         @Nullable var focus = manager.currentFocus();
@@ -300,7 +305,7 @@ final class KeyAndNavRouter {
 
     /// Routes a navigation intent strictly inside {@code group} without disturbing primary keyboard/IME focus.
     private boolean groupNavigation(UINavigationEvent event, NavigationGroupId group,
-                                    HitTestSnapshot frame, FocusManager manager) {
+                                    HitTestSnapshot frame, FocusManager manager, boolean promoteTextInput) {
         manager.validateGroupCursors(frame);
         @Nullable FocusTarget focus = manager.groupTarget(group);
         @Nullable Widget target = focus != null ? focus.widget() : manager.findGroupRoot(frame, group);
@@ -356,7 +361,7 @@ final class KeyAndNavRouter {
                     group, FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
             case CONFIRM -> {
                 if (focus == null) yield manager.moveGroupFocusNext(group, FocusOrigin.GAMEPAD);
-                if (promoteGroupTextInput && focus.widget() instanceof TextInputClient) {
+                if (promoteTextInput && focus.widget() instanceof TextInputClient) {
                     yield manager.requestFocus(focus, FocusOrigin.GAMEPAD);
                 }
                 @Nullable var editable = focus.widget().resolvedFocusEditable();

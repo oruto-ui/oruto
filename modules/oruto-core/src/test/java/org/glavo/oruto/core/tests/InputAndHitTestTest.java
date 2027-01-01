@@ -2,6 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
@@ -44,6 +45,48 @@ final class InputAndHitTestTest {
     /// Constructs a sample tagged with the current presentation.
     private static PointerEvent sample(UIRuntime ui, PointerKind kind, PointerAction action, float x, float y) {
         return new PointerEvent(ID, kind, action, x, y, 12, ui.surfaceGeneration(), ui.commitVersion());
+    }
+
+    /// A failing cancellation callback cannot strand captures or hide subsequent failures.
+    @Test
+    void cancelAllReportsPointerFailures() {
+        var root = new ContainerWidget();
+        var first = new IllegalStateException("first");
+        var second = new IllegalArgumentException("second");
+        root.onPointer(AT_TARGET, cx -> {
+            if (cx.event().action() == CANCEL) throw cx.event().pointerId() == ID ? second : first;
+        });
+        try (var ui = mount(root)) {
+            var input = ui.inputDispatcher();
+            input.setPointerCapture(ID, root, null);
+            input.setPointerCapture(ID + 1, root, null);
+            assertSame(first, assertThrows(IllegalStateException.class, input::cancelAllInteractions));
+            assertArrayEquals(new Throwable[]{second}, first.getSuppressed());
+            assertNull(input.capturedTarget(ID));
+            assertNull(input.capturedTarget(ID + 1));
+        }
+    }
+
+    /// Dismissal subscriptions can be released early and reject closed scopes.
+    @Test
+    void dismissalTracksScopeAndSubscription() {
+        var dismissed = new AtomicInteger();
+        try (var ui = mount(new ContainerWidget())) {
+            var input = ui.inputDispatcher();
+            var scope = new EffectScope();
+            try (scope) {
+                input.onTransientDismiss(scope, dismissed::incrementAndGet);
+                var subscription = input.subscribeTransientDismiss(scope, dismissed::incrementAndGet);
+                input.dispatch(sample(ui, MOUSE, DOWN, 5, 5));
+                assertEquals(2, dismissed.get());
+                subscription.unsubscribe();
+                input.dispatch(sample(ui, MOUSE, DOWN, 5, 5));
+                assertEquals(3, dismissed.get());
+            }
+            assertThrows(IllegalStateException.class, () -> input.onTransientDismiss(scope, dismissed::incrementAndGet));
+            input.dispatch(sample(ui, MOUSE, DOWN, 5, 5));
+            assertEquals(3, dismissed.get());
+        }
     }
 
     /// One input instance travels through all listeners. Only an explicit copy outlives the cursor.

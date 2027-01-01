@@ -44,6 +44,8 @@ public final class InputDispatcher {
     private boolean delivered;
     /// Whether the active key dispatch must report explicit consumption.
     private boolean keyRequireConsumption;
+    /// Whether the pending confirmation can promote a grouped text input to primary focus.
+    private boolean promoteTextInput;
     /// Reused across idle-to-event transitions.
     private final Runnable process = this::processPending;
 
@@ -106,10 +108,6 @@ public final class InputDispatcher {
 
     /// Routes the sample against one presentation, preserving its viewport coordinates.
     public boolean dispatch(PointerEvent event, @Nullable EvaluatedPose visualPose) {
-        if (event.action() == PointerAction.DOWN) {
-            runtime.accessKeyManager().onPointerDown();
-            runtime.cancelPendingKeySequence();
-        }
         return dispatchEvent(event, visualPose);
     }
 
@@ -159,13 +157,7 @@ public final class InputDispatcher {
 
     /// Routes a semantic intent with explicit control over promoting confirmed text inputs to primary focus.
     public boolean dispatch(UINavigationEvent event, boolean promoteTextInput) {
-        boolean prev = keys.promoteGroupTextInput;
-        keys.promoteGroupTextInput = promoteTextInput;
-        try {
-            return dispatchEvent(event, null);
-        } finally {
-            keys.promoteGroupTextInput = prev;
-        }
+        return dispatchEvent(event, null, promoteTextInput);
     }
 
     /// Routes a raw gamepad button event along the active focus chain before UI navigation synthesis.
@@ -266,8 +258,15 @@ public final class InputDispatcher {
         }
         try {
             Signal.batch(() -> {
-                runtime.dragManager().cancel();
-                pointers.cancelAll(null);
+                @Nullable Throwable dragError = null;
+                try {
+                    runtime.dragManager().cancel();
+                } catch (RuntimeException | Error ex) {
+                    dragError = ex;
+                }
+                @Nullable Throwable pointerError = pointers.cancelAll(dragError);
+                if (pointerError instanceof RuntimeException ex) throw ex;
+                if (pointerError instanceof Error ex) throw ex;
             });
         } catch (RuntimeException | Error ex) {
             if (failure == null) failure = ex;
@@ -279,15 +278,27 @@ public final class InputDispatcher {
 
     /// Registers dismissal of non-activating hints without replacing application filters.
     public void onTransientDismiss(EffectScope scope, Runnable listener) {
-        keys.onTransientDismiss(scope, listener);
+        subscribeTransientDismiss(scope, listener);
+    }
+
+    /// Registers a hint dismissal listener until the scope closes or the subscription is released.
+    public Subscription subscribeTransientDismiss(EffectScope scope, Runnable listener) {
+        runtime.checkThread();
+        return keys.onTransientDismiss(scope, listener);
+    }
+
+    /// Dispatches with the default focus promotion policy.
+    private boolean dispatchEvent(Object event, @Nullable EvaluatedPose pose) {
+        return dispatchEvent(event, pose, true);
     }
 
     /// A host can dispatch several samples inside one explicit batch.
-    private boolean dispatchEvent(Object event, @Nullable EvaluatedPose pose) {
+    private boolean dispatchEvent(Object event, @Nullable EvaluatedPose pose, boolean promoteTextInput) {
         runtime.checkThread();
         if (pending != null) throw new IllegalStateException("Reentrant input dispatch");
         pending = Objects.requireNonNull(event);
         pendingPose = pose;
+        this.promoteTextInput = promoteTextInput;
         try {
             if (runtime.currentPhase() == CommitPhase.EVENT_BATCH) processPending();
             else runtime.runEventBatch(process);
@@ -295,6 +306,7 @@ public final class InputDispatcher {
             while (!deferred.isEmpty()) {
                 pending = deferred.removeFirst();
                 pendingPose = null;
+                this.promoteTextInput = true;
                 if (runtime.currentPhase() == CommitPhase.EVENT_BATCH) processPending();
                 else runtime.runEventBatch(process);
             }
@@ -311,7 +323,7 @@ public final class InputDispatcher {
         activePose = pendingPose == null ? runtime.visualPose() : pendingPose;
         try {
             delivered = pending instanceof PointerEvent event ? pointers.pointerEvent(event, gestureArena)
-                    : pending instanceof UINavigationEvent intent ? keys.navigation(intent)
+                    : pending instanceof UINavigationEvent intent ? keys.navigation(intent, promoteTextInput)
                     : pending instanceof GamepadButtonEvent button ? keys.gamepadButton(button)
                     : pending instanceof GamepadAxisEvent axis ? keys.gamepadAxis(axis)
                     : keys.keyEvent((KeyEvent) Objects.requireNonNull(pending), keyRequireConsumption);

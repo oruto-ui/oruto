@@ -309,6 +309,10 @@ final class PointerRouteCoordinator {
 
     /// Resolves current hit geometry before applying capture, gesture arenas, and pass-through.
     boolean pointerEvent(PointerEvent event, GestureArenaManager arena) {
+        if (event.action() == PointerAction.DOWN) {
+            runtime.accessKeyManager().onPointerDown();
+            runtime.cancelPendingKeySequence();
+        }
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
         boolean transform = event.action() == PointerAction.MAGNIFY || event.action() == PointerAction.ROTATE;
         @Nullable Capture active = transform ? null : capture(event.pointerId());
@@ -376,7 +380,7 @@ final class PointerRouteCoordinator {
             for (var overlay : frame.overlays()) {
                 if (!overlay.isMounted() || frame.isBlocked(overlay, null, pose)) continue;
                 @Nullable Widget owner = target;
-                while (owner != null && owner != overlay) owner = owner.parent();
+                while (owner != null && owner != overlay) owner = owner.logicalParent();
                 if (owner == null) overlay.onOutsidePress();
             }
             if (!outsidePressObservers.isEmpty()) {
