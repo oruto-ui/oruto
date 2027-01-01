@@ -4,12 +4,17 @@
 
 ## Highlights
 
-- **Pure-Java Engine**: Font parsing and shaping, image codecs, 2D/3D software rasterization, shader IR compilation, and reactive UI state are implemented in Java. Native platform and GPU backends bind system libraries directly via Java 25 FFM without bundling native binaries.
-- **AOT & Reflection-Free**: Standard `ServiceLoader` discovery and GraalVM reachability metadata keep applications compatible with `native-image` and `jlink`.
-- **Clean Core Boundary**: Core and SPI modules depend only on `java.base`, with optional Swing embedding isolated in `oruto-platform-swing`.
-- **Idle Efficiency & Deep Hibernation**: Idle and occluded windows schedule no periodic wakeups, off-screen branches hibernate while retaining state, and hibernated windows release GPU resources down to 0 B of framework VRAM.
-- **Declarative UI & Unboxed Reactivity**: Immutable short-named widgets (`Flex`, `Box`, `Text`, `ActionButton`, `Dialog`, ...) pair with unboxed `Signal`s, reusable `WidgetDirective`s, and retained widget trees.
-- **Cross-Platform & Modular Themes**: Runs on Windows, macOS, Linux (Wayland/X11/KMS), Android, terminal TUI, and browser Web/Wasm (with PWA support). Ships with a Spectrum 2 default visual baseline plus optional Material Design 3, Fluent 2, and full Spectrum 2 theme modules.
+- **Pure Java, Zero Bundled Native Libraries**: The engine is written in pure Java and binds OS and GPU APIs directly via Java 25 FFM—no `.dll`, `.so`, or `.dylib` binaries to ship, naturally portable across CPU architectures, and effortless to bundle with Shadow JAR or `jlink`.
+- **Compact & Modular**: The minimal core runtime is only a few MiB with no `java.desktop` dependency. Heavy subsystems (charts, 3D, rich document editing, WebView, terminal, audio/media, extra themes) live in isolated JPMS modules—pay only for what you use.
+- **Low Footprint & Zero Idle Cost**: Built for low CPU and memory overhead with steady-state zero-allocation render paths and fine-grained damage updates. Idle and occluded windows schedule zero periodic wakeups, and hibernated windows release GPU resources down to 0 B of framework VRAM.
+- **Rich Controls & Customizable Themes**: Ships with a Spectrum 2 default visual baseline plus optional theme modules providing comprehensive coverage of **Spectrum 2**, **Material Design 3**, and **Fluent 2**, alongside built-in support for embedded WebViews, rich text and code editors, virtualized tables/trees, charts, 3D viewports, file choosers, and embedded terminals.
+- **AOT & GraalVM Ready**: Reflection-free `ServiceLoader` discovery and bundled GraalVM reachability metadata make compiling standalone `native-image` binaries straightforward.
+- **Broad Cross-Platform & Embedding Support**: Consistent visuals across every target with full access to native platform capabilities:
+  - **Desktop**: **Windows XP – Windows 11+** (32- and 64-bit, including Encore `stdcall` FFM support, D3D11/Vulkan/OpenGL, and classic Win32 fallbacks), **macOS 10.10+** (Apple Silicon & Intel, Metal 10.11+ and `CALayer` CPU fallback), **Linux & BSD** (FreeBSD, OpenBSD, NetBSD via native Wayland and X11), and **Haiku** (via SDL3).
+  - **Mobile**: **Android** (API 26+) compiled natively via GraalVM `native-image`.
+  - **Web & PWA**: Compile to browser-local **WebAssembly** (experimental, no client JVM required—runs in modern browsers including HarmonyOS and installs as an offline **PWA**), or run on any Java 25 host and render full native-backed apps to the browser via **JVM Web** (also PWA-ready).
+  - **Embedded & Terminal**: Direct Linux/FreeBSD **DRM/KMS** full-screen GUI without a desktop environment, plus native **TUI** rendering inside terminals.
+  - **Host Embedding**: Embed into existing **Swing** applications (`oruto-platform-swing`) or integrate into games (such as Minecraft) and external renderers via headless and shared-texture surfaces.
 
 ## Minimal Example
 
