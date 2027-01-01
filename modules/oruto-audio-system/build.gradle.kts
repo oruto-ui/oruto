@@ -5,6 +5,7 @@ plugins {
 description = "Optional zero-bundle OS-native FFM audio output backends (WASAPI, PulseAudio/PipeWire, ALSA, CoreAudio, AAudio)"
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-audio"))
 }

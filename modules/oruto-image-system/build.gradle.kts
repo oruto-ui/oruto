@@ -6,6 +6,7 @@ description = "Optional OS-native FFM image codecs (AVIF, HEIF, WebP, JXL, GIF, 
 
 dependencies {
     api(project(":oruto-image"))
+    implementation(project(":oruto-native-abi"))
     implementation(project(":oruto-win32-abi"))
     testImplementation(project(":oruto-image-png"))
 }

@@ -1,6 +1,7 @@
 plugins { id("oruto.java-library") }
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     implementation(project(":oruto-macos-objc"))
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-media"))

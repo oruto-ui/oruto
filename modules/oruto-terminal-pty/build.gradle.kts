@@ -8,6 +8,9 @@ dependencies {
     api(project(":oruto-terminal"))
 }
 
+exportInternalsToTests("org.glavo.oruto.terminal.pty/org.glavo.oruto.terminal.pty.internal=org.glavo.oruto.terminal.pty.tests")
+useModularMainJarInTests()
+
 tasks.test {
     jvmArgs("--enable-native-access=org.glavo.oruto.terminal.pty,org.glavo.oruto.nativeabi")
 }

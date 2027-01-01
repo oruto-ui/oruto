@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     api(project(":oruto-spi"))
 }
 

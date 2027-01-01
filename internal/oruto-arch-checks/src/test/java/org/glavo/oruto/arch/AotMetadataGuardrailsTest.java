@@ -130,6 +130,33 @@ class AotMetadataGuardrailsTest {
         }
     }
 
+    /// ABI helper modules stay zero-restricted and therefore require no native-image foreign metadata.
+    @Test
+    void abiHelpersRequireNoForeignMetadata() throws IOException {
+        String[] dirs = System.getProperty("oruto.abi").split(File.pathSeparator);
+        assertTrue(dirs.length > 0, "Missing -Doruto.abi property");
+        var cf = java.lang.classfile.ClassFile.of();
+        for (String dir : dirs) {
+            Path classesDir = Path.of(dir);
+            try (var files = Files.walk(classesDir)) {
+                for (Path cls : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                    var model = cf.parse(Files.readAllBytes(cls));
+                    for (var entry : model.constantPool()) {
+                        if (entry instanceof java.lang.classfile.constantpool.MemberRefEntry ref) {
+                            String owner = ref.owner().asInternalName();
+                            String name = ref.name().stringValue();
+                            boolean restricted = (owner.equals("java/lang/foreign/Linker")
+                                    && (name.equals("nativeLinker") || name.equals("downcallHandle") || name.equals("upcallStub")))
+                                    || (owner.equals("java/lang/foreign/SymbolLookup") && name.equals("libraryLookup"))
+                                    || (owner.equals("java/lang/foreign/MemorySegment") && name.equals("reinterpret"));
+                            assertFalse(restricted, () -> model.thisClass().asInternalName() + " calls " + owner + "." + name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Modules invoking getResource/getResourceAsStream must declare resource globs covering every runtime asset,
     /// including processed resources generated into build/resources/main.
     @Test
