@@ -45,7 +45,8 @@ final class AcceleratorRouter {
     /// Conflict resolution strategy when multiple accelerators match the same key event.
     private AcceleratorConflictPolicy conflictPolicy = AcceleratorConflictPolicy.NEAREST_FOCUS;
     /// Optional diagnostic listener notified on ambiguous or exact-vs-prefix collisions.
-    private @Nullable BiConsumer<KeyEvent, @Unmodifiable List<Widget>> ambiguousListener;
+    /// Diagnostic listeners notified whenever multiple active accelerators match the same key event.
+    private final List<BiConsumer<KeyEvent, @Unmodifiable List<Widget>>> ambiguousListeners = new ArrayList<>();
     /// Maximum pause allowed between steps of a multi-step chord sequence.
     private Duration sequenceTimeout = DEFAULT_SEQUENCE_TIMEOUT;
     /// Accumulated key-down events for the currently active prefix (empty when idle).
@@ -101,8 +102,10 @@ final class AcceleratorRouter {
     }
 
     /// Installs or clears the ambiguous-match diagnostic listener.
-    void setAmbiguousListener(@Nullable BiConsumer<KeyEvent, @Unmodifiable List<Widget>> listener) {
-        ambiguousListener = listener;
+    Runnable addAmbiguousListener(BiConsumer<KeyEvent, @Unmodifiable List<Widget>> listener) {
+        Objects.requireNonNull(listener, "listener");
+        ambiguousListeners.add(listener);
+        return () -> ambiguousListeners.remove(listener);
     }
 
     /// Synchronizes one widget's accelerator membership.
@@ -249,11 +252,14 @@ final class AcceleratorRouter {
         if (!exactBindings.isEmpty()) {
             if (continuing) cancelPendingSequence();
             if (exactBindings.size() > 1 || !partialBindings.isEmpty()) {
-                if (ambiguousListener != null) {
+                if (!ambiguousListeners.isEmpty()) {
                     var all = new ArrayList<Widget>(exactOwners.size() + partialOwners.size());
                     all.addAll(exactOwners);
                     all.addAll(partialOwners);
-                    ambiguousListener.accept(event, List.copyOf(all));
+                    var snapshot = List.copyOf(all);
+                    for (var listener : List.copyOf(ambiguousListeners)) {
+                        listener.accept(event, snapshot);
+                    }
                 }
                 if (exactBindings.size() > 1 && conflictPolicy == AcceleratorConflictPolicy.DISALLOW_AMBIGUOUS) {
                     return false;

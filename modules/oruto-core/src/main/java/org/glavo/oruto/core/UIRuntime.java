@@ -67,9 +67,9 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     /// Keyboard accelerator registration and conflict-aware dispatcher.
     private final AcceleratorRouter acceleratorRouter = new AcceleratorRouter(this);
     /// Receives successful publications and their execution time in nanoseconds.
-    private @Nullable ObjLongConsumer<CommitSnapshot> commitListener;
-    /// Optional coalesced callback fired once per idle-to-pending transition.
-    private @Nullable Runnable workPendingListener;
+    private final List<ObjLongConsumer<CommitSnapshot>> commitListeners = new java.util.ArrayList<>();
+    /// Optional coalesced callbacks fired once per idle-to-pending transition.
+    private final List<Runnable> workPendingListeners = new java.util.ArrayList<>();
     /// Whether the work-pending listener has already been notified for the current idle interval.
     private boolean workNotified;
     /// Optional timestamp mapping applied once per logical frame.
@@ -181,33 +181,38 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         return deadlineQueue.dispatch(nowNanos);
     }
 
-    /// Reports changes to the earliest deadline, using {@link Long#MAX_VALUE} to disarm.
-    public void setDeadlineWakeupListener(@Nullable LongConsumer listener) {
+    /// Subscribes to changes in the earliest deadline, using {@link Long#MAX_VALUE} to disarm.
+    public Runnable addDeadlineWakeupListener(LongConsumer listener) {
         checkExternalMutation();
-        deadlineQueue.setWakeupListener(listener);
+        return deadlineQueue.addWakeupListener(listener);
     }
 
-    /// Observes each publication after its post-commit effects, including cascaded commits.
-    public void setCommitListener(@Nullable ObjLongConsumer<CommitSnapshot> listener) {
+    /// Subscribes to each publication after its post-commit effects, including cascaded commits.
+    public Runnable addCommitListener(ObjLongConsumer<CommitSnapshot> listener) {
         checkExternalMutation();
-        commitListener = listener;
+        Objects.requireNonNull(listener, "listener");
+        commitListeners.add(listener);
+        return () -> commitListeners.remove(listener);
     }
 
-    /// Installs a coalesced callback invoked once when work transitions to pending while idle.
-    public void setWorkPendingListener(@Nullable Runnable listener) {
+    /// Subscribes a coalesced callback invoked once when work transitions to pending while idle.
+    public Runnable addWorkPendingListener(Runnable listener) {
         checkExternalMutation();
-        workPendingListener = listener;
+        Objects.requireNonNull(listener, "listener");
+        workPendingListeners.add(listener);
         workNotified = false;
+        return () -> workPendingListeners.remove(listener);
     }
 
-    /// Notifies the installed listener at most once until the next commit clears the latch.
+    /// Notifies installed listeners at most once until the next commit clears the latch.
     @Override
     protected void onWorkPending() {
-        if (closed || workNotified || phase != IDLE) return;
-        @Nullable Runnable listener = workPendingListener;
-        if (listener == null || awaitingReplacement()) return;
+        if (closed || workNotified || phase != IDLE || workPendingListeners.isEmpty()) return;
+        if (awaitingReplacement()) return;
         workNotified = true;
-        listener.run();
+        for (var listener : List.copyOf(workPendingListeners)) {
+            listener.run();
+        }
     }
 
     /// Maps host timestamps to animation time. The mapping must preserve monotonicity.
@@ -242,11 +247,11 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         return acceleratorRouter.conflictPolicy();
     }
 
-    /// Registers a diagnostic listener notified whenever multiple active accelerators match the same key event.
-    public void setAmbiguousShortcutListener(
-            @Nullable BiConsumer<KeyEvent, @Unmodifiable List<Widget>> listener) {
+    /// Subscribes a diagnostic listener notified whenever multiple active accelerators match the same key event.
+    public Runnable addAmbiguousShortcutListener(
+            BiConsumer<KeyEvent, @Unmodifiable List<Widget>> listener) {
         checkThread();
-        acceleratorRouter.setAmbiguousListener(listener);
+        return acceleratorRouter.addAmbiguousListener(listener);
     }
 
     /// Returns this runtime's access-key and KeyTip manager.
@@ -721,8 +726,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         boolean completed = false;
         try {
             for (int cascade = 0; cascade < MAX_CASCADE; cascade++) {
-                @Nullable var listener = commitListener;
-                long started = listener == null ? 0 : System.nanoTime();
+                boolean hasCommitListeners = !commitListeners.isEmpty();
+                long started = !hasCommitListeners ? 0 : System.nanoTime();
                 int retained = after.size();
                 try {
                     publish();
@@ -748,8 +753,12 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     throw ex;
                 }
                 postCommit();
-                if (listener != null && listener == commitListener) {
-                    listener.accept(Objects.requireNonNull(frames.snapshot), System.nanoTime() - started);
+                if (!commitListeners.isEmpty()) {
+                    long elapsed = hasCommitListeners ? System.nanoTime() - started : 0L;
+                    var snapshot = Objects.requireNonNull(frames.snapshot);
+                    for (var listener : List.copyOf(commitListeners)) {
+                        listener.accept(snapshot, elapsed);
+                    }
                 }
                 if (after.isEmpty()) {
                     tickerRegistry.promoteDeferredToBeforeCommit();
@@ -793,8 +802,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
             acceleratorRouter.clear();
             accessKeys.deactivate();
             after.clear();
-            commitListener = null;
-            workPendingListener = null;
+            commitListeners.clear();
+            workPendingListeners.clear();
             workNotified = false;
             deadlineQueue.resetOnClose();
             visualPoseSupplier = null;

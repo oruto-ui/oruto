@@ -87,6 +87,8 @@ public final class DevToolsSession implements AutoCloseable {
     private @Nullable Rect simulatedViewportRect;
     /// Whether {@link #simulatedViewportRect} was clamped below the requested target dimensions.
     private boolean simulatedViewportClipped;
+    /// Removes the active commit listener from the inspected runtime.
+    private @Nullable Runnable removeCommitListener;
 
     /// Installs shortcuts without subscribing to publications.
     private DevToolsSession(UIRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
@@ -160,7 +162,7 @@ public final class DevToolsSession implements AutoCloseable {
         presenter.enabled(open);
         if (open) {
             runtime().setFrameClock(clock);
-            runtime().setCommitListener(this::commit);
+            removeCommitListener = runtime().addCommitListener(this::commit);
             observer = ReactiveContext.installObserver(telemetry::publish);
             root.drawer = new DevToolsDrawerWidget(this);
             root.children(root.stage, root.overlay, root.drawer);
@@ -184,7 +186,10 @@ public final class DevToolsSession implements AutoCloseable {
 
     /// Removes the observer even when the runtime was already unmounted.
     private void detach() {
-        if (!runtime().isClosed()) runtime().setCommitListener(null);
+        if (removeCommitListener != null) {
+            removeCommitListener.run();
+            removeCommitListener = null;
+        }
         previous = null;
         if (observer != null) {
             try { observer.close(); }

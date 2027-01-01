@@ -116,6 +116,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private boolean active;
     /// No callbacks or new submissions are accepted after retirement begins.
     private boolean closed;
+    /// Removes this session's deadline wakeup listener from {@link #ui}.
+    private @Nullable Runnable removeDeadlineWakeupListener;
+    /// Removes this session's work-pending listener from {@link #ui}.
+    private @Nullable Runnable removeWorkPendingListener;
     /// Absolute timestamp of this surface's sole platform alarm.
     private long armedDeadlineNanos = Long.MAX_VALUE;
     /// Cancellation for the current one-shot alarm.
@@ -182,8 +186,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         try {
             ui.setMonotonicClock(host::nanoTime);
             ui.setVisualPoseSupplier(this::presentedVisualPose);
-            ui.setDeadlineWakeupListener(this::syncDeadlineAlarm);
-            ui.setWorkPendingListener(this::scheduleWakeup);
+            removeDeadlineWakeupListener = ui.addDeadlineWakeupListener(this::syncDeadlineAlarm);
+            removeWorkPendingListener = ui.addWorkPendingListener(this::scheduleWakeup);
             controllers.attachTicker(controllerPolicy);
             if (pointerLock != null) pointerLock.setPointerLockListener(this::pointerLockChanged);
             surface.setEventListener(this);
@@ -217,7 +221,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 surface.setEventListener(null);
             }
             ui.setVisualPoseSupplier(null);
-            ui.setWorkPendingListener(null);
+            if (removeWorkPendingListener != null) {
+                removeWorkPendingListener.run();
+                removeWorkPendingListener = null;
+            }
             detachDeadlineAlarm();
             controllers.detachTicker();
             pump.close();
@@ -227,7 +234,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Stops tracking alarms even when construction fails partway through.
     private void detachDeadlineAlarm() {
-        ui.setDeadlineWakeupListener(null);
+        if (removeDeadlineWakeupListener != null) {
+            removeDeadlineWakeupListener.run();
+            removeDeadlineWakeupListener = null;
+        }
         syncDeadlineAlarm(Long.MAX_VALUE);
     }
 
@@ -320,7 +330,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Current system preferences independent of local overrides.
     public SystemAppearance systemAppearance() { return envCoordinator.systemAppearance(); }
     /// Observes subsequent host preference changes on the UI thread.
-    public void setAppearanceListener(@Nullable Consumer<SystemAppearance> listener) { requireOpen(); envCoordinator.setAppearanceListener(listener); }
+    public Runnable addAppearanceListener(Consumer<SystemAppearance> listener) { requireOpen(); return envCoordinator.addAppearanceListener(listener); }
     /// Sets explicit display medium and subpixel overrides, refreshing environment and text configuration.
     public void setDisplayOverrides(@Nullable DisplayMedium mediumOverride, @Nullable SubpixelLayout subpixelOverride) { requireOpen(); envCoordinator.setDisplayOverrides(mediumOverride, subpixelOverride); }
     /// Returns the effective display medium resolved for this window.
@@ -328,7 +338,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Returns the effective subpixel layout resolved for this window.
     public SubpixelLayout resolvedSubpixelLayout() { return envCoordinator.resolvedSubpixelLayout(); }
     /// Installs or clears an observer notified when the active display medium changes.
-    public void setDisplayMediumListener(@Nullable Consumer<DisplayMedium> listener) { requireOpen(); envCoordinator.setDisplayMediumListener(listener); }
+    public Runnable addDisplayMediumListener(Consumer<DisplayMedium> listener) { requireOpen(); return envCoordinator.addDisplayMediumListener(listener); }
     /// Enables or disables host-level privacy redaction for all sensitive descendants.
     public void setPrivacyRedacted(boolean active) { requireOpen(); envCoordinator.setPrivacyRedacted(active); }
     /// Reports whether host-level privacy redaction is currently active.
@@ -744,7 +754,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         closed = true;
         controllers.clearFeedback();
         detachDeadlineAlarm();
-        ui.setWorkPendingListener(null);
+        if (removeWorkPendingListener != null) {
+            removeWorkPendingListener.run();
+            removeWorkPendingListener = null;
+        }
         if (registration != null) registration.detach();
         @Nullable Throwable failure = null;
         try (surface; Cleanup release = pump::releasePins; ui;
@@ -783,8 +796,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Latest snapshot delivered by the host.
     public SystemPowerState systemPowerState() { return envCoordinator.systemPowerState(); }
-    /// Replaces the application callback without affecting environment propagation.
-    public void setPowerStateListener(@Nullable Consumer<SystemPowerState> listener) { requireOpen(); envCoordinator.setPowerStateListener(listener); }
+    /// Subscribes an application callback without affecting environment propagation.
+    public Runnable addPowerStateListener(Consumer<SystemPowerState> listener) { requireOpen(); return envCoordinator.addPowerStateListener(listener); }
     /// Subscribes until the returned removal action runs or this session closes.
     public Runnable observeClipboardChanges(Runnable listener) { requireOpen(); return envCoordinator.observeClipboardChanges(listener); }
     /// Local driver, when available.
@@ -827,8 +840,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public InputModality inputModality() { return controllers.inputModality(); }
     /// Active controller prompt family.
     public ControllerGlyphStyle controllerGlyphStyle() { return controllers.controllerGlyphStyle(); }
-    /// Receives prompt changes including active glyph changes.
-    public void setInputModalityListener(@Nullable Consumer<InputModality> listener) { requireOpen(); controllers.setInputModalityListener(listener); }
+    /// Subscribes to prompt changes including active glyph changes.
+    public Runnable addInputModalityListener(Consumer<InputModality> listener) { requireOpen(); return controllers.addInputModalityListener(listener); }
     /// Active confirm-button policy.
     public ConfirmButtonPolicy confirmButtonPolicy() { return controllers.router.policy; }
     /// Selects the physical confirm button policy and syncs {@link Environment#CONFIRM_BUTTON_POLICY}.
@@ -859,8 +872,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         requireOpen();
         return controllers.router.triggerHaptic(cue);
     }
-    /// Observes input in addition to built-in navigation.
-    public void setControllerListener(@Nullable ControllerListener listener) { requireOpen(); controllers.router.observer = listener; }
+    /// Subscribes to input in addition to built-in navigation.
+    public Runnable addControllerListener(ControllerListener listener) { requireOpen(); return controllers.router.addObserver(listener); }
     /// Disables defaults for application-controlled gameplay.
     public void setControllerNavigationEnabled(boolean enabled) { requireOpen(); controllers.router.enabled = enabled; controllers.router.reset(); }
     /// Opts into confirmation and boundary feedback.

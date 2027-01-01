@@ -222,7 +222,7 @@ final class KeySequenceAndStandardShortcutTest {
         host.accelerator(KeyboardAccelerator.primary(PhysicalKey.K), exactFired::incrementAndGet);
         host.accelerator(KeyboardAccelerator.primary(PhysicalKey.K).then(PhysicalKey.C), chordFired::incrementAndGet);
         try (var ui = new UIRuntime()) {
-            ui.setAmbiguousShortcutListener((_, owners) -> ambiguous.set(owners));
+            ui.addAmbiguousShortcutListener((_, owners) -> ambiguous.set(owners));
             ui.configureViewport(new Size(200, 100), 1f, Color.WHITE);
             ui.mount(host, env);
             ui.commitFrame(0L);

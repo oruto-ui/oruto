@@ -91,7 +91,7 @@ final class SystemAppearanceAndHibernateTest {
         assertNull(Environment.empty().get(Environment.FILE_DIALOG));
         try (var session = new WindowHostSession(host, host, new UIRuntime(), (_, _, _, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            session.setAppearanceListener(observed::set);
+            session.addAppearanceListener(observed::set);
             session.mount(root);
             var id = root.mountId();
             assertSame(host.picker, root.environment().get(Environment.FILE_DIALOG));

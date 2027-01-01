@@ -37,7 +37,7 @@ final class DeadlineSchedulerTest {
             var queue = ui.deadlines();
             var calls = new ArrayList<Integer>();
             var due = new ArrayList<Long>();
-            ui.setDeadlineWakeupListener(due::add);
+            ui.addDeadlineWakeupListener(due::add);
             queue.scheduleAt(200, () -> calls.add(4));
             var first = queue.scheduleAfter(Duration.ofNanos(50), () -> {
                 assertEquals(CommitPhase.EVENT_BATCH, ui.currentPhase());

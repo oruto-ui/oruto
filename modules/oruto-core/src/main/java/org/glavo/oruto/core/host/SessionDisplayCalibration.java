@@ -65,8 +65,8 @@ final class SessionDisplayCalibration {
     private ColorManagementPolicy configuredColorPolicy = ColorManagementPolicy.MANAGED;
     /// Last tone-mapping mode delivered to the presenter.
     private ToneMappingMode configuredToneMapping = ToneMappingMode.BT2408;
-    /// Optional observer notified when the active display medium changes.
-    private @Nullable Consumer<DisplayMedium> displayMediumListener;
+    /// Registered observers notified when the active display medium changes.
+    private final List<Consumer<DisplayMedium>> displayMediumListeners = new java.util.ArrayList<>();
 
     /// Binds display selection and presenter updates to a single surface.
     SessionDisplayCalibration(Surface surface, UIRuntime ui, SurfacePresenter presenter, FramePump pump,
@@ -94,9 +94,16 @@ final class SessionDisplayCalibration {
         return activeSubpixelLayout;
     }
 
-    /// Installs or clears an observer notified when the active display medium changes.
-    void setDisplayMediumListener(@Nullable Consumer<DisplayMedium> listener) {
-        displayMediumListener = listener;
+    /// Subscribes an observer notified when the active display medium changes.
+    Runnable addDisplayMediumListener(Consumer<DisplayMedium> listener) {
+        java.util.Objects.requireNonNull(listener, "listener");
+        displayMediumListeners.add(listener);
+        return () -> displayMediumListeners.remove(listener);
+    }
+
+    /// Clears all display-medium observers on session close.
+    void clearListeners() {
+        displayMediumListeners.clear();
     }
 
     /// Applies host-controlled display keys to a new base environment.
@@ -176,8 +183,10 @@ final class SessionDisplayCalibration {
             }
         }
         syncPresenterColor(owner.rawEnvironment(), allowBarrier);
-        if (mediumChanged && displayMediumListener != null) {
-            displayMediumListener.accept(nextMedium);
+        if (mediumChanged && !displayMediumListeners.isEmpty()) {
+            for (var listener : List.copyOf(displayMediumListeners)) {
+                listener.accept(nextMedium);
+            }
         }
     }
 

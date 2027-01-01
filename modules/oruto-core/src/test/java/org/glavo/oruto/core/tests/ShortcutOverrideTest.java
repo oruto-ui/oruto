@@ -91,7 +91,7 @@ final class ShortcutOverrideTest {
         var env = Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL);
         try (var ui = new UIRuntime()) {
             ui.setAcceleratorConflictPolicy(AcceleratorConflictPolicy.DISALLOW_AMBIGUOUS);
-            ui.setAmbiguousShortcutListener((event, owners) -> reported.add(owners.size()));
+            ui.addAmbiguousShortcutListener((event, owners) -> reported.add(owners.size()));
             ui.configureViewport(new Size(200, 120), 1f, Color.WHITE);
             ui.mount(new EnvironmentProvider(env, root));
             ui.commitFrame(0L);

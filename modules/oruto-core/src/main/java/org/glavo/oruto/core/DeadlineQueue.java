@@ -20,8 +20,8 @@ final class DeadlineQueue implements DeadlineScheduler {
     private final PriorityQueue<Entry> heap = new PriorityQueue<>();
     /// Independent unscaled monotonic clock source.
     private LongSupplier monotonicClock = System::nanoTime;
-    /// Optional host alarm updater.
-    private @Nullable LongConsumer wakeupListener;
+    /// Registered host/observer alarm callbacks.
+    private final java.util.List<LongConsumer> wakeupListeners = new java.util.ArrayList<>();
     /// Last deadline timestamp delivered to {@link #wakeupListener}.
     private long lastNotifiedDeadline = Long.MAX_VALUE;
     /// Monotonic FIFO tie breaker.
@@ -48,16 +48,20 @@ final class DeadlineQueue implements DeadlineScheduler {
         return monotonicClock;
     }
 
-    /// Installs or clears the host alarm callback and dispatches the current earliest deadline.
-    void setWakeupListener(@Nullable LongConsumer listener) {
-        wakeupListener = listener;
-        lastNotifiedDeadline = Long.MAX_VALUE;
-        if (listener != null) changed();
+    /// Subscribes an alarm listener and immediately delivers the current earliest deadline when armed.
+    Runnable addWakeupListener(LongConsumer listener) {
+        Objects.requireNonNull(listener, "listener");
+        wakeupListeners.add(listener);
+        long due = first();
+        if (due != Long.MAX_VALUE) {
+            listener.accept(due);
+        }
+        return () -> wakeupListeners.remove(listener);
     }
 
     /// Clears listener state during runtime shutdown.
     void resetOnClose() {
-        wakeupListener = null;
+        wakeupListeners.clear();
         lastNotifiedDeadline = Long.MAX_VALUE;
         monotonicClock = System::nanoTime;
     }
@@ -168,7 +172,11 @@ final class DeadlineQueue implements DeadlineScheduler {
         long due = first();
         if (lastNotifiedDeadline == due) return;
         lastNotifiedDeadline = due;
-        if (wakeupListener != null) wakeupListener.accept(due);
+        if (!wakeupListeners.isEmpty()) {
+            for (var listener : java.util.List.copyOf(wakeupListeners)) {
+                listener.accept(due);
+            }
+        }
     }
 
     /// Dispatches due callbacks in one event batch without spinning on future timestamps.

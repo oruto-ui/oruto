@@ -49,8 +49,8 @@ final class SessionControllerAndCursorCoordinator {
     private InputModality modality = InputModality.MOUSE_KEYBOARD;
     /// Active device glyphs.
     private ControllerGlyphStyle glyphs = ControllerGlyphStyle.GENERIC;
-    /// Application prompt observer.
-    private @Nullable Consumer<InputModality> modalityListener;
+    /// Application prompt observers.
+    private final java.util.List<Consumer<InputModality>> modalityListeners = new java.util.ArrayList<>();
 
     /// Binds the controller router and group registry to the session's writer.
     SessionControllerAndCursorCoordinator(WindowHostSession session, @Nullable CursorCapability cursor,
@@ -182,8 +182,12 @@ final class SessionControllerAndCursorCoordinator {
     InputModality inputModality() { return modality; }
     /// Active controller prompt family.
     ControllerGlyphStyle controllerGlyphStyle() { return glyphs; }
-    /// Receives prompt changes including active glyph changes.
-    void setInputModalityListener(@Nullable Consumer<InputModality> listener) { modalityListener = listener; }
+    /// Subscribes to prompt changes including active glyph changes.
+    Runnable addInputModalityListener(Consumer<InputModality> listener) {
+        java.util.Objects.requireNonNull(listener, "listener");
+        modalityListeners.add(listener);
+        return () -> modalityListeners.remove(listener);
+    }
 
     /// Returns whether the mouse cursor is automatically hidden in {@link InputModality#GAMEPAD} mode.
     boolean hideCursorInGamepadMode() { return hideCursorInGamepadMode; }
@@ -201,7 +205,11 @@ final class SessionControllerAndCursorCoordinator {
         if (next != InputModality.GAMEPAD) router.reset();
         envCoordinator.updateModality(next, glyphs);
         syncCursor(session.presentation());
-        if (modalityListener != null) modalityListener.accept(next);
+        if (!modalityListeners.isEmpty()) {
+            for (var listener : java.util.List.copyOf(modalityListeners)) {
+                listener.accept(next);
+            }
+        }
     }
     /// Stops repeated navigation before closing surfaces.
     void detachControllers(SessionMirrorCoordinator mirrors, ControllerSubscriptions pads, boolean owner) {

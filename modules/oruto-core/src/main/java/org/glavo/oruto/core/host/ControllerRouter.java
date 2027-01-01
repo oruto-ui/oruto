@@ -31,8 +31,23 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     private final Map<Long, DeviceState> devices = new HashMap<>();
     /// Sticky zero-based player slot assignments keyed by device category so disconnects never shift peers.
     private final Map<ControllerKind, Map<Long, Integer>> stickySlots = new EnumMap<>(ControllerKind.class);
-    /// Current application observer.
-    @Nullable ControllerListener observer;
+    /// Registered application controller observers.
+    final java.util.List<ControllerListener> observers = new java.util.ArrayList<>();
+
+    /// Subscribes a controller observer and returns an unsubscribe handle.
+    Runnable addObserver(ControllerListener listener) {
+        Objects.requireNonNull(listener, "listener");
+        observers.add(listener);
+        return () -> observers.remove(listener);
+    }
+
+    /// Dispatches one event callback to a snapshot of registered observers.
+    private void notifyObservers(java.util.function.Consumer<ControllerListener> action) {
+        if (observers.isEmpty()) return;
+        for (var listener : List.copyOf(observers)) {
+            action.accept(listener);
+        }
+    }
     /// Default activation layout policy.
     ConfirmButtonPolicy policy = ConfirmButtonPolicy.AUTO_BY_GLYPH;
     /// Deadzone, repeat, trigger hysteresis, and scroll-curve tuning profile.
@@ -214,7 +229,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
                 session.runtime().inputDispatcher().dispatch(
                         new GamepadButtonEvent(id, button, false, false, neutral, now));
             }
-            if (observer != null) observer.onButtonChanged(id, button, false, now);
+            notifyObservers(o -> o.onButtonChanged(id, button, false, now));
         }
         for (var axis : AXES) {
             float prev = previousAxes[axis.ordinal()];
@@ -223,7 +238,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
                 session.runtime().inputDispatcher().dispatch(
                         new GamepadAxisEvent(id, axis, 0f, -prev, neutral, now));
             }
-            if (observer != null) observer.onAxisChanged(id, axis, 0f, now);
+            notifyObservers(o -> o.onAxisChanged(id, axis, 0f, now));
         }
     }
 
@@ -241,7 +256,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         var dev = devices.computeIfAbsent(info.id(), id -> new DeviceState(id, profile));
         dev.info = info;
         session.syncConnectedControllers();
-        if (observer != null) observer.onConnected(info);
+        notifyObservers(o -> o.onConnected(info));
     }
 
     /// Releases held inputs, exits edit mode owned by this device, frees its sticky slot without
@@ -271,7 +286,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
                 }
             }
         }
-        if (observer != null) observer.onDisconnected(id);
+        notifyObservers(o -> o.onDisconnected(id));
         if (session.inputModality() == InputModality.GAMEPAD && session.connectedControllers().isEmpty()) {
             session.modality(InputModality.MOUSE_KEYBOARD, null);
         }
@@ -280,7 +295,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     /// Forwards battery telemetry and refreshes reactive observers.
     @Override public void onBatteryChanged(long id, int percent, boolean charging) {
         session.syncConnectedControllers();
-        if (observer != null) observer.onBatteryChanged(id, percent, charging);
+        notifyObservers(o -> o.onBatteryChanged(id, percent, charging));
     }
 
     /// Collects all navigation groups currently matched by {@code info}.
@@ -413,7 +428,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         if (pressed) activate(id);
         boolean consumed = session.runtime().inputDispatcher().dispatch(
                 new GamepadButtonEvent(id, button, pressed, false, dev.state, time));
-        if (observer != null) observer.onButtonChanged(id, button, pressed, time);
+        notifyObservers(o -> o.onButtonChanged(id, button, pressed, time));
         if (consumed || !enabled) return;
         var kind = deviceKind(id);
         if (isDpadButton(button)) {
@@ -523,7 +538,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         dev.state = dev.state.withAxis(axis, clamped, time);
         boolean consumed = session.runtime().inputDispatcher().dispatch(
                 new GamepadAxisEvent(id, axis, clamped, clamped - prevRaw, dev.state, time));
-        if (observer != null) observer.onAxisChanged(id, axis, clamped, time);
+        notifyObservers(o -> o.onAxisChanged(id, axis, clamped, time));
         var kind = deviceKind(id);
         if (i >= 4) {
             if (consumed) return;
@@ -598,7 +613,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     @Override public void onNavigationAction(long id, UINavigationAction action, boolean repeat, long time) {
         if (!focused || !session.acceptsNavigation()) return;
         activate(id);
-        if (observer != null) observer.onNavigationAction(id, action, repeat, time);
+        notifyObservers(o -> o.onNavigationAction(id, action, repeat, time));
         if (!enabled) return;
         @Nullable NavigationBinding binding = resolveBinding(id, NavigationInputChannel.PRIMARY);
         navigate(id, action, repeat ? NavigationActionPhase.REPEAT : NavigationActionPhase.PRESSED,
@@ -611,7 +626,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         if (!focused || !session.acceptsNavigation()) return;
         var dev = devices.computeIfAbsent(id, k -> new DeviceState(k, profile));
         cacheInfo(dev, id);
-        if (observer != null) observer.onRotaryDelta(id, deltaDetents, velocityDetentsPerSec, time);
+        notifyObservers(o -> o.onRotaryDelta(id, deltaDetents, velocityDetentsPerSec, time));
         if (!enabled || deltaDetents == 0f || !Float.isFinite(deltaDetents)) return;
         activate(id);
         var focusManager = session.runtime().focusManager();

@@ -134,7 +134,7 @@ final class GamepadRouterAndRawEventsTest {
             var sibling = Button.of("Sibling");
             session.mount(FlexWidget.create(FlexDirection.INLINE).gap(8).children(widget, sibling));
             session.runtime().focusManager().requestFocus(new FocusTarget(widget), FocusOrigin.GAMEPAD);
-            session.setControllerListener(new ControllerListener() {
+            session.addControllerListener(new ControllerListener() {
                 @Override public void onButtonChanged(long id, GamepadButton b, boolean p, long ts) {
                     observerEvents.add("B:" + b + ":" + p);
                 }

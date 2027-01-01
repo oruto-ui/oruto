@@ -129,7 +129,7 @@ final class CompositeControllerCapabilityTest {
              var surface = host.createWindow(new WindowDescriptor("Composite", new Size(200, 120), true, true));
              var session = new WindowHostSession(host, surface, new UIRuntime(),
                      presenter(), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE, policy)) {
-            session.setControllerListener(new ControllerListener() {
+            session.addControllerListener(new ControllerListener() {
                 @Override public void onButtonChanged(long id, GamepadButton b, boolean pressed, long time) {
                     buttonIds.add(id);
                 }
@@ -183,7 +183,7 @@ final class CompositeControllerCapabilityTest {
 
             // Events from suppressed native gamepad must be dropped silently.
             var seen = new ArrayList<Long>();
-            session.setControllerListener(new ControllerListener() {
+            session.addControllerListener(new ControllerListener() {
                 @Override public void onButtonChanged(long id, GamepadButton b, boolean p, long t) { seen.add(id); }
             });
             java.util.Objects.requireNonNull(nativeDriver.listener).onButtonChanged(1L, GamepadButton.SOUTH, true, 5L);

@@ -266,12 +266,12 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     private void followSystem() {
         state.followSystem.set(true);
         applySystemTheme(session.systemAppearance());
+        session.addAppearanceListener(this::applySystemTheme);
     }
 
     /// Retains the gallery model while rebuilding localized controls.
     WidgetSpec view() {
         applySystemTheme(session.systemAppearance());
-        session.setAppearanceListener(this::applySystemTheme);
 
         var shell = Signal.computed(() -> {
             var locale = state.locale.get();

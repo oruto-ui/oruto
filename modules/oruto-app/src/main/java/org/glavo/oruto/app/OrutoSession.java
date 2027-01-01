@@ -171,10 +171,10 @@ public final class OrutoSession implements AutoCloseable {
                         context.bindPrimary(presenter);
                         session.addCloseListener(() -> context.bindPrimary(null));
                         context.onDisplayMediumChanged(session.displayMedium());
-                        session.setDisplayMediumListener(context::onDisplayMediumChanged);
+                        session.addDisplayMediumListener(context::onDisplayMediumChanged);
                         context.onSystemAppearanceChanged(session.systemAppearance());
                     }
-                    session.setAppearanceListener(context::onSystemAppearanceChanged);
+                    session.addAppearanceListener(context::onSystemAppearanceChanged);
                     var focused = new boolean[]{session.isWindowFocused()};
                     session.addFocusListener(active -> {
                         if (active && !focused[0]) context.refreshSystemLocale();

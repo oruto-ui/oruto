@@ -174,14 +174,14 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         this.owner = session;
         this.jobs = jobs;
         power.set(session.systemPowerState());
-        session.setPowerStateListener(power::set);
+        session.addPowerStateListener(power::set);
         session.observeClipboardChanges(clipboardCount::inc);
         controllers.set(session.connectedControllers());
-        session.setInputModalityListener(mode -> {
+        session.addInputModalityListener(mode -> {
             inputMode.set(mode);
             glyphs.set(session.controllerGlyphStyle());
         });
-        session.setControllerListener(new ControllerListener() {
+        session.addControllerListener(new ControllerListener() {
             /// Refreshes connected devices when a controller attaches.
             @Override
             public void onConnected(ControllerInfo info) {

@@ -105,7 +105,7 @@ public final class ExampleAppHost {
                 var context = new ExampleAppContext(host, window, session, fonts, images,
                         tracker, jobs, theme, followSystem, locale, followSystemLocale, interactive, presenter, hal);
                 applyInitialTheme(context, options.theme());
-                session.setAppearanceListener(appearance -> applySystemAppearance(context, appearance));
+                session.addAppearanceListener(appearance -> applySystemAppearance(context, appearance));
                 session.setCloseHandler(host.eventLoop()::requestExit);
                 session.setBackgroundColor(theme.peek().palette().canvas());
 

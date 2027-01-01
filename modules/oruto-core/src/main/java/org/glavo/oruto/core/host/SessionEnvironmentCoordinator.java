@@ -107,10 +107,10 @@ final class SessionEnvironmentCoordinator {
 
     /// Last delivered system power state snapshot.
     private SystemPowerState powerState;
-    /// Optional application power-state observer.
-    private @Nullable Consumer<SystemPowerState> powerListener;
-    /// Optional application appearance observer.
-    private @Nullable Consumer<SystemAppearance> appearanceListener;
+    /// Optional application power-state observers.
+    private final List<Consumer<SystemPowerState>> powerListeners = new ArrayList<>();
+    /// Optional application appearance observers.
+    private final List<Consumer<SystemAppearance>> appearanceListeners = new ArrayList<>();
     /// Explicit host privacy redaction toggle (e.g., screen sharing or mirroring observers).
     private boolean privacyRedacted;
     /// Automatically applies {@link RedactionReason#PRIVACY} while the window is unfocused.
@@ -149,7 +149,9 @@ final class SessionEnvironmentCoordinator {
                 powerState = value;
                 environment = environment.with(Environment.SYSTEM_POWER, value);
                 if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
-                if (powerListener != null) powerListener.accept(value);
+                for (var listener : List.copyOf(powerListeners)) {
+                    listener.accept(value);
+                }
             })));
         }
         if (appearance != null) {
@@ -157,7 +159,9 @@ final class SessionEnvironmentCoordinator {
                 if (ui.root() != null) {
                     ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints(), currentPlatformBehavior()));
                 }
-                if (appearanceListener != null) appearanceListener.accept(value);
+                for (var listener : List.copyOf(appearanceListeners)) {
+                    listener.accept(value);
+                }
             })));
         }
         if (interactionHints != null) {
@@ -188,9 +192,11 @@ final class SessionEnvironmentCoordinator {
         subscriptions.close();
     }
 
-    /// Releases outstanding clipboard change registrations and clears the power listener.
+    /// Releases outstanding clipboard change registrations and clears listener lists.
     void detachClipboard() {
-        powerListener = null;
+        powerListeners.clear();
+        appearanceListeners.clear();
+        display.clearListeners();
         clipboardRemovals.forEach(Runnable::run);
         clipboardRemovals.clear();
     }
@@ -228,8 +234,10 @@ final class SessionEnvironmentCoordinator {
     }
 
     /// Observes subsequent host preference changes on the UI thread.
-    void setAppearanceListener(@Nullable Consumer<SystemAppearance> listener) {
-        appearanceListener = listener;
+    Runnable addAppearanceListener(Consumer<SystemAppearance> listener) {
+        Objects.requireNonNull(listener, "listener");
+        appearanceListeners.add(listener);
+        return () -> appearanceListeners.remove(listener);
     }
 
     /// Latest power snapshot delivered by the host.
@@ -237,9 +245,11 @@ final class SessionEnvironmentCoordinator {
         return powerState;
     }
 
-    /// Replaces the application power callback without affecting environment propagation.
-    void setPowerStateListener(@Nullable Consumer<SystemPowerState> listener) {
-        powerListener = listener;
+    /// Subscribes an application power callback without affecting environment propagation.
+    Runnable addPowerStateListener(Consumer<SystemPowerState> listener) {
+        Objects.requireNonNull(listener, "listener");
+        powerListeners.add(listener);
+        return () -> powerListeners.remove(listener);
     }
 
     /// Sets explicit display medium and subpixel overrides and refreshes environment and text config.
@@ -258,9 +268,9 @@ final class SessionEnvironmentCoordinator {
         return display.resolvedSubpixelLayout();
     }
 
-    /// Installs or clears an observer notified when the active display medium changes.
-    void setDisplayMediumListener(@Nullable Consumer<DisplayMedium> listener) {
-        display.setDisplayMediumListener(listener);
+    /// Subscribes an observer notified when the active display medium changes.
+    Runnable addDisplayMediumListener(Consumer<DisplayMedium> listener) {
+        return display.addDisplayMediumListener(listener);
     }
 
     /// Enables or disables explicit host-level privacy redaction.

@@ -120,7 +120,7 @@ class WindowHostSessionUtilitiesTest {
             session.runtime().runEventBatch(() -> field.passwordMode(true).autocorrect(true));
             session.commit();
             assertEquals(IMEInputOptions.of(IMEInputMode.PASSWORD), window.options);
-            session.setPowerStateListener(_ -> updates.incrementAndGet());
+            session.addPowerStateListener(_ -> updates.incrementAndGet());
             assertNull(host.changes);
             var remove = session.observeClipboardChanges(changes::incrementAndGet);
             try (var second = new Window().open(host)) {
