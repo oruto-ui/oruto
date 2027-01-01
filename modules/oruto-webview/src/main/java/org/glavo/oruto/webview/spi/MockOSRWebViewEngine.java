@@ -102,7 +102,7 @@ public final class MockOSRWebViewEngine extends DocumentEngine implements OSRWeb
                 true, MemorySegment.ofArray(new int[]{0xffebe5ff}));
     }
     /// Deterministic document expressions.
-    @Override public CompletableFuture<String> evaluateJs(String script) {
+    @Override public CompletableFuture<String> evaluateJS(String script) {
         return CompletableFuture.completedFuture(switch (script) {
             case "location.href", "document.URL" -> url();
             case "document.body.innerHTML" -> content;
@@ -111,7 +111,7 @@ public final class MockOSRWebViewEngine extends DocumentEngine implements OSRWeb
         });
     }
     /// Echoes on the originating channel.
-    @Override public void postMessage(String channel, String payload) { host.onMessageFromJs(channel, payload); }
+    @Override public void postMessage(String channel, String payload) { host.onMessageFromJS(channel, payload); }
     /// Updates edit focus.
     @Override public void setFocused(boolean value) { focused = value; }
     /// Clicking opens the simulated menu.

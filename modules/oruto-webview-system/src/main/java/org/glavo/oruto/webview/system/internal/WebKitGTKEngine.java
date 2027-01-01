@@ -181,7 +181,7 @@ public final class WebKitGTKEngine implements NativeHostWebViewEngine {
             if (text.address() == 0) return;
             try {
                 var msg = WebViewBridgeScripts.decodeMessage(utf8(text));
-                owner.host.onMessageFromJs(msg.channel(), msg.payload());
+                owner.host.onMessageFromJS(msg.channel(), msg.payload());
             } finally { invoke("g_free", text); }
         } catch (Throwable ignored) { }
     }
@@ -302,7 +302,7 @@ public final class WebKitGTKEngine implements NativeHostWebViewEngine {
     /// Navigates forward.
     @Override public void goForward() { if (!closed && web.address() != 0) invoke("webkit_web_view_go_forward", web); }
     /// Executes asynchronously on the GTK context.
-    @Override public CompletableFuture<String> evaluateJs(String script) {
+    @Override public CompletableFuture<String> evaluateJS(String script) {
         if (closed || web.address() == 0) return CompletableFuture.failedFuture(new IllegalStateException("WebView closed"));
         var future = new CompletableFuture<String>();
         long id = IDS.incrementAndGet();
@@ -315,7 +315,7 @@ public final class WebKitGTKEngine implements NativeHostWebViewEngine {
         return future;
     }
     /// Delivers a page message.
-    @Override public void postMessage(String channel, String payload) { evaluateJs(WebViewBridgeScripts.dispatch(channel, payload)); }
+    @Override public void postMessage(String channel, String payload) { evaluateJS(WebViewBridgeScripts.dispatch(channel, payload)); }
     /// Requests keyboard focus.
     @Override public void setFocused(boolean value) {
         if (closed || web.address() == 0) return;

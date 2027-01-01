@@ -166,7 +166,7 @@ class WebView2LiveTest {
                         if (result.get() == null) {
                             if (offscreen && !composited(session)) return;
                             timeout.pageReady();
-                            result.set(controller.evaluateJs("21 * 2"));
+                            result.set(controller.evaluateJS("21 * 2"));
                             controller.postMessage("ping", "world");
                         } else if (result.get().isDone() && "world".equals(reply.get())) {
                             reply.set("done");
@@ -390,7 +390,7 @@ class WebView2LiveTest {
                             if (state.loading() || !state.title().equals("Visible Check")) return;
                             if (stage[0] == 0) {
                                 timeout.pageReady();
-                                sizedBefore.set(controller.evaluateJs("innerWidth > 0 && innerHeight > 0"));
+                                sizedBefore.set(controller.evaluateJS("innerWidth > 0 && innerHeight > 0"));
                                 stage[0] = 1;
                             } else if (stage[0] == 1 && sizedBefore.get().isDone()) {
                                 assertEquals("true", sizedBefore.get().join());
@@ -406,7 +406,7 @@ class WebView2LiveTest {
                                 var hits = Objects.requireNonNull(session.runtime().lastHitTestSnapshot());
                                 assertFalse(hits.isBlocked(webView.children().getFirst(), null),
                                         "Expected WebView slot to become unblocked after modal dismissal");
-                                sizedAfter.set(controller.evaluateJs("innerWidth > 0 && innerHeight > 0"));
+                                sizedAfter.set(controller.evaluateJS("innerWidth > 0 && innerHeight > 0"));
                                 stage[0] = 3;
                             } else if (stage[0] == 3 && sizedAfter.get().isDone()) {
                                 assertEquals("true", sizedAfter.get().join());

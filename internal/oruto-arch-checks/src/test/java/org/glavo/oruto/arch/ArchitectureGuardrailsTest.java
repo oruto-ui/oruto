@@ -226,10 +226,7 @@ class ArchitectureGuardrailsTest {
                         if (entry instanceof java.lang.classfile.constantpool.MemberRefEntry ref) {
                             String owner = ref.owner().asInternalName();
                             String name = ref.name().stringValue();
-                            if ((owner.equals("java/lang/foreign/Linker")
-                                    && (name.equals("nativeLinker") || name.equals("downcallHandle") || name.equals("upcallStub")))
-                                    || (owner.equals("java/lang/foreign/SymbolLookup") && name.equals("libraryLookup"))
-                                    || (owner.equals("java/lang/foreign/MemorySegment") && name.equals("reinterpret"))) {
+                            if (isRestrictedFFMCall(owner, name)) {
                                 restricted.add(model.thisClass().asInternalName() + " -> " + owner + "." + name);
                             }
                         }
@@ -239,6 +236,16 @@ class ArchitectureGuardrailsTest {
         }
         assertEquals(Set.of("org.glavo.oruto.win32.abi", "org.glavo.oruto.nativeabi", "org.glavo.oruto.macos.objc"), modules);
         assertTrue(restricted.isEmpty(), () -> "Restricted FFM calls in ABI helper modules:\n" + String.join("\n", restricted));
+    }
+
+    /// Returns whether {@code owner.name} is a restricted native-access or library-loading call.
+    static boolean isRestrictedFFMCall(String owner, String name) {
+        return (owner.equals("java/lang/foreign/Linker")
+                && (name.equals("nativeLinker") || name.equals("downcallHandle") || name.equals("upcallStub")))
+                || (owner.equals("java/lang/foreign/SymbolLookup")
+                && (name.equals("libraryLookup") || name.equals("loaderLookup")))
+                || (owner.equals("java/lang/foreign/MemorySegment") && name.equals("reinterpret"))
+                || (owner.equals("java/lang/System") && (name.equals("load") || name.equals("loadLibrary")));
     }
 
     /// Checks all classes with one explicitly permitted dependency category.
@@ -293,7 +300,9 @@ class ArchitectureGuardrailsTest {
         while (matcher.find()) {
             String type = matcher.group(1);
             if (type.startsWith("java/awt/") || type.startsWith("javax/swing/")
-                    || type.startsWith("javax/imageio/") || type.startsWith("java/applet/")) {
+                    || type.startsWith("javax/imageio/") || type.startsWith("java/applet/")
+                    || type.startsWith("java/beans/") || type.startsWith("javax/sound/")
+                    || type.startsWith("java/print/") || type.startsWith("javax/accessibility/")) {
                 errors.add("desktop: " + type);
             } else if (type.equals("java/lang/foreign/Linker") || type.startsWith("java/lang/foreign/Linker$")
                     || type.equals("java/lang/foreign/SymbolLookup")

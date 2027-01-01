@@ -132,14 +132,14 @@ final class Win32TerminalTransport implements TerminalTransport {
             if ((int) GET_CONSOLE_MODE.invokeExact(hIn, mode) == 0) return false;
             int input = mode.get(ValueLayout.JAVA_INT, 0);
             if ((int) GET_CONSOLE_MODE.invokeExact(hOut, mode) == 0) return false;
-            return supportsVt(hIn, input, hOut, mode.get(ValueLayout.JAVA_INT, 0));
+            return supportsVT(hIn, input, hOut, mode.get(ValueLayout.JAVA_INT, 0));
         } catch (Throwable ex) {
             return false;
         }
     }
 
     /// Probes both VT directions without leaving the console in raw mode.
-    private static boolean supportsVt(MemorySegment input, int inMode, MemorySegment output, int outMode)
+    private static boolean supportsVT(MemorySegment input, int inMode, MemorySegment output, int outMode)
             throws Throwable {
         int flags = outMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
         if ((int) SET_CONSOLE_MODE.invokeExact(output, flags) == 0) return false;
@@ -169,7 +169,7 @@ final class Win32TerminalTransport implements TerminalTransport {
                 throw new IOException("GetConsoleMode(stdout) failed");
             }
             int outMode = mode.get(ValueLayout.JAVA_INT, 0);
-            if (!supportsVt(hIn, inMode, hOut, outMode))
+            if (!supportsVT(hIn, inMode, hOut, outMode))
                 throw new IOException("This Windows console does not support virtual terminal input and output");
             MemorySegment hWakeup = (MemorySegment) CREATE_EVENT_W.invokeExact(
                     MemorySegment.NULL, 1, 0, MemorySegment.NULL);

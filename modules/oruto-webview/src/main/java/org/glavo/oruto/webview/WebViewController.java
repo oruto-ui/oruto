@@ -122,7 +122,7 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     /// Visits the following entry.
     public void goForward() { engine().goForward(); }
     /// Returns a serialized result when supported.
-    public CompletableFuture<String> evaluateJs(String script) { return engine().evaluateJs(script); }
+    public CompletableFuture<String> evaluateJS(String script) { return engine().evaluateJS(script); }
     /// Sends an application message.
     public void postMessage(String channel, String payload) { engine().postMessage(channel, payload); }
 
@@ -152,7 +152,7 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     /// Publishes navigation changes.
     @Override public void onStateChanged(WebViewState value) { if (!closed) state.set(value); }
     /// Allows removal during dispatch.
-    @Override public void onMessageFromJs(String channel, String payload) {
+    @Override public void onMessageFromJS(String channel, String payload) {
         for (var listener : List.copyOf(messages.getOrDefault(channel, List.of()))) listener.accept(payload);
     }
     /// Enforces the configured disposition.

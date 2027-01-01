@@ -14,10 +14,10 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Win32FrameStyleAndAppearanceTest {
     /// Verifies DWM COLORREF encoding for default, transparent, and opaque RGB colors.
     @Test void dwmColorRefEncoding() {
-        assertEquals(0xFFFFFFFF, WindowFrame.toDwmColorRef(null));
-        assertEquals(0xFFFFFFFE, WindowFrame.toDwmColorRef(Color.TRANSPARENT));
+        assertEquals(0xFFFFFFFF, WindowFrame.toDWMColorRef(null));
+        assertEquals(0xFFFFFFFE, WindowFrame.toDWMColorRef(Color.TRANSPARENT));
         // RGB(0x12, 0x34, 0x56) -> BGR 0x00563412.
-        assertEquals(0x00563412, WindowFrame.toDwmColorRef(Color.srgb8(0x12, 0x34, 0x56, 255)));
+        assertEquals(0x00563412, WindowFrame.toDWMColorRef(Color.srgb8(0x12, 0x34, 0x56, 255)));
     }
 
     /// Verifies corner preference constants match Windows DWM documentation.

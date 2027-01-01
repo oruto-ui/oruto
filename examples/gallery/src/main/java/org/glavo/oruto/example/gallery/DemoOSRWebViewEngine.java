@@ -176,12 +176,12 @@ final class DemoOSRWebViewEngine extends DocumentEngine implements OSRWebViewEng
             clickX = cursorX;
             clickY = cursorY;
             ripple = 0;
-            host.onMessageFromJs("osr", "click:" + Math.round(event.x()) + "," + Math.round(event.y()));
+            host.onMessageFromJS("osr", "click:" + Math.round(event.x()) + "," + Math.round(event.y()));
         }
         paint(phase);
     }
 
-    @Override public CompletableFuture<String> evaluateJs(String script) {
+    @Override public CompletableFuture<String> evaluateJS(String script) {
         return CompletableFuture.failedFuture(new UnsupportedOperationException("No JavaScript runtime"));
     }
     @Override public void postMessage(String channel, String payload) {}

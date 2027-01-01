@@ -206,7 +206,7 @@ public final class WKWebViewEngine implements NativeHostWebViewEngine {
             if (cmd.equals(sel("webView:startURLSchemeTask:"))) owner.resource(arg);
             else if (cmd.equals(sel("userContentController:didReceiveScriptMessage:"))) {
                 var msg = WebViewBridgeScripts.decodeMessage(text(ptr(arg, "body")));
-                owner.host.onMessageFromJs(msg.channel(), msg.payload());
+                owner.host.onMessageFromJS(msg.channel(), msg.payload());
             } else if (!cmd.equals(sel("webView:stopURLSchemeTask:"))) {
                 boolean loading = cmd.equals(sel("webView:didStartProvisionalNavigation:"));
                 var urlObj = ptr(sender, "URL");
@@ -373,7 +373,7 @@ public final class WKWebViewEngine implements NativeHostWebViewEngine {
         return out.append('"').toString();
     }
     /// Uses a copied block with only numeric captures.
-    @Override public CompletableFuture<String> evaluateJs(String script) {
+    @Override public CompletableFuture<String> evaluateJS(String script) {
         if (closed || web.address() == 0) return CompletableFuture.failedFuture(new IllegalStateException("WebView closed"));
         long id = IDS.incrementAndGet();
         var future = new CompletableFuture<String>();
@@ -390,7 +390,7 @@ public final class WKWebViewEngine implements NativeHostWebViewEngine {
         return future;
     }
     /// Sends a page message.
-    @Override public void postMessage(String channel, String payload) { evaluateJs(WebViewBridgeScripts.dispatch(channel, payload)); }
+    @Override public void postMessage(String channel, String payload) { evaluateJS(WebViewBridgeScripts.dispatch(channel, payload)); }
     /// Requests AppKit focus.
     @Override public void setFocused(boolean value) {
         if (closed || web.address() == 0) return;

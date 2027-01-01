@@ -91,7 +91,7 @@ public class WebViewCoreTest {
             var engine = provider.engine();
             var channel = engine.channel();
             assertEquals("mock-osr", controller.activeEngineId());
-            assertEquals("Welcome", controller.evaluateJs("document.body.innerHTML").join());
+            assertEquals("Welcome", controller.evaluateJS("document.body.innerHTML").join());
             assertEquals(320, session.resolveExternalPixelFrame(channel.viewId()).width());
             controller.loadHTML("Inline", null);
             assertTrue(controller.state().get().canGoBack());
@@ -185,7 +185,7 @@ public class WebViewCoreTest {
             var controller = widget.controller();
             var unsub = controller.onMessage("chan", msg -> {});
             unsub.run();
-            assertDoesNotThrow(() -> controller.onMessageFromJs("chan", "ignored"));
+            assertDoesNotThrow(() -> controller.onMessageFromJS("chan", "ignored"));
 
             session.mount(widget);
             var osr = (OSRWebViewHostWidget) widget.children().getFirst();

@@ -263,7 +263,7 @@ public abstract class WebView2Engine implements WebViewEngine {
         listen(web, 46, "f5f2b923-953e-4042-9f95-f3a118e1afd4", args -> state(loading));
         listen(web, 34, "57213f19-00e6-49fa-8e07-898ea01ecbd2", args -> {
             var msg = WebViewBridgeScripts.decodeMessage(string(args, 5));
-            host.onMessageFromJs(msg.channel(), msg.payload());
+            host.onMessageFromJS(msg.channel(), msg.payload());
         });
         listen(web, 44, "d4c185fe-c81c-4989-97af-2d3fa7ab5651", args -> {
             check(com("ipi", args, 6, 1));
@@ -448,7 +448,7 @@ public abstract class WebView2Engine implements WebViewEngine {
     /// Goes forward.
     @Override public void goForward() { submit(() -> check(com("ip", web, 41))); }
     /// Evaluates in the main document and returns the JSON result.
-    @Override public CompletableFuture<String> evaluateJs(String script) {
+    @Override public CompletableFuture<String> evaluateJS(String script) {
         var future = new CompletableFuture<String>();
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("WebView closed"));
         scripts.add(future);

@@ -45,7 +45,7 @@ public final class WebIframeWebViewEngineProvider implements WebViewEngineProvid
         @Override public void attach(NativeViewHandle value) {
             handle = value;
             slot = Objects.requireNonNull(value.queryCapability(WebIframeSlotCapability.class));
-            slot.setMessageListener(host::onMessageFromJs);
+            slot.setMessageListener(host::onMessageFromJS);
         }
         /// Drops message delivery.
         @Override public void detach() {
@@ -71,7 +71,7 @@ public final class WebIframeWebViewEngineProvider implements WebViewEngineProvid
                     url.replace("&", "&amp;").replace("'", "&#39;").replace("<", "&lt;") + "'>"));
         }
         /// Browsers isolate scripts in foreign documents.
-        @Override public CompletableFuture<String> evaluateJs(String script) {
+        @Override public CompletableFuture<String> evaluateJS(String script) {
             return CompletableFuture.failedFuture(new UnsupportedOperationException("Use iframe postMessage"));
         }
         /// Sends an application message.

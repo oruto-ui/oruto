@@ -10,7 +10,7 @@ import org.jetbrains.annotations.*;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 import static java.lang.foreign.MemorySegment.NULL;
-import static org.glavo.oruto.webview.system.internal.WebViewBridgeScripts.escapeJsString;
+import static org.glavo.oruto.webview.system.internal.WebViewBridgeScripts.escapeJSString;
 
 /// WebView2 composition controller with scene-local input and no visible child window.
 @NotNullByDefault
@@ -174,19 +174,19 @@ public final class WebView2Offscreen extends WebView2Engine implements OSRWebVie
         String type = released ? "keyUp" : printable ? "keyDown" : "rawKeyDown";
         input("Input.dispatchKeyEvent", "{\"type\":\"" + type + "\",\"windowsVirtualKeyCode\":" + vk
                 + ",\"modifiers\":" + modifiers + ",\"autoRepeat\":" + (event.action() == KeyAction.REPEAT)
-                + (printable ? ",\"text\":" + escapeJsString(text) : "") + "}");
+                + (printable ? ",\"text\":" + escapeJSString(text) : "") + "}");
     }
 
     /// Commits one printable text or IME transaction.
     private void insert(String text) {
-        input("Input.insertText", "{\"text\":" + escapeJsString(text) + "}");
+        input("Input.insertText", "{\"text\":" + escapeJSString(text) + "}");
     }
 
     /// Sends composition text directly to the browser's active editor.
     @Override public void sendIMEEvent(IMEEvent event) {
         switch (event.kind()) {
             case COMMIT -> insert(event.text());
-            case CANCEL, UPDATE_PREEDIT -> input("Input.imeSetComposition", "{\"text\":" + escapeJsString(event.text())
+            case CANCEL, UPDATE_PREEDIT -> input("Input.imeSetComposition", "{\"text\":" + escapeJSString(event.text())
                     + ",\"selectionStart\":" + event.selectionStartUTF16() + ",\"selectionEnd\":" + event.selectionEndUTF16() + "}");
             case START_COMPOSITION -> { }
         }

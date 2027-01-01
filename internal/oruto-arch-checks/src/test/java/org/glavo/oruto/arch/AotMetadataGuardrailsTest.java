@@ -145,10 +145,7 @@ class AotMetadataGuardrailsTest {
                         if (entry instanceof java.lang.classfile.constantpool.MemberRefEntry ref) {
                             String owner = ref.owner().asInternalName();
                             String name = ref.name().stringValue();
-                            boolean restricted = (owner.equals("java/lang/foreign/Linker")
-                                    && (name.equals("nativeLinker") || name.equals("downcallHandle") || name.equals("upcallStub")))
-                                    || (owner.equals("java/lang/foreign/SymbolLookup") && name.equals("libraryLookup"))
-                                    || (owner.equals("java/lang/foreign/MemorySegment") && name.equals("reinterpret"));
+                            boolean restricted = ArchitectureGuardrailsTest.isRestrictedFFMCall(owner, name);
                             assertFalse(restricted, () -> model.thisClass().asInternalName() + " calls " + owner + "." + name);
                         }
                     }
@@ -220,6 +217,7 @@ class AotMetadataGuardrailsTest {
         allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.desktopBridges").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
 
         for (String dir : allDirs) {
             Path classesDir = Path.of(dir);
@@ -275,6 +273,7 @@ class AotMetadataGuardrailsTest {
         allDirs.addAll(List.of(System.getProperty("oruto.classes").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.desktopBridges").split(File.pathSeparator)));
+        allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
 
         for (String dir : allDirs) {
             Path classesDir = Path.of(dir);
@@ -295,7 +294,7 @@ class AotMetadataGuardrailsTest {
                             for (int i = 0; i < instructions.size(); i++) {
                                 if (instructions.get(i) instanceof InvokeInstruction inv
                                         && inv.owner().asInternalName().equals("java/util/ServiceLoader")
-                                        && inv.name().equalsString("load")) {
+                                        && (inv.name().equalsString("load") || inv.name().equalsString("loadInstalled"))) {
                                     String desc = inv.type().stringValue();
                                     int offset = desc.equals("(Ljava/lang/Class;Ljava/lang/ClassLoader;)Ljava/util/ServiceLoader;")
                                             ? 2 : 1;

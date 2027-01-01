@@ -9,7 +9,7 @@ public interface WebViewHostCallbacks {
     /// Replaces navigation state.
     void onStateChanged(WebViewState state);
     /// Delivers an application message.
-    void onMessageFromJs(String channel, String payload);
+    void onMessageFromJS(String channel, String payload);
     /// Applies popup policy.
     void onPopupRequested(java.net.URI uri);
     /// Changes pointer feedback.

@@ -37,7 +37,8 @@ final class AcronymCasingGuardrailsTest {
             "Glsl", "Spirv", "Wgsl", "Msl", "Hlsl", "Woff1", "Woff2", "Colr",
             "Cicp", "Cjk", "Alsa", "Wasapi", "Ndk", "Gtk", "Wav", "Ansi", "Wsi", "Dbus", "Iosurface",
             "Aabb", "Obj", "Osr", "Mpv", "Avf", "Uia", "Dpi", "Hid", "Dib", "Com",
-            "Macos", "Xml", "Css", "Html", "Json", "Uri", "Url", "Utf", "3d", "2d"
+            "Macos", "Xml", "Css", "Html", "Json", "Uri", "Url", "Utf", "3d", "2d",
+            "Js", "Db", "Xkb", "D3d", "Dxbc", "Gdi", "Dwm", "Osk", "Vt", "Nbt"
     );
 
     /// Splits camelCase identifiers into exact word tokens while keeping digit-bearing tokens intact.

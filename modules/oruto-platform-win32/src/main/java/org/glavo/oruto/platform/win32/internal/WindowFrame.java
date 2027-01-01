@@ -96,12 +96,12 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
         if (!DwmSetWindowAttribute.available()) return false;
         try (var arena = Arena.ofConfined()) {
             return DwmSetWindowAttribute.number(window.hwnd, 34,
-                    arena.allocateFrom(JAVA_INT, toDwmColorRef(color)), 4) == 0;
+                    arena.allocateFrom(JAVA_INT, toDWMColorRef(color)), 4) == 0;
         }
     }
 
     /// Encodes a border color as a DWM COLORREF (`0xFFFFFFFF` default, `0xFFFFFFFE` none, or `0x00BBGGRR`).
-    public static int toDwmColorRef(@Nullable Color color) {
+    public static int toDWMColorRef(@Nullable Color color) {
         if (color == null) return 0xFFFFFFFF;
         if (color.alpha() <= 0f) return 0xFFFFFFFE;
         var srgb = color.toSRGB();

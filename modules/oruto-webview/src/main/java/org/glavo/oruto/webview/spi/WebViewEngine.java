@@ -20,7 +20,7 @@ public interface WebViewEngine extends AutoCloseable {
     /// Visits the following entry.
     void goForward();
     /// Returns a serialized result when supported.
-    CompletableFuture<String> evaluateJs(String script);
+    CompletableFuture<String> evaluateJS(String script);
     /// Sends an application message.
     void postMessage(String channel, String payload);
     /// Updates keyboard focus.

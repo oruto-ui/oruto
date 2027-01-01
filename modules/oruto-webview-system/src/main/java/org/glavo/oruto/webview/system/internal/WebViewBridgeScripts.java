@@ -51,7 +51,7 @@ public final class WebViewBridgeScripts {
     }
 
     /// Quotes JSON and JavaScript literals including inline script delimiters.
-    public static String escapeJsString(String text) {
+    public static String escapeJSString(String text) {
         var out = new StringBuilder("\"");
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -65,12 +65,12 @@ public final class WebViewBridgeScripts {
 
     /// Encodes a single message.
     public static String encodeMessage(String channel, String payload) {
-        return "{\"channel\":" + escapeJsString(channel) + ",\"payload\":" + escapeJsString(payload) + "}";
+        return "{\"channel\":" + escapeJSString(channel) + ",\"payload\":" + escapeJSString(payload) + "}";
     }
 
     /// Invokes the document bridge with data-only arguments.
     static String dispatch(String channel, String payload) {
-        return "window.__orutoDispatch(" + escapeJsString(channel) + "," + escapeJsString(payload) + ")";
+        return "window.__orutoDispatch(" + escapeJSString(channel) + "," + escapeJSString(payload) + ")";
     }
 
     /// Decoded application message.
