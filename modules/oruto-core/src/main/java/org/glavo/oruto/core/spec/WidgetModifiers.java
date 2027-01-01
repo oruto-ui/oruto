@@ -67,13 +67,27 @@ public final class WidgetModifiers {
         }
     }
 
+    /// Listener registration shared by all routed event types.
+    @NotNullByDefault
+    private record EventEntry<E>(EventPhase phase, Consumer<RoutedEventContext<E>> listener) {
+        /// Rejects incomplete registrations.
+        EventEntry {
+            validate(phase, listener);
+        }
+
+        /// Keeps validation consistent with the original public listener records.
+        private static void validate(EventPhase phase, Consumer<?> listener) {
+            Objects.requireNonNull(phase, "phase");
+            Objects.requireNonNull(listener, "listener");
+        }
+    }
+
     /// Single immutable pointer listener entry.
     @NotNullByDefault
     public record PointerEntry(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
         /// Validates non-null phase and listener.
         public PointerEntry {
-            Objects.requireNonNull(phase, "phase");
-            Objects.requireNonNull(listener, "listener");
+            EventEntry.validate(phase, listener);
         }
     }
 
@@ -82,8 +96,7 @@ public final class WidgetModifiers {
     public record KeyEntry(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
         /// Validates non-null phase and listener.
         public KeyEntry {
-            Objects.requireNonNull(phase, "phase");
-            Objects.requireNonNull(listener, "listener");
+            EventEntry.validate(phase, listener);
         }
     }
 
@@ -92,8 +105,7 @@ public final class WidgetModifiers {
     public record GamepadButtonEntry(EventPhase phase, Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
         /// Validates non-null phase and listener.
         public GamepadButtonEntry {
-            Objects.requireNonNull(phase, "phase");
-            Objects.requireNonNull(listener, "listener");
+            EventEntry.validate(phase, listener);
         }
     }
 
@@ -102,45 +114,76 @@ public final class WidgetModifiers {
     public record GamepadAxisEntry(EventPhase phase, Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
         /// Validates non-null phase and listener.
         public GamepadAxisEntry {
-            Objects.requireNonNull(phase, "phase");
-            Objects.requireNonNull(listener, "listener");
+            EventEntry.validate(phase, listener);
         }
     }
 
     /// Mutable internal builder eliminating positional constructor repetition across {@code with*} methods.
     @NotNullByDefault
     private static final class Builder {
+        /// Optional style sheet applied before mount.
         @Nullable StyleSheet styleSheet;
+        /// Optional disabled state slot.
         @Nullable BooleanProp disabled;
+        /// Optional opacity style slot.
         @Nullable FloatProp opacity;
+        /// Optional accessible name slot.
         @Nullable Prop<@Nullable String> semanticName;
+        /// Marks the node as sensitive for privacy handling.
         boolean sensitive;
+        /// Opts the node out of inherited redaction reasons.
         boolean unredacted;
+        /// Optional automation tag.
         @Nullable String tag;
+        /// Optional focus handle attachment.
         @Nullable FocusHandle focusHandle;
+        /// Optional focus scope policy.
         @Nullable FocusScopeConfig focusScope;
+        /// Optional focused value entries.
         @Unmodifiable Map<FocusedValueKey<?>, Object> focusedValues = Map.of();
+        /// Optional access-key mnemonic sequence.
         @Nullable String accessKey;
+        /// Marks this node as an access-key scope boundary.
         boolean accessKeyScope;
+        /// Optional keyboard accelerator bindings.
         @Unmodifiable List<AcceleratorEntry> accelerators = List.of();
+        /// Whether to cache the static subtree raster.
         boolean cacheStaticRaster;
+        /// Optional enter presence transition.
         @Nullable PresenceTransition enterTransition;
+        /// Optional exit presence transition.
         @Nullable PresenceTransition exitTransition;
+        /// Optional shared element specification.
         @Nullable SharedElementSpec sharedElement;
+        /// Optional layout animation specification.
         @Nullable LayoutAnimationSpec layoutAnimation;
-        @Unmodifiable List<PointerEntry> pointerListeners = List.of();
-        @Unmodifiable List<KeyEntry> keyListeners = List.of();
-        @Unmodifiable List<GamepadButtonEntry> gamepadButtonListeners = List.of();
-        @Unmodifiable List<GamepadAxisEntry> gamepadAxisListeners = List.of();
+        /// Optional pointer event listeners.
+        @Unmodifiable List<EventEntry<PointerEvent>> pointerListeners = List.of();
+        /// Optional key event listeners.
+        @Unmodifiable List<EventEntry<KeyEvent>> keyListeners = List.of();
+        /// Optional raw gamepad button listeners.
+        @Unmodifiable List<EventEntry<GamepadButtonEvent>> gamepadButtonListeners = List.of();
+        /// Optional raw gamepad axis listeners.
+        @Unmodifiable List<EventEntry<GamepadAxisEvent>> gamepadAxisListeners = List.of();
+        /// Optional bring-into-view handler.
         @Nullable Consumer<BringIntoViewEvent> onBringIntoView;
+        /// Optional effective-viewport listener.
         @Nullable Consumer<EffectiveViewport> onEffectiveViewportChanged;
+        /// Optional shortcut-override negotiation handler.
         @Nullable Consumer<ShortcutOverrideEvent> onShortcutOverride;
+        /// Optional pre-mount fixed size override.
         @Nullable Size fixedSize;
+        /// Optional non-rectangular hit mask evaluated in local bounds coordinates.
         @Nullable HitShape hitShape;
+        /// Optional device-agnostic outward logical hit expansion.
         @Nullable Insets hitInsets;
+        /// Optional static or reactive widget-level animation toggle.
         @Nullable BooleanProp animationsEnabled;
+        /// Optional ambient transaction policy override.
         @Nullable TransactionPolicy transactionPolicy;
+        /// Optional foreground activation callbacks executed with each active scope.
         @Unmodifiable List<Consumer<EffectScope>> whenActiveListeners = List.of();
+        /// Zero-wrapper directives applied in registration order after standard modifiers.
         @Unmodifiable List<WidgetDirective> directives = List.of();
 
         /// Builds an immutable snapshot from the current builder fields.
@@ -186,13 +229,13 @@ public final class WidgetModifiers {
     /// Optional layout animation specification.
     private final @Nullable LayoutAnimationSpec layoutAnimation;
     /// Optional pointer event listeners.
-    private final @Unmodifiable List<PointerEntry> pointerListeners;
+    private final @Unmodifiable List<EventEntry<PointerEvent>> pointerListeners;
     /// Optional key event listeners.
-    private final @Unmodifiable List<KeyEntry> keyListeners;
+    private final @Unmodifiable List<EventEntry<KeyEvent>> keyListeners;
     /// Optional raw gamepad button listeners.
-    private final @Unmodifiable List<GamepadButtonEntry> gamepadButtonListeners;
+    private final @Unmodifiable List<EventEntry<GamepadButtonEvent>> gamepadButtonListeners;
     /// Optional raw gamepad axis listeners.
-    private final @Unmodifiable List<GamepadAxisEntry> gamepadAxisListeners;
+    private final @Unmodifiable List<EventEntry<GamepadAxisEvent>> gamepadAxisListeners;
     /// Optional bring-into-view handler.
     private final @Nullable Consumer<BringIntoViewEvent> onBringIntoView;
     /// Optional effective-viewport listener.
@@ -286,6 +329,15 @@ public final class WidgetModifiers {
         b.whenActiveListeners = whenActiveListeners;
         b.directives = directives;
         return b;
+    }
+
+    /// Appends a registration without changing earlier modifier snapshots.
+    private static <T> @Unmodifiable List<T> append(List<T> list, T item) {
+        if (list.isEmpty()) return List.of(item);
+        var next = new ArrayList<T>(list.size() + 1);
+        next.addAll(list);
+        next.add(item);
+        return List.copyOf(next);
     }
 
     /// Returns a copy with {@code styleSheet}.
@@ -398,20 +450,18 @@ public final class WidgetModifiers {
     /// Returns a copy appending an accelerator binding with an optional prefix-hint description.
     public WidgetModifiers withAccelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
                                            Runnable action, @Nullable String description) {
-        var next = new ArrayList<>(accelerators);
-        next.add(new AcceleratorEntry(Objects.requireNonNull(accelerator, "accelerator"), null, enabled, action, description));
         var b = toBuilder();
-        b.accelerators = List.copyOf(next);
+        b.accelerators = append(accelerators, new AcceleratorEntry(
+                Objects.requireNonNull(accelerator, "accelerator"), null, enabled, action, description));
         return b.build();
     }
 
     /// Returns a copy appending a platform-resolved {@link StandardShortcut} binding.
     public WidgetModifiers withStandardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled,
                                                 Runnable action, @Nullable String description) {
-        var next = new ArrayList<>(accelerators);
-        next.add(new AcceleratorEntry(null, Objects.requireNonNull(shortcut, "shortcut"), enabled, action, description));
         var b = toBuilder();
-        b.accelerators = List.copyOf(next);
+        b.accelerators = append(accelerators, new AcceleratorEntry(
+                null, Objects.requireNonNull(shortcut, "shortcut"), enabled, action, description));
         return b.build();
     }
 
@@ -452,39 +502,31 @@ public final class WidgetModifiers {
 
     /// Returns a copy appending a pointer event listener.
     public WidgetModifiers withPointerListener(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
-        var next = new ArrayList<>(pointerListeners);
-        next.add(new PointerEntry(phase, listener));
         var b = toBuilder();
-        b.pointerListeners = List.copyOf(next);
+        b.pointerListeners = append(pointerListeners, new EventEntry<>(phase, listener));
         return b.build();
     }
 
     /// Returns a copy appending a key event listener.
     public WidgetModifiers withKeyListener(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
-        var next = new ArrayList<>(keyListeners);
-        next.add(new KeyEntry(phase, listener));
         var b = toBuilder();
-        b.keyListeners = List.copyOf(next);
+        b.keyListeners = append(keyListeners, new EventEntry<>(phase, listener));
         return b.build();
     }
 
     /// Returns a copy appending a raw gamepad button listener.
     public WidgetModifiers withGamepadButtonListener(EventPhase phase,
                                                      Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
-        var next = new ArrayList<>(gamepadButtonListeners);
-        next.add(new GamepadButtonEntry(phase, listener));
         var b = toBuilder();
-        b.gamepadButtonListeners = List.copyOf(next);
+        b.gamepadButtonListeners = append(gamepadButtonListeners, new EventEntry<>(phase, listener));
         return b.build();
     }
 
     /// Returns a copy appending a raw gamepad axis listener.
     public WidgetModifiers withGamepadAxisListener(EventPhase phase,
                                                    Consumer<RoutedEventContext<GamepadAxisEvent>> listener) {
-        var next = new ArrayList<>(gamepadAxisListeners);
-        next.add(new GamepadAxisEntry(phase, listener));
         var b = toBuilder();
-        b.gamepadAxisListeners = List.copyOf(next);
+        b.gamepadAxisListeners = append(gamepadAxisListeners, new EventEntry<>(phase, listener));
         return b.build();
     }
 
@@ -547,10 +589,8 @@ public final class WidgetModifiers {
     /// Returns a copy appending a foreground activation listener.
     public WidgetModifiers withWhenActive(Consumer<EffectScope> setup) {
         Objects.requireNonNull(setup, "setup");
-        var next = new ArrayList<>(whenActiveListeners);
-        next.add(setup);
         var b = toBuilder();
-        b.whenActiveListeners = List.copyOf(next);
+        b.whenActiveListeners = append(whenActiveListeners, setup);
         return b.build();
     }
 
@@ -558,10 +598,8 @@ public final class WidgetModifiers {
     public WidgetModifiers withDirective(WidgetDirective directive) {
         Objects.requireNonNull(directive, "directive");
         if (directive == WidgetDirective.EMPTY) return this;
-        var next = new ArrayList<>(directives);
-        next.add(directive);
         var b = toBuilder();
-        b.directives = List.copyOf(next);
+        b.directives = append(directives, directive);
         return b.build();
     }
 
@@ -569,17 +607,21 @@ public final class WidgetModifiers {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void applyTo(Widget target) {
         if (this == EMPTY) return;
-        if (styleSheet != null) target.style(styleSheet);
+        if (styleSheet != null || opacity != null) {
+            var local = target.localStyle();
+            if (local == StyleSheet.EMPTY && opacity == null) {
+                target.style(styleSheet);
+            } else {
+                target.style(b -> {
+                    b.include(local);
+                    if (styleSheet != null) b.include(styleSheet);
+                    if (opacity != null) opacity.bindStyle(b, StyleKey.OPACITY);
+                });
+            }
+        }
         if (fixedSize != null) target.fixedSize(fixedSize.width(), fixedSize.height());
         if (disabled != null) disabled.apply(target, target::disabled);
-        if (opacity != null) {
-            opacity.apply(target, value -> target.style(b -> b.set(StyleKey.OPACITY, value)));
-        }
-        if (semanticName != null) {
-            semanticName.apply(target, name -> {
-                if (name != null) target.semanticName(name);
-            });
-        }
+        if (semanticName != null) semanticName.apply(target, target::semanticName);
         if (sensitive) target.sensitive(true);
         if (unredacted) target.unredacted(true);
         if (tag != null) target.testTag(tag);

@@ -54,6 +54,28 @@ public final class StyleBuilder {
         this.required = required;
     }
 
+    /// Appends the sheet's rules, transitions, and parts in declaration order.
+    /// Inline rules use the enclosing layer. All rules inherit enclosing pseudo-states.
+    /// Including a sheet with part declarations inside a part is not supported.
+    public StyleBuilder include(StyleSheet sheet) {
+        Objects.requireNonNull(sheet, "sheet");
+        if (inPart && sheet.hasParts()) throw new IllegalStateException("Nested part style blocks are not supported");
+        if (layer == Layer.INLINE && required == 0) {
+            rules.addAll(sheet.rules);
+        } else {
+            for (var rule : sheet.rules) includeRule(rule);
+        }
+        transitions.putAll(sheet.transitions);
+        sheet.parts.forEach((part, declarations) -> part(part, b -> b.include(declarations)));
+        return this;
+    }
+
+    /// Applies the enclosing block to a declaration without evaluating its binding.
+    private <T> void includeRule(Rule<T> rule) {
+        var effectiveLayer = rule.layer() == Layer.INLINE ? layer : rule.layer();
+        rules.add(new Rule<>(rule.key(), effectiveLayer, required | rule.required(), rule.value(), rule.dynamic()));
+    }
+
     /// Declares a constant style value.
     public <T> StyleBuilder set(StyleKey<T> key, T value) {
         Objects.requireNonNull(value);

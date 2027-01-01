@@ -9,7 +9,9 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -20,11 +22,75 @@ import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /// Tests Slice 106B core declarative widget specs and short-name factories.
 @NotNullByDefault
 final class CoreSpecsTest {
+    /// Opacity leaves local declarations and reusable sheet rules intact across signal changes.
+    @Test
+    void opacityComposesWithLocalAndSharedStyles() {
+        var opacity = Signal.ofFloat(0.75f);
+        var radii = CornerRadii.all(6);
+        var sheet = StyleSheet.of(b -> b.bg(Color.BLACK).set(StyleKey.CORNER_RADII, radii).opacity(0.9f));
+        var base = Box.empty().padding(4).style(sheet);
+        var root = Flex.row(base.opacity(0.5f), base.opacity(opacity), base,
+                Box.empty().background(Color.WHITE).opacity(opacity)).materialize();
+
+        try (var runtime = new UIRuntime()) {
+            runtime.mount(root, Environment.empty());
+            runtime.commitFrame(0);
+            var children = root.children();
+            assertEquals(0.5f, children.get(0).presented(StyleKey.OPACITY));
+            assertEquals(0.75f, children.get(1).presented(StyleKey.OPACITY));
+            assertEquals(0.9f, children.get(2).presented(StyleKey.OPACITY));
+
+            opacity.set(0.25f);
+            runtime.commitFrame(1);
+            assertEquals(0.25f, children.get(1).presented(StyleKey.OPACITY));
+            assertEquals(0.5f, children.get(0).presented(StyleKey.OPACITY));
+            for (int i = 0; i < 3; i++) {
+                assertEquals(Brush.solid(Color.BLACK), children.get(i).presented(StyleKey.BACKGROUND));
+                assertEquals(radii, children.get(i).presented(StyleKey.CORNER_RADII));
+                assertEquals(4f, children.get(i).presented(StyleKey.PADDING_INLINE));
+            }
+            assertEquals(Brush.solid(Color.WHITE), children.get(3).presented(StyleKey.BACKGROUND));
+            assertEquals(0.25f, children.get(3).presented(StyleKey.OPACITY));
+        }
+    }
+
+    /// A null signal value clears the explicit accessible name.
+    @Test
+    void reactiveSemanticNameCanBeCleared() {
+        Signal<@Nullable String> name = Signal.of("Before");
+        var widget = Box.empty().semanticName(name).materialize();
+        try (var runtime = new UIRuntime()) {
+            runtime.mount(widget, Environment.empty());
+            runtime.commitFrame(0);
+            assertEquals("Before", widget.semanticName());
+            name.set(null);
+            runtime.commitFrame(1);
+            assertNull(widget.semanticName());
+            name.set("After");
+            runtime.commitFrame(2);
+            assertEquals("After", widget.semanticName());
+        }
+    }
+
+    /// A standard shortcut's description survives platform resolution.
+    @Test
+    void standardShortcutPreservesDescription() {
+        var widget = Box.empty().standardShortcut(StandardShortcut.COPY, () -> true, () -> {}, "Copy text")
+                .materialize();
+        try (var runtime = new UIRuntime()) {
+            runtime.mount(widget, Environment.empty());
+            var bindings = widget.acceleratorBindings();
+            assertFalse(bindings.isEmpty());
+            for (var binding : bindings) assertEquals("Copy text", binding.description());
+        }
+    }
+
     @Test
     void specImmutabilityAndPrefixSharing() {
         var red = Color.srgb(1f, 0f, 0f);

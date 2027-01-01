@@ -162,12 +162,18 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
 
     /// Attaches a platform-resolved {@link StandardShortcut} binding.
     public final S standardShortcut(StandardShortcut shortcut, Runnable action) {
-        return withModifiers(modifiers.withStandardShortcut(shortcut, null, action, null));
+        return standardShortcut(shortcut, null, action, null);
     }
 
     /// Attaches a conditionally enabled platform-resolved {@link StandardShortcut} binding.
     public final S standardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled, Runnable action) {
-        return withModifiers(modifiers.withStandardShortcut(shortcut, enabled, action, null));
+        return standardShortcut(shortcut, enabled, action, null);
+    }
+
+    /// Attaches a platform-resolved shortcut with an optional prefix-hint description.
+    public final S standardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled,
+                                    Runnable action, @Nullable String description) {
+        return withModifiers(modifiers.withStandardShortcut(shortcut, enabled, action, description));
     }
 
     /// Enables or disables static subtree raster caching.
