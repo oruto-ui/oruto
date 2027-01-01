@@ -2,7 +2,6 @@ package org.glavo.oruto.gpu.web;
 
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
-import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,17 +51,11 @@ final class WebGPUTexture implements GPUTexture {
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment pixels, int stride) {
         device.check();
         if (closed || id == 0) throw new IllegalStateException("Texture not writable");
-        Objects.checkFromIndexSize(x, w, width());
-        Objects.checkFromIndexSize(y, h, height());
-        int row = w * format().bytesPerPixel();
-        if (w == 0 || h == 0) return;
-        if (stride < row || pixels.byteSize() < (long) (h - 1) * stride + row) {
-            throw new IllegalArgumentException("Invalid source rows");
-        }
+        int row = GPUCommandValidation.validateTextureRegion(this, x, y, w, h, pixels, stride);
         if (device.transport.incrementalUploads() && format() == GPUTextureFormat.R8_UNORM
                 && w == width() && y == 0 && stride == row
                 && (usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
-            int size = row * h;
+            int size = Math.multiplyExact(row, h);
             int first = 0;
             if (coverage != null && coverage.byteSize() == size) {
                 long mismatch = MemorySegment.mismatch(pixels, 0, size, coverage, 0, size);

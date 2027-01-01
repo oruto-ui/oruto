@@ -6,7 +6,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.gl.internal.GLBindings.*;
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 
 /// Zero-allocation OpenGL 3.3 Core / OpenGL ES 3.0 command encoder reusing device-owned scratch state.
 @NotNullByDefault
@@ -33,7 +32,9 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     private int boundTex0 = -1, boundTex1 = -1, boundTex2 = -1;
     private int scissorX, scissorY, scissorW = -1, scissorH;
     private boolean uniformValid;
-    private float lastU0, lastU1, lastAdv, lastSamp, lastVw, lastVh;
+    private float lastU0, lastU1;
+    /// Cached shader flags and viewport dimensions.
+    private int lastAdv, lastSamp, lastVw, lastVh;
     /// Encoder lifecycle flags.
     private boolean closed, sealed;
 
@@ -58,11 +59,10 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid render pass start");
         var tex = device.texture(destination);
-        if ((tex.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
-                || vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > tex.width() || (long) vp.y() + vp.height() > tex.height()) {
-            throw new IllegalArgumentException("Invalid render attachment or viewport");
+        if ((tex.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
+            throw new IllegalArgumentException("Texture lacks RENDER_TARGET usage");
         }
+        GPUCommandValidation.validateViewport(tex, vp);
         device.ensureCurrent();
         var gl = device.gl;
         int fbo = tex.framebuffer();
@@ -75,7 +75,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         gl.bindFramebuffer(GL_FRAMEBUFFER, fbo);
         gl.viewport(vpX, vpY, vpW, vpH);
         gl.bindVertexArray(device.vao);
-        gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, device.uniformBuffer, 0, 32);
+        gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, device.uniformBuffer, 0, GPUCommandValidation.FRAME_UNIFORMS_BYTES);
         gl.disable(GL_CULL_FACE);
         gl.disable(GL_DEPTH_TEST);
         gl.enable(GL_BLEND);
@@ -178,13 +178,8 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
             throw new UnsupportedOperationException("Pipeline unavailable: " + pipeline);
         }
 
-        int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
-        blend = GPUCommandValidation.effectiveBlend(pipeline, blend);
-        // Match Vulkan parity handling for sRGB blending precision on textured triangle meshes.
-        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
-            advanced = 5;
-            blend = GPUBlendState.SRC;
-        }
+        int advanced = GPUCommandValidation.resolveSRGBBlend(pipeline, blend, texture0);
+        blend = advanced > 0 ? GPUBlendState.SRC : GPUCommandValidation.effectiveBlend(pipeline, blend);
 
         int sampling = GPUCommandValidation.computeSamplingFlags(pipeline, texture0, filter0, u3);
         @Nullable GLTexture source = texture0 == null ? null : device.texture(texture0);
@@ -196,30 +191,19 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         @Nullable GLTexture backdrop = advanced > 0 ? snapshot(target, 2) : null;
 
         var gl = device.gl;
-        float advF = advanced;
-        float sampF = sampling;
-        float vwF = vpW;
-        float vhF = vpH;
-        if (!uniformValid || lastU0 != u0 || lastU1 != u1 || lastAdv != advF
-                || lastSamp != sampF || lastVw != vwF || lastVh != vhF) {
+        if (!uniformValid || lastU0 != u0 || lastU1 != u1 || lastAdv != advanced
+                || lastSamp != sampling || lastVw != vpW || lastVh != vpH) {
             uniformValid = true;
             lastU0 = u0;
             lastU1 = u1;
-            lastAdv = advF;
-            lastSamp = sampF;
-            lastVw = vwF;
-            lastVh = vhF;
+            lastAdv = advanced;
+            lastSamp = sampling;
+            lastVw = vpW;
+            lastVh = vpH;
             MemorySegment ubo = device.uniformScratch;
-            ubo.set(JAVA_FLOAT, 0, u0);
-            ubo.set(JAVA_FLOAT, 4, u1);
-            ubo.set(JAVA_FLOAT, 8, advF);
-            ubo.set(JAVA_FLOAT, 12, sampF);
-            ubo.set(JAVA_FLOAT, 16, vwF);
-            ubo.set(JAVA_FLOAT, 20, vhF);
-            ubo.set(JAVA_FLOAT, 24, 0f);
-            ubo.set(JAVA_FLOAT, 28, 0f);
+            GPUCommandValidation.packFrameUniforms(ubo, 0, u0, u1, advanced, sampling, vpW, vpH);
             gl.bindBuffer(GL_UNIFORM_BUFFER, device.uniformBuffer);
-            gl.bufferSubData(GL_UNIFORM_BUFFER, 0, 32, ubo);
+            gl.bufferSubData(GL_UNIFORM_BUFFER, 0, GPUCommandValidation.FRAME_UNIFORMS_BYTES, ubo);
         }
 
         if (boundProgram != program) {
@@ -362,11 +346,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         var color = device.texture(colorTarget);
         var depth = device.texture(depthTarget);
         GPUCommandValidation.validate3DPassAttachments(color, depth);
-        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > color.width()
-                || (long) vp.y() + vp.height() > color.height()) {
-            throw new IllegalArgumentException("Invalid 3D viewport");
-        }
+        GPUCommandValidation.validateViewport(color, vp);
         device.ensureCurrent();
         device.ensureMesh3D();
         var gl = device.gl;
@@ -445,25 +425,14 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (!(uniformBuffer instanceof GLBuffer ub) || ub.device != device || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
-            throw new IllegalArgumentException("Buffer offset out of bounds");
+        if (indexBuffer != null && (!(indexBuffer instanceof GLBuffer index)
+                || index.device != device || index.closed)) {
+            throw new IllegalArgumentException("Invalid index buffer");
         }
-        if (indexBuffer != null) {
-            if (!(indexBuffer instanceof GLBuffer ibCheck) || ibCheck.device != device || ibCheck.closed) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ibCheck.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
-            if (indexCount == 0) return;
-        } else {
-            if (vertexOffsetBytes + (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
-                throw new IllegalArgumentException("Vertex span out of bounds");
-            }
-            if (vertexCount == 0) return;
-        }
+        @Nullable GLBuffer ib = (GLBuffer) indexBuffer;
+        long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
+                ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
+        if (vBytes == 0) return;
         var gl = device.gl;
         int prog = device.meshProgram(pipeline);
         gl.useProgram(prog);
@@ -521,8 +490,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         device.textureUnitDirty[0] = true;
 
         int glMode = topology == GPUTopology.LINES ? GL_LINES : GL_TRIANGLES;
-        if (indexBuffer != null) {
-            GLBuffer ib = (GLBuffer) indexBuffer;
+        if (ib != null) {
             gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib.handle);
             gl.drawElements(glMode, indexCount, GL_UNSIGNED_INT, indexOffsetBytes);
         } else {

@@ -70,21 +70,11 @@ final class MetalTexture implements GPUTexture {
     /// Whether a specific binding is allowed.
     boolean has(GPUTextureUsage usage) { return (usageMask() & usage.mask()) != 0; }
 
-    /// Validates both native geometry and the last accessible byte of the caller's rows.
-    private int check(int x, int y, int w, int h, MemorySegment bytes, int stride) {
-        device.texture(this);
-        long row = (long) w * format().bytesPerPixel();
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > width() - w || y > height() - h
-                || stride < row || bytes.byteSize() < (h - 1L) * stride + row) {
-            throw new IllegalArgumentException("Invalid texture region or stride");
-        }
-        return (int) row;
-    }
-
     /// Packs arbitrary heap or native rows before copying into Metal storage.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment pixels, int stride) {
         if (!has(GPUTextureUsage.COPY_DST)) throw new IllegalArgumentException("Texture is not writable");
-        int row = check(x, y, w, h, pixels, stride);
+        device.texture(this);
+        int row = GPUCommandValidation.validateTextureRegion(this, x, y, w, h, pixels, stride);
         try (var arena = Arena.ofConfined(); var pool = pool()) {
             var staging = arena.allocate((long) row * h, 8);
             for (long n = 0; n < h; n++) MemorySegment.copy(pixels, n * stride, staging, n * row, row);
@@ -110,7 +100,8 @@ final class MetalTexture implements GPUTexture {
 
     /// Drawable storage can be private even on unified-memory devices.
     void read(MemorySegment destination, int stride) {
-        int row = check(0, 0, width(), height(), destination, stride);
+        device.texture(this);
+        int row = GPUCommandValidation.validateTextureRegion(this, 0, 0, width(), height(), destination, stride);
         try (var arena = Arena.ofConfined(); var pool = pool();
              var snapshot = borrowed ? new MetalTexture(device, descriptor) : null) {
             device.drain();

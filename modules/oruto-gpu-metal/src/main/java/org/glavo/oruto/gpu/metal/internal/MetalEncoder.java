@@ -48,8 +48,10 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void beginRenderPass(GPUTexture texture, GPULoadOp load, GPUViewport vp) {
         if (closed || submitted || target != null) throw new IllegalStateException("Invalid pass");
         var image = device.texture(texture);
-        if (!image.has(GPUTextureUsage.RENDER_TARGET) || vp.x() + vp.width() > image.width()
-                || vp.y() + vp.height() > image.height()) throw new IllegalArgumentException("Invalid render target");
+        if ((image.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
+            throw new IllegalArgumentException("Texture lacks RENDER_TARGET usage");
+        }
+        GPUCommandValidation.validateViewport(image, vp);
         target = image;
         viewport = vp;
         left = vp.x();
@@ -140,7 +142,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         var vp = Objects.requireNonNull(viewport);
         var stream = slot.uniforms;
         var uniform = stream.allocate(256, 256L);
-        org.glavo.oruto.spi.gpu.GPUCommandValidation.packFrameUniforms(
+        GPUCommandValidation.packFrameUniforms(
                 uniform, 0, u0, u1, advanced, sampling, vp.width(), vp.height());
         if (stream.buffer == boundUniforms) {
             send(pass, "setVertexBufferOffset:atIndex:", stream.offset, 0L);
@@ -160,20 +162,15 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (target == null || pass.address() == 0) throw new IllegalStateException("No render pass");
-        if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
-        if (!(buffer instanceof MetalBuffer data) || data.device != device || data.closed || stride != 64 ||
-                offset < 0 || count < 0 || offset + (long) count * stride > data.byteSize())
-            throw new IllegalArgumentException("Invalid instance span");
+        if (!(buffer instanceof MetalBuffer data) || data.device != device || data.closed) {
+            throw new IllegalArgumentException("Invalid instance buffer");
+        }
+        GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
         if (count == 0 || width == 0 || height == 0) return;
         int advanced = GPUCommandValidation.resolveAdvancedBlend(kind, blend);
         var source = texture0 == null ? device.dummy : device.texture(texture0);
         var aux = texture1 == null ? device.dummy : device.texture(texture1);
-        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
-        if (kind == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
-        if (source.format() == GPUTextureFormat.RGBA16_FLOAT
-                || source.format() == GPUTextureFormat.RGB10A2_UNORM
-                || source.has(GPUTextureUsage.RENDER_TARGET)) sampling += 2;
-        if (kind == GPUPipelineKind.GLYPH_QUAD && source.format() == GPUTextureFormat.R8_UNORM) sampling += 4;
+        int sampling = GPUCommandValidation.computeSamplingFlags(kind, texture0, filter0, u3);
         var backdrop = device.dummy;
         if (advanced > 0 || source == target || aux == target
                 || !source.has(GPUTextureUsage.SAMPLED) || !aux.has(GPUTextureUsage.SAMPLED)) {
@@ -227,20 +224,8 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (closed || submitted || target != null) throw new IllegalStateException("Invalid 3D pass");
         var color = device.texture(colorTarget);
         var depth = device.texture(depthTarget);
-        if (depth.format() != GPUTextureFormat.DEPTH32_FLOAT) {
-            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
-        }
-        if (color.width() != depth.width() || color.height() != depth.height()) {
-            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
-        }
-        if (!color.has(GPUTextureUsage.RENDER_TARGET) || !depth.has(GPUTextureUsage.DEPTH_ATTACHMENT)) {
-            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
-        }
-        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > color.width()
-                || (long) vp.y() + vp.height() > color.height()) {
-            throw new IllegalArgumentException("Invalid 3D viewport");
-        }
+        GPUCommandValidation.validate3DPassAttachments(color, depth);
+        GPUCommandValidation.validateViewport(color, vp);
         device.pipelines.ensureMesh3D();
         target = color;
         in3dPass = true;
@@ -295,31 +280,14 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (!(uniformBuffer instanceof MetalBuffer ub) || ub.device != device || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
-            throw new IllegalArgumentException("Buffer offset out of bounds");
+        if (indexBuffer != null && (!(indexBuffer instanceof MetalBuffer index)
+                || index.device != device || index.closed)) {
+            throw new IllegalArgumentException("Invalid index buffer");
         }
-        long vBytes;
-        @Nullable MetalBuffer ib = null;
-        if (indexBuffer != null) {
-            if (!(indexBuffer instanceof MetalBuffer ibVal) || ibVal.device != device || ibVal.closed) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ibVal.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
-            if (indexCount == 0 || width == 0 || height == 0) return;
-            if (vertexOffsetBytes > vb.byteSize()) throw new IllegalArgumentException("Vertex offset out of bounds");
-            ib = ibVal;
-            vBytes = vb.byteSize() - vertexOffsetBytes;
-        } else {
-            vBytes = (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES;
-            if (vertexOffsetBytes + vBytes > vb.byteSize()) {
-                throw new IllegalArgumentException("Vertex span out of bounds");
-            }
-            if (vertexCount == 0 || width == 0 || height == 0) return;
-        }
+        @Nullable MetalBuffer ib = (MetalBuffer) indexBuffer;
+        long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
+                ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
+        if (vBytes == 0 || width == 0 || height == 0) return;
         try (var pool = pool()) {
             var states = device.pipelines;
             send(pass, "setRenderPipelineState:", states.pipeline3D(pipeline, blendState, target.pixelFormat()));

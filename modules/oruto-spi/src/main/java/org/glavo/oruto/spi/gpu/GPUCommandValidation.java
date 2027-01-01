@@ -11,7 +11,7 @@ public final class GPUCommandValidation {
     /// Fixed byte stride of Oruto's 2D instanced quad record.
     public static final int INSTANCE_STRIDE_BYTES = 64;
     /// Fixed byte stride of Oruto's 3D mesh vertex record.
-    public static final int VERTEX_3D_STRIDE_BYTES = 64;
+    public static final int VERTEX_3D_STRIDE_BYTES = GPU3DPipelineKind.VERTEX_STRIDE_BYTES;
     /// Fixed byte size of the 2D `FrameUniforms` uniform buffer slice.
     public static final int FRAME_UNIFORMS_BYTES = 32;
 
@@ -52,6 +52,16 @@ public final class GPUCommandValidation {
                 && blend == GPUBlendState.CLEAR
                 ? GPUBlendState.DST_OUT
                 : blend;
+    }
+
+    /// Resolves shader blending on backends where fixed-function sRGB blending can quantize textured meshes.
+    /// A positive code requires a backdrop and source replacement instead of fixed-function blending.
+    public static int resolveSRGBBlend(GPUPipelineKind pipeline, GPUBlendState blend, @Nullable GPUTexture source) {
+        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && source != null
+                && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
+            return 5;
+        }
+        return resolveAdvancedBlend(pipeline, blend);
     }
 
     /// Computes shared sampling flags for 2D instanced draws.
@@ -98,6 +108,27 @@ public final class GPUCommandValidation {
         dest.set(ValueLayout.JAVA_LONG_UNALIGNED, baseOffset + 24L, 0L);
     }
 
+    /// Requires the viewport to fit entirely within the target.
+    public static void validateViewport(GPUTexture target, GPUViewport viewport) {
+        if (viewport.x() + viewport.width() > target.width()
+                || viewport.y() + viewport.height() > target.height()) {
+            throw new IllegalArgumentException("Viewport exceeds render target");
+        }
+    }
+
+    /// Validates upload or readback bounds and returns the number of bytes per unpadded row.
+    /// Padding after the final row is optional.
+    public static int validateTextureRegion(GPUTexture texture, int x, int y, int width, int height,
+                                            MemorySegment data, int rowStrideBytes) {
+        long row = (long) width * texture.format().bytesPerPixel();
+        if (x < 0 || y < 0 || width <= 0 || height <= 0
+                || x > texture.width() - width || y > texture.height() - height
+                || rowStrideBytes < row || data.byteSize() < (height - 1L) * rowStrideBytes + row) {
+            throw new IllegalArgumentException("Invalid texture region or stride");
+        }
+        return (int) row;
+    }
+
     /// Validates color/depth attachment pairing before beginning a 3D depth pass.
     public static void validate3DPassAttachments(GPUTexture colorTarget, GPUTexture depthTarget) {
         if (depthTarget.format() != GPUTextureFormat.DEPTH32_FLOAT) {
@@ -112,7 +143,23 @@ public final class GPUCommandValidation {
         }
     }
 
-    /// Validates vertex, index, and uniform buffer spans for a 3D indexed mesh draw.
+    /// Validates a draw and returns the vertex bytes to stage, or zero for an empty draw.
+    /// Indexed draws can reference any vertex after the offset. Non-indexed draws ignore the index arguments.
+    public static long validate3DMeshBounds(
+            GPUBuffer vertices, int vertexOffset, int vertexCount,
+            @Nullable GPUBuffer indices, int indexOffset, int indexCount,
+            GPUBuffer uniforms, int uniformOffset
+    ) {
+        long vertexBytes = vertices.byteSize();
+        validate3DMeshBounds(vertexBytes, vertexOffset, vertexCount,
+                indices == null ? 0 : indices.byteSize(), indices == null ? 0 : indexOffset,
+                indices == null ? 0 : indexCount, uniforms.byteSize(), uniformOffset, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
+        if (indices == null) return (long) vertexCount * VERTEX_3D_STRIDE_BYTES;
+        return indexCount == 0 ? 0 : vertexBytes - vertexOffset;
+    }
+
+    /// Validates mesh byte ranges. A zero index buffer size denotes a non-indexed draw.
+    /// An indexed draw requires a valid vertex start, independently of the number of indices.
     public static void validate3DMeshBounds(
             long vertexByteSize,
             int vertexOffset,
@@ -124,11 +171,13 @@ public final class GPUCommandValidation {
             int uniformOffset,
             int uniformBytes
     ) {
+        long requiredVertices = indexByteSize == 0 ? vertexCount : (indexCount == 0 ? 0 : 1);
         if (vertexOffset < 0 || vertexCount < 0
-                || (long) vertexOffset + (long) vertexCount * VERTEX_3D_STRIDE_BYTES > vertexByteSize) {
+                || vertexOffset + requiredVertices * VERTEX_3D_STRIDE_BYTES > vertexByteSize) {
             throw new IllegalArgumentException("Invalid 3D vertex span");
         }
-        if (indexOffset < 0 || indexCount < 0 || (long) indexOffset + (long) indexCount * 4L > indexByteSize) {
+        if (indexOffset < 0 || indexCount < 0
+                || indexOffset + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > indexByteSize) {
             throw new IllegalArgumentException("Invalid 3D index span");
         }
         if (uniformBytes < 0 || uniformOffset < 0 || (long) uniformOffset + uniformBytes > uniformByteSize) {

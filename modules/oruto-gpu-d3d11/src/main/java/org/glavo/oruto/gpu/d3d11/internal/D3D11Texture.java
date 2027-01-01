@@ -102,18 +102,11 @@ final class D3D11Texture implements GPUTexture {
     /// Permitted binding flags.
     @Override public int usageMask() { return desc.usageMask(); }
 
-    /// Validates a complete transfer before exposing native storage.
-    private static long checkRows(MemorySegment data, int stride, int row, int height) {
-        long size = (long) (height - 1) * stride + row;
-        if (stride < row || data.byteSize() < size) throw new IllegalArgumentException("Invalid transfer stride or size");
-        return size;
-    }
-
     /// Updates a bounded subrectangle. Heap storage is staged for the system call.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment pixels, int stride) {
-        if (!has(GPUTextureUsage.COPY_DST) || x < 0 || y < 0 || w <= 0 || h <= 0
-                || x > width() - w || y > height() - h) throw new IllegalArgumentException("Invalid upload");
-        long length = checkRows(pixels, stride, w * format().bytesPerPixel(), h);
+        if (!has(GPUTextureUsage.COPY_DST)) throw new IllegalArgumentException("Texture lacks COPY_DST usage");
+        int row = GPUCommandValidation.validateTextureRegion(this, x, y, w, h, pixels, stride);
+        long length = (h - 1L) * stride + row;
         {
             var box = device.scratch;
             box.set(JAVA_INT, 0, x);
@@ -133,8 +126,7 @@ final class D3D11Texture implements GPUTexture {
 
     /// Reads driver-padded staging rows into caller storage.
     void read(MemorySegment destination, int stride) {
-        int row = width() * format().bytesPerPixel();
-        checkRows(destination, stride, row, height());
+        int row = GPUCommandValidation.validateTextureRegion(this, 0, 0, width(), height(), destination, stride);
         try (var arena = Arena.ofConfined(); var staging = allocate(arena, true, 0)) {
             var mapping = arena.allocate(16, 8);
             CopyResource.run(device.context(), staging.ptr(), handle.ptr());

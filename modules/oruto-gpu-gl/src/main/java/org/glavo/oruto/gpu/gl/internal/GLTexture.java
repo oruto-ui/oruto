@@ -1,5 +1,6 @@
 package org.glavo.oruto.gpu.gl.internal;
 
+import org.glavo.oruto.spi.gpu.GPUCommandValidation;
 import org.glavo.oruto.spi.gpu.GPUTexture;
 import org.glavo.oruto.spi.gpu.GPUTextureDescriptor;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
@@ -116,20 +117,10 @@ final class GLTexture implements GPUTexture {
         return id;
     }
 
-    /// Validates row geometry and bounds before crossing into native GL.
-    private int validate(int x, int y, int w, int h, MemorySegment bytes, int stride) {
-        device.texture(this);
-        long row = (long) w * format().bytesPerPixel();
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > width() - w || y > height() - h
-                || stride < row || bytes.byteSize() < (h - 1L) * stride + row) {
-            throw new IllegalArgumentException("Invalid texture region or stride");
-        }
-        return (int) row;
-    }
-
     /// Uploads a subrectangle of tightly or strided pixel rows, swizzling BGRA to RGBA if needed.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment bytes, int stride) {
-        int row = validate(x, y, w, h, bytes, stride);
+        device.texture(this);
+        int row = GPUCommandValidation.validateTextureRegion(this, x, y, w, h, bytes, stride);
         if ((usageMask() & GPUTextureUsage.COPY_DST.mask()) == 0) {
             throw new IllegalArgumentException("Texture lacks COPY_DST usage");
         }
@@ -152,7 +143,8 @@ final class GLTexture implements GPUTexture {
 
     /// Reads the full texture in top-left row order into the caller buffer.
     void readback(MemorySegment dst, int stride) {
-        int row = validate(0, 0, width(), height(), dst, stride);
+        device.texture(this);
+        int row = GPUCommandValidation.validateTextureRegion(this, 0, 0, width(), height(), dst, stride);
         device.ensureCurrent();
         var gl = device.gl;
         int fb = framebuffer();
@@ -167,54 +159,39 @@ final class GLTexture implements GPUTexture {
             long total = (long) row * height();
             var staging = device.staging(total);
             gl.readPixels(0, 0, width(), height(), readFormat, pixelType, staging.asSlice(0, total));
-            boolean swizzle = bgra && device.isGLES();
-            for (int r = 0; r < height(); r++) {
-                long srcOff = (long) r * row;
-                long dstOff = (long) r * stride;
-                if (swizzle) {
-                    for (int c = 0; c < row; c += 4) {
-                        byte b = staging.get(JAVA_BYTE, srcOff + c);
-                        byte g = staging.get(JAVA_BYTE, srcOff + c + 1);
-                        byte rd = staging.get(JAVA_BYTE, srcOff + c + 2);
-                        byte a = staging.get(JAVA_BYTE, srcOff + c + 3);
-                        dst.set(JAVA_BYTE, dstOff + c, rd);
-                        dst.set(JAVA_BYTE, dstOff + c + 1, g);
-                        dst.set(JAVA_BYTE, dstOff + c + 2, b);
-                        dst.set(JAVA_BYTE, dstOff + c + 3, a);
-                    }
-                } else {
-                    MemorySegment.copy(staging, srcOff, dst, dstOff, row);
-                }
-            }
+            copyRowsSwizzled(staging, row, dst, stride, row, height(), bgra && device.isGLES());
         }
     }
 
     /// Returns a contiguous native segment ready for `glTexSubImage2D`, swizzling BGRA->RGBA when requested.
-    private MemorySegment packNative(MemorySegment bytes, int stride, int row, int height, boolean swizzleBgra) {
-        if (!swizzleBgra && bytes.isNative() && stride == row) {
+    private MemorySegment packNative(MemorySegment bytes, int stride, int row, int height, boolean swizzleBGRA) {
+        if (!swizzleBGRA && bytes.isNative() && stride == row) {
             return bytes;
         }
         long total = (long) row * height;
         var staging = device.staging(total);
-        for (int r = 0; r < height; r++) {
-            long srcOff = (long) r * stride;
-            long dstOff = (long) r * row;
-            if (swizzleBgra) {
-                for (int c = 0; c < row; c += 4) {
-                    byte b = bytes.get(JAVA_BYTE, srcOff + c);
-                    byte g = bytes.get(JAVA_BYTE, srcOff + c + 1);
-                    byte rd = bytes.get(JAVA_BYTE, srcOff + c + 2);
-                    byte a = bytes.get(JAVA_BYTE, srcOff + c + 3);
-                    staging.set(JAVA_BYTE, dstOff + c, rd);
-                    staging.set(JAVA_BYTE, dstOff + c + 1, g);
-                    staging.set(JAVA_BYTE, dstOff + c + 2, b);
-                    staging.set(JAVA_BYTE, dstOff + c + 3, a);
-                }
-            } else {
-                MemorySegment.copy(bytes, srcOff, staging, dstOff, row);
+        copyRowsSwizzled(bytes, stride, staging, row, row, height, swizzleBGRA);
+        return staging.asSlice(0, total);
+    }
+
+    /// Copies only active row bytes, optionally exchanging red and blue in four-byte texels.
+    private static void copyRowsSwizzled(MemorySegment source, int sourceStride, MemorySegment destination,
+                                         int destinationStride, int rowBytes, int height, boolean swizzle) {
+        for (int row = 0; row < height; row++) {
+            long src = (long) row * sourceStride;
+            long dst = (long) row * destinationStride;
+            if (!swizzle) {
+                MemorySegment.copy(source, src, destination, dst, rowBytes);
+                continue;
+            }
+            for (int x = 0; x < rowBytes; x += 4) {
+                byte first = source.get(JAVA_BYTE, src + x);
+                destination.set(JAVA_BYTE, dst + x, source.get(JAVA_BYTE, src + x + 2));
+                destination.set(JAVA_BYTE, dst + x + 1, source.get(JAVA_BYTE, src + x + 1));
+                destination.set(JAVA_BYTE, dst + x + 2, first);
+                destination.set(JAVA_BYTE, dst + x + 3, source.get(JAVA_BYTE, src + x + 3));
             }
         }
-        return staging.asSlice(0, total);
     }
 
     /// Destroys the cached FBO and texture object.

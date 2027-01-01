@@ -248,16 +248,6 @@ final class VulkanTexture implements GPUTexture {
         }
     }
 
-    /// Validates row geometry before exposing any data to native commands.
-    private int validate(int x, int y, int w, int h, MemorySegment bytes, int stride) {
-        d.texture(this);
-        long row = (long) w * format().bytesPerPixel();
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > width() - w || y > height() - h
-                || stride < row || bytes.byteSize() < (h - 1L) * stride + row)
-            throw new IllegalArgumentException("Invalid texture region or stride");
-        return (int) row;
-    }
-
     /// Describes tightly packed staging rows.
     private static MemorySegment region(Arena a, int x, int y, int w, int h) {
         var r = a.allocate(56, 8);
@@ -273,7 +263,8 @@ final class VulkanTexture implements GPUTexture {
 
     /// Completes a queue-ordered subrectangle upload.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment bytes, int stride) {
-        int row = validate(x, y, w, h, bytes, stride);
+        d.texture(this);
+        int row = GPUCommandValidation.validateTextureRegion(this, x, y, w, h, bytes, stride);
         if (memory == 0) throw new IllegalArgumentException("Borrowed image");
         if ((usageMask() & GPUTextureUsage.COPY_DST.mask()) == 0) {
             throw new IllegalArgumentException("Texture lacks COPY_DST usage");
@@ -291,7 +282,8 @@ final class VulkanTexture implements GPUTexture {
 
     /// Restores the preceding layout after staging a full image.
     void read(MemorySegment bytes, int stride) {
-        int row = validate(0, 0, width(), height(), bytes, stride);
+        d.texture(this);
+        int row = GPUCommandValidation.validateTextureRegion(this, 0, 0, width(), height(), bytes, stride);
         if (memory == 0) throw new IllegalArgumentException("Presentation images require WSI synchronization");
         if (!transferSrc) throw new IllegalArgumentException("DMA-BUF image lacks TRANSFER_SRC usage");
         d.requireTransferable(this);

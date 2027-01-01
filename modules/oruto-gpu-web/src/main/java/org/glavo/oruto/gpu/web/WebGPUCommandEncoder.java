@@ -41,6 +41,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void beginRenderPass(GPUTexture target, GPULoadOp load, GPUViewport vp) {
         require(false);
         int id = ((WebGPUTexture) target).handle(device);
+        GPUCommandValidation.validateViewport(target, vp);
         var c = load.clearColor().toLinearSRGB();
         float a = c.alpha();
         device.commands.op(7).word(id).octet(load.action().ordinal())
@@ -89,11 +90,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
                                       boolean clearDepth, float clearDepthValue, GPUViewport vp) {
         require(false);
         GPUCommandValidation.validate3DPassAttachments(colorTarget, depthTarget);
-        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > colorTarget.width()
-                || (long) vp.y() + vp.height() > colorTarget.height()) {
-            throw new IllegalArgumentException("Invalid 3D viewport");
-        }
+        GPUCommandValidation.validateViewport(colorTarget, vp);
         int colorId = ((WebGPUTexture) colorTarget).handle(device);
         int depthId = ((WebGPUTexture) depthTarget).handle(device);
         var c = colorLoadOp.clearColor().toLinearSRGB();
@@ -129,27 +126,14 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (!(uniformBuffer instanceof WebGPUBuffer ub) || ub.device != device || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
-            throw new IllegalArgumentException("Buffer offset out of bounds");
+        if (indexBuffer != null && (!(indexBuffer instanceof WebGPUBuffer index)
+                || index.device != device || index.closed)) {
+            throw new IllegalArgumentException("Invalid index buffer");
         }
-        int ibId = 0;
-        if (indexBuffer != null) {
-            if (!(indexBuffer instanceof WebGPUBuffer ib) || ib.device != device || ib.closed) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ib.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
-            if (indexCount == 0) return;
-            ibId = ib.id;
-        } else {
-            if (vertexOffsetBytes + (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
-                throw new IllegalArgumentException("Vertex span out of bounds");
-            }
-            if (vertexCount == 0) return;
-        }
+        @Nullable WebGPUBuffer ib = (WebGPUBuffer) indexBuffer;
+        long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
+                ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
+        if (vBytes == 0) return;
         int texId = texture(albedoTexture);
         device.commands.op(15)
                 .octet(pipeline.ordinal()).octet(blendState.ordinal())
@@ -157,7 +141,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
                 .octet(depthState.compareOp().ordinal())
                 .octet(cullMode.ordinal()).octet(topology.ordinal())
                 .word(vb.id).word(vertexOffsetBytes).word(vertexCount)
-                .word(ibId).word(indexOffsetBytes).word(indexCount)
+                .word(ib == null ? 0 : ib.id).word(indexOffsetBytes).word(indexCount)
                 .word(ub.id).word(uniformOffsetBytes)
                 .word(texId).octet(filter.ordinal());
     }

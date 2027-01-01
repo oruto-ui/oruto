@@ -67,11 +67,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid pass start");
         var dest = device.texture(destination);
         dest.attachment();
-        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > dest.width()
-                || (long) vp.y() + vp.height() > dest.height()) {
-            throw new IllegalArgumentException("Invalid render viewport");
-        }
+        GPUCommandValidation.validateViewport(dest, vp);
         target = dest;
         boolean changed = !vp.equals(viewport);
         viewport = vp;
@@ -224,17 +220,8 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
         var color = device.texture(colorTarget);
         var d = device.texture(depth);
-        if (d.format() != GPUTextureFormat.DEPTH32_FLOAT) {
-            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
-        }
-        if (color.width() != d.width() || color.height() != d.height()) {
-            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
-        }
-        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > color.width()
-                || (long) vp.y() + vp.height() > color.height()) {
-            throw new IllegalArgumentException("Invalid 3D viewport");
-        }
+        GPUCommandValidation.validate3DPassAttachments(color, d);
+        GPUCommandValidation.validateViewport(color, vp);
         var rtv = color.attachment();
         var dsv = d.depthAttachment();
         device.pipelines.ensureMesh3D();
@@ -285,25 +272,14 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         if (!(uniformBuffer instanceof D3D11Buffer ub) || ub.device != device) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
-            throw new IllegalArgumentException("Buffer offset out of bounds");
+        if (indexBuffer != null && (!(indexBuffer instanceof D3D11Buffer index)
+                || index.device != device)) {
+            throw new IllegalArgumentException("Invalid index buffer");
         }
-        if (indexBuffer != null) {
-            if (!(indexBuffer instanceof D3D11Buffer ibCheck) || ibCheck.device != device) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ibCheck.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
-            if (indexCount == 0) return;
-        } else {
-            if (vertexOffsetBytes + (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
-                throw new IllegalArgumentException("Vertex span out of bounds");
-            }
-            if (vertexCount == 0) return;
-        }
+        @Nullable D3D11Buffer ib = (D3D11Buffer) indexBuffer;
+        long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
+                ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
+        if (vBytes == 0) return;
         var p = device.pipelines;
         IASetInputLayout.run(ctx, p.meshLayout());
         IASetPrimitiveTopology.run(ctx, topology == GPUTopology.LINES ? 2 : 4);
@@ -347,8 +323,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         scratch.setAtIndex(ADDRESS, 1, p.samplers[filter.ordinal()]);
         PSSetSamplers.run(ctx, 0, 2, scratch);
 
-        if (indexBuffer != null) {
-            D3D11Buffer ib = (D3D11Buffer) indexBuffer;
+        if (ib != null) {
             // DXGI_FORMAT_R32_UINT = 42.
             IASetIndexBuffer.run(ctx, ib.buffer.ptr(), 42, indexOffsetBytes);
             DrawIndexed.run(ctx, indexCount, 0, 0);

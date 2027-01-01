@@ -58,10 +58,10 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
         finish();
         var t = d.texture(destination);
-        if ((t.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
-                || vp.x() + vp.width() > t.width() || vp.y() + vp.height() > t.height()) {
-            throw new IllegalArgumentException("Invalid render attachment or viewport");
+        if ((t.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
+            throw new IllegalArgumentException("Texture lacks RENDER_TARGET usage");
         }
+        GPUCommandValidation.validateViewport(t, vp);
         target = t;
         viewport = vp;
         left = vp.x();
@@ -140,13 +140,8 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         }
         GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
         if (count == 0 || width == 0 || height == 0) return;
-        int advanced = GPUCommandValidation.resolveAdvancedBlend(pipeline, blend);
-        blend = GPUCommandValidation.effectiveBlend(pipeline, blend);
-        // Fixed-function sRGB blending can quantize nearly opaque texels before composition.
-        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
-            advanced = 5;
-            blend = GPUBlendState.SRC;
-        }
+        int advanced = GPUCommandValidation.resolveSRGBBlend(pipeline, blend, texture0);
+        blend = advanced > 0 ? GPUBlendState.SRC : GPUCommandValidation.effectiveBlend(pipeline, blend);
         var source = texture0 == null ? d.dummy : d.texture(texture0);
         var aux = texture1 == null ? d.dummy : d.texture(texture1);
         var backdrop = d.dummy;
@@ -211,21 +206,8 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         finish();
         var color = d.texture(colorTarget);
         var depth = d.texture(depthTarget);
-        if (depth.format() != GPUTextureFormat.DEPTH32_FLOAT) {
-            throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
-        }
-        if (color.width() != depth.width() || color.height() != depth.height()) {
-            throw new IllegalArgumentException("Color and depth attachment dimensions must match");
-        }
-        if ((color.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
-                || (depth.usageMask() & GPUTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
-            throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
-        }
-        if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
-                || (long) vp.x() + vp.width() > color.width()
-                || (long) vp.y() + vp.height() > color.height()) {
-            throw new IllegalArgumentException("Invalid 3D viewport");
-        }
+        GPUCommandValidation.validate3DPassAttachments(color, depth);
+        GPUCommandValidation.validateViewport(color, vp);
         target = color;
         this.depthTarget = depth;
         in3dPass = true;
@@ -301,31 +283,14 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (!(uniformBuffer instanceof VulkanBuffer ub) || ub.device != d || ub.closed) {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
-        if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
-            throw new IllegalArgumentException("Buffer offset out of bounds");
+        if (indexBuffer != null && (!(indexBuffer instanceof VulkanBuffer index)
+                || index.device != d || index.closed)) {
+            throw new IllegalArgumentException("Invalid index buffer");
         }
-        long vBytes;
-        @Nullable VulkanBuffer ib = null;
-        if (indexBuffer != null) {
-            if (!(indexBuffer instanceof VulkanBuffer ibVal) || ibVal.device != d || ibVal.closed) {
-                throw new IllegalArgumentException("Invalid index buffer");
-            }
-            if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ibVal.byteSize()) {
-                throw new IllegalArgumentException("Index span out of bounds");
-            }
-            if (indexCount == 0 || width == 0 || height == 0) return;
-            if (vertexOffsetBytes > vb.byteSize()) throw new IllegalArgumentException("Vertex offset out of bounds");
-            ib = ibVal;
-            vBytes = vb.byteSize() - vertexOffsetBytes;
-        } else {
-            vBytes = (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES;
-            if (vertexOffsetBytes + vBytes > vb.byteSize()) {
-                throw new IllegalArgumentException("Vertex span out of bounds");
-            }
-            if (vertexCount == 0 || width == 0 || height == 0) return;
-        }
+        @Nullable VulkanBuffer ib = (VulkanBuffer) indexBuffer;
+        long vBytes = GPUCommandValidation.validate3DMeshBounds(vb, vertexOffsetBytes, vertexCount,
+                ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
+        if (vBytes == 0 || width == 0 || height == 0) return;
 
         var tex = albedoTexture == null ? d.dummy : d.texture(albedoTexture);
         if (albedoTexture != null && needsBarrier(tex)) {
