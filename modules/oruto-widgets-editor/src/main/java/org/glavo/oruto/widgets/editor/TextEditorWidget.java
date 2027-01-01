@@ -431,7 +431,8 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
     void setScrollX(float value) { scrollX = value; }
     void clearReveal() { reveal = false; }
     boolean showLineNumbers() { return numbers; }
-    boolean isReadOnly() { return readOnly; }
+    /// Reports whether this editor currently rejects mutations.
+    @Override public boolean isReadOnly() { return readOnly; }
     boolean submitOnEnter() { return submitOnEnter; }
     void runSubmit() { submit.run(); }
     @Nullable TextLayoutResult columns() { return columns; }

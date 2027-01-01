@@ -288,7 +288,7 @@ final class FluidMeshCanvas extends MeshWidget implements FrameTicker {
 
     /// Draws the deep-space mesh and paints the 3D-tilted rotating spiral galaxy in 1:1 logical pixels.
     @Override
-    public void paintOverlay(Canvas canvas, Rect area) {
+    public void paintPrimary(Canvas canvas, Rect area) {
         if (area.width() <= 0f || area.height() <= 0f) return;
         canvas.withTransform(Affine.scale(area.width() / 640f, area.height() / 240f),
                 scaled -> scaled.drawTriangleMesh(current));
