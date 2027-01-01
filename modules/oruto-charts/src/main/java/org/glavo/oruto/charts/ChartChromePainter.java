@@ -748,11 +748,7 @@ final class ChartChromePainter {
 
     /// Draws one legend color swatch and series label.
     static void paintLegendItem(Canvas canvas, ThemePalette palette, LegendMeasure item, Rect rect) {
-        Color swatch = item.hidden ? ChartChrome.withAlpha(item.color, 0.25f) : item.color;
-        Color ink = item.hidden ? palette.textDisabled() : palette.textSecondary();
-        canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 12f, 8f, 2f), Brush.solid(swatch));
-        canvas.drawGlyphRuns(item.text.glyphRuns(), rect.x() + 17f,
-                rect.centerY() - item.text.extent().height() * 0.5f, Brush.solid(ink));
+        ChartLegendPainter.paintItem(canvas, palette, rect, item.color, item.hidden, item.text, 12f, 8f, 2f, 17f);
     }
 
     /// Shapes a single line of text with the shared thread-local layout engine.

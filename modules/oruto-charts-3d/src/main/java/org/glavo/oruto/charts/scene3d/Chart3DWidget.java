@@ -527,9 +527,8 @@ public final class Chart3DWidget extends ContainerWidget implements OverlayPaint
             var chipRect = new Rect(x, y, chipW, 18f);
             Color dot = isHidden ? p.border() : c;
             Color ink = isHidden ? p.textDisabled() : p.textPrimary();
-            canvas.fillRoundedRect(RoundedRect.of(x + 2f, y + 4f, 10f, 10f, 3f), Brush.solid(dot));
-            canvas.drawGlyphRuns(textLayout.glyphRuns(), x + 15f, y + (18f - textLayout.extent().height()) * 0.5f,
-                    Brush.solid(ink));
+            org.glavo.oruto.charts.ChartLegendPainter.paintItem(
+                    canvas, new Rect(x + 2f, y, chipW - 2f, 18f), dot, ink, textLayout, 10f, 10f, 3f, 13f);
             hits.add(new LegendHit(t.id(), chipRect));
             if (vertical) y += 20f;
             else x += chipW + 6f;

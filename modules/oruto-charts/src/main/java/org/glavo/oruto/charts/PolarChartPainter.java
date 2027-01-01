@@ -240,10 +240,7 @@ final class PolarChartPainter {
                 var tl = ChartRenderer.shapeText(engine, fonts, t.name(), 11f, ink);
                 float rh = Math.max(18f, tl.extent().height() + 4f);
                 var rect = new Rect(lx, ly, legendRightReserve - 10f, rh);
-                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
-                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
-                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
-                        Brush.solid(ink));
+                ChartLegendPainter.paintItem(canvas, palette, rect, col, isHidden, tl, 10f, 8f, 2f, 14f);
                 legends.add(new LegendHit(t.id(), rect));
                 ly += rh + 2f;
             }
@@ -260,10 +257,7 @@ final class PolarChartPainter {
                 float iw = tl.extent().width() + 26f;
                 if (lx > PAD && lx + iw > w - PAD) { lx = PAD; ly += 20f; }
                 var rect = new Rect(lx, ly, iw - 6f, 18f);
-                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
-                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
-                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
-                        Brush.solid(ink));
+                ChartLegendPainter.paintItem(canvas, palette, rect, col, isHidden, tl, 10f, 8f, 2f, 14f);
                 legends.add(new LegendHit(t.id(), rect));
                 lx += iw;
             }
@@ -314,39 +308,7 @@ final class PolarChartPainter {
     /// Draws a polar trace vertex marker honoring {@link MarkerShape}.
     private static void paintPolarMarker(Canvas canvas, MarkerShape shape, float cx, float cy, float r,
                                          Brush fill, Brush outline) {
-        switch (shape) {
-            case NONE -> {}
-            case CIRCLE -> {
-                canvas.fillCircle(cx, cy, r, fill);
-                canvas.strokeCircle(cx, cy, r, 1f, outline);
-            }
-            case SQUARE -> {
-                var rr = RoundedRect.of(cx - r, cy - r, r * 2f, r * 2f, 0f);
-                canvas.fillRect(new Rect(cx - r, cy - r, r * 2f, r * 2f), fill);
-                canvas.strokeRoundedRect(rr, 1f, outline);
-            }
-            case DIAMOND -> {
-                var p = Path.builder();
-                p.moveTo(cx, cy - r); p.lineTo(cx + r, cy); p.lineTo(cx, cy + r); p.lineTo(cx - r, cy); p.closePath();
-                var path = p.build();
-                canvas.fillPath(path, FillRule.NON_ZERO, fill);
-                canvas.strokePath(path, Stroke.width(1f), outline);
-            }
-            case TRIANGLE_UP -> {
-                var p = Path.builder();
-                p.moveTo(cx, cy - r); p.lineTo(cx + r * 0.95f, cy + r * 0.85f); p.lineTo(cx - r * 0.95f, cy + r * 0.85f); p.closePath();
-                var path = p.build();
-                canvas.fillPath(path, FillRule.NON_ZERO, fill);
-                canvas.strokePath(path, Stroke.width(1f), outline);
-            }
-            case CROSS -> {
-                var p = Path.builder();
-                p.moveTo(cx - r, cy); p.lineTo(cx + r, cy);
-                p.moveTo(cx, cy - r); p.lineTo(cx, cy + r);
-                canvas.strokePath(p.build(), Stroke.width(Math.max(1.4f, r * 0.4f)).capRound(), fill);
-            }
-            case RING -> canvas.strokeCircle(cx, cy, r, Math.max(1.5f, r * 0.45f), fill);
-        }
+        ChartMarkerPainter.paintMarker(canvas, shape, cx, cy, r, fill, outline, 1f);
     }
 
     /// Interactive legend bounds.
@@ -414,10 +376,7 @@ final class PolarChartPainter {
                     top += 20f;
                 }
                 var rect = new Rect(lx, top, iw - 6f, 18f);
-                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f),
-                        Brush.solid(isHidden ? ChartChrome.withAlpha(col, 0.25f) : col));
-                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f,
-                        Brush.solid(ink));
+                ChartLegendPainter.paintItem(canvas, palette, rect, col, isHidden, tl, 10f, 8f, 2f, 14f);
                 legends.add(new LegendHit(s.id(), rect));
                 lx += iw;
             }
@@ -522,8 +481,7 @@ final class PolarChartPainter {
                 var tl = ChartRenderer.shapeText(engine, fonts, s.label(), 11f, ink);
                 float rh = Math.max(18f, tl.extent().height() + 4f);
                 var rect = new Rect(lx, ly, legendReserve - 10f, rh);
-                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f), Brush.solid(swatch));
-                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 15f, rect.centerY() - tl.extent().height() * 0.5f, Brush.solid(ink));
+                ChartLegendPainter.paintItem(canvas, rect, swatch, ink, tl, 10f, 8f, 2f, 15f);
                 legends.add(new LegendHit(s.id(), rect));
                 ly += rh + 2f;
             }
@@ -543,8 +501,7 @@ final class PolarChartPainter {
                     ly += 20f;
                 }
                 var rect = new Rect(lx, ly, iw - 6f, 18f);
-                canvas.fillRoundedRect(RoundedRect.of(rect.x(), rect.centerY() - 4f, 10f, 8f, 2f), Brush.solid(swatch));
-                canvas.drawGlyphRuns(tl.glyphRuns(), rect.x() + 14f, rect.centerY() - tl.extent().height() * 0.5f, Brush.solid(ink));
+                ChartLegendPainter.paintItem(canvas, rect, swatch, ink, tl, 10f, 8f, 2f, 14f);
                 legends.add(new LegendHit(s.id(), rect));
                 lx += iw;
             }
