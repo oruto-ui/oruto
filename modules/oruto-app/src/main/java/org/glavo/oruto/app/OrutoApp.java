@@ -214,7 +214,8 @@ public final class OrutoApp {
             var renderer = ServiceLoader.load(SoftwareRendererProvider.class).findFirst()
                     .orElseThrow(() -> new IllegalStateException(
                             "No software scene renderer module (oruto-render-cpu) on module path"));
-            renderer.renderToBuffer(scene, assets.renderResources(), segment, w, h, stride);
+            var resources = assets.renderResources(id -> AppRenderResources.image(session, id));
+            renderer.renderToBuffer(scene, resources, segment, w, h, stride);
             try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
                     PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
                  var out = Files.newOutputStream(path)) {
