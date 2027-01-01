@@ -40,6 +40,11 @@ public final class ExampleFonts implements AutoCloseable {
         this(new AppAssets(tracker, provider), true);
     }
 
+    /// Creates a view sharing an existing {@link AppAssets} store and {@link FontManager} without owning {@code assets}.
+    public static ExampleFonts sharing(AppAssets assets) {
+        return new ExampleFonts(assets, false);
+    }
+
     /// Wraps an existing {@link AppAssets} store without taking ownership of closing it.
     ExampleFonts(AppAssets assets, boolean ownsAssets) {
         this.assets = Objects.requireNonNull(assets, "assets");

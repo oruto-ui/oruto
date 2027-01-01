@@ -247,7 +247,7 @@ public record BenchmarkConfig(
                   --headless                          Run via VirtualOutputHost without opening a window
                   --smoke                             Run fast 2-scene headless verification
                   --platform=auto|win32|macos|xdg|sdl3|kms|web|headless
-                  --backend=auto|cpu|d3d11|vulkan|metal|gl
+                  --backend=auto|cpu|d3d11|vulkan|metal|opengl|gles
                   --size=<WxH>                        Logical viewport size (default 1280x720)
                   --scale=<float>                     Display scale factor (default 1.0)
                   --pacing=uncapped|vsync             Scheduling mode (default uncapped)

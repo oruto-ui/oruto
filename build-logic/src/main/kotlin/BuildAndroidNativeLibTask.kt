@@ -121,7 +121,7 @@ abstract class BuildAndroidNativeLibTask : DefaultTask() {
             "-Dos.name=Android"
         )
         if (modules.isNotEmpty()) {
-            nativeImageArgs.add("--enable-native-access=org.glavo.oruto.platform.android,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.gl")
+            nativeImageArgs.add("--enable-native-access=org.glavo.oruto.platform.android,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.gl,org.glavo.oruto.nativeabi")
         } else {
             nativeImageArgs.add("--enable-native-access=ALL-UNNAMED")
         }

@@ -71,20 +71,17 @@ public final class OrutoBenchmarkMain {
     }
 
     /// Writes JSON and Markdown reports when `--report` or `--markdown` paths are configured.
-    static void writeReportsIfConfigured(BenchmarkConfig config, BenchmarkReport report, String markdown) {
-        try {
-            if (config.reportPath() != null) {
-                var parent = config.reportPath().toAbsolutePath().getParent();
-                if (parent != null) Files.createDirectories(parent);
-                Files.writeString(config.reportPath(), report.toJSON(), StandardCharsets.UTF_8);
-            }
-            if (config.markdownPath() != null) {
-                var parent = config.markdownPath().toAbsolutePath().getParent();
-                if (parent != null) Files.createDirectories(parent);
-                Files.writeString(config.markdownPath(), markdown, StandardCharsets.UTF_8);
-            }
-        } catch (IOException ex) {
-            System.err.println("Failed to write benchmark report: " + ex.getMessage());
+    static void writeReportsIfConfigured(BenchmarkConfig config, BenchmarkReport report, String markdown)
+            throws IOException {
+        if (config.reportPath() != null) {
+            var parent = config.reportPath().toAbsolutePath().getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Files.writeString(config.reportPath(), report.toJSON(), StandardCharsets.UTF_8);
+        }
+        if (config.markdownPath() != null) {
+            var parent = config.markdownPath().toAbsolutePath().getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Files.writeString(config.markdownPath(), markdown, StandardCharsets.UTF_8);
         }
     }
 }

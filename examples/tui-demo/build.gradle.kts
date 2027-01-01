@@ -17,6 +17,7 @@ dependencies {
     api(project(":oruto-tui-widgets"))
     demoNative(project(":oruto-tui-native"))
     demoNative(project(":oruto-win32-abi"))
+    demoNative(project(":oruto-native-abi"))
 }
 
 val demoClass = "org.glavo.oruto.example.tui.TUIShowcaseMain"

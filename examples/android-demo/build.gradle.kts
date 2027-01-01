@@ -21,6 +21,8 @@ dependencies {
     implementation(project(":oruto-theme-material3"))
     api(project(":oruto-platform-android"))
     androidNativeRuntime(project(":oruto-android-entry"))
+    androidNativeRuntime(project(":oruto-render-cpu"))
+    androidNativeRuntime(project(":oruto-render-gpu"))
     androidNativeRuntime(project(":oruto-gpu-vulkan"))
     androidNativeRuntime(project(":oruto-gpu-gl"))
     testImplementation(project(":oruto-test"))
@@ -47,6 +49,8 @@ val buildAndroidNativeLib = tasks.register<BuildAndroidNativeLibTask>("buildAndr
         listOf(
             "org.glavo.oruto.android.entry",
             "org.glavo.oruto.example.android",
+            "org.glavo.oruto.render.cpu",
+            "org.glavo.oruto.render.gpu",
             "org.glavo.oruto.gpu.vulkan",
             "org.glavo.oruto.gpu.gl"
         )

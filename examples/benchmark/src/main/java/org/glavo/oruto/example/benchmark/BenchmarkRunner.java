@@ -66,9 +66,9 @@ public final class BenchmarkRunner {
         var tracker = new ResourceLifecycleTracker();
         try (var host = new VirtualOutputHost(() -> virtualClock[0], config.scale());
              var assets = new AppAssets(tracker, host.queryCapability(SystemFontProvider.class));
-             var fonts = new ExampleFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
+             var fonts = ExampleFonts.sharing(assets)) {
             var window = host.createWindow(new WindowDescriptor("Oruto Benchmark", config.size(), true, true));
-            var cpu = new CPUSurfacePresenter();
+            var cpu = new CPUSurfacePresenter(assets.renderResources(), 1);
             var instrumented = new BenchmarkInstrumentingPresenter(SurfacePresenter.of(cpu));
             var runtime = new UIRuntime();
             try (var session = new WindowHostSession(host, window, runtime, instrumented,
@@ -196,7 +196,7 @@ public final class BenchmarkRunner {
 
         var tracker = new ResourceLifecycleTracker();
         try (var assets = new AppAssets(tracker, host.queryCapability(SystemFontProvider.class));
-             var fonts = new ExampleFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
+             var fonts = ExampleFonts.sharing(assets)) {
             var window = host.createWindow(new WindowDescriptor("Oruto Benchmark Suite", config.size(), true, true));
             boolean hasNative = window.queryCapability(NativeHandleCapability.class) != null;
             String[] requestedBackend = {config.backend()};
@@ -210,6 +210,7 @@ public final class BenchmarkRunner {
                 appPresenter.attach(session);
                 session.setCloseHandler(host.eventLoop()::requestExit);
                 session.setBackgroundColor(Color.argb8(0xFF0B1120));
+                window.setVisible(true);
                 var baseEnv = baseEnvironment(fonts, config);
 
                 var state = new WindowedController(
@@ -261,7 +262,6 @@ public final class BenchmarkRunner {
         private boolean finished;
         private @Nullable BenchmarkScene activeScene;
         private @Nullable String sceneError;
-        private boolean usingCpuOverride;
 
         WindowedController(PlatformHost host, WindowSurface window, WindowHostSession session,
                            AppPresenter appPresenter, BenchmarkInstrumentingPresenter instrumented,
@@ -438,7 +438,11 @@ public final class BenchmarkRunner {
                     ? report.diffAgainst(baseline, config.regressionThresholdPercent()) : null;
             String markdown = report.toMarkdown(diffs);
             System.out.println(markdown);
-            OrutoBenchmarkMain.writeReportsIfConfigured(config, report, markdown);
+            try {
+                OrutoBenchmarkMain.writeReportsIfConfigured(config, report, markdown);
+            } catch (java.io.IOException ex) {
+                System.err.println("Failed to write benchmark report: " + ex.getMessage());
+            }
 
             boolean isCpu = "cpu".equalsIgnoreCase(backendId);
             String switchLabel = isCpu ? "Switch to GPU & Re-run" : "Switch to CPU & Re-run";
@@ -454,7 +458,6 @@ public final class BenchmarkRunner {
         }
 
         private void toggleBackendAndRerun(boolean currentlyCpu) {
-            usingCpuOverride = !currentlyCpu;
             if (currentlyCpu) {
                 boolean hasNative = window.queryCapability(NativeHandleCapability.class) != null;
                 @Nullable GPUBackend nextGpu = OrutoApp.selectGPU("auto", hasNative);

@@ -108,4 +108,25 @@ final class BenchmarkSuiteHeadlessTest {
         assertEquals(List.of("sdf_cards_opaque", "optical_glass_layers"), custom.sceneFilter());
         assertEquals(5.0, custom.regressionThresholdPercent());
     }
+
+    /// Headless TypographyMultilingualScene and ImageNinePatchMeshScene must rasterize non-blank pixels via AppAssets.
+    @Test
+    void typographyAndImageScenesRasterizeNonBlankPixels() {
+        var config = BenchmarkConfig.parse(new String[]{
+                "--headless",
+                "--size=640x360",
+                "--warmup-frames=0",
+                "--measure-frames=1",
+                "--scenes=typography_multilingual,image_ninepatch_mesh"
+        });
+        var scenes = BenchmarkSceneRegistry.select(config.sceneFilter());
+        assertEquals(2, scenes.size());
+        var report = BenchmarkRunner.runHeadless(config, scenes);
+        assertTrue(report.allPassed(), () -> "Failed scenes:\n" + report.toMarkdown(null));
+        for (var r : report.scenes()) {
+            assertTrue(r.presentedFrames() >= 1, r.id() + " must present at least 1 frame");
+            assertTrue(r.avgSyncedBytes() > 0.0 || r.dirtyTilePercent() > 0.0,
+                    r.id() + " must rasterize non-blank pixels");
+        }
+    }
 }
