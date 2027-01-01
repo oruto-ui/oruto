@@ -44,6 +44,10 @@ final class DXBCEmitterTest {
         for (int i = start + 2; i < start + words.get(start + 1); i += words.get(i) >>> 24 & 127) {
             int length = words.get(i) >>> 24 & 127;
             assertTrue(length > 0);
+            if ((words.get(i) & 2047) == 45) {
+                // ld of a base-level Texture2D must use the zero lane for the mip in w.
+                assertEquals(0xa4, words.get(i + 5) >>> 4 & 255, "Expected xyzz load address");
+            }
             result.put(words.get(i) & 2047, length > 1 ? words.get(i + 1) : 0);
         }
         return result;

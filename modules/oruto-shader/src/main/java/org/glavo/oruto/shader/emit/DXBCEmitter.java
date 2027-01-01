@@ -283,7 +283,8 @@ public final class DXBCEmitter {
                     var coord = temp(IVEC3);
                     code.emit(MOV, coord, 3, expr(t.coord()));
                     code.emit(MOV, coord, 4, literal(0));
-                    code.texture(LD, dst, t.texture(), coord);
+                    // SM 5 ld reads the mip level from w. Use zero for both z and w.
+                    code.texture(LD, dst, t.texture(), coord.select("xyzz"));
                 }
                 case TexSampleLod t -> {
                     code.samplers.add(t.sampler());
