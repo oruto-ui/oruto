@@ -13,8 +13,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -139,44 +137,9 @@ public final class SliverList<T> extends Sliver {
 
     /// Applies an incremental {@link ListDelta} in place when keys stay valid and unique.
     private boolean tryApplyDelta(SliverHost host, ListDelta<T> delta, @Unmodifiable List<T> nextValues) {
-        if (delta.changes().isEmpty()) return false;
-        int simSize = extents.size();
-        boolean updatesOnly = true;
-        boolean tailOnly = true;
-        for (var change : delta.changes()) {
-            switch (change) {
-                case ListChange.Inserted<T> ins -> {
-                    updatesOnly = false;
-                    if (ins.index() != simSize) tailOnly = false;
-                    if (ins.index() > simSize) return false;
-                    simSize += ins.items().size();
-                }
-                case ListChange.Removed<T> rem -> {
-                    updatesOnly = false;
-                    tailOnly = false;
-                    if (rem.index() + rem.count() > simSize) return false;
-                    simSize -= rem.count();
-                }
-                case ListChange.Moved<T> mov -> {
-                    updatesOnly = false;
-                    tailOnly = false;
-                    if (mov.fromIndex() + mov.count() > simSize || mov.toIndex() + mov.count() > simSize) return false;
-                }
-                case ListChange.Replaced<T> rep -> {
-                    tailOnly = false;
-                    if (rep.index() + rep.items().size() > simSize) return false;
-                }
-                case ListChange.Updated<T> upd -> {
-                    tailOnly = false;
-                    if (upd.index() + upd.count() > simSize) return false;
-                }
-                default -> {
-                    return false;
-                }
-            }
-        }
-        if (simSize != nextValues.size()) return false;
-        if (updatesOnly) {
+        @Nullable var patch = VariableExtentIndex.applyDelta(extents, delta, nextValues, keyExtractor, estimate);
+        if (patch == null) return false;
+        if (patch.updatesOnly()) {
             values = nextValues;
             indexed = nextValues;
             org.glavo.oruto.base.reactive.Signal.batch(() -> {
@@ -200,61 +163,12 @@ public final class SliverList<T> extends Sliver {
             });
             return true;
         }
-        if (tailOnly) {
-            VariableExtentIndex updated = extents;
-            for (var change : delta.changes()) {
-                if (change instanceof ListChange.Inserted<T> ins) {
-                    for (T item : ins.items()) {
-                        Object id = Objects.requireNonNull(keyExtractor.apply(item));
-                        if (updated.indexOf(id) != null) return false;
-                    }
-                }
-            }
-            for (var change : delta.changes()) {
-                if (change instanceof ListChange.Inserted<T> ins) {
-                    for (T item : ins.items()) {
-                        updated = updated.append(Objects.requireNonNull(keyExtractor.apply(item)), estimate);
-                    }
-                }
-            }
-            extents = updated;
-            values = nextValues;
-            indexed = nextValues;
-            return true;
-        }
-        var seen = new HashMap<Object, Boolean>();
-        for (var change : delta.changes()) {
-            if (change instanceof ListChange.Replaced<T>) return false;
-            if (change instanceof ListChange.Inserted<T> ins) {
-                for (T item : ins.items()) {
-                    Object id = Objects.requireNonNull(keyExtractor.apply(item));
-                    if (extents.indexOf(id) != null || seen.put(id, Boolean.TRUE) != null) return false;
-                }
-            }
-        }
-        VariableExtentIndex updated = extents;
-        for (var change : delta.changes()) {
-            switch (change) {
-                case ListChange.Inserted<T> ins -> {
-                    int n = ins.items().size();
-                    var newKeys = new ArrayList<Object>(n);
-                    var newExtents = new float[n];
-                    for (int i = 0; i < n; i++) {
-                        newKeys.add(Objects.requireNonNull(keyExtractor.apply(ins.items().get(i))));
-                        newExtents[i] = estimate;
-                    }
-                    updated = updated.insertAt(ins.index(), newKeys, newExtents);
-                }
-                case ListChange.Removed<T> rem -> updated = updated.removeRange(rem.index(), rem.count());
-                case ListChange.Moved<T> mov -> updated = updated.moveRange(mov.fromIndex(), mov.toIndex(), mov.count());
-                case ListChange.Updated<T> ignored -> {}
-                default -> { return false; }
-            }
-        }
-        extents = updated;
+        extents = patch.index();
         values = nextValues;
         indexed = nextValues;
-        slots.refresh(host, values, extents::indexOf);
+        if (!patch.tailOnly()) {
+            slots.refresh(host, values, extents::indexOf);
+        }
         return true;
     }
 

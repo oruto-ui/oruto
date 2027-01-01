@@ -542,43 +542,11 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
     /// while preserving measured heights and bindings for untouched rows.
     private boolean tryApplyIncrementalDelta(ListDelta<T> delta) {
         var nextValues = delta.snapshot();
-        boolean tailOnly = true;
-        boolean updatesOnly = true;
-        int simSize = extents.size();
-        for (var change : delta.changes()) {
-            switch (change) {
-                case ListChange.Inserted<T> ins -> {
-                    updatesOnly = false;
-                    if (ins.index() != simSize) tailOnly = false;
-                    if (ins.index() > simSize) return false;
-                    simSize += ins.items().size();
-                }
-                case ListChange.Removed<T> rem -> {
-                    updatesOnly = false;
-                    tailOnly = false;
-                    if (rem.index() + rem.count() > simSize) return false;
-                    simSize -= rem.count();
-                }
-                case ListChange.Moved<T> mov -> {
-                    updatesOnly = false;
-                    tailOnly = false;
-                    if (mov.fromIndex() + mov.count() > simSize || mov.toIndex() + mov.count() > simSize) return false;
-                }
-                case ListChange.Replaced<T> rep -> {
-                    tailOnly = false;
-                    if (rep.index() + rep.items().size() > simSize) return false;
-                }
-                case ListChange.Updated<T> upd -> {
-                    tailOnly = false;
-                    if (upd.index() + upd.count() > simSize) return false;
-                }
-                default -> {
-                    return false;
-                }
-            }
-        }
-        if (simSize != nextValues.size()) return false;
-        if (updatesOnly) {
+        int oldSize = extents.size();
+        @Nullable ScrollAnchor lock = requested || pinned ? null : anchor();
+        @Nullable var patch = VariableExtentIndex.applyDelta(extents, delta, nextValues, key, estimate);
+        if (patch == null) return false;
+        if (patch.updatesOnly()) {
             values = nextValues;
             indexed = nextValues;
             Signal.batch(() -> {
@@ -602,70 +570,14 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
             });
             return true;
         }
-        if (tailOnly) {
-            int oldSize = extents.size();
-            VariableExtentIndex updated = extents;
-            for (var change : delta.changes()) {
-                if (change instanceof ListChange.Inserted<T> ins) {
-                    for (T item : ins.items()) {
-                        updated = updated.append(key.apply(item), estimate);
-                    }
-                }
-            }
-            extents = updated;
-            values = nextValues;
-            indexed = nextValues;
+        extents = patch.index();
+        values = nextValues;
+        indexed = nextValues;
+        if (patch.tailOnly()) {
             // Existing active rows [0, oldSize) keep their exact bindings, widgets, and measured heights.
             if (oldSize == 0 && pinned) clamp();
             return true;
         }
-        // Only patch incrementally when same-key replacements and non-colliding inserts hold;
-        // otherwise fall back to full snapshot rebuild without partially mutating extents.
-        if (delta.changes().size() == 1) {
-            var single = delta.changes().getFirst();
-            if (single instanceof ListChange.Inserted<T> ins) {
-                for (T item : ins.items()) {
-                    if (extents.indexOf(key.apply(item)) != null) return false;
-                }
-            }
-        } else {
-            // Validate multi-change deltas conservatively against key replacement and duplicate inserts.
-            var seen = new HashMap<Object, Boolean>();
-            for (var change : delta.changes()) {
-                if (change instanceof ListChange.Replaced<T>) return false;
-                if (change instanceof ListChange.Inserted<T> ins) {
-                    for (T item : ins.items()) {
-                        Object id = Objects.requireNonNull(key.apply(item));
-                        if (extents.indexOf(id) != null || seen.put(id, Boolean.TRUE) != null) return false;
-                    }
-                }
-            }
-        }
-        int oldSize = extents.size();
-        @Nullable ScrollAnchor lock = requested || pinned ? null : anchor();
-        VariableExtentIndex updated = extents;
-        for (var change : delta.changes()) {
-            switch (change) {
-                case ListChange.Inserted<T> ins -> {
-                    var newKeys = new ArrayList<Object>(ins.items().size());
-                    var newExtents = new float[ins.items().size()];
-                    for (int i = 0; i < ins.items().size(); i++) {
-                        newKeys.add(Objects.requireNonNull(key.apply(ins.items().get(i))));
-                        newExtents[i] = estimate;
-                    }
-                    updated = updated.insertAt(ins.index(), newKeys, newExtents);
-                }
-                case ListChange.Removed<T> rem -> updated = updated.removeRange(rem.index(), rem.count());
-                case ListChange.Moved<T> mov -> updated = updated.moveRange(mov.fromIndex(), mov.toIndex(), mov.count());
-                case ListChange.Replaced<T> _, ListChange.Updated<T> _ -> {}
-                default -> {
-                    return false;
-                }
-            }
-        }
-        extents = updated;
-        values = nextValues;
-        indexed = nextValues;
         if (lock != null) restore(lock);
         if (oldSize == 0 && pinned) clamp();
         Signal.batch(() -> {

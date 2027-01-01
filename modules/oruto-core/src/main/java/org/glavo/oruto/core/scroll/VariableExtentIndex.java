@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import org.glavo.oruto.base.reactive.ToFloatFunction;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
@@ -355,6 +357,105 @@ public final class VariableExtentIndex {
         if (direction < 0 || direction == 0 && count == size) return before;
         if (direction > 0 || count == 0) return after;
         return reference - before <= after - reference ? before : after;
+    }
+
+    /// Outcome of applying a {@link ListDelta} incrementally to a {@link VariableExtentIndex}.
+    @NotNullByDefault
+    public record DeltaPatch(VariableExtentIndex index, boolean updatesOnly, boolean tailOnly) {}
+
+    /// Validates and applies an incremental {@link ListDelta} to {@code extents}.
+    /// Pre-validates bounds, non-null keys, and duplicate keys across both {@code tailOnly} appends
+    /// and structural changes so incompatible deltas return {@code null} without mutating {@code extents}.
+    public static <T> @Nullable DeltaPatch applyDelta(
+            VariableExtentIndex extents,
+            ListDelta<T> delta,
+            List<T> nextValues,
+            Function<? super T, ?> keyExtractor,
+            float estimatedExtent
+    ) {
+        if (delta.changes().isEmpty()) return null;
+        boolean tailOnly = true;
+        boolean updatesOnly = true;
+        int simSize = extents.size();
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    updatesOnly = false;
+                    if (ins.index() != simSize) tailOnly = false;
+                    if (ins.index() > simSize) return null;
+                    simSize += ins.items().size();
+                }
+                case ListChange.Removed<T> rem -> {
+                    updatesOnly = false;
+                    tailOnly = false;
+                    if (rem.index() + rem.count() > simSize) return null;
+                    simSize -= rem.count();
+                }
+                case ListChange.Moved<T> mov -> {
+                    updatesOnly = false;
+                    tailOnly = false;
+                    if (mov.fromIndex() + mov.count() > simSize || mov.toIndex() + mov.count() > simSize) return null;
+                }
+                case ListChange.Replaced<T> rep -> {
+                    tailOnly = false;
+                    if (rep.index() + rep.items().size() > simSize) return null;
+                }
+                case ListChange.Updated<T> upd -> {
+                    tailOnly = false;
+                    if (upd.index() + upd.count() > simSize) return null;
+                }
+                default -> {
+                    return null;
+                }
+            }
+        }
+        if (simSize != nextValues.size()) return null;
+        if (updatesOnly) {
+            return new DeltaPatch(extents, true, false);
+        }
+        // Pre-validate every inserted key before mutating extents so duplicate or null keys fall back atomically.
+        var seen = new HashMap<Object, Boolean>();
+        for (var change : delta.changes()) {
+            if (change instanceof ListChange.Replaced<T>) return null;
+            if (change instanceof ListChange.Inserted<T> ins) {
+                for (T item : ins.items()) {
+                    Object id = Objects.requireNonNull(keyExtractor.apply(item));
+                    if (extents.indexOf(id) != null || seen.put(id, Boolean.TRUE) != null) return null;
+                }
+            }
+        }
+        VariableExtentIndex updated = extents;
+        if (tailOnly) {
+            for (var change : delta.changes()) {
+                if (change instanceof ListChange.Inserted<T> ins) {
+                    for (T item : ins.items()) {
+                        updated = updated.append(Objects.requireNonNull(keyExtractor.apply(item)), estimatedExtent);
+                    }
+                }
+            }
+            return new DeltaPatch(updated, false, true);
+        }
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    int n = ins.items().size();
+                    var newKeys = new ArrayList<Object>(n);
+                    var newExtents = new float[n];
+                    for (int i = 0; i < n; i++) {
+                        newKeys.add(Objects.requireNonNull(keyExtractor.apply(ins.items().get(i))));
+                        newExtents[i] = estimatedExtent;
+                    }
+                    updated = updated.insertAt(ins.index(), newKeys, newExtents);
+                }
+                case ListChange.Removed<T> rem -> updated = updated.removeRange(rem.index(), rem.count());
+                case ListChange.Moved<T> mov -> updated = updated.moveRange(mov.fromIndex(), mov.toIndex(), mov.count());
+                case ListChange.Updated<T> _ -> {}
+                default -> {
+                    return null;
+                }
+            }
+        }
+        return new DeltaPatch(updated, false, false);
     }
 
     /// Updates one measured extent without walking the suffix.

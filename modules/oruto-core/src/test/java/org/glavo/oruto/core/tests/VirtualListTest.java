@@ -11,6 +11,9 @@ import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -321,6 +324,37 @@ final class VirtualListTest {
             ui.mount(list);
             settle(ui);
             assertEquals(List.of(42, 42, 42), observed);
+        }
+    }
+
+    /// A tail-only delta containing a duplicate key must not partially mutate VirtualListWidget extents.
+    @Test
+    void tailOnlyDuplicateKeyDeltaFallsBackAtomically() {
+        var initial = rows(3);
+        var itemsSig = Signal.of(initial);
+        var deltaSig = Signal.of(ListDelta.reset(0L, 1L, initial));
+        var source = new ListDeltaSource<Item>() {
+            @Override public ReadableSignal<ListDelta<Item>> deltaSignal() { return deltaSig; }
+            @Override public ReadableSignal<@Unmodifiable List<Item>> itemsSignal() { return itemsSig; }
+            @Override public long revision() { return deltaSig.peek().toRevision(); }
+            @Override public @Unmodifiable List<Item> snapshot() { return deltaSig.peek().snapshot(); }
+        };
+        try (var ui = new UIRuntime()) {
+            var list = VirtualListWidget.of(source, Item::key, (item, index) -> new Cell(item), 20f);
+            ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
+            ui.mount(list);
+            settle(ui);
+            assertEquals(60.0, list.contentExtent(), 1e-4);
+
+            // Emit a tail-only append with a valid new item (key 3) followed by a duplicate (key 0).
+            var badSnap = List.of(new Item(0, 20), new Item(1, 20), new Item(2, 20),
+                    new Item(3, 20), new Item(0, 20));
+            deltaSig.set(new ListDelta<>(1L, 2L,
+                    List.of(new ListChange.Inserted<>(3, List.of(new Item(3, 20), new Item(0, 20)))),
+                    badSnap));
+            assertThrows(IllegalArgumentException.class, () -> ui.commitFrame(ui.commitVersion() + 1));
+            // Extents must NOT contain the partially appended key 3 (extent stays 60, not 80).
+            assertEquals(60.0, list.contentExtent(), 1e-4);
         }
     }
 }

@@ -2,7 +2,10 @@ package org.glavo.oruto.core.tests;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.Random;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
 import org.glavo.oruto.core.scroll.VariableExtentIndex;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -41,5 +44,30 @@ final class VariableExtentIndexAppendTest {
         }
         assertEquals(prefix, index.totalExtent(), 1e-3);
         assertEquals(n - 1, index.indexAt(prefix - 0.5d));
+    }
+
+    /// Rejects duplicate keys in tail-only batches atomically without mutating the index.
+    @Test
+    void applyDeltaRejectsDuplicateKeysInTailOnlyBatchAtomically() {
+        var index = VariableExtentIndex.EMPTY
+                .append("k0", 20f)
+                .append("k1", 20f);
+        var colliding = new ListDelta<>(
+                1L, 2L,
+                List.of(new ListChange.Inserted<>(2, List.of("k2", "k0"))),
+                List.of("k0", "k1", "k2", "k0"));
+        assertNull(VariableExtentIndex.applyDelta(index, colliding, colliding.snapshot(), k -> k, 20f));
+        assertEquals(2, index.size());
+        assertNull(index.indexOf("k2"));
+        assertEquals(List.of("k0", "k1"), index.keys());
+
+        var intraBatchDup = new ListDelta<>(
+                1L, 2L,
+                List.of(new ListChange.Inserted<>(2, List.of("k2", "k2"))),
+                List.of("k0", "k1", "k2", "k2"));
+        assertNull(VariableExtentIndex.applyDelta(index, intraBatchDup, intraBatchDup.snapshot(), k -> k, 20f));
+        assertEquals(2, index.size());
+        assertNull(index.indexOf("k2"));
+        assertEquals(List.of("k0", "k1"), index.keys());
     }
 }
