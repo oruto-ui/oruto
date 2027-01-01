@@ -56,6 +56,9 @@ import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
+import org.glavo.oruto.core.focus.FocusVisualStyle;
+import org.glavo.oruto.core.interaction.Indication;
+import org.glavo.oruto.theme.StateLayerIndication;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.Themes;
@@ -676,27 +679,56 @@ public final class AppContext {
         }
     }
 
-    /// Resolves the target theme honoring OLED true-black and e-paper adaptations when enabled.
+    /// Resolves the target theme honoring OLED true-black and e-paper adaptations while preserving theme extensions.
     private Theme resolveTheme(Theme current, ThemeAppearance target) {
         if (adaptThemeToDisplayMedium) {
             if (displayMedium == DisplayMedium.E_PAPER) {
                 var epaper = Themes.ePaper();
-                return epaper.withDensity(current.density()).withSkins(current.skins());
+                return epaper.withDensity(current.density())
+                        .withSkins(current.skins())
+                        .withExtensions(current.extensions())
+                        .withPaletteResolver(current.paletteResolver())
+                        .withAppearanceResolver(current.appearanceResolver());
             }
             if (displayMedium == DisplayMedium.OLED && target == ThemeAppearance.DARK) {
                 var oled = Themes.darkOled();
-                return oled.withDensity(current.density()).withSkins(current.skins());
+                return oled.withDensity(current.density())
+                        .withSkins(current.skins())
+                        .withExtensions(current.extensions())
+                        .withPaletteResolver(current.paletteResolver())
+                        .withAppearanceResolver(current.appearanceResolver());
             }
         }
         if (displayMedium != DisplayMedium.E_PAPER
                 && current.palette().equals(Themes.ePaper().palette())
                 && current.motion() == org.glavo.oruto.theme.ThemeMotion.REDUCED) {
+            var resolver = current.appearanceResolver();
+            if (resolver != null) {
+                Theme restored = Objects.requireNonNull(resolver.apply(target));
+                return restored.withDensity(current.density())
+                        .withSkins(current.skins());
+            }
+            if (current.paletteResolver() != null) {
+                var palette = current.paletteResolver().apply(target);
+                Theme preset = switch (target) {
+                    case LIGHT -> Themes.light();
+                    case DARK -> Themes.dark();
+                    case HIGH_CONTRAST -> Themes.highContrast();
+                };
+                return preset.withPalette(palette)
+                        .withDensity(current.density())
+                        .withSkins(current.skins())
+                        .withExtensions(current.extensions())
+                        .withPaletteResolver(current.paletteResolver());
+            }
             Theme preset = switch (target) {
                 case LIGHT -> Themes.light();
                 case DARK -> Themes.dark();
                 case HIGH_CONTRAST -> Themes.highContrast();
             };
-            return preset.withDensity(current.density()).withSkins(current.skins());
+            return preset.withDensity(current.density())
+                    .withSkins(current.skins())
+                    .withExtensions(current.extensions());
         }
         return current.withAppearance(target);
     }
@@ -726,15 +758,37 @@ public final class AppContext {
         }
     }
 
-    /// Synchronizes canvas clear colors and high-contrast environment state across all open windows.
+    /// Synchronizes canvas clear colors, high-contrast, indication, and focus visual style across all open windows.
     private void syncThemeToWindows(Theme next) {
         var canvas = next.palette().canvas();
         boolean highContrast = next.appearance() == ThemeAppearance.HIGH_CONTRAST;
         for (var window : windows.windows().peek()) {
             if (window.isOpen()) window.session().setBackgroundColor(canvas);
         }
-        if (windows.baseEnvironment().get(Environment.HIGH_CONTRAST) != highContrast) {
-            windows.updateBaseEnvironment(env -> env.with(Environment.HIGH_CONTRAST, highContrast));
+        @Nullable Indication themeIndication = next.extension(Indication.class);
+        Indication resolvedIndication = themeIndication != null ? themeIndication : StateLayerIndication.INSTANCE;
+        var baseEnv = windows.baseEnvironment();
+        boolean hcChanged = baseEnv.get(Environment.HIGH_CONTRAST) != highContrast;
+        boolean indChanged = !Objects.equals(baseEnv.get(Environment.INDICATION), resolvedIndication);
+        @Nullable FocusVisualStyle currentFocus = baseEnv.get(Environment.FOCUS_VISUAL_STYLE);
+        @Nullable FocusVisualStyle nextFocus = currentFocus == null ? null : new FocusVisualStyle(
+                next.palette().focusRing(),
+                canvas,
+                currentFocus.primaryWidth(),
+                currentFocus.secondaryWidth(),
+                currentFocus.outset(),
+                currentFocus.defaultRadii());
+        boolean focusChanged = currentFocus != null && !Objects.equals(currentFocus, nextFocus);
+        if (hcChanged || indChanged || focusChanged) {
+            windows.updateBaseEnvironment(env -> {
+                var updated = env
+                        .with(Environment.HIGH_CONTRAST, highContrast)
+                        .with(Environment.INDICATION, resolvedIndication);
+                if (nextFocus != null) {
+                    updated = updated.with(Environment.FOCUS_VISUAL_STYLE, nextFocus);
+                }
+                return updated;
+            });
         }
     }
 

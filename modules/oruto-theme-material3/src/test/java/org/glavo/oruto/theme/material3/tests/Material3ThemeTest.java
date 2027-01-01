@@ -176,6 +176,23 @@ final class Material3ThemeTest {
         assertSame(AdaptivePolicy.MATERIAL_3, theme.withAppearance(ThemeAppearance.DARK).extension(AdaptivePolicy.class));
     }
 
+    /// systemDynamic(Environment) reads dark, light, and high-contrast from Environment.SYSTEM_APPEARANCE.
+    @Test void systemDynamicReadsSystemAppearance() {
+        var darkEnv = org.glavo.oruto.core.environment.Environment.empty()
+                .with(org.glavo.oruto.core.environment.Environment.SYSTEM_APPEARANCE,
+                        new org.glavo.oruto.spi.host.SystemAppearance(
+                                org.glavo.oruto.spi.host.ColorScheme.DARK, false, false,
+                                Color.srgb(0.2f, 0.6f, 0.9f, 1f), 1f, false, false));
+        assertEquals(ThemeAppearance.DARK, Material3Theme.systemDynamic(darkEnv).appearance());
+
+        var hcEnv = org.glavo.oruto.core.environment.Environment.empty()
+                .with(org.glavo.oruto.core.environment.Environment.SYSTEM_APPEARANCE,
+                        new org.glavo.oruto.spi.host.SystemAppearance(
+                                org.glavo.oruto.spi.host.ColorScheme.LIGHT, true, false,
+                                null, 1f, false, false));
+        assertEquals(ThemeAppearance.HIGH_CONTRAST, Material3Theme.systemDynamic(hcEnv).appearance());
+    }
+
     /// Renders the common HyperlinkButton, ToggleButton, and SplitButton controls under Material 3 skins.
     @Test void rendersCommonButtonsAndSplitButton() {
         var root = FlexWidget.create(FlexDirection.BLOCK).gap(8).children(

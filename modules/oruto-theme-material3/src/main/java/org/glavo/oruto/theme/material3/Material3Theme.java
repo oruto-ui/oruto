@@ -178,9 +178,16 @@ public final class Material3Theme {
         return accent != null ? (isDark ? dark(accent) : light(accent)) : (isDark ? dark() : light());
     }
 
-    /// Generates a Material 3 theme from the host environment's dynamic accent color when available.
+    /// Generates a Material 3 theme from the host environment's appearance and dynamic accent color when available.
     public static Theme systemDynamic(Environment env) {
-        return systemDynamic(env, Theme.from(env).appearance(), Material3SchemeVariant.TONAL_SPOT,
+        Objects.requireNonNull(env, "env");
+        var sys = env.get(Environment.SYSTEM_APPEARANCE);
+        ThemeAppearance appearance = sys.highContrast()
+                ? ThemeAppearance.HIGH_CONTRAST
+                : sys.colorScheme() == org.glavo.oruto.spi.host.ColorScheme.DARK
+                        ? ThemeAppearance.DARK
+                        : ThemeAppearance.LIGHT;
+        return systemDynamic(env, appearance, Material3SchemeVariant.TONAL_SPOT,
                 0.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
     }
 

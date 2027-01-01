@@ -193,9 +193,27 @@ public final class Theme {
     /// Inherited control factory registrations.
     public SkinRegistry skins() { return skins; }
 
+    /// Immutable design-system token extensions carried by this snapshot.
+    public @Unmodifiable Map<Class<?>, Object> extensions() { return extensions; }
+
+    /// Optional appearance resolver for this theme family.
+    public @Nullable Function<ThemeAppearance, Theme> appearanceResolver() { return appearanceResolver; }
+
+    /// Optional palette resolver for this theme family.
+    public @Nullable Function<ThemeAppearance, ThemePalette> paletteResolver() { return paletteResolver; }
+
     /// Looks up a typed design-system token extension attached to this theme.
     public <T> @Nullable T extension(Class<T> type) {
         return type.cast(extensions.get(Objects.requireNonNull(type)));
+    }
+
+    /// Returns a new snapshot carrying the supplied immutable extension map.
+    public Theme withExtensions(Map<Class<?>, Object> values) {
+        Objects.requireNonNull(values, "values");
+        var copy = Map.copyOf(values);
+        if (extensions.equals(copy) && binding == null) return this;
+        return new Theme(appearance, palette, density, metrics, motion, skins, paletteResolver,
+                copy, appearanceResolver, null);
     }
 
     /// Returns a new snapshot carrying the given typed token extension.
