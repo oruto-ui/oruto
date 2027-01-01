@@ -1,68 +1,57 @@
 # Oruto Gallery
 
-Run the desktop application with `./gradlew :examples:gallery:runGallery`, or stream from the JVM to a browser with `./gradlew :examples:gallery:runWebGallery`.
+Launch the desktop gallery with `./gradlew :examples:gallery:runGallery`, or stream it from the JVM to a browser with `./gradlew :examples:gallery:runWebGallery`.
 
 ## Independent Composition
 
-Run `./gradlew :examples:gallery:runGallery -Poruto.gallery.dedicatedRenderThread=true` and open **Graphics & Motion**.
-Hover or press the cards, catch the moving button, and repeatedly reverse the clip reveal.
-The counters sample successful UI commits and presented frames once per second while visible.
-Refreshing the readout itself can add one UI commit per second.
+Run `./gradlew :examples:gallery:runGallery -Poruto.gallery.dedicatedRenderThread=true` and open **Graphics & Motion**. Hover or press the cards, catch the moving button, and reverse the clip reveal. The counters sample UI commits and presented frames once per second while visible (refreshing the readout itself adds at most one UI commit per second).
 
-**Block UI Thread (500ms)** deliberately stalls the event loop. When the card reports independent presentation,
-the spinner and moving button can keep moving throughout the stall. Inline backends, including browser-local
-Wasm, pause with the UI. The regular desktop launch keeps its inline scheduling default.
+Clicking **Block UI Thread (500ms)** intentionally stalls the event loop: when independent presentation is active, the spinner and moving button continue animating throughout the stall. Inline backends—including browser-local Wasm and the default desktop launch—pause with the UI thread.
 
 ## Terminal
 
-Open **Hybrid & Platform → Terminal**. On desktop hosts and enabled JVM Web sessions, the workspace starts the host system shell (ConPTY on Windows or POSIX PTY on macOS/Linux) automatically and closes the process when you leave the room. When a host PTY is unavailable or disabled (including browser-local Wasm and headless previews), it falls back transparently to the offline `DemoTerminalShell` (try `help`, `progress 75`, `styles`, `chart`, or Ctrl/Cmd-clicking `links`). Switching color palettes preserves scrollback.
+Open **Hybrid & Platform → Terminal**. On desktop hosts and authenticated loopback JVM Web sessions, the workspace automatically starts the host system shell (ConPTY on Windows, POSIX PTY on macOS/Linux) and closes the process when you leave the room. When a host PTY is unavailable or disabled—including in browser-local Wasm and headless previews—it falls back to the offline `DemoTerminalShell` (try `help`, `progress 75`, `styles`, `chart`, or Ctrl/Cmd-clicking `links`). Switching color palettes preserves scrollback.
 
-The desktop Gallery, JVM Web Gallery and mirrored windows enable the local host shell by default with the standard launch settings. Web and mirror listeners default to loopback TCP with token authentication. A mirror in observe mode can see the terminal but cannot send input.
-
-For a non-loopback listener, a Unix socket or a Web session without token authentication, launching the local host shell requires `--enable-local-terminal`. Only enable it for trusted clients. Anyone with input access can run commands on the host. Keep the Gallery and mirror URLs private.
-
-Browser-local Wasm and headless previews always use the offline demo shell.
+Web and mirror listeners default to loopback TCP with token authentication; mirrors in observe mode can view the terminal but cannot send input. Non-loopback listeners, Unix sockets, and unauthenticated Web sessions require `--enable-local-terminal` to expose the host shell. Enable that flag only for trusted clients and keep Gallery and mirror URLs private.
 
 ## Browser-Local WebAssembly
 
-GraalVM Web Image compiles the gallery into WasmGC and a JavaScript launcher so input, layout, text shaping, and rendering run locally in the browser from a static HTTP server.
+GraalVM Web Image compiles the gallery into WasmGC and a JavaScript launcher so input, layout, text shaping, and rendering run entirely in the browser from static files.
 
 ### Prerequisites and Build
 
-Use JDK 25 for Gradle, Oracle GraalVM with [Web Image](https://www.graalvm.org/latest/reference-manual/web-image/) (`GRAALVM_HOME` or `-Poruto.wasm.graalHome=...`), Native Image build prerequisites, and Binaryen's `wasm-as` (`PATH` or `-Poruto.wasm.binaryenBin=...`).
+Requires JDK 25 for Gradle, Oracle GraalVM with [Web Image](https://www.graalvm.org/latest/reference-manual/web-image/) (`GRAALVM_HOME` or `-Poruto.wasm.graalHome=...`), Native Image build tools, and Binaryen's `wasm-as` (`PATH` or `-Poruto.wasm.binaryenBin=...`).
 
 ```sh
 ./gradlew :examples:gallery:webDist --configuration-cache
 jwebserver -p 8000 -d "$PWD/examples/gallery/build/web"
 ```
 
-Open [localhost:8000](http://localhost:8000/) in a desktop browser supporting WasmGC and WebAssembly exception handling. Serve `build/web` over HTTPS or localhost with `.js.wasm` as `application/wasm` and JS modules as `text/javascript`.
+Open [localhost:8000](http://localhost:8000/) in a desktop browser that supports WasmGC and WebAssembly exception handling. Serve `build/web` over HTTPS or `localhost` with `.js.wasm` as `application/wasm` and JS modules as `text/javascript`.
 
-### Progressive Web App (Offline & Installable)
+### Progressive Web App and Feature Parity
 
-`webDist` automatically generates `manifest.webmanifest`, multi-size/maskable icons, and a content-hashed offline Service Worker (`sw.js`) alongside the regular static bundle (`GenerateWasmPwaTask`). The same static directory works as an ordinary web page in any browser and upgrades to an installable standalone offline PWA when served over HTTPS or `localhost`, using relative `./` paths so subpath deployments work out of the box.
+`webDist` generates `manifest.webmanifest`, app/maskable icons, and a content-hashed offline Service Worker (`sw.js`) alongside the regular bundle (`GenerateWasmPwaTask`). Using relative `./` paths, the same static directory runs as a standard web page and upgrades to an installable offline PWA over HTTPS or `localhost`.
 
-Desktop and Wasm share the same seven rooms (**Overview**, **Controls & Forms**, **Typography & i18n**, **Data & Editing**, **Graphics & Motion**, **Hybrid & Platform**, and **Widget Catalog**). Both use a responsive wide-rail/compact-drawer layout (collapsing below 900 px physical width), Appearance Studio popover, menus, command palette (`Ctrl+K`), theme/density switcher, and language selector (**View → Language → Automatic (System)** follows the browser).
-
-Desktop-only OS integrations (separate inspector windows, screen capture, system tray, and the **Desktop & Input** tab) are cleanly omitted in Wasm. In the browser, **Data & Editing → Code Editor**, **Graphics & Motion**, and **Data & Editing → Charts** use local file pickers/drag-and-drop and downloads (with uncompressed PDF exports), **Hybrid & Platform → WebView & Hybrid** uses a sandboxed iframe alongside the composited OSR demo, and `WasmCanvas` projects a visually clipped ARIA DOM tree (`aria-owns` / `aria-activedescendant`) for accessibility.
+Desktop and Wasm share all seven rooms (**Overview**, **Controls & Forms**, **Typography & i18n**, **Data & Editing**, **Graphics & Motion**, **Hybrid & Platform**, and **Widget Catalog**), along with responsive navigation (collapsing below 900 px), the Appearance Studio, menus, command palette (`Ctrl+K`), theme/density switcher, and language selector. Desktop-only OS features (separate inspector windows, screen capture, system tray, and **Desktop & Input**) are omitted in Wasm, while file editors/exports use browser pickers and downloads, **WebView & Hybrid** pairs a sandboxed iframe with the OSR demo, and `WasmCanvas` projects a clipped ARIA DOM tree.
 
 ### Build Options
 
-- **`-Poruto.wasm.args="..."`**: Extra `native-image` flags for `buildWebImage`/`webDist` (space-separated; an explicit `-O` level replaces the default `-Ob`). Falls back to `oruto.native.args` when unset; pass `-Poruto.wasm.args=` to ignore shared flags.
-- **`-Poruto.wasm.optimize=true`**: Runs Binaryen `wasm-opt -Oz` (must sit beside `wasm-as`) and enables `WebAssembly.instantiateStreaming` on recognized launcher templates without recompiling Java. The unoptimized output stays in `build/web-image`.
-- **`:examples:gallery:browserStartup`**: Measures decoded Wasm size, navigation-to-first-CPU-frame time, and JS heap estimate (excluding GPU memory) using bundled fonts in a fresh browser profile.
+- **`-Poruto.wasm.args="..."`**: Space-separated `native-image` flags for `buildWebImage`/`webDist` (explicit `-O` overrides `-Ob`). Falls back to `oruto.native.args`; pass `-Poruto.wasm.args=` to ignore shared flags.
+- **`-Poruto.wasm.optimize=true`**: Runs Binaryen `wasm-opt -Oz` (located beside `wasm-as`) and enables `WebAssembly.instantiateStreaming` without recompiling Java. Unoptimized output remains in `build/web-image`.
+- **`:examples:gallery:browserStartup`**: Benchmarks decoded Wasm size, navigation-to-first-CPU-frame latency, and JS heap estimate in a fresh browser profile.
 
 ### Font Policy
 
-Select the distribution font policy with `-Poruto.wasm.fontPolicy=<policy>` (default: `SYSTEM_PREFERRED`):
+Choose the distribution font policy with `-Poruto.wasm.fontPolicy=<policy>` (default: `SYSTEM_PREFERRED`):
 
 | Policy | Startup and fallback | Shipped fonts |
 | :--- | :--- | :--- |
-| `SYSTEM_PREFERRED` | Uses an existing grant when available; falls back to application fonts if unavailable, denied, or no usable face is found. | Yes |
-| `SYSTEM_REQUIRED` | Requires [Local Font Access](https://developer.mozilla.org/en-US/docs/Web/API/Window/queryLocalFonts) and a readable system face; unsupported browsers cannot enter the gallery. | No |
-| `BUNDLED_ONLY` | Uses application fonts without querying local font permission. | Yes |
+| `SYSTEM_PREFERRED` | Uses an existing local-font grant if available; falls back to bundled fonts otherwise. | Yes |
+| `SYSTEM_REQUIRED` | Requires [Local Font Access](https://developer.mozilla.org/en-US/docs/Web/API/Window/queryLocalFonts) and a readable system face; unsupported browsers cannot start the gallery. | No |
+| `BUNDLED_ONLY` | Uses bundled fonts without querying local font permission. | Yes |
 
-Fonts are read on demand, including [packaged script fallbacks](src/wasm/fonts/README.md). In the font picker, **Access system fonts…** requests permission under `SYSTEM_PREFERRED`, and **Load Font File…** imports a local font under all policies (precedence: manual import > system > bundled). Reload to discard cached faces after revoking browser permission.
+Fonts load on demand, including [packaged script fallbacks](src/wasm/fonts/README.md). In the font picker, **Access system fonts…** requests permission under `SYSTEM_PREFERRED`, and **Load Font File…** imports a local font under any policy (precedence: manual import > system > bundled). Reload the page after revoking browser font permission to clear cached faces.
 
 ## Rendering
 
@@ -75,14 +64,14 @@ Switch backends in the sidebar, **Renderer** menu, or URL query parameter (`#oru
 | [`?renderer=webgl2`](http://localhost:8000/?renderer=webgl2) | WebGL2 → CPU |
 | [`?renderer=cpu`](http://localhost:8000/?renderer=cpu) | Canvas 2D only |
 
-WebGPU requires HTTPS or localhost. Each GPU request loads its renderer and shader bundle on demand (10 s timeout). `auto` falls back to WebGL2 and then CPU on device loss; manual selections fall back directly to CPU. WebGL2 context loss falls back to CPU and requests a fresh device upon restoration. State and keyboard focus survive switches and retries.
+WebGPU requires HTTPS or `localhost`. Each GPU backend loads its renderer and shader bundle on demand (10 s timeout). `auto` falls back to WebGL2 and then CPU on device loss; explicit GPU selections fall back directly to CPU, and WebGL2 automatically retries after context restoration. Application state and keyboard focus persist across switches.
 
 ## Verification
 
-Requires Node.js 24+ and Chrome, Chromium, or Edge (set `CHROME_BIN` if non-standard). Regular `./gradlew check` compiles the Wasm entry point and runs JVM tests without requiring GraalVM or a browser.
+Browser smoke tasks require Node.js 24+ and Chrome, Chromium, or Edge (set `CHROME_BIN` if non-standard). Standard `./gradlew check` compiles the Wasm entry point and runs JVM tests without GraalVM or a browser.
 
 ```sh
-# End-to-end gallery checks (all rooms, font policies, accessibility, fallback) + Node.js pixel check
+# End-to-end gallery checks (rooms, font policies, accessibility, fallback) + Node.js pixel check
 ./gradlew :examples:gallery:browserSmoke :oruto-wasm-smoke:wasmSmoke --configuration-cache
 
 # Optional GPU backend checks (1x and 1.5x scale, 3D readback, device loss, live switching)
@@ -91,8 +80,8 @@ Requires Node.js 24+ and Chrome, Chromium, or Edge (set `CHROME_BIN` if non-stan
 ./gradlew :examples:gallery:browserGpuSwitchSmoke --configuration-cache
 ```
 
-Individual probes such as `:examples:gallery:browserAccessibilitySmoke` can also be run directly.
+Individual probes such as `:examples:gallery:browserAccessibilitySmoke` can also be invoked directly.
 
 ## Embedding
 
-For building your own single-canvas Wasm application with `WasmApplication`, `WasmFontCatalog`, and `WasmPresenter`, see the [oruto-app-wasm README](../../modules/oruto-app-wasm/README.md).
+To build your own single-canvas Wasm app with `WasmApplication`, `WasmFontCatalog`, and `WasmPresenter`, see the [oruto-app-wasm README](../../modules/oruto-app-wasm/README.md).

@@ -1,9 +1,9 @@
-# Light hinting comparison
+# Light Hinting Comparison
 
-The bundled comparison measures the same glyphs and physical origins against FreeType LIGHT. The line columns show the original flattened-segment fitter. The outline columns show the current font-aware fitter. MSE uses 8-bit grayscale samples. Higher PSNR indicates less error. Reproduce the current measurements with `./gradlew :oruto-font-conformance:runFontConformanceReport --configuration-cache`.
+This bundled comparison evaluates the same glyphs and physical origins against FreeType `LIGHT`. The **Line** columns show the earlier flattened-segment fitter, while the **Outline** columns show the current font-aware fitter (8-bit grayscale MSE; higher PSNR means lower error). Reproduce these measurements with `./gradlew :oruto-font-conformance:runFontConformanceReport --configuration-cache`.
 
 | Face | px | Line MSE | Outline MSE | Line PSNR (dB) | Outline PSNR (dB) |
-|---|---:|---:|---:|---:|---:|
+| :--- | ---: | ---: | ---: | ---: | ---: |
 | GallerySansCJK | 12 | 877.347 | 570.530 | 18.70 | 20.57 |
 | GallerySansCJK | 14 | 810.493 | 512.521 | 19.04 | 21.03 |
 | GallerySansCJK | 16 | 809.098 | 444.236 | 19.05 | 21.65 |
@@ -20,19 +20,15 @@ The bundled comparison measures the same glyphs and physical origins against Fre
 | NotoSansMongolian | 14 | 720.815 | 412.978 | 19.55 | 21.97 |
 | NotoSansMongolian | 16 | 619.669 | 328.988 | 20.21 | 22.96 |
 
-All 15 face and size combinations improve over line fitting. GalleryEmoji has 13 Latin and 13 default-profile mappings. With no unique dominant script, unencoded glyphs use the default profile regardless of map iteration order.
+All 15 face/size pairs improve over flattened-line fitting. Because `GalleryEmoji` has 13 Latin and 13 default-profile mappings with no single dominant script, unencoded glyphs deterministically use the default profile. The Mongolian profile translates joining strokes together while keeping unencoded contextual forms in mixed Latin/Mongolian faces at their original scale.
 
-The Mongolian profile translates joining strokes together. Unencoded contextual forms in mixed Latin and Mongolian faces keep their original scale.
+## Windows Corpus
 
-## Windows corpus
-
-The [corpus run](corpus-baseline.md) compares 12, 14 and 16 px grayscale masks with FreeType LIGHT at the same pen origins. Each row below gives equal weight to every face and size combination. Previous measurements use commit `38272400`. The comparison uses visible ink edges on both sides. Earlier edge diagnostics included transparent padding on the FreeType side. The pixel error calculation is unchanged.
+The [corpus run](corpus-baseline.md) compares 12, 14, and 16 px grayscale masks against FreeType `LIGHT` at identical pen origins, weighting each face/size pair equally and measuring visible ink edges without transparent FreeType padding (previous values are from `38272400`).
 
 | Outlines | Face and size pairs | Glyph samples | Previous MSE | Current MSE | Improved | Unchanged | Worse |
-|---|---:|---:|---:|---:|---:|---:|---:|
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | CFF | 51 | 3,025,188 | 1979.292 | 0.000 | 51 | 0 | 0 |
 | TrueType | 156 | 1,641,219 | 723.057 | 615.313 | 52 | 104 | 0 |
 
-Explicit `AUTO_LIGHT` requests and light rendering share native CFF fitting. All 3,025,188 CFF light outlines matched FreeType point for point, including cubic controls, curve tags and contour endpoints. Their grayscale masks matched byte for byte. Synthetic tests also cover glyphs without stem declarations.
-
-TrueType uses automatic vertical fitting. A measured Latin lowercase top can adjust the vertical scale when the cap or lowercase alignment row changes. The horizontal scale and advances stay unchanged. TrueType LIGHT remains diagnostic, with residual coverage differences even where both engines agree on the alignment rows.
+Explicit `AUTO_LIGHT` and light rendering share native CFF fitting: all 3,025,188 CFF light outlines matched FreeType point for point (including cubic controls, curve tags, and contour endpoints), and their grayscale masks matched byte for byte. TrueType uses automatic vertical fitting—adjusting vertical scale when cap or lowercase alignment rows shift while keeping horizontal scale and advances unchanged—and remains diagnostic where residual coverage differences persist.
