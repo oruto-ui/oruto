@@ -112,6 +112,29 @@ final class LauncherModels {
     record CatalogItem(String id, Category category, String title, String summary, String author, int downloads,
                        @Unmodifiable List<String> supportedVersions, ModLoaderKind loader, long sizeBytes) {}
 
+    /// Position of a transfer in the scheduler.
+    @NotNullByDefault
+    enum DownloadStage { QUEUED, DOWNLOADING, PAUSED, COMPLETED, CANCELLED, FAILED }
+
+    /// Phase within an active transfer slot.
+    @NotNullByDefault
+    enum TransferPhase { RESOLVING, CHUNKS, VERIFYING, INSTALLING }
+
+    /// Immutable queue row, bound to its original installation.
+    @NotNullByDefault
+    record DownloadTask(int id, int target, CatalogItem item, DownloadStage stage, TransferPhase phase,
+                        long bytesDone, long speedBytesPerSec, double phaseSeconds, String errorMessage) {
+        /// Changes scheduler state while preserving a resumable offset.
+        DownloadTask move(DownloadStage next) {
+            return new DownloadTask(id, target, item, next, phase, bytesDone, 0, phaseSeconds, "");
+        }
+
+        /// Completed fraction of the package.
+        double progress() {
+            return (double) bytesDone / item.sizeBytes();
+        }
+    }
+
     /// Visible stages of the simulated game session.
     @NotNullByDefault
     enum LaunchPhase { IDLE, CHECKING_FILES, PREPARING_LIBS, LAUNCHING_JVM, RUNNING, CRASHED }

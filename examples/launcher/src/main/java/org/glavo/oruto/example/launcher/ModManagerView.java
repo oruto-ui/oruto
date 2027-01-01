@@ -206,6 +206,12 @@ final class ModManagerView {
                         Text.of(m.description() + " · " + mod.description()), ui.note(mod.issueDetail()),
                         ui.note(m.changelog() + "  " + mod.version() + " → " + mod.latestVersion()),
                         Text.of(m.dependencies() + " · " + String.join(", ", mod.dependencies())),
+                        mod.issueKind() != IssueKind.MISSING_DEPENDENCY ? Box.empty() :
+                                ActionButton.of(m.getDependency(), () -> {
+                                    store.downloads.catalog.stream().filter(item -> mod.dependencies().contains(item.title()))
+                                            .findFirst().ifPresent(store.downloads::enqueue);
+                                    store.selectSection(LauncherSection.DOWNLOAD);
+                                }),
                         bar(ActionButton.of(mod.enabled() ? m.disable() : m.enable(), () ->
                                         change(mod::equals, !mod.enabled(), false, false)),
                                 ActionButton.of(m.update(), () -> change(mod::equals, false, true, false)),

@@ -129,3 +129,26 @@ description = Extension module
 changelog = Stability fixes
 dependencies = Requires
 select-mod = Select a mod to inspect its dependencies and releases.
+
+## Downloads
+versions = Game versions
+modpacks = Modpacks
+queue = Transfers
+install = Install
+queued = Queued
+pause = Pause
+resume = Resume
+retry = Retry
+clear-done = Clear completed
+paused = Paused
+cancelled = Cancelled
+failed = Failed
+resolve = Resolving metadata
+chunks = Downloading chunks
+verifying = Verifying SHA-256
+installing = Installing
+average = Average
+speed = Throughput
+seconds = Seconds
+get-dependency = Install dependency
+active = Active

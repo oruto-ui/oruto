@@ -129,3 +129,26 @@ description = 扩展模块
 changelog = 稳定性修复
 dependencies = 依赖
 select-mod = 选择模组以查看依赖和版本。
+
+## Downloads
+versions = 游戏版本
+modpacks = 整合包
+queue = 传输队列
+install = 安装
+queued = 已排队
+pause = 暂停
+resume = 继续
+retry = 重试
+clear-done = 清除已完成
+paused = 已暂停
+cancelled = 已取消
+failed = 失败
+resolve = 解析元数据
+chunks = 下载分块
+verifying = 验证 SHA-256
+installing = 安装中
+average = 平均
+speed = 下载速率
+seconds = 秒
+get-dependency = 安装依赖
+active = 进行中

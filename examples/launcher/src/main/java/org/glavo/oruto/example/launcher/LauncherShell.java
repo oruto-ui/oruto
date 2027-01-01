@@ -52,6 +52,8 @@ final class LauncherShell {
                 .animationsEnabled(Signal.computedBoolean(() -> !s.settings.get().reducedMotion())).materialize();
         root.whenActive(scope -> new LauncherClock(root.runtime(), scope, s::starting,
                 seconds -> s.stepLaunch(root.animationsEnabled() ? seconds : 3)));
+        root.whenActive(scope -> new LauncherClock(root.runtime(), scope,
+                () -> s.downloads.active() > 0, s.downloads::step));
         return root;
     }
 
@@ -81,8 +83,7 @@ final class LauncherShell {
             case INSTANCES -> manager.build();
             case ACCOUNTS -> studio.build();
             case SETTINGS -> new LauncherSettingsView(ui).build();
-            case DOWNLOAD -> page(ui.card(ui.heading(ui.m().download()), ui.note(ui.m().news()),
-                    ActionButton.of(ui.m().instances(), () -> s.selectSection(LauncherSection.INSTANCES))));
+            case DOWNLOAD -> new DownloadCenterView(ui).build();
             case TOOLS -> page(ui.card(ui.heading(ui.m().console()),
                     org.glavo.oruto.core.widgets.Text.of(Signal.computed(() -> ui.phase(s.launchPhase.get()))),
                     ActionButton.of(ui.m().stopGame(), s::stopSimulatedGame)));

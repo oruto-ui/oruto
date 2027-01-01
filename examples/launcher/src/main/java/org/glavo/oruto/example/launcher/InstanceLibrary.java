@@ -56,6 +56,47 @@ final class InstanceLibrary {
         store.instances.set(store.instances.peek().stream().map(i -> i.id() == game.id() ? next : i).toList());
     }
 
+    /// Creates a launchable installation from selected content.
+    GameInstance create(String name, String version, ModLoaderKind loader, Inventory inventory) {
+        var games = new java.util.ArrayList<>(store.instances.peek());
+        int id = games.getLast().id() + 1;
+        var game = new GameInstance(id, name, version, loader, loader == ModLoaderKind.VANILLA ? "" : "1.0",
+                inventory.mods().peek().size(), "—", 0, InstanceConfig.defaults());
+        manifests.put(id, inventory);
+        store.disk.put(store.settings.peek().defaultGameDir() + "/" + id + "/instance.json", 1024);
+        games.add(game);
+        store.instances.set(List.copyOf(games));
+        return game;
+    }
+
+    /// Delivers the downloaded artifact to its original target.
+    void install(int target, CatalogItem item) {
+        var inventory = manifests.get(target);
+        switch (item.category()) {
+            case GAME, MODPACK -> {
+                var mods = item.category() == Category.GAME ? List.<ModEntry>of() :
+                        IntStream.range(0, 12).mapToObj(i -> mod(i, item.loader())).toList();
+                create(item.title(), item.supportedVersions().getFirst(), item.loader(),
+                        new Inventory(Signal.of(mods), Signal.of(List.of()), Signal.of(List.of()), List.of()));
+            }
+            case MOD -> {
+                var mods = new java.util.ArrayList<>(inventory.mods().peek());
+                mods.add(new ModEntry(item.id(), item.title(), item.author(), "1.0", "1.0", item.loader(),
+                        item.sizeBytes(), true, IssueKind.NONE, "", item.summary(), List.of()));
+                mods.replaceAll(mod -> mod.issueKind() == IssueKind.MISSING_DEPENDENCY && mod.dependencies().contains(item.title())
+                        ? new ModEntry(mod.id(), mod.name(), mod.author(), mod.version(), mod.latestVersion(), mod.loader(),
+                        mod.fileSizeBytes(), mod.enabled(), IssueKind.NONE, "", mod.description(), mod.dependencies()) : mod);
+                setMods(target, mods);
+            }
+            case RESOURCE, SHADER -> {
+                var packs = item.category() == Category.RESOURCE ? inventory.resources() : inventory.shaders();
+                var next = new java.util.ArrayList<>(packs.peek());
+                next.add(new PackEntry(item.title(), item.sizeBytes(), true));
+                packs.set(List.copyOf(next));
+            }
+        }
+    }
+
     /// Generates named archives with deterministic sizes.
     private static @Unmodifiable List<PackEntry> packs(int count, String prefix) {
         return IntStream.range(0, count).mapToObj(i -> new PackEntry(prefix + " " + prefix(i),

@@ -60,6 +60,9 @@ final class LauncherStore {
         return local.isBlank() ? settings.get().defaultGameDir() + "/" + instance().id() : local;
     }
 
+    /// Active transfers continue while the catalog is hidden.
+    final DownloadSimulator downloads = new DownloadSimulator(this);
+
     /// Session phase for both the dock and the dashboard.
     final Signal<LaunchPhase> launchPhase = Signal.of(LaunchPhase.IDLE);
     /// Fraction of startup work completed.
@@ -140,6 +143,7 @@ final class LauncherStore {
         var draft = new SettingsDraft(previous);
         edit.accept(draft);
         settings.set(draft.snapshot());
+        if (draft.maxConcurrentDownloads != previous.maxConcurrentDownloads()) downloads.rebalance();
         if (previous.customAccentIndex() != draft.customAccentIndex) applyTheme(themeFamily.peek());
     }
 

@@ -142,6 +142,7 @@ record LauncherSettingsView(LauncherUI ui) {
                 ActionButton.of(m.language(), s::toggleLanguage),
                 ActionButton.of(m.reset(), () -> ui.confirm(m.reset(), m.reset(), () -> {
                     s.settings.set(LauncherStore.defaults());
+                    s.downloads.rebalance();
                     s.applyTheme(ThemeFamily.SPECTRUM_2);
                     s.context.setThemeAppearance(null);
                     s.context.setLocale(null);
