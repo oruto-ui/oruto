@@ -175,4 +175,32 @@ final class BadgedBoxCardAndListItemTest {
             assertTrue(h.requireByTestTag("select-row").hasFlag(SemanticFlag.SELECTED));
         }
     }
+
+    @Test
+    void cardEnabledAndSelectedSettersAfterConstructionTakeEffect() {
+        var clicks = new java.util.concurrent.atomic.AtomicInteger();
+        var card = org.glavo.oruto.widgets.CardWidget.of(
+                org.glavo.oruto.core.widgets.BoxWidget.create().size(120, 60),
+                org.glavo.oruto.widgets.CardVariant.OUTLINED,
+                clicks::incrementAndGet);
+        card.testTag("card");
+        card.enabled(false);
+        card.selected(true);
+        try (var h = HeadlessTestPlatform.create(new Size(200, 120), 1f, Color.WHITE)) {
+            h.mount(card, testEnv());
+            var node = h.requireByTestTag("card");
+            assertTrue(node.hasFlag(SemanticFlag.SELECTED));
+            h.click(node.bounds().centerX(), node.bounds().centerY());
+            h.commit();
+            assertEquals(0, clicks.get(), "Card.enabled(false) after construction must block clicks");
+            assertEquals(org.glavo.oruto.core.semantics.ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED,
+                    h.performAction(node, SemanticAction.CLICK));
+
+            card.enabled(true);
+            h.commit();
+            h.click(h.requireByTestTag("card"));
+            h.commit();
+            assertEquals(1, clicks.get(), "Card.enabled(true) must re-enable clicks");
+        }
+    }
 }

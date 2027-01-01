@@ -97,4 +97,37 @@ final class DockWorkspaceInteractionTest {
             assertEquals("a", controller.activePanelIdSignal().peek());
         }
     }
+
+    /// Closing a panel releases its retained MovableContent slot and switching tabs keeps the slot live.
+    @Test void closePanelReleasesSlotAndTabSwitchKeepsMounted() {
+        var controller = new DockController(DockLayout.EMPTY
+                .dockPanel("a", "g1", DockZone.CENTER)
+                .dockPanel("b", "g1", DockZone.CENTER))
+                .registerPanel(DockPanel.of("a", "Panel A", BoxWidget::create))
+                .registerPanel(DockPanel.of("b", "Panel B", BoxWidget::create));
+
+        var workspace = new DockWorkspaceWidget(controller);
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(800f, 600f), 1f, Color.WHITE);
+            ui.mount(workspace);
+            ui.commitFrame(0L);
+
+            var slotA = controller.movableSlot("a");
+            var slotB = controller.movableSlot("b");
+            assertNotNull(slotA);
+            assertNotNull(slotB);
+
+            controller.activatePanel("a");
+            ui.commitFrame(16_000_000L);
+            controller.activatePanel("b");
+            ui.commitFrame(32_000_000L);
+            assertSame(slotA, controller.movableSlot("a"));
+            assertSame(slotB, controller.movableSlot("b"));
+
+            controller.closePanel("a");
+            ui.commitFrame(48_000_000L);
+            // Closing removes the previous slot entry; querying again creates a fresh slot instead of leaking the old one.
+            assertNotSame(slotA, controller.movableSlot("a"));
+        }
+    }
 }

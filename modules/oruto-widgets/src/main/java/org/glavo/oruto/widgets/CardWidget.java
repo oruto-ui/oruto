@@ -54,8 +54,13 @@ public final class CardWidget extends ContainerWidget {
     private final @Nullable Runnable onClick;
     /// Reactive selection signal.
     private ReadableBooleanSignal selected = Signal.ofBoolean(false);
-    /// Reactive enablement signal.
-    private ReadableBooleanSignal enabled = Signal.ofBoolean(true);
+    /// Stable reactive slot backing {@link #enabled(boolean)} and {@link #enabled(ReadableBooleanSignal)}.
+    private final Signal<ReadableBooleanSignal> enabledSource = Signal.of(Signal.ofBoolean(true));
+    /// Reactive enablement signal delegating to {@link #enabledSource}.
+    private final ReadableBooleanSignal effectiveEnabled = new ReadableBooleanSignal() {
+        @Override public boolean get() { return enabledSource.get().get(); }
+        @Override public boolean peek() { return enabledSource.peek().peek(); }
+    };
     /// Shared interaction source exposed for interactive cards.
     private final @Nullable MutableInteractionSource interactionSource;
     /// Backing local enabled state for {@link #enabled(boolean)}.
@@ -80,7 +85,7 @@ public final class CardWidget extends ContainerWidget {
 
         if (onClick != null) {
             this.interactionSource = MutableInteractionSource.create();
-            WidgetDirectives.clickable(this.interactionSource, enabled, SemanticRole.BUTTON, null, onClick)
+            WidgetDirectives.clickable(this.interactionSource, effectiveEnabled, SemanticRole.BUTTON, null, onClick)
                     .attach(this);
             WidgetDirectives.indication(this.interactionSource, null, null, this::resolveCornerRadii)
                     .attach(this.surface);
@@ -152,15 +157,18 @@ public final class CardWidget extends ContainerWidget {
         checkMutation();
         if (localEnabled == null) localEnabled = Signal.ofBoolean(value);
         else localEnabled.set(value);
-        enabled = localEnabled;
+        enabledSource.set(localEnabled);
         disabled(!value);
+        markDirty(DirtyDomain.SEMANTICS);
         return this;
     }
 
     /// Binds enabled state to a reactive boolean signal.
     public CardWidget enabled(ReadableBooleanSignal signal) {
         checkBeforeMount();
-        enabled = Objects.requireNonNull(signal, "signal");
+        enabledSource.set(Objects.requireNonNull(signal, "signal"));
+        disabled(!signal.peek());
+        markDirty(DirtyDomain.SEMANTICS);
         return this;
     }
 
@@ -218,7 +226,7 @@ public final class CardWidget extends ContainerWidget {
         super.onMount();
         var guard = mountGuard();
         mountScope().effect(() -> {
-            boolean shouldDisable = !enabled.get();
+            boolean shouldDisable = !effectiveEnabled.get();
             if (isDisabled() != shouldDisable) {
                 runtime().scheduleAfterCommit(() -> {
                     if (guard.isAlive() && isDisabled() != shouldDisable) disabled(shouldDisable);
@@ -227,7 +235,7 @@ public final class CardWidget extends ContainerWidget {
         });
         watchSemantics(mountScope(), () -> {
             selected.get();
-            enabled.get();
+            effectiveEnabled.get();
         });
     }
 

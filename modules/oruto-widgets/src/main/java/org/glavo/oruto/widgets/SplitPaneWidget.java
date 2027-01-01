@@ -41,6 +41,8 @@ public final class SplitPaneWidget extends ContainerWidget {
     private @Nullable ReadableSignal<Float> controlled;
     /// Receives proposals without taking ownership from the caller.
     private @Nullable Consumer<Float> change;
+    /// Optional observer notified with normalized weights whenever an uncontrolled divider moves.
+    private @Nullable Consumer<@Unmodifiable List<Float>> onRatiosChange;
 
     /// Alternates clipped panes and separately focusable separators.
     private SplitPaneWidget(SplitOrientation axis, List<SplitPaneItem> panes) {
@@ -140,6 +142,13 @@ public final class SplitPaneWidget extends ContainerWidget {
                 : Math.max(start + a.minExtent()/space, end - b.maxExtent()/space);
     }
 
+    /// Installs a listener notified with normalized pane weights after uncontrolled divider adjustments.
+    public SplitPaneWidget onRatiosChange(Consumer<@Unmodifiable List<Float>> listener) {
+        checkMutation();
+        onRatiosChange = Objects.requireNonNull(listener, "listener");
+        return this;
+    }
+
     /// Adjusts only the panes on either side of the indexed divider.
     public void setRatio(int dividerIndex, float fraction) {
         checkMutation();
@@ -161,6 +170,9 @@ public final class SplitPaneWidget extends ContainerWidget {
         if (isMounted()) {
             syncFocusScopes(i);
             markDirty(DirtyDomain.LAYOUT);
+        }
+        if (onRatiosChange != null) {
+            onRatiosChange.accept(ratios());
         }
     }
 

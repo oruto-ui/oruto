@@ -105,4 +105,32 @@ final class SelectionRegionTest {
             assertTrue(alphas.stream().allMatch(alpha -> alpha > 0f && alpha < 0.6f), "Expected translucent selection tint: " + alphas);
         }
     }
+
+    @Test
+    void releasesPointerCaptureOnUp() {
+        var text = TextWidget.of("Selectable copy text").selectable(true);
+        var region = new SelectionRegionWidget(text);
+        var env = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
+        try (var h = HeadlessTestPlatform.create(new Size(320, 120), 1f, Color.WHITE)) {
+            h.mount(region, env);
+            var hits = h.runtime().lastHitTestSnapshot();
+            assertNotNull(hits);
+            var bounds = hits.entry(text, null).worldBounds();
+            var dispatch = h.runtime().inputDispatcher();
+            long gen = hits.surfaceGeneration();
+            long ver = hits.commitVersion();
+            dispatch.dispatch(new org.glavo.oruto.core.input.PointerEvent(1,
+                    org.glavo.oruto.core.input.PointerKind.MOUSE, org.glavo.oruto.core.input.StylusTool.NONE,
+                    org.glavo.oruto.core.input.PointerAction.DOWN,
+                    bounds.x() + 4f, bounds.y() + 6f, 1f, 0f, 0f, false, 1, 1, 0, 1_000_000L, gen, ver));
+            h.commit();
+            assertNotNull(dispatch.capturedTarget(1), "DOWN inside selectable text must acquire capture");
+            dispatch.dispatch(new org.glavo.oruto.core.input.PointerEvent(1,
+                    org.glavo.oruto.core.input.PointerKind.MOUSE, org.glavo.oruto.core.input.StylusTool.NONE,
+                    org.glavo.oruto.core.input.PointerAction.UP,
+                    bounds.x() + 24f, bounds.y() + 6f, 0f, 0f, 0f, false, 1, 0, 0, 2_000_000L, gen, ver));
+            h.commit();
+            assertNull(dispatch.capturedTarget(1), "UP must release pointer capture");
+        }
+    }
 }

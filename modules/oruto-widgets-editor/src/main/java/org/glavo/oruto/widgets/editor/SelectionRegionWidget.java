@@ -90,11 +90,25 @@ public final class SelectionRegionWidget extends ContainerWidget implements Over
         watchPaint(() -> Theme.from(environment()));
     }
 
-    /// Releases both mounted endpoints.
+    /// Releases pointer capture when owned by this region.
+    private void releaseCapture() {
+        if (pointer == -1) return;
+        int pid = pointer;
+        pointer = -1;
+        if (isMounted()) {
+            var dispatcher = runtime().inputDispatcher();
+            @Nullable var captured = dispatcher.capturedTarget(pid);
+            if (captured != null && captured.widget() == this) {
+                dispatcher.releasePointerCapture(pid);
+            }
+        }
+    }
+
+    /// Releases both mounted endpoints and any active pointer capture.
     @Override
     protected void onUnmount() {
+        releaseCapture();
         anchor = caret = null;
-        pointer = -1;
     }
 
     /// Traverses the current layout, including nested viewport origins.
@@ -225,7 +239,7 @@ public final class SelectionRegionWidget extends ContainerWidget implements Over
         boolean down = event.action() == PointerAction.DOWN;
         if (down ? pointer != -1 : pointer != event.pointerId()) return;
         if (event.action() == PointerAction.CANCEL) {
-            pointer = -1;
+            releaseCapture();
             return;
         }
         if (!down && event.action() != PointerAction.MOVE && event.action() != PointerAction.UP) return;
@@ -237,7 +251,7 @@ public final class SelectionRegionWidget extends ContainerWidget implements Over
                 runtime().inputDispatcher().setPointerCapture(event.pointerId(), this, null);
                 pointer = event.pointerId();
             }
-        } else if (event.action() == PointerAction.UP) pointer = -1;
+        } else if (event.action() == PointerAction.UP) releaseCapture();
         if (stop != null || down) caret = stop;
         markDirty(DirtyDomain.PAINT);
     }

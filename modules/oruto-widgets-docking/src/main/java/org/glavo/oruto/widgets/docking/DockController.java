@@ -112,9 +112,10 @@ public final class DockController {
         dock(panelId, targetGroupId, zone);
     }
 
-    /// Closes and removes {@code panelId} from the workspace.
+    /// Closes and removes {@code panelId} from the workspace and releases its retained slot.
     public void closePanel(String panelId) {
         layoutSignal.set(layout().removePanel(panelId));
+        movableSlots.remove(panelId);
         if (panelId.equals(activePanelId.peek())) {
             var remaining = layout().allPanelIds();
             activePanelId.set(remaining.isEmpty() ? null : remaining.iterator().next());
@@ -208,11 +209,11 @@ public final class DockController {
         }
     }
 
-    /// Builds the root widget tree inside a floating window.
+    /// Builds the root widget tree inside a floating window, safely reparenting live slots.
     private Widget buildFloatingRoot(DockNode node) {
         if (node instanceof DockNode.DockTabGroupNode g) {
             @Nullable var slot = movableSlot(g.activePanelId());
-            return slot != null ? BoxWidget.create().child(slot) : BoxWidget.create();
+            return slot != null ? new DockWorkspaceWidget.PanelSlot(slot) : BoxWidget.create();
         }
         return BoxWidget.create();
     }

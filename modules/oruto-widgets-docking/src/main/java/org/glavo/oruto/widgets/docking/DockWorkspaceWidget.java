@@ -113,10 +113,56 @@ public final class DockWorkspaceWidget extends Component implements OverlayPaint
     }
 
     @Override protected Widget build(BuildContext cx) {
-        return SwitchWidget.of(controller.layoutSignal(), layout -> {
-            if (layout.root() == null) return BoxWidget.create();
-            return buildNode(layout.root());
+        // Key SwitchWidget strictly on topology so tab switches and divider drags keep existing widgets mounted.
+        var structureKey = org.glavo.oruto.base.reactive.Signal.computed(() -> {
+            var root = controller.layoutSignal().get().root();
+            return root == null ? "" : topologyKey(root);
         });
+        return SwitchWidget.of(structureKey, _ -> {
+            var root = controller.layout().root();
+            return root == null ? BoxWidget.create() : buildNode(root);
+        });
+    }
+
+    /// Encodes split/group topology and panel order without active tab or weight values.
+    private static String topologyKey(DockNode node) {
+        var sb = new StringBuilder();
+        appendTopologyKey(node, sb);
+        return sb.toString();
+    }
+
+    /// Recursively appends structural identity tokens for {@code node}.
+    private static void appendTopologyKey(DockNode node, StringBuilder sb) {
+        if (node instanceof DockNode.DockTabGroupNode g) {
+            sb.append("G(").append(g.groupId()).append(':');
+            for (int i = 0; i < g.panelIds().size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(g.panelIds().get(i));
+            }
+            sb.append(')');
+            return;
+        }
+        var s = (DockNode.DockSplitNode) node;
+        sb.append("S(").append(s.splitId()).append(':').append(s.orientation().name()).append('[');
+        for (int i = 0; i < s.children().size(); i++) {
+            if (i > 0) sb.append(';');
+            appendTopologyKey(s.children().get(i), sb);
+        }
+        sb.append("])");
+    }
+
+    /// Recursively locates the active panel ID for {@code groupId} inside {@code node}.
+    private static @Nullable String findActivePanel(@Nullable DockNode node, String groupId) {
+        if (node == null) return null;
+        if (node instanceof DockNode.DockTabGroupNode g) {
+            return g.groupId().equals(groupId) ? g.activePanelId() : null;
+        }
+        var s = (DockNode.DockSplitNode) node;
+        for (var child : s.children()) {
+            @Nullable String found = findActivePanel(child, groupId);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     /// Recursively builds widgets for one {@link DockNode}.
@@ -135,7 +181,14 @@ public final class DockWorkspaceWidget extends Component implements OverlayPaint
                         ? TabItem.closable(pid, title, builder)
                         : TabItem.of(pid, title, builder));
             }
-            var tabsWidget = TabsWidget.of(tabs, group.activePanelId())
+            String groupId = group.groupId();
+            String initialActive = group.activePanelId();
+            var activeSignal = org.glavo.oruto.base.reactive.Signal.computed(() -> {
+                @Nullable String active = findActivePanel(controller.layoutSignal().get().root(), groupId);
+                return active != null ? active : initialActive;
+            });
+            var tabsWidget = TabsWidget.controlled(tabs, activeSignal, controller::activatePanel)
+                    .keepAlive(true)
                     .onClose(controller::closePanel);
             tabsWidget.onPointerObserved(cx -> {
                 if (cx.event().action() == PointerAction.DOWN) {
@@ -153,16 +206,18 @@ public final class DockWorkspaceWidget extends Component implements OverlayPaint
             items.add(new SplitPaneItem(buildNode(split.children().get(i)),
                     0f, Float.POSITIVE_INFINITY, split.weights().get(i), false));
         }
-        return SplitPaneWidget.of(split.orientation(), items);
+        String splitId = split.splitId();
+        return SplitPaneWidget.of(split.orientation(), items)
+                .onRatiosChange(weights -> controller.resizeSplit(splitId, weights));
     }
 
     /// Lightweight container that safely claims or atomically moves a live {@link MovableContent} slot.
     @NotNullByDefault
-    private static final class PanelSlot extends ContainerWidget {
+    static final class PanelSlot extends ContainerWidget {
         /// Retained panel content slot.
         private final MovableContent movable;
-        /// Whether {@link #movable} needs an atomic move after this slot mounts.
-        private final boolean needsMove;
+        /// Whether {@link #movable} needs an atomic move or deferred claim after this slot mounts.
+        private boolean needsMove;
 
         /// Attaches immediately if unowned, otherwise defers atomic reparenting until mount.
         PanelSlot(MovableContent movable) {
@@ -177,10 +232,19 @@ public final class DockWorkspaceWidget extends Component implements OverlayPaint
 
         @Override protected void onMount() {
             super.onMount();
-            if (needsMove) {
+            if (movable.parent() == this) {
+                needsMove = false;
+                return;
+            }
+            if (needsMove || movable.parent() == null) {
                 runtime().scheduleAfterCommit(() -> {
-                    if (isMounted() && movable.isMounted() && movable.parent() != this) {
+                    if (!isMounted() || movable.parent() == this) return;
+                    if (movable.parent() == null) {
+                        children(movable);
+                        needsMove = false;
+                    } else if (movable.isMounted()) {
                         movable.moveTo(this);
+                        needsMove = false;
                     }
                 });
             }

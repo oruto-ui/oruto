@@ -78,7 +78,10 @@ public final class FileDialogHostWidget extends Component implements FileDialogC
     /// Virtual-thread {@link FileTransferCapability} backed by this host when outer transfer is absent.
     private final FileTransferCapability fallbackTransfer = new FallbackFileTransfer(this);
     /// UI thread captured during mount for thread-safe enqueue dispatch.
-    private @Nullable Thread uiThread;
+    /// Owning UI writer thread captured at build time.
+    private volatile @Nullable Thread uiThread;
+    /// Active modal host forwarding the current request title.
+    private @Nullable ModalWidget activeModal;
 
     /// Creates a host wrapping {@code child}.
     private FileDialogHostWidget(Widget child) {
@@ -181,6 +184,7 @@ public final class FileDialogHostWidget extends Component implements FileDialogC
         }
         if (active.peek() == null) {
             active.set(pending);
+            if (activeModal != null) activeModal.title(pending.request().title() != null ? pending.request().title() : "File Dialog");
             modalOpen.set(true);
         } else {
             queue.addLast(pending);
@@ -194,6 +198,7 @@ public final class FileDialogHostWidget extends Component implements FileDialogC
         @Nullable PendingRequest next = queue.pollFirst();
         if (next != null) {
             active.set(next);
+            if (activeModal != null) activeModal.title(next.request().title() != null ? next.request().title() : "File Dialog");
             modalOpen.set(true);
         } else {
             active.set(null);
@@ -236,6 +241,7 @@ public final class FileDialogHostWidget extends Component implements FileDialogC
                 .dismissOnBackdropClick(false)
                 .dismissOnEscape(true);
         modal.testTag("file-dialog-host-modal");
+        activeModal = modal;
 
         return StackWidget.create().children(provider, modal);
     }
