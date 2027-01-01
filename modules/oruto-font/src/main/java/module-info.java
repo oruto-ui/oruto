@@ -1,3 +1,4 @@
+/// Font loading, shaping and glyph outline resolution.
 module org.glavo.oruto.font {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;

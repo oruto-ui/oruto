@@ -1,3 +1,4 @@
+/// Software rasterization of retained scenes.
 module org.glavo.oruto.render.cpu {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.scene;

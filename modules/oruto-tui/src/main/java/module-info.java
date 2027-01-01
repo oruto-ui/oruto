@@ -1,3 +1,4 @@
+/// Text user interfaces for terminal hosts.
 module org.glavo.oruto.tui {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;

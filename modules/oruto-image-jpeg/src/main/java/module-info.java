@@ -1,3 +1,4 @@
+/// JPEG image codec for Oruto.
 module org.glavo.oruto.image.jpeg {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.image;

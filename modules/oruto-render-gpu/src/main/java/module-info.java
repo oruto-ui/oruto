@@ -1,3 +1,4 @@
+/// GPU rendering of retained scenes through the portable GPU contracts.
 module org.glavo.oruto.render.gpu {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.scene;

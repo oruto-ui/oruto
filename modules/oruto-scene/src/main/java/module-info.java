@@ -1,4 +1,4 @@
-// The downstream renderers are absent from the scene compilation path.
+/// Retained scenes, display lists and geometry shared by renderers.
 @SuppressWarnings("module")
 module org.glavo.oruto.scene {
     requires static org.jetbrains.annotations;

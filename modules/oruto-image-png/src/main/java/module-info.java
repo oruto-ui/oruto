@@ -1,3 +1,4 @@
+/// PNG image codec for Oruto.
 module org.glavo.oruto.image.png {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.image;

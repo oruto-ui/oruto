@@ -1,3 +1,4 @@
+/// Image decoding, encoding and pixel storage contracts.
 module org.glavo.oruto.image {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;

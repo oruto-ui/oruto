@@ -1,3 +1,4 @@
+/// Shared values, geometry, resources and reactive primitives.
 module org.glavo.oruto.base {
     requires static org.jetbrains.annotations;
 
