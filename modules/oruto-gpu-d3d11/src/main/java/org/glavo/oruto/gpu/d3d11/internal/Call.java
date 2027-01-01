@@ -17,6 +17,12 @@ public enum Call {
     D3D11CreateDevice("d3d11.dll", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// dxgi.dll export.
     CreateDXGIFactory1("dxgi.dll", JAVA_INT, ADDRESS, ADDRESS),
+    /// Optional dcomp.dll export (Windows 8+).
+    DCompositionCreateDevice("dcomp.dll", JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// kernel32.dll wait helper for DXGI frame latency waitable objects.
+    WaitForSingleObjectEx("kernel32.dll", JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT),
+    /// kernel32.dll handle release for DXGI frame latency waitable objects.
+    CloseHandle("kernel32.dll", JAVA_INT, ADDRESS),
     /// IDXGIFactory1::EnumAdapters1.
     EnumAdapters1(12, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// IDXGIAdapter1::GetDesc1.
@@ -132,7 +138,23 @@ public enum Call {
     /// IDXGISwapChain3::CheckColorSpaceSupport (slot 29).
     CheckColorSpaceSupport(29, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// IDXGISwapChain3::SetColorSpace1 (slot 30).
-    SetColorSpace1(30, JAVA_INT, ADDRESS, JAVA_INT);
+    SetColorSpace1(30, JAVA_INT, ADDRESS, JAVA_INT),
+    /// IDXGIFactory2::CreateSwapChainForComposition (slot 24).
+    CreateSwapChainForComposition(24, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// IDXGISwapChain2::SetMaximumFrameLatency (slot 31).
+    SetMaximumFrameLatency(31, JAVA_INT, ADDRESS, JAVA_INT),
+    /// IDXGISwapChain2::GetFrameLatencyWaitableObject (slot 33).
+    GetFrameLatencyWaitableObject(33, ADDRESS, ADDRESS),
+    /// IDCompositionDevice::Commit (slot 3).
+    Commit(3, JAVA_INT, ADDRESS),
+    /// IDCompositionDevice::CreateTargetForHwnd (slot 6).
+    CreateTargetForHwnd(6, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS),
+    /// IDCompositionDevice::CreateVisual (slot 7).
+    CreateVisual(7, JAVA_INT, ADDRESS, ADDRESS),
+    /// IDCompositionTarget::SetRoot (slot 3).
+    SetRoot(3, JAVA_INT, ADDRESS, ADDRESS),
+    /// IDCompositionVisual::SetContent (slot 15).
+    SetContent(15, JAVA_INT, ADDRESS, ADDRESS);
 
     /// DLL name for exports, or interface slot for COM.
     private final Object binding;
@@ -150,6 +172,16 @@ public enum Call {
         return Probe.AVAILABLE;
     }
 
+    /// Optional DLL exports may be absent on Windows 7/8 or reduced installations.
+    boolean optional() {
+        return this == DCompositionCreateDevice;
+    }
+
+    /// Tests whether this call's symbol was resolved on the current host.
+    boolean available() {
+        return isAvailable() && Native.handles[ordinal()] != null;
+    }
+
     /// Keeps metadata generation independent of the host GPU runtime.
     @NotNullByDefault
     private static final class Probe {
@@ -162,6 +194,7 @@ public enum Call {
             if (ADDRESS.byteSize() != 8 || !System.getProperty("os.name", "").startsWith("Windows")) return false;
             try (var arena = Arena.ofConfined()) {
                 for (var call : values()) {
+                    if (call.optional()) continue;
                     if (call.binding instanceof String dll && SymbolLookup.libraryLookup(
                             org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll), arena).find(call.name()).isEmpty()) return false;
                 }
@@ -175,20 +208,25 @@ public enum Call {
     /// Lazily links on Windows only.
     @NotNullByDefault
     private static final class Native {
-        /// Indexed bound exports or unbound COM handles.
-        static final MethodHandle @Unmodifiable [] handles = load();
+        /// Indexed bound exports or unbound COM handles (`null` for unavailable optional exports).
+        static final @Nullable MethodHandle @Unmodifiable [] handles = load();
 
         /// Loads only system DLLs.
         @SuppressWarnings("restricted")
-        private static MethodHandle @Unmodifiable [] load() {
+        private static @Nullable MethodHandle @Unmodifiable [] load() {
             var linker = Linker.nativeLinker();
             Call[] calls = values();
-            var handles = new MethodHandle[calls.length];
+            var handles = new @Nullable MethodHandle[calls.length];
             for (Call call : calls) {
                 if (call.binding instanceof String dll) {
-                    var path = org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll);
-                    var symbol = SymbolLookup.libraryLookup(path, Arena.global()).find(call.name()).orElseThrow();
-                    handles[call.ordinal()] = linker.downcallHandle(symbol, call.signature);
+                    try {
+                        var path = org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll);
+                        var symbol = SymbolLookup.libraryLookup(path, Arena.global()).find(call.name());
+                        if (symbol.isEmpty() && call.optional()) continue;
+                        handles[call.ordinal()] = linker.downcallHandle(symbol.orElseThrow(), call.signature);
+                    } catch (RuntimeException | LinkageError missing) {
+                        if (!call.optional()) throw missing;
+                    }
                 } else handles[call.ordinal()] = linker.downcallHandle(call.signature);
             }
             return handles;
@@ -251,9 +289,10 @@ public enum Call {
         }
     }
 
-    /// Typed dispatch for QueryInterface, CreateBlendState, CreateRasterizerState, CreateSamplerState, CreateQuery.
+    /// Typed dispatch for DCompositionCreateDevice, QueryInterface, CreateBlendState, CreateRasterizerState, CreateSamplerState, CreateQuery.
     int result(MemorySegment a0, MemorySegment a1, MemorySegment a2) {
         try {
+            if (binding instanceof String) return (int) Native.handles[ordinal()].invokeExact(a0, a1, a2);
             return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
@@ -275,10 +314,47 @@ public enum Call {
     /// Validates the returned HRESULT.
     int check(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3) { return checked(result(a0, a1, a2, a3)); }
 
-    /// Typed dispatch for Release, GetDeviceRemovedReason.
+    /// Typed dispatch for CloseHandle, Release, GetDeviceRemovedReason, Commit.
     int result(MemorySegment a0) {
         try {
+            if (binding instanceof String) return (int) Native.handles[ordinal()].invokeExact(a0);
             return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for GetFrameLatencyWaitableObject.
+    MemorySegment pointer(MemorySegment a0) {
+        try {
+            return (MemorySegment) Native.handles[ordinal()].invokeExact(fn(a0), a0);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for WaitForSingleObjectEx.
+    int result(MemorySegment a0, int a1, int a2) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for CreateTargetForHwnd.
+    int result(MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for CreateSwapChainForComposition.
+    int result(MemorySegment a0, MemorySegment a1, MemorySegment a2, MemorySegment a3, MemorySegment a4) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
         }

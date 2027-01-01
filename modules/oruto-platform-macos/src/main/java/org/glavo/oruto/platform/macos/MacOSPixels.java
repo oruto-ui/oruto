@@ -107,11 +107,11 @@ final class MacOSPixels extends RetainedSoftwareFrameBase implements SoftwarePre
         pending = NULL;
         display(image);
     }
-    /// Layer changes occur on the platform thread.
+    /// Layer changes occur on the platform thread, disabling implicit animations during live resize.
     private void display(MemorySegment image) {
         try (var scope = pool()) {
             if (surface.lifecycleState()==SurfaceLifecycleState.ACTIVE)
-                send(surface.layer,"setContents:",image);
+                surface.withDisabledLayerActions(() -> send(surface.layer,"setContents:",image));
         } finally { call("CGImageRelease",image); }
     }
     /// Retires retained storage.

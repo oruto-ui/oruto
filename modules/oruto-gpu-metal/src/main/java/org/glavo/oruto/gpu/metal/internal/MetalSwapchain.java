@@ -10,7 +10,7 @@ import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 /// Presentation queue borrowing its CAMetalLayer from the host with P3 and EDR HDR support.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MetalSwapchain implements GPUSwapchain, SwapchainColorCapability {
+public final class MetalSwapchain implements GPUSwapchain, SwapchainColorCapability {
     /// Device and command queue.
     private final MetalDevice device;
     /// Layer owned by the window.
@@ -21,6 +21,10 @@ final class MetalSwapchain implements GPUSwapchain, SwapchainColorCapability {
     private final boolean p3Supported;
     /// Whether {@code setWantsExtendedDynamicRangeContent:} and {@code setColorspace:} are available.
     private final boolean edrSupported;
+    /// Whether {@code presentsWithTransaction} can be queried on the layer.
+    private final boolean presentsWithTransactionSupported;
+    /// Cached `CATransaction` class reference (or `MemorySegment.NULL` if unavailable).
+    private final MemorySegment caTransactionClass;
     /// Active presentation color mode.
     private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
     /// Active drawable texture format.
@@ -44,6 +48,8 @@ final class MetalSwapchain implements GPUSwapchain, SwapchainColorCapability {
         layer = MemorySegment.ofAddress(cap.nativeHandle());
         p3Supported = responds(layer, "setColorspace:");
         edrSupported = p3Supported && responds(layer, "setWantsExtendedDynamicRangeContent:");
+        presentsWithTransactionSupported = responds(layer, "presentsWithTransaction");
+        caTransactionClass = cls("CATransaction");
         try (var pool = pool()) {
             resize(width, height);
             send(layer, "setDevice:", device.device);
@@ -145,15 +151,47 @@ final class MetalSwapchain implements GPUSwapchain, SwapchainColorCapability {
         }
     }
 
-    /// Enqueues presentation immediately after the rendering submission on the same queue.
+    /// Returns whether presentation must run synchronously inside an explicit `CATransaction`
+    /// (true strictly when `CAMetalLayer.presentsWithTransaction` is enabled during live resize).
+    public static boolean shouldPresentSynchronously(
+            boolean supportsGetter,
+            boolean presentsWithTransaction,
+            boolean hasCATransaction,
+            boolean canWaitUntilScheduled,
+            boolean canPresentDrawable
+    ) {
+        return supportsGetter && presentsWithTransaction && hasCATransaction
+                && canWaitUntilScheduled && canPresentDrawable;
+    }
+
+    /// Enqueues presentation immediately after the rendering submission on the same queue,
+    /// using an explicit `CATransaction` with disabled actions when live-resize sync is active.
     @Override public PresentationFeedback present(long commitVersion) {
         device.checkLive();
         if (image == null) throw new IllegalStateException("No acquired drawable");
         try (var pool = pool()) {
             var command = ptr(device.queue, "commandBuffer");
             if (command.address() == 0) throw device.markLost("Metal presentation unavailable");
-            send(command, "presentDrawable:", drawable);
-            send(command, "commit");
+            boolean sync = shouldPresentSynchronously(
+                    presentsWithTransactionSupported,
+                    presentsWithTransactionSupported && bool(layer, "presentsWithTransaction"),
+                    caTransactionClass.address() != 0,
+                    responds(command, "waitUntilScheduled"),
+                    responds(drawable, "present"));
+            if (sync) {
+                send(caTransactionClass, "begin");
+                try {
+                    send(caTransactionClass, "setDisableActions:", (byte) 1);
+                    send(command, "commit");
+                    send(command, "waitUntilScheduled");
+                    send(drawable, "present");
+                } finally {
+                    send(caTransactionClass, "commit");
+                }
+            } else {
+                send(command, "presentDrawable:", drawable);
+                send(command, "commit");
+            }
             return new PresentationFeedback(surface.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
         } finally {
             detach();

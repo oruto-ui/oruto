@@ -344,6 +344,7 @@ final class MacOSWindowSurface extends MacOSSurface implements WindowSurface, Wi
     /// Reads the actual mode after AppKit transitions.
     void transitionEvent(String name) {
         if (states == null) return;
+        if (name.equals("windowWillStartLiveResize:") || name.equals("windowDidEndLiveResize:")) return;
         if (name.equals("windowDidResignKey:")) lock(false);
         if (name.equals("windowDidBecomeKey:")) attention(null);
         if (name.equals("windowDidExitFullScreen:") && pending != null) {

@@ -37,9 +37,15 @@ public enum D3D11SwapchainDesc {
 
     /// Builds DXGI_SWAP_CHAIN_DESC1 for flip presentation, or DXGI_SWAP_CHAIN_DESC for blits.
     public MemorySegment build(Arena arena, int width, int height, long hwnd, boolean stretch) {
+        return build(arena, width, height, hwnd, stretch, 3, 0);
+    }
+
+    /// Builds DXGI_SWAP_CHAIN_DESC1 with explicit alpha mode and flags (such as
+    /// {@code DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT}), or DXGI_SWAP_CHAIN_DESC for blits.
+    public MemorySegment build(Arena arena, int width, int height, long hwnd, boolean stretch, int alphaMode, int flags) {
         if (this != DISCARD) {
             return arena.allocateFrom(JAVA_INT, width, height, 87, 0, 1, 0, 0x30, bufferCount,
-                    stretch ? 0 : 1, effect, 3, 0);
+                    stretch ? 0 : 1, effect, alphaMode, flags);
         }
         var desc = arena.allocate(72, 8);
         desc.set(JAVA_INT, 0, width);

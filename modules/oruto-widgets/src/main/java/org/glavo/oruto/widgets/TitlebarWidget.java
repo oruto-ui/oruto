@@ -50,6 +50,10 @@ public final class TitlebarWidget extends Component {
     private Runnable close = () -> activate(NonClientHitRegion.CLOSE_BUTTON);
     /// Whether the maximize command should show its restore glyph.
     private final Signal<Boolean> maximized = Signal.of(false);
+    /// Reactively tracks the host capability's reserved caption-controls inset without remounting.
+    private Signal<Rect> reservedInset = Signal.of(Rect.EMPTY);
+    /// Last logical bar height reported to the bound host capability.
+    private float lastReportedHeight = -1f;
     /// Interactive minimize bounds.
     private @Nullable Widget minimizeButton;
     /// Interactive maximize bounds.
@@ -70,6 +74,9 @@ public final class TitlebarWidget extends Component {
     /// Enables merging while mounted if supported by the surface.
     public TitlebarWidget bind(@Nullable TitlebarCapability capability) {
         this.capability = capability;
+        if (!isMounted()) {
+            reservedInset = Signal.of(capability == null ? Rect.EMPTY : capability.captionControlsInset());
+        }
         return this;
     }
 
@@ -90,6 +97,11 @@ public final class TitlebarWidget extends Component {
         checkMutation();
         maximized.set(value);
         return this;
+    }
+
+    /// Returns the most recently observed logical caption-controls inset from the bound host capability.
+    public Rect reservedCaptionInset() {
+        return reservedInset.peek();
     }
 
     /// Delegates to the host when the application has not supplied its own command.
@@ -161,7 +173,7 @@ public final class TitlebarWidget extends Component {
     protected Widget build(BuildContext cx) {
         var env = cx.environment();
         @Nullable var adapter = capability;
-        var reserved = adapter == null ? Rect.EMPTY : adapter.captionControlsInset();
+        lastReportedHeight = -1f;
         if (adapter != null) {
             synchronized (ACTIVE_OWNERS) {
                 ACTIVE_OWNERS.put(adapter, this);
@@ -178,6 +190,7 @@ public final class TitlebarWidget extends Component {
                         if (ACTIVE_OWNERS.containsKey(adapter)) return;
                     }
                     try {
+                        adapter.setCaptionControlsInsetListener(null);
                         adapter.setHitTestHandler(null);
                         adapter.setTitlebarMode(TitlebarMode.SYSTEM);
                     } catch (IllegalStateException retired) {
@@ -198,24 +211,40 @@ public final class TitlebarWidget extends Component {
                     if (ACTIVE_OWNERS.get(adapter) != this) return;
                 }
                 adapter.setHitTestHandler(this::hitTest);
+                adapter.setCaptionControlsInsetListener(next -> {
+                    synchronized (ACTIVE_OWNERS) {
+                        if (ACTIVE_OWNERS.get(adapter) != this) return;
+                    }
+                    if (!next.equals(reservedInset.peek())) reservedInset.set(next);
+                });
                 adapter.setTitlebarMode(TitlebarMode.MERGED);
+                var refreshed = adapter.captionControlsInset();
+                if (!refreshed.equals(reservedInset.peek())) reservedInset.set(refreshed);
             });
         }
         var activeTheme = Theme.from(env);
-        float w = Math.max(44, reserved.width() / 3);
-        float h = Math.max(40, Math.max(reserved.height(),
-                activeTheme.height(org.glavo.oruto.theme.ControlSize.M) + 8));
-        minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
-        var maximizeSlot = SwitchWidget.of(maximized, isMax -> {
-            var current = button(isMax ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
-                    isMax ? "Restore" : "Maximize", () -> maximize.run(), w, h);
-            maximizeButton = current;
-            return current;
-        });
-        closeButton = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
         boolean right = PlatformEtiquette.from(env).windowControlsOnRight();
-        var buttons = right ? RowWidget.create().children(minimizeButton, maximizeSlot, closeButton)
-                : RowWidget.create().children(closeButton, minimizeButton, maximizeSlot);
+        var buttons = SwitchWidget.of(reservedInset, reserved -> {
+            float w = Math.max(44f, reserved.width() / 3f);
+            float h = Math.max(40f, Math.max(reserved.height(),
+                    activeTheme.height(org.glavo.oruto.theme.ControlSize.M) + 8));
+            if (adapter != null && Float.compare(h, lastReportedHeight) != 0) {
+                lastReportedHeight = h;
+                adapter.setTitlebarHeight(h);
+            }
+            var minBtn = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
+            minimizeButton = minBtn;
+            var maximizeSlot = SwitchWidget.of(maximized, isMax -> {
+                var current = button(isMax ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
+                        isMax ? "Restore" : "Maximize", () -> maximize.run(), w, h);
+                maximizeButton = current;
+                return current;
+            });
+            var closeBtn = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
+            closeButton = closeBtn;
+            return right ? RowWidget.create().children(minBtn, maximizeSlot, closeBtn)
+                    : RowWidget.create().children(closeBtn, minBtn, maximizeSlot);
+        });
         var content = new ArrayList<Widget>();
         if (!right) content.add(buttons);
         if (leading != null) content.add(BoxWidget.create().style(s -> s.paddingInline(4).paddingBlock(4))

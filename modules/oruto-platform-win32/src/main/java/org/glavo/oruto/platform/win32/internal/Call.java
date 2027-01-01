@@ -369,6 +369,8 @@ enum Call {
     GetPointerType(JAVA_INT, JAVA_INT, ADDRESS),
     /// GetPointerPenInfo.
     GetPointerPenInfo(JAVA_INT, JAVA_INT, ADDRESS),
+    /// Queries taskbar auto-hide state and position (`APPBARDATA`).
+    SHAppBarMessage(PTR_INT, JAVA_INT, ADDRESS),
     /// Current focus owner on this thread.
     GetFocus(ADDRESS);
 
@@ -435,6 +437,7 @@ enum Call {
                     AddClipboardFormatListener, RemoveClipboardFormatListener,
                     DwmGetWindowAttribute, DwmSetWindowAttribute, DwmExtendFrameIntoClientArea,
                     SHCreateItemFromParsingName, ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems,
+                    SHAppBarMessage,
                     GetDisplayConfigBufferSizes, QueryDisplayConfig, DisplayConfigGetDeviceInfo,
                     UiaReturnRawElementProvider, UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaDisconnectProvider,
                     HidP_GetCaps, HidP_GetButtonCaps, HidP_GetValueCaps, HidP_GetUsages, HidP_GetUsageValue,

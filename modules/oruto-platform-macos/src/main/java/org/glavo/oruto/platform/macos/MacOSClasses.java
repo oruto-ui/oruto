@@ -146,7 +146,9 @@ final class MacOSClasses {
         var delegate = subclass("NSObject","OrutoWindowDelegate");
         methods(delegate,"bppp","windowShouldClose:");
         methods(delegate,"vppp","windowDidResize: windowDidChangeBackingProperties: windowDidChangeScreen: "
-                + "windowDidBecomeKey: windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize: windowDidEnterFullScreen: windowDidExitFullScreen:");
+                + "windowWillStartLiveResize: windowDidEndLiveResize: "
+                + "windowDidBecomeKey: windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize: "
+                + "windowWillEnterFullScreen: windowDidEnterFullScreen: windowWillExitFullScreen: windowDidExitFullScreen:");
         call("objc_registerClassPair",delegate);
         if (accessible) installAccessibility();
         installed = true;

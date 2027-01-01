@@ -55,6 +55,8 @@ public final class Win32ABI {
     public final StructLayout browse;
     /// High contrast preferences.
     public final StructLayout contrast;
+    /// Shell appbar query record (`APPBARDATA`).
+    public final StructLayout appBarData;
 
     /// Selects the Windows x86 or 64-bit data model.
     public static Win32ABI of(int ptrSize) {
@@ -113,6 +115,8 @@ public final class Win32ABI {
         browse = layout(p.withName("hwndOwner"), p.withName("pidlRoot"), p.withName("pszDisplayName"),
                 p.withName("lpszTitle"), d.withName("ulFlags"), p.withName("lpfn"), p.withName("lParam"), d.withName("iImage"));
         contrast = layout(d.withName("cbSize"), d.withName("dwFlags"), p.withName("lpszDefaultScheme"));
+        appBarData = layout(d.withName("cbSize"), p.withName("hWnd"), d.withName("uCallbackMessage"),
+                d.withName("uEdge"), sequenceLayout(4, d).withName("rc"), p.withName("lParam"));
     }
 
     /// Inserts padding before aligned members and at the end of array elements.

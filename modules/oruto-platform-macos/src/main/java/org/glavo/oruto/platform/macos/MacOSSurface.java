@@ -50,6 +50,12 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
     @Nullable DropTargetHandler drop;
     /// Optional non-client routing.
     @Nullable BiFunction<Float,Float,NonClientHitRegion> hit;
+    /// Optional reactive listener notified when `captionControlsInset()` changes.
+    private @Nullable Consumer<Rect> insetListener;
+    /// Last published caption-controls inset for change deduplication.
+    private Rect lastCaptionInset = Rect.EMPTY;
+    /// Live-resize presentation sync, fullscreen state, and custom titlebar height alignment.
+    final MacOSLiveResizeState frameState = new MacOSLiveResizeState();
     /// Custom title decoration.
     private TitlebarMode mode = TitlebarMode.SYSTEM;
     /// Window style before title integration.
@@ -164,28 +170,125 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
         }
     }
 
+    /// Executes {@code action} with implicit Core Animation layer actions disabled while live-resizing.
+    void withDisabledLayerActions(Runnable action) {
+        if (!frameState.shouldDisableLayerActions()) {
+            action.run();
+            return;
+        }
+        var tx = cls("CATransaction");
+        if (tx.address() == 0) {
+            action.run();
+            return;
+        }
+        send(tx, "begin");
+        try {
+            set(tx, "setDisableActions:", true);
+            action.run();
+        } finally {
+            send(tx, "commit");
+        }
+    }
+
     /// Reads logical dimensions independently of Retina scaling.
     SurfaceMetrics measure() {
         try (var a = Arena.ofConfined()) {
             refreshDisplayInterval();
             var bounds = rect((MemorySegment)msg("R",view,"bounds",a));
             float scale = responds(window, "backingScaleFactor") ? (float)(double)msg("d",window,"backingScaleFactor") : 1f;
-            if (responds(layer, "setContentsScale:")) msg("vd",layer,"setContentsScale:",(double)scale);
+            if (responds(layer, "setContentsScale:")) {
+                double scaleDouble = scale;
+                withDisabledLayerActions(() -> msg("vd", layer, "setContentsScale:", scaleDouble));
+            }
             return new SurfaceMetrics(new Size(bounds.width(),bounds.height()),
                     new IntSize(Math.round(bounds.width()*scale),Math.round(bounds.height()*scale)),scale,Rect.EMPTY);
         }
     }
+
+    /// Toggles `CAMetalLayer.setPresentsWithTransaction:` strictly during live resize (guarded via selector check).
+    private void syncMetalTransactionMode() {
+        if (!metalBacked || !responds(layer, "setPresentsWithTransaction:")) return;
+        set(layer, "setPresentsWithTransaction:", frameState.shouldPresentWithTransaction(true, true));
+    }
+
+    /// Computes and publishes updated traffic-light inset across fullscreen and titlebar-height transitions.
+    private void refreshCaptionControlsInset() {
+        if (!frameState.isFullScreen() && !frameState.areButtonsHidden()) {
+            float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+            float maxX = 0f, maxY = 0f;
+            try (var a = Arena.ofConfined()) {
+                for (long kind = 0; kind < 3; kind++) {
+                    var button = (MemorySegment) msg("pl", window, "standardWindowButton:", kind);
+                    if (button.address() == 0 || flag(button, "isHidden")) continue;
+                    var frame = rect((MemorySegment) msg("R", button, "frame", a));
+                    var parent = ptr(button, "superview");
+                    if (parent.address() != 0) {
+                        var converted = rect((MemorySegment) msg("RRp", view, "convertRect:fromView:", a,
+                                box(a, frame.x(), frame.y(), frame.width(), frame.height()), parent));
+                        frame = converted;
+                    }
+                    minX = Math.min(minX, frame.x());
+                    minY = Math.min(minY, frame.y());
+                    maxX = Math.max(maxX, frame.x() + frame.width());
+                    maxY = Math.max(maxY, frame.y() + frame.height());
+                }
+            }
+            if (maxX > 0f) {
+                float height = Math.max(frameState.customTitlebarHeight(), maxY);
+                frameState.setWindowedCaptionInset(new Rect(0f, 0f, maxX + Math.max(0f, minX), height));
+            } else {
+                frameState.setWindowedCaptionInset(Rect.EMPTY);
+            }
+        }
+        var next = frameState.captionControlsInset();
+        if (!next.equals(lastCaptionInset)) {
+            lastCaptionInset = next;
+            var sink = insetListener;
+            if (sink != null) sink.accept(next);
+        }
+    }
+
+    /// Vertically centers visible standard traffic-light buttons inside a custom titlebar height.
+    private void alignTrafficLights() {
+        float customHeight = frameState.customTitlebarHeight();
+        if (customHeight <= 0f || frameState.isFullScreen() || frameState.areButtonsHidden()) return;
+        try (var a = Arena.ofConfined()) {
+            for (long kind = 0; kind < 3; kind++) {
+                var button = (MemorySegment) msg("pl", window, "standardWindowButton:", kind);
+                if (button.address() == 0 || flag(button, "isHidden")) continue;
+                var frame = rect((MemorySegment) msg("R", button, "frame", a));
+                float y = MacOSLiveResizeState.trafficLightOriginY(customHeight, frame.height());
+                msg("vR", button, "setFrame:", box(a, frame.x(), y, frame.width(), frame.height()));
+            }
+        }
+    }
+
     /// Routes guarded native callbacks.
     Object dispatch(long receiver, String name, Object[] args) {
         if (accessibility != null && (receiver!=view.address() && receiver!=delegate.address()
                 || name.startsWith("accessibility") || name.equals("isAccessibilityElement")))
             return accessibility.dispatch(receiver,name,args);
-        if (this instanceof MacOSWindowSurface top && name.startsWith("windowDid")) top.transitionEvent(name);
+        if (this instanceof MacOSWindowSurface top && (name.startsWith("windowDid") || name.startsWith("windowWill"))) {
+            top.transitionEvent(name);
+        }
         switch (name) {
-            case "windowDidEnterFullScreen:", "windowDidExitFullScreen:" -> {}
+            case MacOSLiveResizeState.WILL_START_LIVE_RESIZE, MacOSLiveResizeState.DID_END_LIVE_RESIZE -> {
+                if (frameState.handleDelegateEvent(name)) syncMetalTransactionMode();
+            }
+            case MacOSLiveResizeState.WILL_ENTER_FULL_SCREEN,
+                 MacOSLiveResizeState.DID_ENTER_FULL_SCREEN,
+                 MacOSLiveResizeState.WILL_EXIT_FULL_SCREEN,
+                 MacOSLiveResizeState.DID_EXIT_FULL_SCREEN -> {
+                frameState.handleDelegateEvent(name);
+                if (name.equals(MacOSLiveResizeState.DID_EXIT_FULL_SCREEN)) alignTrafficLights();
+                refreshCaptionControlsInset();
+            }
             case "windowShouldClose:" -> { host.loop.post(listener::onCloseRequested); return (byte)0; }
             case "windowDidChangeScreen:" -> refreshDisplayInterval();
             case "windowDidResize:", "windowDidChangeBackingProperties:" -> {
+                if (responds(window, "inLiveResize") && frameState.setLiveResizing(flag(window, "inLiveResize"))) {
+                    syncMetalTransactionMode();
+                }
                 var updated = measure();
                 if (!metrics.equals(updated)) {
                     metrics = updated;
@@ -267,6 +370,8 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
         if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
         if (!responds(window, "setTitlebarAppearsTransparent:") || !responds(window, "setTitleVisibility:")) {
             mode = TitlebarMode.SYSTEM;
+            frameState.setButtonsHidden(false);
+            refreshCaptionControlsInset();
             return;
         }
         mode = value;
@@ -279,11 +384,29 @@ abstract class MacOSSurface implements Surface, CursorCapability, OverlayCapabil
             var button = (MemorySegment) msg("pl", window, "standardWindowButton:", kind);
             if (button.address() != 0) set(button, "setHidden:", merged);
         }
+        frameState.setButtonsHidden(merged);
+        if (!merged) alignTrafficLights();
+        refreshCaptionControlsInset();
     }
     /// Current decoration policy.
     @Override public TitlebarMode titlebarMode() { return mode; }
-    /// Merged captions own all three buttons.
-    @Override public Rect captionControlsInset() { return Rect.EMPTY; }
+    /// Returns the dynamic traffic-light inset (collapsing to {@link Rect#EMPTY} in fullscreen or when hidden).
+    @Override public Rect captionControlsInset() { return frameState.captionControlsInset(); }
+    /// Subscribes a platform-thread listener for caption-controls inset updates.
+    @Override public void setCaptionControlsInsetListener(@Nullable Consumer<Rect> listener) {
+        insetListener = listener;
+    }
+    /// Vertically centers visible standard traffic lights within custom merged titlebar heights.
+    @Override public void setTitlebarHeight(float logicalHeight) {
+        if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
+        frameState.setCustomTitlebarHeight(logicalHeight);
+        alignTrafficLights();
+        refreshCaptionControlsInset();
+    }
+    /// Returns the logical vertical center offset for controls inside {@code titlebarHeight}.
+    @Override public float captionControlsVerticalCenter(float titlebarHeight) {
+        return MacOSLiveResizeState.captionControlsVerticalCenter(titlebarHeight);
+    }
     /// Sets caption hit testing.
     @Override public void setHitTestHandler(@Nullable BiFunction<Float,Float,NonClientHitRegion> handler) { hit = handler; }
     /// Selects floating or normal window level.

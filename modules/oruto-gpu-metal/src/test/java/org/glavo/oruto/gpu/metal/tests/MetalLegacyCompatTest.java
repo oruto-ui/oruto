@@ -81,4 +81,21 @@ class MetalLegacyCompatTest {
         assertEquals("Core", failure.getMessage());
         assertEquals("LCD", failure.getSuppressed()[0].getMessage());
     }
+
+    /// Synchronous CATransaction presentation activates strictly when presentsWithTransaction is enabled
+    /// and all required Core Animation and Metal selectors are present.
+    @Test void synchronousPresentationPolicy() {
+        assertTrue(org.glavo.oruto.gpu.metal.internal.MetalSwapchain
+                .shouldPresentSynchronously(true, true, true, true, true));
+        assertFalse(org.glavo.oruto.gpu.metal.internal.MetalSwapchain
+                .shouldPresentSynchronously(true, false, true, true, true));
+        assertFalse(org.glavo.oruto.gpu.metal.internal.MetalSwapchain
+                .shouldPresentSynchronously(false, true, true, true, true));
+        assertFalse(org.glavo.oruto.gpu.metal.internal.MetalSwapchain
+                .shouldPresentSynchronously(true, true, false, true, true));
+        assertFalse(org.glavo.oruto.gpu.metal.internal.MetalSwapchain
+                .shouldPresentSynchronously(true, true, true, false, true));
+        assertFalse(org.glavo.oruto.gpu.metal.internal.MetalSwapchain
+                .shouldPresentSynchronously(true, true, true, true, false));
+    }
 }

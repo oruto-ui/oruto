@@ -4,6 +4,7 @@ import static org.glavo.oruto.platform.win32.internal.Call.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
@@ -199,7 +200,51 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
         if (next != style) SetWindowLongW.number(window.hwnd, -20, next);
     }
 
-    /// Keeps the whole frame as client space except for maximized monitor overflow.
+    /// Computes the maximized client RECT in physical screen coordinates, reserving 1px clearance
+    /// along an auto-hide taskbar edge so the shell can reveal the taskbar on hover.
+    public static IntRect maximizedClientRect(
+            IntRect monitorRect,
+            IntRect workRect,
+            boolean autoHideTaskbar,
+            int taskbarEdge
+    ) {
+        int left = workRect.x();
+        int top = workRect.y();
+        int right = workRect.x() + workRect.width();
+        int bottom = workRect.y() + workRect.height();
+        if (autoHideTaskbar && workRect.equals(monitorRect)) {
+            switch (taskbarEdge) {
+                case 0 -> left += 1;   // ABE_LEFT
+                case 1 -> top += 1;    // ABE_TOP
+                case 2 -> right -= 1;  // ABE_RIGHT
+                default -> bottom -= 1; // ABE_BOTTOM or unknown secondary-monitor edge
+            }
+        }
+        if (right <= left) right = left + 1;
+        if (bottom <= top) bottom = top + 1;
+        return new IntRect(left, top, right - left, bottom - top);
+    }
+
+    /// Queries the taskbar auto-hide flag and docked edge when `SHAppBarMessage` is available.
+    private static int queryAutoHideTaskbarEdge(Arena arena, IntRect monitorRect) {
+        if (!SHAppBarMessage.available()) return -1;
+        var layout = Win32ABI.CURRENT.appBarData;
+        var data = arena.allocate(layout);
+        data.set(JAVA_INT, 0, (int) layout.byteSize());
+        long state = SHAppBarMessage.result(4, data); // ABM_GETSTATE
+        if ((state & 1L) == 0L) return -1; // ABS_AUTOHIDE
+        data.fill((byte) 0);
+        data.set(JAVA_INT, 0, (int) layout.byteSize());
+        if (SHAppBarMessage.result(5, data) != 0L) { // ABM_GETTASKBARPOS
+            int edge = data.get(JAVA_INT, Win32ABI.offset(layout, "uEdge"));
+            var barRect = Win32Displays.rect(data, (int) Win32ABI.offset(layout, "rc"));
+            if (!barRect.intersect(monitorRect).isEmpty() && edge >= 0 && edge <= 3) return edge;
+        }
+        // Secondary monitors in Windows 10/11 may auto-hide without reporting through ABM_GETTASKBARPOS.
+        return 3;
+    }
+
+    /// Keeps the whole frame as client space except for maximized monitor overflow and auto-hide taskbars.
     @SuppressWarnings("restricted")
     long calculate(long address) {
         if (mode != TitlebarMode.MERGED) return Long.MIN_VALUE;
@@ -209,7 +254,15 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
                 var info = arena.allocate(40, 4);
                 info.set(JAVA_INT, 0, 40);
                 GetMonitorInfoW.check(monitor, info);
-                MemorySegment.copy(info, 20, MemorySegment.ofAddress(address).reinterpret(16), 0, 16);
+                var monitorRect = Win32Displays.rect(info, 4);
+                var workRect = Win32Displays.rect(info, 20);
+                int edge = workRect.equals(monitorRect) ? queryAutoHideTaskbarEdge(arena, monitorRect) : -1;
+                var adjusted = maximizedClientRect(monitorRect, workRect, edge >= 0, edge);
+                var out = MemorySegment.ofAddress(address).reinterpret(16);
+                out.set(JAVA_INT, 0, adjusted.x());
+                out.set(JAVA_INT, 4, adjusted.y());
+                out.set(JAVA_INT, 8, adjusted.x() + adjusted.width());
+                out.set(JAVA_INT, 12, adjusted.y() + adjusted.height());
             }
         }
         return 0;
