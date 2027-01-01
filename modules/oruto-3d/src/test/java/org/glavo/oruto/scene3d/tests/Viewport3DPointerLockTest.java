@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Infinite mouse orbit does not depend on changing absolute positions.
 @NotNullByDefault
 class Viewport3DPointerLockTest {
-    /// Release and focus loss both end relative navigation.
+    /// Release, focus loss and closing during a drag all end relative navigation.
     @Test void orbit() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(400, 300), true, true));
@@ -40,6 +40,9 @@ class Viewport3DPointerLockTest {
             assertTrue(session.isPointerLocked());
             window.setFocused(false);
             assertFalse(session.isPointerLocked());
+            window.setFocused(true);
+            session.onPointerEvent(down);
+            assertTrue(session.isPointerLocked());
         }
     }
 }

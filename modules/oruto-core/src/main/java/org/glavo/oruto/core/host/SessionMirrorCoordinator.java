@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Coordinates live web mirroring, surface replication observers, native and remote drop targets,
 /// remote controller attachment, embedding hooks, and external surface channels.
 @NotNullByDefault
-final class SessionMirrorCoordinator {
+final class SessionMirrorCoordinator implements WindowHostSession.External3DResources {
     /// Surface associated with this session.
     private final Surface surface;
     /// Controller selection policy shared with owned popups.
@@ -63,7 +63,7 @@ final class SessionMirrorCoordinator {
     /// Render-thread lookups by stable external identity.
     private final Map<ExternalSurfaceId, ExternalSurfaceChannel> externalChannels = new ConcurrentHashMap<>();
     /// Retired 3D producers awaiting device-resource release on the render thread.
-    private final ConcurrentLinkedQueue<External3DProducer> retired3d = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<External3DProducer> retired3D = new ConcurrentLinkedQueue<>();
 
     /// Creates a mirror, embedding, and external-surface coordinator for one session.
     SessionMirrorCoordinator(Surface surface, ControllerSelectionPolicy controllerPolicy,
@@ -203,7 +203,7 @@ final class SessionMirrorCoordinator {
         externalChannels.put(channel.popupId(), channel);
         return () -> {
             @Nullable var f3d = channel.frame3D();
-            if (f3d != null) retired3d.add(f3d.producer());
+            if (f3d != null) retired3D.add(f3d.producer());
             externalChannels.remove(channel.viewId(), channel);
             externalChannels.remove(channel.popupId(), channel);
         };
@@ -231,7 +231,7 @@ final class SessionMirrorCoordinator {
     }
 
     /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.
-    void releaseExternal3DResources(long deviceGeneration) {
+    @Override public void releaseExternal3DResources(long deviceGeneration) {
         drainRetiredExternal3D(deviceGeneration);
         for (var entry : externalChannels.entrySet()) {
             var ch = entry.getValue();
@@ -242,9 +242,9 @@ final class SessionMirrorCoordinator {
     }
 
     /// Drains any unmounted 3D producers and releases their resources for {@code deviceGeneration}.
-    void drainRetiredExternal3D(long deviceGeneration) {
+    @Override public void drainRetiredExternal3D(long deviceGeneration) {
         @Nullable External3DProducer producer;
-        while ((producer = retired3d.poll()) != null) {
+        while ((producer = retired3D.poll()) != null) {
             producer.releaseDeviceResources(deviceGeneration);
         }
     }

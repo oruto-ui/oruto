@@ -8,7 +8,6 @@ import org.glavo.oruto.app.GPUSwitchResult;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
@@ -37,8 +36,6 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private final @Nullable RemoteGPUCapability remote;
     /// Underlying universal presenter owning swapchains, rollback, and CPU fallback.
     private final AppPresenter delegate;
-    /// Session lookup shared by CPU and GPU rendering threads.
-    volatile @Nullable WindowHostSession session;
     /// Latest effective backend option exposed to Gallery UI and tests.
     private volatile BackendOption active;
     /// Latest effective swapchain color mode observed from {@link #delegate}.
@@ -99,8 +96,8 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         swapchainColorModeListener = listener;
     }
 
-    /// Propagates the attached session to {@link #delegate} before delegating calls.
-    private void syncSession() {
+    /// Attaches on the UI thread before presentation starts.
+    void attach(@Nullable WindowHostSession session) {
         delegate.attach(session);
     }
 
@@ -141,7 +138,6 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Dispatches remote, CPU, and targeted physical-adapter switches through {@link AppPresenter}.
     private BackendSwitchResult switchTarget(String target, @Nullable GPUAdapterInfo adapter) {
-        syncSession();
         if (remote != null) {
             boolean isGpuTarget = target.equals("webgpu") || target.equals("webgl2")
                     || target.equals("webgpu+webgl2");
@@ -176,7 +172,6 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     @Override
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion damage, long presentationId) {
-        syncSession();
         boolean ok = delegate.present(surface, scene, pose, damage, presentationId);
         notifyChanges();
         return ok;
@@ -190,7 +185,6 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases the entire device generation and software scratch memory.
     @Override
     public void hibernate() {
-        syncSession();
         delegate.hibernate();
         notifyChanges();
     }
@@ -198,7 +192,6 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Retires the swapchain and thread-local software presenters before the session destroys its HWND.
     @Override
     public void close() {
-        syncSession();
         delegate.close();
     }
 

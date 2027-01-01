@@ -2,13 +2,20 @@ package org.glavo.oruto.core.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.*;
+import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.spi.clipboard.*;
+import org.glavo.oruto.spi.external.External3DProducer;
+import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
+import org.glavo.oruto.spi.gpu.GPUCommandEncoder;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUTexture;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.ime.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -181,15 +188,61 @@ class WindowHostSessionUtilitiesTest {
         }
     }
 
+    /// The UI owns registration while the presenter can retire producers on its own thread and at shutdown.
+    @Test void external3DCleanupOutlivesWindow() {
+        var released = new ArrayList<Long>();
+        var producer = new External3DProducer() {
+            @Override public void render(GPUDevice device, GPUCommandEncoder encoder, GPUTexture color, GPUTexture depth) {}
+            @Override public void releaseDeviceResources(long deviceGeneration) { released.add(deviceGeneration); }
+        };
+        var session = new Window().open(new Host());
+        try (var channel = new ExternalSurfaceChannel(); session) {
+            channel.submit3D(1, 1, producer, null);
+            var remove = session.registerExternalSurface(channel);
+            var resources = session.external3DResources();
+            CompletableFuture.runAsync(() -> {
+                assertThrows(IllegalStateException.class, session::external3DResources);
+                assertThrows(IllegalStateException.class, () -> session.releaseExternal3DResources(1));
+                resources.releaseExternal3DResources(2);
+            }).join();
+            remove.run();
+            session.addCloseListener(() -> resources.drainRetiredExternal3D(3));
+        }
+        assertEquals(java.util.List.of(2L, 3L), released);
+        assertThrows(IllegalStateException.class, () -> session.drainRetiredExternal3D(4));
+        assertThrows(IllegalStateException.class, () -> session.setPointerLocked(true));
+    }
+
+    /// Clipboard shortcuts follow local interaction conventions even when the root uses the opposite platform.
+    @Test void copyUsesFocusedPlatformBehavior() {
+        for (boolean mac : new boolean[]{false, true}) {
+            var host = new Host();
+            var field = TextInput.of("copy");
+            var local = mac ? PlatformBehavior.MACOS : PlatformBehavior.WINDOWS;
+            var root = mac ? PlatformBehavior.WINDOWS : PlatformBehavior.MACOS;
+            try (var session = new Window().open(host)) {
+                session.mount(new EnvironmentProvider(Environment.empty().with(Environment.PLATFORM_BEHAVIOR, local), field),
+                        Environment.empty().with(Environment.PLATFORM_BEHAVIOR, root));
+                assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
+                field.select(0, 4);
+                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'C', 0, null,
+                        mac ? KeyEvent.CTRL : KeyEvent.META, 1, 0x06, "c", "C", false));
+                assertNull(host.written.get());
+                session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'C', 0, null,
+                        mac ? KeyEvent.META : KeyEvent.CTRL, 2, 0x06, "c", "C", false));
+                assertEquals("copy", host.written.get());
+            }
+        }
+    }
+
     /// Read-only fields keep Ctrl+A and Ctrl+C working while blocking cut and paste.
     @Test void readOnlyCopyAndSelectAll() {
         var host = new Host();
         var window = new Window();
         var field = TextInput.of("readonly").readOnly(true);
-        boolean mac = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
-        int primary = mac ? org.glavo.oruto.core.input.KeyEvent.META : org.glavo.oruto.core.input.KeyEvent.CTRL;
         try (var session = window.open(host)) {
             session.mount(field);
+            int primary = field.environment().get(Environment.PRIMARY_MODIFIER_MASK);
             assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
             field.select(0, 0);
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'A', 0, null, primary, 1, 0x04, "a", "A", false));

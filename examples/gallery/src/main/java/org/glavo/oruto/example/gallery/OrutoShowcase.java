@@ -266,7 +266,7 @@ public final class OrutoShowcase {
             windowManager.adopt("gallery", true, galleryDescriptor, window, session,
                     mirror == null ? primary : mirror, false, null);
             app.state.openSyncedInspector = () -> app.openSyncedInspector(host, windowManager, fonts, imageStore);
-            presenter.session = session;
+            presenter.attach(session);
             if (mirror != null) mirror.attach(session);
             owner.set(session);
             utility.attach(session, jobs, () -> app.state.openRoomAndTab(GalleryState.PAGE_PLATFORM,

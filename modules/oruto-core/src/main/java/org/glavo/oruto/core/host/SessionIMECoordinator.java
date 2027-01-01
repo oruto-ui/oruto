@@ -1,6 +1,5 @@
 package org.glavo.oruto.core.host;
 
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -11,6 +10,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextEditTransaction;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.control.TextInputClient;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -30,10 +30,6 @@ import org.jetbrains.annotations.Nullable;
 /// surrounding text delivery, and primary text-editing clipboard shortcuts.
 @NotNullByDefault
 final class SessionIMECoordinator {
-    /// Detects macOS command shortcuts independently of Linux/Windows Control.
-    private static final boolean MAC_OS = System.getProperty("os.name", "")
-            .toLowerCase(Locale.ROOT).contains("mac");
-
     /// Platform host owning the event loop for asynchronous clipboard completions.
     private final PlatformHost host;
     /// Single-writer UI runtime owning focus state.
@@ -52,7 +48,7 @@ final class SessionIMECoordinator {
     private final Function<PresentedVisualPose, @Nullable HitTestSnapshot> presentedHits;
 
     /// Optional browser input method adapter, detached with the last controller.
-    private @Nullable IMEInputCapability remoteIme;
+    private @Nullable IMEInputCapability remoteIME;
     /// Field owning the active composition session.
     private @Nullable TextInputClient editor;
     /// Mode options used to activate the current context.
@@ -77,6 +73,11 @@ final class SessionIMECoordinator {
         this.presentedHits = presentedHits;
     }
 
+    /// Whether this surface supplied an IME adapter independent of remote input.
+    boolean hasNativeIME() {
+        return ime != null;
+    }
+
     /// Registers focus tracking and deactivates any initial native IME state.
     void initialize() {
         if (ime != null) {
@@ -92,20 +93,20 @@ final class SessionIMECoordinator {
 
     /// Installs or removes a remote IME adapter without affecting native clipboard ownership.
     void setRemoteIME(@Nullable IMEInputCapability remote) {
-        if (remoteIme != null) disconnectEditor(remoteIme);
-        remoteIme = remote;
-        if (ime == null) ui.focusManager().setFocusListener(remoteIme == null ? null : this::syncEditor);
-        if (remoteIme == null && ime == null) editor = null;
-        if (remoteIme != null) {
-            if (editor != null && editor == focusedEditor()) connectEditor(remoteIme, editor, imeSession);
+        if (remoteIME != null) disconnectEditor(remoteIME);
+        remoteIME = remote;
+        if (ime == null) ui.focusManager().setFocusListener(remoteIME == null ? null : this::syncEditor);
+        if (remoteIME == null && ime == null) editor = null;
+        if (remoteIME != null) {
+            if (editor != null && editor == focusedEditor()) connectEditor(remoteIME, editor, imeSession);
             else syncEditor();
-            if (editor != null) remoteIme.updateAnchor(visualAnchor(editor, presentation.get()));
+            if (editor != null) remoteIME.updateAnchor(visualAnchor(editor, presentation.get()));
         }
     }
 
     /// Synchronizes IME state, surrounding text, and anchor geometry after a logical commit.
     void onCommit(PresentedVisualPose visual) {
-        if (ime == null && remoteIme == null) return;
+        if (ime == null && remoteIME == null) return;
         syncEditor();
         if (editor != null) {
             if (ime != null && imeOptions != null && imeOptions.mode() != IMEInputMode.PASSWORD
@@ -118,7 +119,7 @@ final class SessionIMECoordinator {
 
     /// Follows independent visual pose updates without scheduling a logical commit.
     void onVisualPoseChanged(PresentedVisualPose visual) {
-        if (ime == null && remoteIme == null) return;
+        if (ime == null && remoteIME == null) return;
         syncEditor();
         if (editor != null) updateAnchor(editor, visual);
     }
@@ -148,7 +149,7 @@ final class SessionIMECoordinator {
 
     /// Disconnects the old listener before cancellation can send synchronous messages.
     void syncEditor() {
-        if (ime == null && remoteIme == null) return;
+        if (ime == null && remoteIME == null) return;
         @Nullable TextInputClient next = isClosed.getAsBoolean() || suspended ? null : focusedEditor();
         @Nullable var options = next == null ? null : next.imeInputOptions();
         if (editor == next && (next == null || Objects.equals(options, imeOptions) && next.sessionId() == imeSession)) {
@@ -156,7 +157,7 @@ final class SessionIMECoordinator {
         }
         if (editor != null) {
             if (ime != null) disconnectEditor(ime);
-            if (remoteIme != null) disconnectEditor(remoteIme);
+            if (remoteIME != null) disconnectEditor(remoteIME);
         }
         editor = next;
         imeOptions = options;
@@ -165,7 +166,7 @@ final class SessionIMECoordinator {
         long connection = next.sessionId();
         imeSession = connection;
         if (ime != null) connectEditor(ime, next, connection);
-        if (remoteIme != null) connectEditor(remoteIme, next, connection);
+        if (remoteIME != null) connectEditor(remoteIME, next, connection);
     }
 
     /// Cancels only after detaching callbacks from the previous editor.
@@ -191,7 +192,7 @@ final class SessionIMECoordinator {
     private void updateAnchor(TextInputClient client, PresentedVisualPose visual) {
         var anchor = visualAnchor(client, visual);
         if (ime != null) ime.updateAnchor(anchor);
-        if (remoteIme != null) remoteIme.updateAnchor(anchor);
+        if (remoteIME != null) remoteIME.updateAnchor(anchor);
     }
 
     /// Editor geometry already includes layout and scroll translations in viewport units.
@@ -207,9 +208,8 @@ final class SessionIMECoordinator {
     /// Retains the source selection until the platform accepts the copy.
     boolean handleShortcut(KeyEvent event) {
         if (event.action() == KeyAction.UP) return false;
-        int primary = MAC_OS ? KeyEvent.META : KeyEvent.CTRL;
-        if (event.modifiersMask() != primary) return false;
         if (!(focusedTextInput() instanceof TextInput field) || field.hasPreedit()) return false;
+        if (event.modifiersMask() != field.environment().get(Environment.PRIMARY_MODIFIER_MASK)) return false;
         boolean cutOrPaste = event.physicalKey() == PhysicalKey.X || event.physicalKey() == PhysicalKey.V;
         if (cutOrPaste && !field.acceptsEdits()) return field.isReadOnly();
         int start = field.selectionStartUTF16(), end = field.selectionEndUTF16();
@@ -253,9 +253,9 @@ final class SessionIMECoordinator {
 
     /// Detaches focus listeners and cancels active native or remote IME adapters during teardown.
     void close(boolean surfaceClosed) {
-        if (ime == null && remoteIme == null) return;
+        if (ime == null && remoteIME == null) return;
         ui.focusManager().setFocusListener(null);
-        if (remoteIme != null) disconnectEditor(remoteIme);
+        if (remoteIME != null) disconnectEditor(remoteIME);
         if (ime != null && !surfaceClosed) disconnectEditor(ime);
         editor = null;
     }

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.web.*;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -85,7 +84,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
     /// Connects the native UI writer and popup lifecycle.
     void attach(WindowHostSession session) {
         owner = session;
-        secondaryViews.values().forEach(view -> view.session = session);
+        secondaryViews.values().forEach(view -> view.attach(session));
         session.setNativeViewMirror(endpoint.mirrorSurface());
         session.setSurfaceObserver(this);
     }
@@ -94,7 +93,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
     private void add(Surface nativeSurface, Surface browser) {
         var remote = Objects.requireNonNull(browser.queryCapability(RemoteGPUCapability.class));
         var secondary = new DemoPresenter(browser, fonts.resources(images), null, remote);
-        secondary.session = owner;
+        secondary.attach(owner);
         secondary.configureText(textSubpixel, textHinting);
         secondary.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, colorPolicy, toneMapping);
         secondaryViews.put(nativeSurface, secondary);

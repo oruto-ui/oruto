@@ -15,7 +15,6 @@ import org.glavo.oruto.core.input.GamepadAxisEvent;
 import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -753,6 +752,7 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
     private void releaseOrbitLock() {
         @Nullable var session = lockedSession;
         lockedSession = null;
-        if (session != null) session.setPointerLocked(false);
+        // The session releases the platform lock before disposing the widget tree.
+        if (session != null && !session.runtime().isClosed()) session.setPointerLocked(false);
     }
 }

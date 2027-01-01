@@ -14,12 +14,12 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.RedactionReason;
-import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.environment.SubpixelLayoutResolver;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.KeyAction;
@@ -147,18 +147,8 @@ final class SessionEnvironmentCoordinator {
     /// Current confirm button policy.
     private final Supplier<ConfirmButtonPolicy> confirmPolicy;
 
-    /// Releases this window's share of the Back listener.
-    private @Nullable Runnable unsubscribeBack;
-    /// Releases this window's share of the power listener.
-    private @Nullable Runnable unsubscribePower;
-    /// Releases this window's share of the appearance listener.
-    private @Nullable Runnable unsubscribeAppearance;
-    /// Releases this window's share of the interaction-hints listener.
-    private @Nullable Runnable unsubscribeInteractionHints;
-    /// Releases this window's share of the platform-behavior listener.
-    private @Nullable Runnable unsubscribePlatformBehavior;
-    /// Releases this window's share of the display-topology listener.
-    private @Nullable Runnable unsubscribeTopology;
+    /// Shared host registrations, including those acquired before a failed attachment.
+    private final EffectScope subscriptions = new EffectScope();
     /// Outstanding clipboard subscriptions owned by this session.
     private final List<Runnable> clipboardRemovals = new ArrayList<>();
 
@@ -181,9 +171,9 @@ final class SessionEnvironmentCoordinator {
     /// Effective display color space published to the environment.
     private DisplayColorSpace activeDisplayColorSpace = DisplayColorSpace.SRGB;
     /// Effective HDR headroom published to the environment.
-    private float activeHdrHeadroom = 1.0f;
+    private float activeHDRHeadroom = 1.0f;
     /// Effective SDR reference white luminance reported by the active display.
-    private float activeSdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    private float activeSDRWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
     /// Effective subpixel layout published to the environment.
     private SubpixelLayout activeSubpixelLayout = SubpixelLayout.NONE;
     /// Last subpixel layout delivered to the presenter, or null if untouched.
@@ -193,9 +183,9 @@ final class SessionEnvironmentCoordinator {
     /// Last display color space delivered to the presenter, or null if untouched.
     private @Nullable DisplayColorSpace configuredColorSpace;
     /// Last HDR headroom delivered to the presenter.
-    private float configuredHdrHeadroom = 1.0f;
+    private float configuredHDRHeadroom = 1.0f;
     /// Last SDR white luminance delivered to the presenter.
-    private float configuredSdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    private float configuredSDRWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
     /// Last color-management policy delivered to the presenter.
     private ColorManagementPolicy configuredColorPolicy = ColorManagementPolicy.MANAGED;
     /// Last tone-mapping mode delivered to the presenter.
@@ -249,79 +239,50 @@ final class SessionEnvironmentCoordinator {
 
     /// Registers all shared host capability subscriptions.
     void attachSubscriptions() {
-        unsubscribePower = power == null ? () -> {} : POWER_SUBS.observe(power, value -> input.accept(() -> {
-            if (value.equals(powerState)) return;
-            powerState = value;
-            environment = environment.with(Environment.SYSTEM_POWER, value);
-            if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
-            if (powerListener != null) powerListener.accept(value);
-        }));
-        unsubscribeAppearance = appearance == null ? () -> {} : APPEARANCE_SUBS.observe(appearance, value ->
-                input.accept(() -> {
-                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints(), currentPlatformBehavior()));
-                    if (appearanceListener != null) appearanceListener.accept(value);
-                }));
-        unsubscribeInteractionHints = interactionHints == null ? () -> {} : INTERACTION_HINTS_SUBS.observe(interactionHints, value ->
-                input.accept(() -> {
-                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(), value, currentPlatformBehavior()));
-                }));
-        unsubscribePlatformBehavior = platformBehavior == null ? () -> {} : PLATFORM_BEHAVIOR_SUBS.observe(platformBehavior, value ->
-                input.accept(() -> {
-                    ui.cancelPendingKeySequence();
-                    if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(), currentInteractionHints(), value));
-                }));
-        unsubscribeTopology = topology == null ? () -> {} : TOPOLOGY_SUBS.observe(topology,
-                () -> whenIdle.accept(this::onDisplayTopologyChanged));
+        if (power != null) {
+            subscriptions.onDispose(POWER_SUBS.observe(power, value -> input.accept(() -> {
+                if (value.equals(powerState)) return;
+                powerState = value;
+                environment = environment.with(Environment.SYSTEM_POWER, value);
+                if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
+                if (powerListener != null) powerListener.accept(value);
+            })));
+        }
+        if (appearance != null) {
+            subscriptions.onDispose(APPEARANCE_SUBS.observe(appearance, value -> input.accept(() -> {
+                if (ui.root() != null) {
+                    ui.updateEnvironment(effectiveEnvironment(value, currentInteractionHints(), currentPlatformBehavior()));
+                }
+                if (appearanceListener != null) appearanceListener.accept(value);
+            })));
+        }
+        if (interactionHints != null) {
+            subscriptions.onDispose(INTERACTION_HINTS_SUBS.observe(interactionHints, value -> input.accept(() -> {
+                if (ui.root() != null) {
+                    ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(),
+                            value, currentPlatformBehavior()));
+                }
+            })));
+        }
+        if (platformBehavior != null) {
+            subscriptions.onDispose(PLATFORM_BEHAVIOR_SUBS.observe(platformBehavior, value -> input.accept(() -> {
+                ui.cancelPendingKeySequence();
+                if (ui.root() != null) {
+                    ui.updateEnvironment(effectiveEnvironment(appearance == null ? null : systemAppearance(),
+                            currentInteractionHints(), value));
+                }
+            })));
+        }
+        if (topology != null) {
+            subscriptions.onDispose(TOPOLOGY_SUBS.observe(topology, () -> whenIdle.accept(this::onDisplayTopologyChanged)));
+        }
         @Nullable var back = surface == ownerWindow ? host.queryCapability(SystemBackCapability.class) : null;
-        unsubscribeBack = back == null ? () -> {} : BACK_SUBS.observe(back, this::systemBack);
+        if (back != null) subscriptions.onDispose(BACK_SUBS.observe(back, this::systemBack));
     }
 
-    /// Releases this session's Back handler registration if active.
-    void unsubscribeBack() {
-        if (unsubscribeBack != null) {
-            unsubscribeBack.run();
-            unsubscribeBack = null;
-        }
-    }
-
-    /// Releases this session's display topology registration if active.
-    void unsubscribeTopology() {
-        if (unsubscribeTopology != null) {
-            unsubscribeTopology.run();
-            unsubscribeTopology = null;
-        }
-    }
-
-    /// Releases this session's system appearance registration if active.
-    void unsubscribeAppearance() {
-        if (unsubscribeAppearance != null) {
-            unsubscribeAppearance.run();
-            unsubscribeAppearance = null;
-        }
-    }
-
-    /// Releases this session's interaction-hints registration if active.
-    void unsubscribeInteractionHints() {
-        if (unsubscribeInteractionHints != null) {
-            unsubscribeInteractionHints.run();
-            unsubscribeInteractionHints = null;
-        }
-    }
-
-    /// Releases this session's platform-behavior registration if active.
-    void unsubscribePlatformBehavior() {
-        if (unsubscribePlatformBehavior != null) {
-            unsubscribePlatformBehavior.run();
-            unsubscribePlatformBehavior = null;
-        }
-    }
-
-    /// Releases this session's system power registration if active.
-    void unsubscribePower() {
-        if (unsubscribePower != null) {
-            unsubscribePower.run();
-            unsubscribePower = null;
-        }
+    /// Releases all shared host registrations, even if one cleanup fails.
+    void detachSubscriptions() {
+        subscriptions.close();
     }
 
     /// Releases outstanding clipboard change registrations and clears the power listener.
@@ -523,7 +484,7 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.DISPLAY_MEDIUM, activeDisplayMedium)
                 .with(Environment.DISPLAY_COLOR_SPACE, activeDisplayColorSpace)
-                .with(Environment.HDR_HEADROOM, activeHdrHeadroom)
+                .with(Environment.HDR_HEADROOM, activeHDRHeadroom)
                 .with(Environment.SUBPIXEL_LAYOUT, activeSubpixelLayout)
                 .with(Environment.INPUT_MODALITY, modality.get())
                 .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get())
@@ -646,8 +607,8 @@ final class SessionEnvironmentCoordinator {
                 || Float.compare(environment.get(Environment.HDR_HEADROOM), nextHeadroom) != 0;
         activeDisplayMedium = nextMedium;
         activeDisplayColorSpace = nextColorSpace;
-        activeHdrHeadroom = nextHeadroom;
-        activeSdrWhiteNits = caps.sdrWhiteNits();
+        activeHDRHeadroom = nextHeadroom;
+        activeSDRWhiteNits = caps.sdrWhiteNits();
         activeSubpixelLayout = nextSubpixel;
         if (envChanged) {
             environment = environment.with(Environment.DISPLAY_MEDIUM, nextMedium)
@@ -679,13 +640,13 @@ final class SessionEnvironmentCoordinator {
     /// Forwards changed display color capabilities and color-management preferences to the presenter.
     private void syncPresenterColor(boolean allowBarrier) {
         DisplayColorSpace nextColorSpace = activeDisplayColorSpace;
-        float nextHeadroom = activeHdrHeadroom;
-        float nextWhite = activeSdrWhiteNits;
+        float nextHeadroom = activeHDRHeadroom;
+        float nextWhite = activeSDRWhiteNits;
         ColorManagementPolicy nextPolicy = environment.get(Environment.COLOR_MANAGEMENT_POLICY);
         ToneMappingMode nextTone = environment.get(Environment.TONE_MAPPING_MODE);
         if (configuredColorSpace == nextColorSpace
-                && Float.compare(configuredHdrHeadroom, nextHeadroom) == 0
-                && Float.compare(configuredSdrWhiteNits, nextWhite) == 0
+                && Float.compare(configuredHDRHeadroom, nextHeadroom) == 0
+                && Float.compare(configuredSDRWhiteNits, nextWhite) == 0
                 && configuredColorPolicy == nextPolicy
                 && configuredToneMapping == nextTone) {
             return;
@@ -697,8 +658,8 @@ final class SessionEnvironmentCoordinator {
                 && nextPolicy == ColorManagementPolicy.MANAGED
                 && nextTone == ToneMappingMode.BT2408) {
             configuredColorSpace = nextColorSpace;
-            configuredHdrHeadroom = nextHeadroom;
-            configuredSdrWhiteNits = nextWhite;
+            configuredHDRHeadroom = nextHeadroom;
+            configuredSDRWhiteNits = nextWhite;
             configuredColorPolicy = nextPolicy;
             configuredToneMapping = nextTone;
             return;
@@ -707,8 +668,8 @@ final class SessionEnvironmentCoordinator {
             pump.runBarrier(() -> presenter.configureColor(
                     nextColorSpace, nextHeadroom, nextWhite, nextPolicy, nextTone));
             configuredColorSpace = nextColorSpace;
-            configuredHdrHeadroom = nextHeadroom;
-            configuredSdrWhiteNits = nextWhite;
+            configuredHDRHeadroom = nextHeadroom;
+            configuredSDRWhiteNits = nextWhite;
             configuredColorPolicy = nextPolicy;
             configuredToneMapping = nextTone;
             if (ui.root() != null) ui.requestCommit(DirtyDomain.PAINT);

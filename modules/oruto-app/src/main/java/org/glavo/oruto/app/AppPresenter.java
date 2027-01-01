@@ -106,8 +106,12 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private volatile @Nullable GPUAdapterInfo activeAdapter;
     /// Explicit adapter descriptor requested by the most recent targeted switch.
     private @Nullable GPUAdapterInfo targetAdapter;
-    /// Attached window session used to resolve external pixel, shared, and 3D frames.
-    private volatile @Nullable WindowHostSession session;
+    /// Publishes the frame source and its render-thread cleanup handle as one attachment.
+    @NotNullByDefault
+    private record Attachment(WindowHostSession session, WindowHostSession.External3DResources resources) {}
+
+    /// Window providing external pixel, shared, and 3D frames to the current presenter.
+    private volatile @Nullable Attachment attachment;
     /// Optional automatic CPU fallback handler for native GPU surfaces.
     private volatile @Nullable FallbackSurfacePresenter fallback;
     /// Active GPU session encapsulating device, paged atlas, renderer, and swapchain.
@@ -175,7 +179,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         // Reserve non-GPU presentation before the first flip-model Present so CPU fallback stays valid.
         if (hal != null && this.remote == null) resetSurface();
         this.cpuResources = new SceneRenderResources(resources.images(), resources.glyphs(), resources.colors(),
-                id -> AppRenderResources.image(session, id));
+                id -> AppRenderResources.image(session(), id));
         this.gpuResources = resources;
         this.cpu = ThreadLocal.withInitial(() -> {
             if (cpuProvider == null) return null;
@@ -191,9 +195,15 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                 : null;
     }
 
-    /// Attaches the owning {@link WindowHostSession} so external pixel, shared, and 3D surfaces resolve cleanly.
+    /// Attaches an open session on its UI thread, or detaches it when passed null.
     public void attach(@Nullable WindowHostSession session) {
-        this.session = session;
+        attachment = session == null ? null : new Attachment(session, session.external3DResources());
+    }
+
+    /// Returns the current frame source, or null when detached.
+    private @Nullable WindowHostSession session() {
+        @Nullable var current = attachment;
+        return current == null ? null : current.session();
     }
 
     /// Reactive identifier of the active backend (`d3d11`, `vulkan`, `metal`, `opengl`, `gles`, `webgpu`, `webgl2`, `raster`, `cpu`).
@@ -318,7 +328,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             backendLabelSignal.set(label);
             activeAdapterSignal.set(adapter);
         } else {
-            @Nullable var attached = session;
+            @Nullable var attached = session();
             if (attached != null) {
                 attached.platformHost().eventLoop().post(() -> {
                     if (!attached.runtime().isClosed()) {
@@ -503,7 +513,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         if (Thread.currentThread() == ownerThread) {
             swapchainColorModeSignal.set(mode);
         } else {
-            @Nullable var attached = session;
+            @Nullable var attached = session();
             if (attached != null) {
                 attached.platformHost().eventLoop().post(() -> {
                     if (Thread.currentThread() == ownerThread && !attached.runtime().isClosed()) {
@@ -516,7 +526,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Schedules a single UI-thread wakeup when a swapchain demotion deadline expires.
     private void scheduleDemotion(long deadlineNanos) {
-        @Nullable var attached = session;
+        @Nullable var attached = session();
         if (attached == null) return;
         attached.platformHost().eventLoop().post(() -> {
             if (demotionHandle != null) {
@@ -536,7 +546,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Cancels any armed swapchain demotion deadline on the owning UI thread.
     private void cancelDemotion() {
-        @Nullable var attached = session;
+        @Nullable var attached = session();
         if (attached == null) return;
         Runnable task = () -> {
             if (demotionHandle != null) {
@@ -550,11 +560,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Retires hardware producers before resolving the next external frame.
     private @Nullable SceneExternalSurface externalTexture(ExternalSurfaceId id) {
-        @Nullable var attached = session;
+        @Nullable var attached = attachment;
         @Nullable var current = gpuSession;
         @Nullable GPUDevice adapter = current == null ? null : current.device();
-        if (attached != null && adapter != null) attached.drainRetiredExternal3D(adapter.deviceGeneration());
-        return AppRenderResources.externalSurface(attached, id,
+        if (attached != null && adapter != null) attached.resources().drainRetiredExternal3D(adapter.deviceGeneration());
+        return AppRenderResources.externalSurface(attached == null ? null : attached.session(), id,
                 adapter != null && adapter.capabilities().supports3DDepthPass());
     }
 
@@ -755,11 +765,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         @Nullable GPUSceneSession current = gpuSession;
         if (current == null) return;
         gpuSession = null;
-        @Nullable WindowHostSession attached = session;
+        @Nullable var attached = attachment;
         var adapter = current.device();
         if (attached != null && !adapter.isLost()) {
             try {
-                attached.releaseExternal3DResources(adapter.deviceGeneration());
+                attached.resources().releaseExternal3DResources(adapter.deviceGeneration());
             } catch (RuntimeException ignored) {
                 // Device loss or teardown race already invalidated cached 3D buffers.
             }

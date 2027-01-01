@@ -6,7 +6,6 @@ import org.glavo.oruto.app.SwapchainColorController;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DeadlineHandle;
@@ -87,6 +86,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final GPURenderResources resources;
     /// Owns the external surfaces mounted by this window.
     private @Nullable WindowHostSession session;
+    /// Cleanup handle retained through the session's close callback.
+    private WindowHostSession.@Nullable External3DResources external3DResources;
     /// Browser device, if negotiated.
     private @Nullable GPUDevice device;
     /// Scene encoder for this device generation.
@@ -252,6 +253,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Attaches the window before its first presentation.
     void attach(WindowHostSession session) {
+        external3DResources = session.external3DResources();
         this.session = session;
         session.addCloseListener(this::close);
     }
@@ -263,7 +265,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         if (device == null || renderer == null) return presentCPU(surface, scene, pose, damage);
         try {
             if (device.isLost()) throw new GPUDeviceLostException("Canvas device lost");
-            if (session != null) session.drainRetiredExternal3D(device.deviceGeneration());
+            if (external3DResources != null) external3DResources.drainRetiredExternal3D(device.deviceGeneration());
             var size = surface.metrics().physicalSize();
             if (chain == null) {
                 chain = device.createSwapchain(surface, size.width(), size.height(), FramePacingConfig.DEFAULT);
@@ -310,7 +312,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         cancelDemotion();
         colorController.reset();
         try (batches; swapchain; adapter) {
-            if (session != null && adapter != null) session.releaseExternal3DResources(adapter.deviceGeneration());
+            if (external3DResources != null && adapter != null) {
+                external3DResources.releaseExternal3DResources(adapter.deviceGeneration());
+            }
         }
     }
 
@@ -332,6 +336,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     @Override public void close() {
         cancelDemotion();
         closeGPU();
+        external3DResources = null;
         session = null;
         releaseSoftware();
     }

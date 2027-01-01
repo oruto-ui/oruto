@@ -42,6 +42,17 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Override void close();
     }
 
+    /// Render-thread cleanup for external 3D producers. Capture this handle on the UI writer
+    /// before presentation and retain it until the last device shuts down, even after window closure.
+    @NotNullByDefault
+    public sealed interface External3DResources permits SessionMirrorCoordinator {
+        /// Releases retired and active producers for a departing device generation.
+        void releaseExternal3DResources(long deviceGeneration);
+
+        /// Releases retired producers before rendering the next frame on this generation.
+        void drainRetiredExternal3D(long deviceGeneration);
+    }
+
     /// Optional observer for adapters replicating native geometry and child surfaces.
     @NotNullByDefault
     public interface SurfaceObserver {
@@ -212,12 +223,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                     this::input, imeCoordinator, () -> modalBlocked);
             syncConnectedControllers();
         } catch (RuntimeException | Error ex) {
-            envCoordinator.unsubscribeBack();
-            envCoordinator.unsubscribeTopology();
-            envCoordinator.unsubscribePlatformBehavior();
-            envCoordinator.unsubscribeInteractionHints();
-            envCoordinator.unsubscribeAppearance();
-            envCoordinator.unsubscribePower();
+            try {
+                envCoordinator.detachSubscriptions();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != ex) ex.addSuppressed(cleanup);
+            }
             imeCoordinator.detachFocusListener();
             if (pointerLock != null) pointerLock.setPointerLockListener(null);
             if (createdAccessibility != null) createdAccessibility.close();
@@ -277,11 +287,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Registers a listener invoked once after this session completes closing.
     public void addCloseListener(Runnable listener) { Objects.requireNonNull(listener); if (closed) listener.run(); else closeListeners.add(listener); }
     /// Removes a previously registered close listener.
-    public void removeCloseListener(Runnable listener) { closeListeners.remove(listener); }
+    public void removeCloseListener(Runnable listener) { requireOpen(); closeListeners.remove(listener); }
     /// Registers a listener notified when native window focus changes.
     public void addFocusListener(Consumer<Boolean> listener) { requireOpen(); focusListeners.add(Objects.requireNonNull(listener)); }
     /// Removes a previously registered focus listener.
-    public void removeFocusListener(Consumer<Boolean> listener) { focusListeners.remove(listener); }
+    public void removeFocusListener(Consumer<Boolean> listener) { requireOpen(); focusListeners.remove(listener); }
     /// Scheduling policy shared with this window's popup surfaces.
     public RenderExecutor renderExecutor() { return executor; }
     /// Writer of this window's logical commits.
@@ -612,13 +622,44 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var visual = pump.presentedVisualPose();
         long version = visual == PresentedVisualPose.EMPTY ? pump.presented() : visual.commitVersion();
         @Nullable HitTestSnapshot hits = ui.hitTestSnapshot(version);
-        var kind = PointerKind.valueOf(event.kind().name());
-        var action = PointerAction.valueOf(event.action().name());
-        var sample = new PointerEvent(event.pointerId(), kind,
-                StylusTool.valueOf(event.stylusTool().name()), action,
+        var kind = switch (event.kind()) {
+            case MOUSE -> PointerKind.MOUSE;
+            case TOUCH -> PointerKind.TOUCH;
+            case PEN -> PointerKind.PEN;
+        };
+        var action = switch (event.action()) {
+            case DOWN -> PointerAction.DOWN;
+            case MOVE -> PointerAction.MOVE;
+            case UP -> PointerAction.UP;
+            case CANCEL -> PointerAction.CANCEL;
+            case ENTER -> PointerAction.ENTER;
+            case LEAVE -> PointerAction.LEAVE;
+            case SCROLL -> PointerAction.SCROLL;
+            case MAGNIFY -> PointerAction.MAGNIFY;
+            case ROTATE -> PointerAction.ROTATE;
+        };
+        var tool = switch (event.stylusTool()) {
+            case NONE -> StylusTool.NONE;
+            case TIP -> StylusTool.TIP;
+            case ERASER -> StylusTool.ERASER;
+        };
+        var source = switch (event.scrollSource()) {
+            case UNKNOWN -> ScrollSource.UNKNOWN;
+            case WHEEL -> ScrollSource.WHEEL;
+            case TRACKPAD -> ScrollSource.TRACKPAD;
+            case CONTINUOUS -> ScrollSource.CONTINUOUS;
+        };
+        var phase = switch (event.scrollPhase()) {
+            case NONE -> ScrollPhase.NONE;
+            case MAY_BEGIN -> ScrollPhase.MAY_BEGIN;
+            case BEGAN -> ScrollPhase.BEGAN;
+            case CHANGED -> ScrollPhase.CHANGED;
+            case ENDED -> ScrollPhase.ENDED;
+            case CANCELLED -> ScrollPhase.CANCELLED;
+        };
+        var sample = new PointerEvent(event.pointerId(), kind, tool, action,
                 event.logicalX(), event.logicalY(), event.pressure(),
-                event.scrollDeltaX(), event.scrollDeltaY(), ScrollSource.valueOf(event.scrollSource().name()),
-                ScrollPhase.valueOf(event.scrollPhase().name()), event.preciseScroll(), event.momentumScroll(),
+                event.scrollDeltaX(), event.scrollDeltaY(), source, phase, event.preciseScroll(), event.momentumScroll(),
                 event.button(), event.buttonsMask(),
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
                 0, hits == null ? 0 : hits.scrollEpoch(), event.gestureScale(), event.gestureRotationRadians(),
@@ -690,12 +731,17 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         }
         var physical = SessionIMECoordinator.physicalKey(event);
         @Nullable var logical = event.logicalCharacter() != null && !event.logicalCharacter().isEmpty()
-                ? org.glavo.oruto.core.input.LogicalKey.of(event.logicalCharacter())
-                : (physical != PhysicalKey.UNKNOWN ? org.glavo.oruto.core.input.LogicalKey.named(physical) : null);
+                ? LogicalKey.of(event.logicalCharacter())
+                : (physical != PhysicalKey.UNKNOWN ? LogicalKey.named(physical) : null);
         @Nullable var shifted = event.shiftedLogicalCharacter() != null && !event.shiftedLogicalCharacter().isEmpty()
-                ? org.glavo.oruto.core.input.LogicalKey.of(event.shiftedLogicalCharacter())
+                ? LogicalKey.of(event.shiftedLogicalCharacter())
                 : null;
-        var key = new KeyEvent(KeyAction.valueOf(event.action().name()),
+        var action = switch (event.action()) {
+            case DOWN -> KeyAction.DOWN;
+            case UP -> KeyAction.UP;
+            case REPEAT -> KeyAction.REPEAT;
+        };
+        var key = new KeyEvent(action,
                 physical, logical, shifted, event.altGraph(),
                 event.text(), event.modifiersMask(), event.timestampNanos());
         input(() -> {
@@ -833,12 +879,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         try (surface; Cleanup release = pump::releasePins; ui;
              Cleanup detach = mirrorCoordinator::detachObserver; pump;
              Cleanup children = this::closeChildren; accessibility;
-             Cleanup back = envCoordinator::unsubscribeBack;
-             Cleanup topologySub = envCoordinator::unsubscribeTopology;
-             Cleanup behaviorSub = envCoordinator::unsubscribePlatformBehavior;
-             Cleanup hintsSub = envCoordinator::unsubscribeInteractionHints;
-             Cleanup preferences = envCoordinator::unsubscribeAppearance;
-             Cleanup energy = envCoordinator::unsubscribePower;
+             Cleanup subscriptions = envCoordinator::detachSubscriptions;
              Cleanup changes = envCoordinator::detachClipboard;
              Cleanup controllers = this::detachControllers) {
             boolean surfaceClosed = surface.lifecycleState() == SurfaceLifecycleState.CLOSED;
@@ -1009,27 +1050,44 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Optional native slot factory for this window.
     public @Nullable NativeViewHostCapability nativeViews() { return surface.queryCapability(NativeViewHostCapability.class); }
     /// Runs after layout publication. The returned action removes this hook.
-    public Runnable observeEmbedding(Runnable hook) { return mirrorCoordinator.observeEmbedding(hook); }
+    public Runnable observeEmbedding(Runnable hook) {
+        requireOpen();
+        return mirrorCoordinator.observeEmbedding(hook);
+    }
     /// Registers both external planes for the mount lifetime.
-    public Runnable registerExternalSurface(ExternalSurfaceChannel channel) { return mirrorCoordinator.registerExternalSurface(channel); }
+    public Runnable registerExternalSurface(ExternalSurfaceChannel channel) {
+        requireOpen();
+        return mirrorCoordinator.registerExternalSurface(channel);
+    }
     /// Resolves an immutable view or popup snapshot on a rendering thread.
     public @Nullable ExternalPixelFrame resolveExternalPixelFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternalPixelFrame(id); }
     /// Transfers the GPU lease for an accelerated main view.
     public @Nullable ExternalSharedFrame resolveExternalSharedFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternalSharedFrame(id); }
     /// Resolves an offscreen hardware Z-buffered 3D frame descriptor for an accelerated main view.
     public @Nullable External3DFrame resolveExternal3DFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternal3DFrame(id); }
-    /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.
-    public void releaseExternal3DResources(long deviceGeneration) { mirrorCoordinator.releaseExternal3DResources(deviceGeneration); }
-    /// Drains any unmounted 3D producers and releases their resources for {@code deviceGeneration}.
-    public void drainRetiredExternal3D(long deviceGeneration) { mirrorCoordinator.drainRetiredExternal3D(deviceGeneration); }
+    /// Returns a cleanup handle for presenters that run outside the UI thread or outlive the window.
+    public External3DResources external3DResources() {
+        requireOpen();
+        return mirrorCoordinator;
+    }
+    /// Releases cached GPU 3D resources on the UI thread for an inline presenter.
+    public void releaseExternal3DResources(long deviceGeneration) {
+        requireOpen();
+        mirrorCoordinator.releaseExternal3DResources(deviceGeneration);
+    }
+    /// Drains retired producers on the UI thread for an inline presenter.
+    public void drainRetiredExternal3D(long deviceGeneration) {
+        requireOpen();
+        mirrorCoordinator.drainRetiredExternal3D(deviceGeneration);
+    }
     /// Sets the geometry destination before mounting child views.
-    public void setNativeViewMirror(Surface mirror) { mirrorCoordinator.setNativeViewMirror(mirror); }
+    public void setNativeViewMirror(Surface mirror) { requireOpen(); mirrorCoordinator.setNativeViewMirror(mirror); }
     /// Geometry-only mirror slot provider.
     public @Nullable NativeViewHostCapability nativeViewMirror() { return mirrorCoordinator.nativeViewMirror(); }
     /// Physical pixel scale of the current host surface.
     public float surfaceScaleFactor() { return surface.metrics().scaleFactor(); }
     /// Whether the attached host surface advertises a native IME capability.
-    public boolean hasNativeIME() { return surface.queryCapability(IMEInputCapability.class) != null; }
+    public boolean hasNativeIME() { return imeCoordinator.hasNativeIME(); }
     /// Updates language, inline direction and control font fallback without replacing the mounted root.
     public void setLocale(Locale locale, TextDirection direction, FontFallbackChain fonts) {
         setLocale(locale, direction, envCoordinator.rawEnvironment().get(Environment.WRITING_MODE), fonts);
@@ -1050,7 +1108,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Requests relative mouse input while focused or releases it.
     public boolean setPointerLocked(boolean locked) {
-        return !closed && pointerLock != null && (!locked || windowFocused) && pointerLock.setPointerLocked(locked);
+        requireOpen();
+        return pointerLock != null && (!locked || windowFocused) && pointerLock.setPointerLocked(locked);
     }
 
     /// Reapplies the hovered cursor when the native cursor becomes visible.

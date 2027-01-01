@@ -62,11 +62,11 @@ public record DisplayCapabilities(
 
     /// Returns a copy with updated color gamut, HDR headroom, and SDR reference white luminance.
     public DisplayCapabilities withColorCapabilities(DisplayColorSpace nextColorSpace,
-                                                     float nextHdrHeadroom,
-                                                     float nextSdrWhiteNits) {
-        return nextColorSpace == colorSpace && nextHdrHeadroom == hdrHeadroom && nextSdrWhiteNits == sdrWhiteNits
+                                                     float nextHDRHeadroom,
+                                                     float nextSDRWhiteNits) {
+        return nextColorSpace == colorSpace && nextHDRHeadroom == hdrHeadroom && nextSDRWhiteNits == sdrWhiteNits
                 ? this
-                : new DisplayCapabilities(refreshRateHz, subpixelOrder, nextColorSpace, nextHdrHeadroom, medium,
-                        nextSdrWhiteNits);
+                : new DisplayCapabilities(refreshRateHz, subpixelOrder, nextColorSpace, nextHDRHeadroom, medium,
+                        nextSDRWhiteNits);
     }
 }
