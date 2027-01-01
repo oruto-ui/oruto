@@ -1,7 +1,6 @@
 package org.glavo.oruto.platform.sdl3.internal;
 
 import java.lang.foreign.Arena;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.glavo.oruto.spi.ime.IMEInputCapability;
 import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.geometry.*;
@@ -37,8 +36,6 @@ abstract class SDL3Surface implements Surface, CursorCapability, HibernationCapa
     private SurfaceLifecycleState state = SurfaceLifecycleState.ACTIVE;
     /// Resource generation.
     private long generation = 1;
-    /// Coalesces paint requests made from any thread.
-    private final AtomicBoolean redraw = new AtomicBoolean();
     /// Preferred cursor.
     private CursorShape cursor = CursorShape.DEFAULT;
 
@@ -190,17 +187,30 @@ abstract class SDL3Surface implements Surface, CursorCapability, HibernationCapa
     /// Updates event delivery.
     @Override public void setEventListener(@Nullable SurfaceEventListener listener) { this.listener = listener; }
 
+    /// Shared wakeup and frame-pacing controller supporting ON_DEMAND, CAPPED, and CONTINUOUS_VSYNC.
+    private final PacedWakeupController pacingController = new PacedWakeupController();
+
     /// Changes renderer synchronization.
-    @Override public void setFramePacing(FramePacingConfig config) { checkOpen(); presenter.pacing(config); }
+    @Override public void setFramePacing(FramePacingConfig config) {
+        checkOpen();
+        pacingController.setFramePacing(config);
+        presenter.pacing(config);
+    }
 
     /// Interrupts the host wait.
     @Override public void requestWakeup() {
-        if (redraw.compareAndSet(false, true)) host.loop.wakeUp();
+        if (pacingController.requestWakeup()) host.loop.wakeUp();
     }
 
-    /// Delivers at most one requested paint per event-loop iteration.
+    /// Returns the active frame pacing interval in nanoseconds.
+    @Override public long compositionIntervalNanos() {
+        return pacingController.compositionIntervalNanos(16_666_667L);
+    }
+
+    /// Delivers at most one paced paint per event-loop iteration.
     void paint() {
-        if (redraw.getAndSet(false) && state == SurfaceLifecycleState.ACTIVE && listener != null) {
+        if (pacingController.consumeIfReady(System.nanoTime(), state == SurfaceLifecycleState.ACTIVE, 16_666_667L)
+                && listener != null) {
             listener.onPaintRequested();
         }
     }

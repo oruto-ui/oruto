@@ -311,9 +311,17 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         device = null;
         cancelDemotion();
         colorController.reset();
-        try (batches; swapchain; adapter) {
+        try (swapchain; adapter) {
+            if (batches != null) {
+                batches.hibernate();
+                batches.close();
+            }
             if (external3DResources != null && adapter != null) {
                 external3DResources.releaseExternal3DResources(adapter.deviceGeneration());
+            }
+        } finally {
+            if (batches != null) {
+                batches.collectCompleted();
             }
         }
     }
