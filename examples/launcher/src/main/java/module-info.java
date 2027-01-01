@@ -11,7 +11,6 @@ module org.glavo.oruto.example.launcher {
     requires org.glavo.oruto.theme.spectrum2;
     requires org.glavo.oruto.theme.material3;
     requires org.glavo.oruto.theme.fluent2;
-    requires org.glavo.oruto.render.cpu;
 
     exports org.glavo.oruto.example.launcher;
 }

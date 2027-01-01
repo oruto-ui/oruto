@@ -46,3 +46,5 @@ bin/
 /.mcbench/
 /results/
 /AGENTS.local.md
+/.lwjgl/
+/local.properties

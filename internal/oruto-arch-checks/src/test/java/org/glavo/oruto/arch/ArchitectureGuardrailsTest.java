@@ -72,7 +72,7 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.terminal", "org.glavo.oruto.theme.spectrum2", "org.glavo.oruto.theme.material3",
                 "org.glavo.oruto.theme.fluent2",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.gpu.web", "org.glavo.oruto.example.gallery",
-                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.android",
+                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.launcher", "org.glavo.oruto.example.android",
                 "org.glavo.oruto.example.tui", "org.glavo.oruto.example.benchmark"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
@@ -114,6 +114,7 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.widgets.collection",
                 "org.glavo.oruto.widgets.docking",
                 "org.glavo.oruto.widgets.document",
+                "org.glavo.oruto.widgets.filechooser",
                 "org.glavo.oruto.widgets.osk",
                 "org.glavo.oruto.widgets.svg"
         );

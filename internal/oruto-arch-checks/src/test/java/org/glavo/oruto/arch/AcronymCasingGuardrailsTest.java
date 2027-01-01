@@ -50,7 +50,8 @@ final class AcronymCasingGuardrailsTest {
     /// Generated i18n bundles whose public method names mirror kebab-case localization keys verbatim.
     private static final @Unmodifiable Set<String> GENERATED_I18N_BUNDLES = Set.of(
             "org/glavo/oruto/example/chat/ChatMessages",
-            "org/glavo/oruto/example/gallery/StudioMessages"
+            "org/glavo/oruto/example/gallery/StudioMessages",
+            "org/glavo/oruto/example/launcher/LauncherMessages"
     );
 
     /// Verifies that no compiled class simple name or public method name uses forbidden acronym casing.

@@ -12,7 +12,6 @@ dependencies {
     implementation(project(":oruto-theme-spectrum2"))
     implementation(project(":oruto-theme-material3"))
     implementation(project(":oruto-theme-fluent2"))
-    implementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-test"))
 }
 

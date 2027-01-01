@@ -29,7 +29,10 @@ class ShadowJarAotMetadataTest {
                 "oruto-gpu-metal",
                 "oruto-gpu-gl",
                 "oruto-output-spout",
-                "oruto-webview-system"
+                "oruto-webview-system",
+                "oruto-media-mpv",
+                "oruto-media-system",
+                "oruto-terminal-pty"
         );
         try (var zip = new ZipFile(jar.toFile())) {
             for (String module : expectedModules) {

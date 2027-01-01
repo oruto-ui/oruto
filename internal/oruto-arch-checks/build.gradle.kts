@@ -45,7 +45,7 @@ val coreModules = listOf(
     "3d", "canvas", "particles", "devtools", "audio", "media", "media-ffmpeg", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
     "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web"
 )
-val exampleModules = listOf("common", "gallery", "chat", "android-demo", "tui-demo", "benchmark")
+val exampleModules = listOf("common", "gallery", "chat", "launcher", "android-demo", "tui-demo", "benchmark")
 
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
@@ -126,16 +126,12 @@ classPaths.backendCount.set(ffmBackendModules.size)
 classPaths.browser.from(browserClasses)
 classPaths.rootDir.set(rootProject.projectDir.absolutePath)
 
-val ffmSourceGlobs = (ffmAbiModules + ffmBackendModules).map { "modules/oruto-$it/src/main/java/**/*.java" }
-
 tasks.test {
     inputs.files(rootProject.fileTree(".") {
         exclude("**/build/**", ".gradle/**", ".git/**")
         include(
-            *(ffmSourceGlobs + listOf(
-                "modules/oruto-*/src/main/resources/**",
-                "examples/*/src/main/resources/**"
-            )).toTypedArray()
+            "modules/oruto-*/src/main/resources/**",
+            "examples/*/src/main/resources/**"
         )
     })
     jvmArgumentProviders.add(classPaths)
