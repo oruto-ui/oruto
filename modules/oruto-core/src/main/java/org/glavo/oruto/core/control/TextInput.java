@@ -2,7 +2,6 @@ package org.glavo.oruto.core.control;
 
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.focus.FocusOrigin;
-import org.glavo.oruto.core.undo.UndoCommand;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
 import org.glavo.oruto.spi.ime.IMEInputMode;
@@ -12,38 +11,21 @@ import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.ClickSequenceTracker;
-import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.input.KeyPattern;
-import org.glavo.oruto.core.input.ModifierMatch;
-import org.glavo.oruto.core.input.ModifierSpec;
-import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.environment.RedactionReason;
-import org.glavo.oruto.core.environment.RedactionReasons;
-import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.ime.IMEAnchor;
 import org.glavo.oruto.spi.ime.IMEEvent;
 import org.glavo.oruto.spi.ime.IMEEventKind;
@@ -53,7 +35,6 @@ import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextPosition;
 import org.glavo.oruto.text.unicode.GraphemeBreaker;
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -69,92 +50,96 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Shared immutable Emacs-style keybinding preset for {@link TextInput}.
     public static final InputMap<TextInput> EMACS_INPUT_MAP = TextInputKeymaps.buildEmacs();
 
+    /// Invokes the registered submit action.
     void runSubmit() {
         submit.run();
     }
 
+    /// Returns the committed length in UTF-16 code units.
     int documentLength() {
         return document.length();
     }
 
+    /// Returns the fixed endpoint of the current selection.
     int selectionAnchor() {
         return selectionAnchor;
     }
 
+    /// Returns the text offset along the inline axis.
     float inlineScroll() {
         return inlineScroll;
     }
 
+    /// Returns the pointer extending the selection, or -1 when idle.
     int dragPointer() {
         return dragPointer;
     }
 
+    /// Sets the pointer extending the selection, or -1 to end the drag.
     void setDragPointer(int pointerId) {
         dragPointer = pointerId;
     }
 
+    /// Returns the current click count for caret, word, or line selection.
     int clickCount() {
         return clickCount;
     }
 
+    /// Records a press and cycles its selection mode after every third click.
     int recordClick(PointerEvent event) {
         clickCount = (clicks.record(mountId(), event) - 1) % 3 + 1;
         return clickCount;
     }
 
+    /// Stores the current shaped text for hit testing and IME placement.
     void setLayout(@Nullable TextLayoutResult result) {
         layout = result;
     }
 
+    /// Stores the shaped placeholder for painting.
     void setHint(@Nullable TextLayoutResult result) {
         hint = result;
     }
 
+    /// Returns the current placeholder layout, if available.
     @Nullable TextLayoutResult hintLayout() {
         return hint;
     }
 
+    /// Returns the committed UTF-16 offset where the preedit begins.
     int preeditAnchor() {
         return anchor;
     }
 
+    /// Returns the preedit length in UTF-16 code units.
     int preeditLength() {
         return preedit.length();
     }
 
+    /// Returns the start of the active IME clause relative to the preedit.
     int clauseStart() {
         return clauseStart;
     }
 
+    /// Returns the exclusive end of the active IME clause relative to the preedit.
     int clauseEnd() {
         return clauseEnd;
     }
 
+    /// Records the last painted caret bounds for blink invalidation.
     void setLastCaretRect(Rect rect) {
         lastCaretRect = rect;
     }
 
+    /// Discards the preedit while keeping the committed text and selection.
     void cancelPreedit() {
         commit(document, start, end, anchor, "");
     }
 
+    /// Replaces the composition range with the current preedit.
     void commitPreedit() {
         replace(anchor, overlayEnd, preedit);
     }
-
-    void moveCharLeft() { TextInputEditing.moveCharLeft(this); }
-    void selectCharLeft() { TextInputEditing.selectCharLeft(this); }
-    void moveCharRight() { TextInputEditing.moveCharRight(this); }
-    void selectCharRight() { TextInputEditing.selectCharRight(this); }
-    void moveWordLeft() { TextInputEditing.moveWordLeft(this); }
-    void selectWordLeft() { TextInputEditing.selectWordLeft(this); }
-    void moveWordRight() { TextInputEditing.moveWordRight(this); }
-    void selectWordRight() { TextInputEditing.selectWordRight(this); }
-    void deleteCharLeft() { TextInputEditing.deleteCharLeft(this); }
-    void deleteCharRight() { TextInputEditing.deleteCharRight(this); }
-    void deleteWordLeft() { TextInputEditing.deleteWordLeft(this); }
-    void deleteWordRight() { TextInputEditing.deleteWordRight(this); }
-    void killToEnd() { TextInputEditing.killToEnd(this); }
 
     /// Bypasses layered input-map dispatch during active IME preedit or vertical writing mode.
     @Override
@@ -290,6 +275,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (editable()) replace(0, document.length(), next);
     }
 
+    /// Returns whether the editor and its ancestors permit edits.
     boolean editable() {
         if (readOnly) return false;
         for (@Nullable Widget node = this; node != null; node = node.parent()) {
@@ -498,9 +484,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (last > document.length() || !GraphemeBreaker.isBoundary(document, first)
                 || !GraphemeBreaker.isBoundary(document, last)) return;
         String rawText = event.text();
-        String cleanText = singleLine(rawText);
-        int selStart = commit ? mapCollapsedOffset(rawText, event.selectionStartUTF16(), cleanText.length()) : 0;
-        int selEnd = commit ? mapCollapsedOffset(rawText, event.selectionEndUTF16(), cleanText.length()) : 0;
+        String cleanText = TextInputEditing.singleLine(rawText);
+        int selStart = commit ? TextInputEditing.mapCollapsedOffset(rawText, event.selectionStartUTF16(), cleanText.length()) : 0;
+        int selEnd = commit ? TextInputEditing.mapCollapsedOffset(rawText, event.selectionEndUTF16(), cleanText.length()) : 0;
         var tx = new TextEditTransaction(sessionId(), revision, session.nextSequence(), first,
                 commit ? last : first, commit ? cleanText : "", commit || cancel ? "" : cleanText,
                 commit ? first + selStart : first,
@@ -508,12 +494,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (applyTextEdit(tx) == EditApplyResult.APPLIED && hasPreedit()) {
             overlayEnd = last;
             int maxPre = preedit.length();
-            cursor = Math.clamp(mapCollapsedOffset(rawText, event.selectionEndUTF16(), maxPre), 0, maxPre);
+            cursor = Math.clamp(TextInputEditing.mapCollapsedOffset(rawText, event.selectionEndUTF16(), maxPre), 0, maxPre);
             clauseStart = clauseEnd = cursor;
             for (var clause : event.clauses()) {
                 if (clause.targetClause()) {
-                    int cs = Math.clamp(mapCollapsedOffset(rawText, clause.startUTF16(), maxPre), 0, maxPre);
-                    int ce = Math.clamp(mapCollapsedOffset(rawText, clause.endUTF16(), maxPre), cs, maxPre);
+                    int cs = Math.clamp(TextInputEditing.mapCollapsedOffset(rawText, clause.startUTF16(), maxPre), 0, maxPre);
+                    int ce = Math.clamp(TextInputEditing.mapCollapsedOffset(rawText, clause.endUTF16(), maxPre), cs, maxPre);
                     clauseStart = cs;
                     clauseEnd = ce;
                     break;
@@ -537,7 +523,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         var caret = caretRect(layout, x, y, Math.max(1f, 1 / environment().get(Environment.RENDER_SCALE)));
         Rect target = Rect.EMPTY;
         if (hasPreedit() && !password && clauseStart < clauseEnd) {
-            for (var rect : clampedSelectionRects(layout, anchor + clauseStart, anchor + clauseEnd)) {
+            for (var rect : TextInputEditing.clampedSelectionRects(layout, anchor + clauseStart, anchor + clauseEnd)) {
                 target = target.union(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()));
             }
         }
@@ -552,7 +538,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Shared projection for native candidate placement and local drawing.
     Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
-        if (password) caret = clusters(composedText(), caret);
+        if (password) caret = TextInputEditing.clusters(composedText(), caret);
         int maxOffset = result.lines().isEmpty() ? 0 : result.lines().getLast().endUTF16();
         var metrics = result.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset), CaretAffinity.DOWNSTREAM));
         return new Rect(x + metrics.start().x(), y + metrics.start().y(),
@@ -646,31 +632,6 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
     }
 
-    /// Removes ISO control characters other than CR/LF line breaks normalized separately by singleLine.
-    static String stripControls(String value) {
-        return TextInputEditing.stripControls(value);
-    }
-
-    /// Collapses line breaks so single-line inputs never expand vertically on multi-line paste.
-    private static String singleLine(String value) {
-        return TextInputEditing.singleLine(value);
-    }
-
-    /// Maps a UTF-16 offset in raw text into the normalized single-line text after CRLF collapses.
-    private static int mapCollapsedOffset(String raw, int offset, int maxLength) {
-        return TextInputEditing.mapCollapsedOffset(raw, offset, maxLength);
-    }
-
-    /// Returns selection rectangles safely clamped to the active layout's UTF-16 span.
-    private static List<Rect> clampedSelectionRects(TextLayoutResult layout, int lo, int hi) {
-        return TextInputEditing.clampedSelectionRects(layout, lo, hi);
-    }
-
-    /// Selects the contiguous same-class token at the caret without crossing whitespace boundaries.
-    void selectWordAt(int caret) {
-        TextInputEditing.selectWordAt(this, caret);
-    }
-
     /// Keeps the active caret within the visible inline viewport.
     void ensureCaretVisible(float boxExtent) {
         @Nullable TextLayoutResult current = layout;
@@ -682,7 +643,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         boolean vertical = current.writingMode().isVertical();
         float textExtent = vertical ? current.extent().height() : current.extent().width();
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
-        if (password) caret = clusters(composedText(), caret);
+        if (password) caret = TextInputEditing.clusters(composedText(), caret);
         int maxOffset = current.lines().isEmpty() ? 0 : current.lines().getLast().endUTF16();
         var point = current.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset),
                 CaretAffinity.DOWNSTREAM)).start();
@@ -776,8 +737,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 || !GraphemeBreaker.isBoundary(document, last)) {
             throw new IllegalArgumentException("Invalid grapheme replacement");
         }
-        String committed = singleLine(tx.commitText());
-        String overlay = singleLine(tx.preeditText());
+        String committed = TextInputEditing.singleLine(tx.commitText());
+        String overlay = TextInputEditing.singleLine(tx.preeditText());
         int rawLen = first + committed.length() + (document.length() - last);
         if ((long) tx.newSelectionEnd() > (long) rawLen + overlay.length()) {
             throw new IllegalArgumentException("Invalid post-edit selection");
@@ -790,7 +751,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             if (filtered == null) {
                 return;
             }
-            String nextText = singleLine(filtered.newText());
+            String nextText = TextInputEditing.singleLine(filtered.newText());
             int nStart = Math.clamp(filtered.newSelectionStart(), 0, nextText.length());
             int nEnd = Math.clamp(filtered.newSelectionEnd(), nStart, nextText.length());
             int ins = Math.clamp(filtered.replaceStartUTF16() + filtered.insertedText().length(), 0, nextText.length());
@@ -886,7 +847,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Replaces a logical selection with committed text and collapses the caret.
     void replace(int first, int last, String value) {
         if (readOnly) return;
-        String clean = singleLine(value);
+        String clean = TextInputEditing.singleLine(value);
         int next = first + clean.length();
         if (editFilter != null) {
             var proposed = new TextEditChange(document, first, last, clean, next, next);
@@ -894,7 +855,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             if (filtered == null) {
                 return;
             }
-            String nextText = singleLine(filtered.newText());
+            String nextText = TextInputEditing.singleLine(filtered.newText());
             int nStart = Math.clamp(filtered.newSelectionStart(), 0, nextText.length());
             int nEnd = Math.clamp(filtered.newSelectionEnd(), nStart, nextText.length());
             int ins = Math.clamp(filtered.replaceStartUTF16() + filtered.insertedText().length(), 0, nextText.length());
@@ -912,12 +873,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Projection of the transient text or its password mask.
     public String displayText() {
         String value = composedText();
-        return password ? "\u2022".repeat(clusters(value, value.length())) : value;
-    }
-
-    /// Counts whole graphemes in the given prefix.
-    private static int clusters(String value, int limit) {
-        return TextInputEditing.clusters(value, limit);
+        return password ? "\u2022".repeat(TextInputEditing.clusters(value, value.length())) : value;
     }
 
     /// Maps an offset in the displayed mask to its source.

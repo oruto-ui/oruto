@@ -10,7 +10,6 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.semantics.SemanticAction;
-import org.glavo.oruto.text.unicode.GraphemeBreaker;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,7 +65,7 @@ final class TextInputBehavior implements ControlBehavior<TextInput> {
             if (clickCount == 3) {
                 c.select(0, c.documentLength());
             } else if (clickCount == 2 && !c.isPassword()) {
-                c.selectWordAt(caret);
+                TextInputEditing.selectWordAt(c, caret);
             } else if ((event.modifiersMask() & KeyEvent.SHIFT) != 0) {
                 c.selectDirectional(c.selectionAnchor(), caret);
             } else {
@@ -142,15 +141,15 @@ final class TextInputBehavior implements ControlBehavior<TextInput> {
                     c.selectDirectional(shift ? c.selectionAnchor() : target, target);
                 }
                 case LEFT -> {
-                    if (shift) c.selectWordLeft();
-                    else c.moveWordLeft();
+                    if (shift) TextInputEditing.selectWordLeft(c);
+                    else TextInputEditing.moveWordLeft(c);
                 }
                 case RIGHT -> {
-                    if (shift) c.selectWordRight();
-                    else c.moveWordRight();
+                    if (shift) TextInputEditing.selectWordRight(c);
+                    else TextInputEditing.moveWordRight(c);
                 }
-                case BACKSPACE -> c.deleteWordLeft();
-                case DELETE -> c.deleteWordRight();
+                case BACKSPACE -> TextInputEditing.deleteWordLeft(c);
+                case DELETE -> TextInputEditing.deleteWordRight(c);
                 default -> { return; }
             }
             cx.preventDefault();
@@ -175,21 +174,21 @@ final class TextInputBehavior implements ControlBehavior<TextInput> {
                 else c.select(doc.length(), doc.length());
             }
             case LEFT -> {
-                if (shift) c.selectCharLeft();
-                else c.moveCharLeft();
+                if (shift) TextInputEditing.selectCharLeft(c);
+                else TextInputEditing.moveCharLeft(c);
             }
             case RIGHT -> {
-                if (shift) c.selectCharRight();
-                else c.moveCharRight();
+                if (shift) TextInputEditing.selectCharRight(c);
+                else TextInputEditing.moveCharRight(c);
             }
-            case BACKSPACE -> c.deleteCharLeft();
-            case DELETE -> c.deleteCharRight();
+            case BACKSPACE -> TextInputEditing.deleteCharLeft(c);
+            case DELETE -> TextInputEditing.deleteCharRight(c);
             case TAB, ESCAPE -> { return; }
             default -> {
                 @Nullable String text = event.text();
                 if (text == null && key == PhysicalKey.SPACE) text = " ";
                 if (text == null || text.isEmpty()) return;
-                text = TextInput.stripControls(text);
+                text = TextInputEditing.stripControls(text);
                 if (text.isEmpty()) return;
                 c.replace(a, b, text);
             }

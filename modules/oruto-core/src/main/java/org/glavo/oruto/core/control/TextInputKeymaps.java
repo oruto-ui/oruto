@@ -42,23 +42,23 @@ final class TextInputKeymaps {
         bindPressOrRepeat(b, PhysicalKey.HOME, primaryShift, c -> c.selectDirectional(c.selectionAnchor(), 0));
         bindPressOrRepeat(b, PhysicalKey.END, primary, c -> c.selectDirectional(c.documentLength(), c.documentLength()));
         bindPressOrRepeat(b, PhysicalKey.END, primaryShift, c -> c.selectDirectional(c.selectionAnchor(), c.documentLength()));
-        bindPressOrRepeat(b, PhysicalKey.LEFT, primary, TextInput::moveWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, primaryShift, TextInput::selectWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, primary, TextInput::moveWordRight);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, primaryShift, TextInput::selectWordRight);
-        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, primary, TextInput::deleteWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.DELETE, primary, TextInput::deleteWordRight);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, primary, TextInputEditing::moveWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, primaryShift, TextInputEditing::selectWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, primary, TextInputEditing::moveWordRight);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, primaryShift, TextInputEditing::selectWordRight);
+        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, primary, TextInputEditing::deleteWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.DELETE, primary, TextInputEditing::deleteWordRight);
 
         bindPressOrRepeat(b, PhysicalKey.HOME, none, c -> c.select(0, 0));
         bindPressOrRepeat(b, PhysicalKey.HOME, shift, c -> c.selectDirectional(c.selectionAnchor(), 0));
         bindPressOrRepeat(b, PhysicalKey.END, none, c -> c.select(c.documentLength(), c.documentLength()));
         bindPressOrRepeat(b, PhysicalKey.END, shift, c -> c.selectDirectional(c.selectionAnchor(), c.documentLength()));
-        bindPressOrRepeat(b, PhysicalKey.LEFT, none, TextInput::moveCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, shift, TextInput::selectCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, none, TextInput::moveCharRight);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, shift, TextInput::selectCharRight);
-        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, none, TextInput::deleteCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.DELETE, none, TextInput::deleteCharRight);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, none, TextInputEditing::moveCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, shift, TextInputEditing::selectCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, none, TextInputEditing::moveCharRight);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, shift, TextInputEditing::selectCharRight);
+        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, none, TextInputEditing::deleteCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.DELETE, none, TextInputEditing::deleteCharRight);
         return b.build();
     }
 
@@ -71,12 +71,12 @@ final class TextInputKeymaps {
         var metaShift = ModifierSpec.exact(KeyEvent.META | KeyEvent.SHIFT, false);
         var ctrl = ModifierSpec.exact(KeyEvent.CTRL, false);
 
-        bindPressOrRepeat(b, PhysicalKey.LEFT, alt, TextInput::moveWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.LEFT, altShift, TextInput::selectWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, alt, TextInput::moveWordRight);
-        bindPressOrRepeat(b, PhysicalKey.RIGHT, altShift, TextInput::selectWordRight);
-        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, alt, TextInput::deleteWordLeft);
-        bindPressOrRepeat(b, PhysicalKey.DELETE, alt, TextInput::deleteWordRight);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, alt, TextInputEditing::moveWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, altShift, TextInputEditing::selectWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, alt, TextInputEditing::moveWordRight);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, altShift, TextInputEditing::selectWordRight);
+        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, alt, TextInputEditing::deleteWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.DELETE, alt, TextInputEditing::deleteWordRight);
         bindPressOrRepeat(b, PhysicalKey.LEFT, meta, c -> c.select(0, 0));
         bindPressOrRepeat(b, PhysicalKey.LEFT, metaShift, c -> c.selectDirectional(c.selectionAnchor(), 0));
         bindPressOrRepeat(b, PhysicalKey.RIGHT, meta, c -> c.select(c.documentLength(), c.documentLength()));
@@ -86,9 +86,9 @@ final class TextInputKeymaps {
         b.bind(KeyPattern.down(PhysicalKey.Z, metaShift), TextInput::redo);
         bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
         bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.documentLength(), c.documentLength()));
-        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInput::moveCharRight);
-        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInput::killToEnd);
+        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInputEditing::moveCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInputEditing::moveCharRight);
+        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInputEditing::killToEnd);
         return b.build();
     }
 
@@ -98,11 +98,11 @@ final class TextInputKeymaps {
         var ctrl = ModifierSpec.exact(KeyEvent.CTRL, false);
         bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
         bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.documentLength(), c.documentLength()));
-        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);
-        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInput::moveCharRight);
-        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInput::killToEnd);
-        bindPressOrRepeat(b, PhysicalKey.D, ctrl, TextInput::deleteCharRight);
-        bindPressOrRepeat(b, PhysicalKey.H, ctrl, TextInput::deleteCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInputEditing::moveCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInputEditing::moveCharRight);
+        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInputEditing::killToEnd);
+        bindPressOrRepeat(b, PhysicalKey.D, ctrl, TextInputEditing::deleteCharRight);
+        bindPressOrRepeat(b, PhysicalKey.H, ctrl, TextInputEditing::deleteCharLeft);
         bindPressOrRepeat(b, PhysicalKey.P, ctrl, c -> {});
         bindPressOrRepeat(b, PhysicalKey.N, ctrl, c -> {});
         return b.build();
