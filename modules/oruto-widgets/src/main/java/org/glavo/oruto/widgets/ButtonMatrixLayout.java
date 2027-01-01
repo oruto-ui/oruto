@@ -17,26 +17,33 @@ final class ButtonMatrixLayout {
     private Rect cachedBounds = Rect.EMPTY;
     /// RTL flag matching {@link #cachedRects}.
     private boolean cachedRtl;
+    /// Effective column gap for the cached geometry.
+    private float cachedColumnGap;
+    /// Effective row gap for the cached geometry.
+    private float cachedRowGap;
     /// Most recent laid-out widget size captured during sub-part projection or painting.
     private Size lastLayoutSize = Size.ZERO;
 
     /// Records the most recent laid-out widget bounds size.
     void updateLayoutSize(float width, float height) {
-        lastLayoutSize = new Size(width, height);
+        if (lastLayoutSize.width() != width || lastLayoutSize.height() != height) {
+            lastLayoutSize = new Size(width, height);
+        }
     }
 
     /// Computes exact pixel-aligned cell rectangles for all non-hidden entries.
-    Rect[] computeCellRects(ButtonMatrixWidget owner, Rect bounds) {
+    Rect @Unmodifiable [] computeCellRects(ButtonMatrixWidget owner, Rect bounds) {
         boolean rtl = owner.isRtlHorizontal();
         var entries = owner.entries;
-        if (bounds.equals(cachedBounds) && rtl == cachedRtl && cachedRects.length == entries.size()) {
+        float rGap = owner.effRowGap();
+        float cGap = owner.effColGap();
+        if (bounds.equals(cachedBounds) && rtl == cachedRtl && cachedRects.length == entries.size()
+                && cGap == cachedColumnGap && rGap == cachedRowGap) {
             return cachedRects;
         }
         var rows = owner.rows();
         Rect[] rects = new Rect[entries.size()];
         int rowCount = rows.size();
-        float rGap = owner.effRowGap();
-        float cGap = owner.effColGap();
         float totalRowGap = Math.max(0, rowCount - 1) * rGap;
         float availH = Math.max(0f, bounds.height() - totalRowGap);
         float rowWeightSum = 0f;
@@ -79,6 +86,8 @@ final class ButtonMatrixLayout {
                 }
             }
         }
+        cachedColumnGap = cGap;
+        cachedRowGap = rGap;
         cachedBounds = bounds;
         cachedRtl = rtl;
         cachedRects = rects;

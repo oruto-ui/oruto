@@ -29,8 +29,6 @@ import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -473,27 +471,17 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
 
     /// Returns the cumulative number of cell recordings performed by the active skin cache.
     public int partRecordCount() {
-        return skin() instanceof ButtonMatrixSkin s ? s.partCache.recordCount() : 0;
+        return skin() instanceof AbstractButtonMatrixSkin s ? s.partCache.recordCount() : 0;
     }
 
     /// Resets the diagnostic cell recording counter on the active skin cache.
     public void resetPartRecordCount() {
-        if (skin() instanceof ButtonMatrixSkin s) s.partCache.resetRecordCount();
+        if (skin() instanceof AbstractButtonMatrixSkin s) s.partCache.resetRecordCount();
     }
 
     /// Exposes the owning UI runtime to package-private collaborators.
     UIRuntime ownerRuntime() {
         return runtime();
-    }
-
-    /// Package-private bridge to {@link #shapeText(String, int, WritingMode, float)}.
-    @Nullable TextLayoutResult shapeMatrixText(String text, int weight, WritingMode mode, float fontSize) {
-        return shapeText(text, weight, mode, fontSize);
-    }
-
-    /// Package-private bridge to {@link #paintFocusRing(Canvas, Rect, float, PartId)}.
-    void paintMatrixFocusRing(Canvas target, Rect rect, float radius, PartId part) {
-        paintFocusRing(target, rect, radius, part);
     }
 
     /// Returns visible enabled entries in reading order.
@@ -635,6 +623,13 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     /// Paints an elevated rounded key-preview bubble above the actively pressed cell.
     @Override
     public void paintOverlay(Canvas canvas, Rect localBounds) {
-        ButtonMatrixSkin.paintPreviewOverlay(this, canvas, localBounds);
+        if (!popoverPreview || activePressed == null || activePressed.cell().disabled()) return;
+        var cell = activePressed.cell();
+        var bounds = layout.computeCellRects(this, localBounds)[activePressed.flatIndex()];
+        if (skin() instanceof AbstractButtonMatrixSkin matrixSkin) {
+            matrixSkin.paintPreviewBubble(this, canvas, localBounds, cell, bounds);
+        } else {
+            AbstractButtonMatrixSkin.paintDefaultPreview(this, canvas, localBounds, cell, bounds);
+        }
     }
 }

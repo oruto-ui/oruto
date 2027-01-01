@@ -1,15 +1,24 @@
 package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.KeyAction;
+import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.test.HeadlessTestPlatform;
+import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -18,6 +27,9 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -68,6 +80,89 @@ public abstract class PartStyleChecks {
                     }
                 }
                 assertTrue(found, () -> "Missing color #" + Integer.toHexString(rgb));
+            }
+        }
+    }
+
+    /// Sends a complete key press to the focused matrix cell.
+    private static void arrow(HeadlessTestPlatform app, PhysicalKey key, long time) {
+        var input = app.runtime().inputDispatcher();
+        input.dispatch(new KeyEvent(KeyAction.DOWN, key, null, null, false, null, 0, time));
+        input.dispatch(new KeyEvent(KeyAction.UP, key, null, null, false, null, 0, time + 1));
+    }
+
+    /// Sends one captured touch event at a cell center.
+    private static void touch(HeadlessTestPlatform app, PointerAction action, Rect cell, long time) {
+        var hits = Objects.requireNonNull(app.runtime().lastHitTestSnapshot());
+        app.runtime().inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, action,
+                cell.centerX(), cell.centerY(), time, hits.surfaceGeneration(), hits.commitVersion()));
+    }
+
+    /// Vertical navigation and sliding use the actual laid-out geometry of the second column.
+    @Test protected final void matrixNavigationAndSlide() {
+        var activated = new ArrayList<String>();
+        var matrix = (ButtonMatrixWidget) ButtonMatrix.of(ButtonMatrixRow.labels("A", "B"),
+                ButtonMatrixRow.labels("C", "D")).gap(12f).onActivate(activated::add).materialize();
+        try (var app = HeadlessTestPlatform.create(new Size(240, 120), 1, Color.WHITE)) {
+            app.mount(matrix, environment());
+            var parts = matrix.subParts();
+            var a = parts.get(0).localBounds();
+            var b = parts.get(1).localBounds();
+            var d = parts.get(3).localBounds();
+            assertEquals(12f, b.x() - a.maxX());
+            assertEquals(12f, d.y() - b.maxY());
+
+            var focus = app.runtime().focusManager();
+            focus.requestFocus(new FocusTarget(matrix, matrix.partIdOf("B")), true);
+            arrow(app, PhysicalKey.DOWN, 10);
+            assertEquals(matrix.partIdOf("D"), Objects.requireNonNull(focus.currentFocus()).partId());
+            arrow(app, PhysicalKey.UP, 20);
+            assertEquals(matrix.partIdOf("B"), Objects.requireNonNull(focus.currentFocus()).partId());
+            touch(app, PointerAction.DOWN, a, 30);
+            touch(app, PointerAction.MOVE, b, 40);
+            touch(app, PointerAction.UP, b, 50);
+            assertEquals(List.of("B"), activated);
+
+            matrix.gaps(14f, 9f);
+            app.commit();
+            var updated = matrix.subParts();
+            assertEquals(14f, updated.get(1).localBounds().x() - updated.get(0).localBounds().maxX());
+            assertEquals(9f, updated.get(3).localBounds().y() - updated.get(1).localBounds().maxY());
+        }
+    }
+
+    /// Moving the external highlight repaints just the affected cells.
+    @Test protected final void matrixHighlight() {
+        var matrix = ButtonMatrixWidget.of(ButtonMatrixRow.labels("A", "B", "C"));
+        try (var app = HeadlessTestPlatform.create(new Size(240, 60), 1, Color.WHITE)) {
+            app.mount(matrix, environment());
+            assertEquals(3, matrix.partRecordCount());
+            matrix.resetPartRecordCount();
+            try (var before = app.renderPixels(INK)) {
+                matrix.highlightedId("A");
+                app.commit();
+                assertEquals(1, matrix.partRecordCount());
+                try (var after = app.renderPixels(INK)) {
+                    assertNotEquals(-1L, before.segment().mismatch(after.segment()));
+                }
+            }
+            matrix.resetPartRecordCount();
+            matrix.highlightedId("C");
+            app.commit();
+            assertEquals(2, matrix.partRecordCount());
+        }
+    }
+
+    /// Vertical writing stacks full-width radio options without overlap.
+    @Test protected final void verticalRadioGroup() {
+        var group = RadioGroupWidget.of(List.of(new RadioOption<>(1, "A"), new RadioOption<>(2, "B"),
+                new RadioOption<>(3, "C")), 1);
+        try (var app = HeadlessTestPlatform.create(new Size(72, 240), 1, Color.WHITE)) {
+            app.mount(group, environment().with(Environment.WRITING_MODE, WritingMode.VERTICAL_LR));
+            var parts = group.subParts();
+            assertEquals(3, parts.size());
+            for (int i = 0; i < parts.size(); i++) {
+                assertEquals(new Rect(0, 80 * i, 72, 80), parts.get(i).localBounds());
             }
         }
     }

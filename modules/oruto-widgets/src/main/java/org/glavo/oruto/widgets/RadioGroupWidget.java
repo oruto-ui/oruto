@@ -10,7 +10,6 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
-import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -199,52 +198,26 @@ public final class RadioGroupWidget<T> extends FormControl<RadioGroupWidget<T>>
     /// Equal inline cells with independent labels and focus rings.
     @NotNullByDefault
     private static final class Skin<T> implements ControlSkin<RadioGroupWidget<T>> {
-        /// Text shapes in option order.
-        private final List<@Nullable TextLayoutResult> labels = new ArrayList<>();
+        /// Captions retained for the current layout.
+        private final RadioGroupSkinLayout layout = new RadioGroupSkinLayout();
 
-        /// Makes room for the longest choice.
+        /// Reserves space for the indicator and the longest caption.
         @Override public LayoutMetrics measure(RadioGroupWidget<T> c, LayoutContext cx, BoxConstraints limits) {
-            labels.clear();
-            float width = 0;
-            for (var option : c.options) {
-                @Nullable var label = c.labelLayout(option.label(), ControlSize.M);
-                labels.add(label);
-                width = Math.max(width, c.advance(label));
-            }
-            if (c.vertical()) return c.preferred(limits, width + 40, c.theme().height(ControlSize.M) * labels.size());
-            return c.preferred(limits, (width + 40) * labels.size(), c.theme().height(ControlSize.M));
+            return layout.measure(c, limits, 40f, c.theme().height(ControlSize.M),
+                    text -> c.labelLayout(text, ControlSize.M));
         }
 
-        /// Uses the same boundaries for projection and interaction.
-        private Rect cell(RadioGroupWidget<T> c, Rect box, int index) {
-            if (c.vertical()) {
-                float width = box.width() / c.parts.size();
-                boolean reverse = c.environment().get(org.glavo.oruto.core.environment.Environment.WRITING_MODE)
-                        == org.glavo.oruto.text.WritingMode.VERTICAL_RL;
-                float x = box.x() + width * (reverse ? c.parts.size() - 1 - index : index);
-                return new Rect(x, box.y(), width, box.height());
-            }
-            float length = c.length(box) / c.parts.size();
-            return c.slot(box, index * length, length, c.vertical() ? box.width() : box.height());
-        }
-
-        /// Exposes all options, including disabled ones.
-        @Override public @Unmodifiable List<SubPart> subParts(RadioGroupWidget<T> c, Rect bounds) {
-            var result = new ArrayList<SubPart>();
-            for (int i = 0; i < c.parts.size(); i++) {
-                var option = c.options.get(i);
-                result.add(new SubPart(c.part(i), cell(c, bounds, i), !option.disabled(), true,
-                        SemanticRole.RADIO, option.label(), null, null, null));
-            }
-            return List.copyOf(result);
+        /// Exposes the same option cells used during painting.
+        @Override public @Unmodifiable List<SubPart> subParts(RadioGroupWidget<T> c, Rect box) {
+            return RadioGroupSkinLayout.subParts(c, box);
         }
 
         /// Draws selection, hover and keyboard focus per option.
         @Override public void paint(RadioGroupWidget<T> c, Canvas canvas, Rect box, float scale) {
             var p = c.theme().palette();
-            for (int i = 0; i < labels.size(); i++) {
+            for (int i = 0; i < c.options().size(); i++) {
                 var id = c.part(i);
-                var cell = cell(c, box, i);
+                var cell = RadioGroupSkinLayout.cell(c, box, i);
                 var dot = c.slot(cell, 4, 16, 16);
                 boolean checked = c.semanticFlags(id) != 0;
                 boolean disabled = c.isEffectivelyDisabled() || c.options.get(i).disabled();
@@ -256,7 +229,7 @@ public final class RadioGroupWidget<T> extends FormControl<RadioGroupWidget<T>>
                 canvas.fillCircle(dot.centerX(), dot.centerY(), 8, Brush.solid(color));
                 canvas.fillCircle(dot.centerX(), dot.centerY(), checked ? 3.5f : 6.5f,
                         Brush.solid(checked ? p.onAccent() : p.surface()));
-                @Nullable var label = labels.get(i);
+                @Nullable var label = layout.caption(i);
                 canvas.withClip(cell, clip -> c.text(clip, cell, 26, label, disabled ? p.textDisabled() : p.textPrimary()));
                 c.ring(canvas, dot, 8, id);
             }

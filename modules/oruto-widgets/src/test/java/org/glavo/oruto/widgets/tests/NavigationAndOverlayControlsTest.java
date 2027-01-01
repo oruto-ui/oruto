@@ -298,7 +298,7 @@ final class NavigationAndOverlayControlsTest {
         }
     }
 
-    /// Inline controls stack labels while radio choices occupy separate columns.
+    /// Vertical controls and radio options follow the top-to-bottom inline axis.
     @Test void verticalControls() {
         for (var mode : List.of(WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
             var env = Environment.empty().with(Environment.WRITING_MODE, mode)
@@ -315,8 +315,10 @@ final class NavigationAndOverlayControlsTest {
                 var a = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "First")).bounds();
                 var b = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "Next")).bounds();
                 assertFalse(a.isEmpty());
-                assertEquals(mode == WritingMode.VERTICAL_LR, a.x() < b.x());
-                assertEquals(a.y(), b.y());
+                assertFalse(b.isEmpty());
+                assertEquals(a.x(), b.x());
+                assertEquals(a.width(), b.width());
+                assertEquals(a.maxY(), b.y(), 0.001f);
                 queue.show(ToastRequest.info("Saved"));
                 app.commit();
                 var card = requireNonNull(app.findByRoleAndName(SemanticRole.STATUS, "Saved")).bounds();
