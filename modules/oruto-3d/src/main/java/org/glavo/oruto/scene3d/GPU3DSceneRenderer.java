@@ -52,10 +52,12 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
     private byte[] uniformStageBytes = new byte[GPU3DPipelineKind.UNIFORM_SIZE_BYTES * 8];
     /// Reusable segment view wrapping {@link #uniformStageBytes}.
     private MemorySegment uniformStage = MemorySegment.ofArray(uniformStageBytes);
-    /// Scratch draw lists reused across frames.
+    /// Opaque nodes drawn before translucent nodes.
     private final List<Node3D> opaque = new ArrayList<>();
-    /// Translucent nodes sorted back-to-front.
-    private final List<SortItem> translucent = new ArrayList<>();
+    /// Packed translucent sort keys: {@code (~floatBits(distSq) << 32) | nodeIndex} for zero-alloc back-to-front sorting.
+    private long[] translucentOrder = new long[16];
+    /// Active count in {@link #translucentOrder}.
+    private int translucentCount;
     /// Keys touched in the latest render call for simple LRU/sweep eviction.
     private final Set<MeshKey> seenMeshes = new HashSet<>();
     /// Texture IDs touched in the latest render call.
@@ -97,34 +99,39 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         }
 
         opaque.clear();
-        translucent.clear();
+        translucentCount = 0;
         seenMeshes.clear();
         seenTextures.clear();
         frameCounter++;
         long completedFence = device.completedFence();
 
+        float aspect = (float) width / (float) height;
+        Mat4 vp = scene.camera().viewProjectionMatrix(aspect);
         Vec3 camPos = scene.camera().position();
         List<Node3D> nodes = scene.nodes();
+        if (translucentOrder.length < nodes.size()) {
+            translucentOrder = new long[nodes.size()];
+        }
         for (int i = 0; i < nodes.size(); i++) {
             Node3D node = nodes.get(i);
             if (!node.visible() || node.mesh().indexCount() == 0) continue;
+            if (SoftwareDrawList.isOutsideFrustum(vp, node.transform(), node.mesh().bounds())) continue;
             if (node.material().transparent()) {
-                float distSq = node.worldBounds().center().sub(camPos).lengthSquared();
-                translucent.add(new SortItem(node, distSq));
+                float distSq = Math.max(0f, SoftwareDrawList.distanceSquared(node, camPos));
+                // Inverted nonnegative float bits sort descending by distance; node index breaks ties stably.
+                translucentOrder[translucentCount++] = ((long) ~Float.floatToIntBits(distSq) << 32) | i;
             } else {
                 opaque.add(node);
             }
         }
-        translucent.sort(Comparator.comparingDouble(SortItem::distSq).reversed());
+        java.util.Arrays.sort(translucentOrder, 0, translucentCount);
 
-        int totalDraws = opaque.size() + translucent.size();
+        int totalDraws = opaque.size() + translucentCount;
         if (totalDraws > 0) {
             ensureUniformBuffer(totalDraws);
         }
 
         // Upload all uniform blocks up front before opening the render pass (safe across D3D11/Vulkan/Metal/GL/WebGPU).
-        float aspect = (float) width / (float) height;
-        Mat4 vp = scene.camera().viewProjectionMatrix(aspect);
         LightRig3D lights = scene.lights();
         Color keyLin = lights.keyColor().toLinearSRGB();
         Color skyLin = lights.ambientSky().toLinearSRGB();
@@ -133,8 +140,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         for (int i = 0; i < opaque.size(); i++) {
             packUniform(slot++, opaque.get(i), vp, camPos, lights, keyLin, skyLin, gndLin);
         }
-        for (int i = 0; i < translucent.size(); i++) {
-            packUniform(slot++, translucent.get(i).node(), vp, camPos, lights, keyLin, skyLin, gndLin);
+        for (int i = 0; i < translucentCount; i++) {
+            packUniform(slot++, nodes.get((int) translucentOrder[i]), vp, camPos, lights, keyLin, skyLin, gndLin);
         }
         if (totalDraws > 0) {
             long bytes = (long) totalDraws * GPU3DPipelineKind.UNIFORM_SIZE_BYTES;
@@ -145,8 +152,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         for (int i = 0; i < opaque.size(); i++) {
             prepareNodeResources(opaque.get(i), completedFence);
         }
-        for (int i = 0; i < translucent.size(); i++) {
-            prepareNodeResources(translucent.get(i).node(), completedFence);
+        for (int i = 0; i < translucentCount; i++) {
+            prepareNodeResources(nodes.get((int) translucentOrder[i]), completedFence);
         }
         sweepRetired(completedFence);
 
@@ -159,8 +166,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         for (int i = 0; i < opaque.size(); i++) {
             drawNode(cap3d, opaque.get(i), Objects.requireNonNull(ubo), drawSlot++);
         }
-        for (int i = 0; i < translucent.size(); i++) {
-            drawNode(cap3d, translucent.get(i).node(), Objects.requireNonNull(ubo), drawSlot++);
+        for (int i = 0; i < translucentCount; i++) {
+            drawNode(cap3d, nodes.get((int) translucentOrder[i]), Objects.requireNonNull(ubo), drawSlot++);
         }
         cap3d.end3DPass();
     }
@@ -440,8 +447,4 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             this.lastSubmitCompletedFence = completedFence;
         }
     }
-
-    /// Distance sort wrapper for translucent nodes.
-    @NotNullByDefault
-    private record SortItem(Node3D node, float distSq) {}
 }

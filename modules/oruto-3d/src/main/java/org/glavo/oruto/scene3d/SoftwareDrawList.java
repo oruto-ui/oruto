@@ -158,7 +158,7 @@ final class SoftwareDrawList {
     }
 
     /// Matches world-box center sorting without constructing intermediate boxes for affine transforms.
-    private static float distanceSquared(Node3D node, Vec3 eye) {
+    static float distanceSquared(Node3D node, Vec3 eye) {
         var m = node.transform();
         var b = node.mesh().bounds();
         if (m.m30 == 0 && m.m31 == 0 && m.m32 == 0 && m.m33 == 1 && !b.isEmpty()) {
@@ -172,6 +172,33 @@ final class SoftwareDrawList {
             if (Float.isFinite(d)) return d;
         }
         return node.worldBounds().center().sub(eye).lengthSquared();
+    }
+
+    /// Rejects a local-space box wholly outside the canonical clip volume without allocating.
+    static boolean isOutsideFrustum(Mat4 vp, Mat4 model, AABB box) {
+        if (box.isEmpty()) return false;
+        float w0 = vp.m30 * model.m00 + vp.m31 * model.m10 + vp.m32 * model.m20 + vp.m33 * model.m30;
+        float w1 = vp.m30 * model.m01 + vp.m31 * model.m11 + vp.m32 * model.m21 + vp.m33 * model.m31;
+        float w2 = vp.m30 * model.m02 + vp.m31 * model.m12 + vp.m32 * model.m22 + vp.m33 * model.m32;
+        float w3 = vp.m30 * model.m03 + vp.m31 * model.m13 + vp.m32 * model.m23 + vp.m33 * model.m33;
+        float maxW = bound(box, w0, w1, w2, w3, true);
+        if (maxW <= 1e-5f) return true;
+        float limit = maxW + 8 * Math.ulp(maxW);
+        float z0 = vp.m20 * model.m00 + vp.m21 * model.m10 + vp.m22 * model.m20 + vp.m23 * model.m30;
+        float z1 = vp.m20 * model.m01 + vp.m21 * model.m11 + vp.m22 * model.m21 + vp.m23 * model.m31;
+        float z2 = vp.m20 * model.m02 + vp.m21 * model.m12 + vp.m22 * model.m22 + vp.m23 * model.m32;
+        float z3 = vp.m20 * model.m03 + vp.m21 * model.m13 + vp.m22 * model.m23 + vp.m23 * model.m33;
+        if (bound(box, z0, z1, z2, z3, true) < 0 || bound(box, z0, z1, z2, z3, false) > limit) return true;
+        float x0 = vp.m00 * model.m00 + vp.m01 * model.m10 + vp.m02 * model.m20 + vp.m03 * model.m30;
+        float x1 = vp.m00 * model.m01 + vp.m01 * model.m11 + vp.m02 * model.m21 + vp.m03 * model.m31;
+        float x2 = vp.m00 * model.m02 + vp.m01 * model.m12 + vp.m02 * model.m22 + vp.m03 * model.m32;
+        float x3 = vp.m00 * model.m03 + vp.m01 * model.m13 + vp.m02 * model.m23 + vp.m03 * model.m33;
+        if (bound(box, x0, x1, x2, x3, true) < -limit || bound(box, x0, x1, x2, x3, false) > limit) return true;
+        float y0 = vp.m10 * model.m00 + vp.m11 * model.m10 + vp.m12 * model.m20 + vp.m13 * model.m30;
+        float y1 = vp.m10 * model.m01 + vp.m11 * model.m11 + vp.m12 * model.m21 + vp.m13 * model.m31;
+        float y2 = vp.m10 * model.m02 + vp.m11 * model.m12 + vp.m12 * model.m22 + vp.m13 * model.m32;
+        float y3 = vp.m10 * model.m03 + vp.m11 * model.m13 + vp.m12 * model.m23 + vp.m13 * model.m33;
+        return bound(box, y0, y1, y2, y3, true) < -limit || bound(box, y0, y1, y2, y3, false) > limit;
     }
 
     /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
