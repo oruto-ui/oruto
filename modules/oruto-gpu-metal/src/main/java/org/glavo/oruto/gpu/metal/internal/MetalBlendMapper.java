@@ -1,7 +1,6 @@
 package org.glavo.oruto.gpu.metal.internal;
 
 import org.glavo.oruto.spi.gpu.GPUBlendState;
-import org.glavo.oruto.spi.gpu.GPUPipelineKind;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Premultiplied Porter-Duff and destination-dependent shader operations.
@@ -13,16 +12,6 @@ public final class MetalBlendMapper {
     /// Metal blend factors for additive RGB and alpha channels.
     @NotNullByDefault
     public record Factors(int srcRGB, int dstRGB, int srcAlpha, int dstAlpha) {}
-
-    /// Selects the shader operation before lowering the fixed-function state.
-    public static int advanced(GPUPipelineKind kind, GPUBlendState mode) {
-        return org.glavo.oruto.spi.gpu.GPUCommandValidation.resolveAdvancedBlend(kind, mode);
-    }
-
-    /// Clearing an isolated layer or mesh attenuates the destination by coverage.
-    public static GPUBlendState effective(GPUPipelineKind kind, GPUBlendState mode) {
-        return org.glavo.oruto.spi.gpu.GPUCommandValidation.effectiveBlend(kind, mode);
-    }
 
     /// Shader-composited colors replace the destination; LCD uses dual-source blending factors.
     public static Factors factors(GPUBlendState mode) {

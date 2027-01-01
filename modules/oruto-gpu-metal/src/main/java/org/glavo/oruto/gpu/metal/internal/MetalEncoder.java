@@ -166,7 +166,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
                 offset < 0 || count < 0 || offset + (long) count * stride > data.byteSize())
             throw new IllegalArgumentException("Invalid instance span");
         if (count == 0 || width == 0 || height == 0) return;
-        int advanced = MetalBlendMapper.advanced(kind, blend);
+        int advanced = GPUCommandValidation.resolveAdvancedBlend(kind, blend);
         var source = texture0 == null ? device.dummy : device.texture(texture0);
         var aux = texture1 == null ? device.dummy : device.texture(texture1);
         int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
@@ -191,7 +191,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         }
         try (var pool = pool()) {
             var states = device.pipelines;
-            send(pass, "setRenderPipelineState:", states.pipeline(kind, MetalBlendMapper.effective(kind, blend),
+            send(pass, "setRenderPipelineState:", states.pipeline(kind, GPUCommandValidation.effectiveBlend(kind, blend),
                     target.pixelFormat()));
             bindStreams(data, offset, (long) count * stride, u0, u1, advanced, sampling);
             send(pass, "setFragmentTexture:atIndex:", source.handle, 0L);
