@@ -24,7 +24,6 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.composition.CompositionSlot;
-import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.LineExclusion;

@@ -29,7 +29,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.data.ListChange;
 import org.glavo.oruto.core.data.ListDelta;
 import org.glavo.oruto.core.data.ListDeltaSource;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;

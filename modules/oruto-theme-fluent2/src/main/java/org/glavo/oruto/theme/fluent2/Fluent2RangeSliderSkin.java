@@ -1,7 +1,6 @@
 package org.glavo.oruto.theme.fluent2;
 
 import java.util.List;
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;

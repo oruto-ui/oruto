@@ -1,6 +1,5 @@
 package org.glavo.oruto.text;
 
-import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.text.unicode.UnicodeProperties;

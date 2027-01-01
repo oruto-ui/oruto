@@ -1,6 +1,5 @@
 package org.glavo.oruto.charts;
 
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;

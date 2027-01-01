@@ -31,7 +31,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.ImageSampling;
-import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.scene3d.Camera3D;

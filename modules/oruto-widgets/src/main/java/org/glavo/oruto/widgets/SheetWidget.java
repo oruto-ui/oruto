@@ -10,7 +10,6 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;

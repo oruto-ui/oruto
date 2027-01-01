@@ -14,7 +14,6 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;

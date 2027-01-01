@@ -1,6 +1,5 @@
 package org.glavo.oruto.charts.tests;
 
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;

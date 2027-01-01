@@ -8,7 +8,6 @@ import org.glavo.oruto.core.animation.LayoutAnimationSpec;
 import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.animation.SharedElementSpec;
 import org.glavo.oruto.core.animation.TransactionPolicy;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.core.scroll.ScrollTransformSpec;
 import org.glavo.oruto.core.scroll.ScrollableViewport;

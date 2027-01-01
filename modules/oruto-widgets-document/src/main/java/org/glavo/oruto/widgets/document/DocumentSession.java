@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.document;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;

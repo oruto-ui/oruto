@@ -1,7 +1,6 @@
 package org.glavo.oruto.render.cpu.tests;
 
 import java.lang.foreign.MemorySegment;
-import java.util.Map;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Point;

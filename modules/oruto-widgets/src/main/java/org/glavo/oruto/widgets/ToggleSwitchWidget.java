@@ -6,7 +6,6 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.control.*;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;

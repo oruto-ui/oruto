@@ -10,7 +10,6 @@ import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;

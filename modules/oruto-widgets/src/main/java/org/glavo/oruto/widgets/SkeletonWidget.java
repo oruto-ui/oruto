@@ -11,7 +11,6 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;

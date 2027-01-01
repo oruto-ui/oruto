@@ -13,7 +13,6 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

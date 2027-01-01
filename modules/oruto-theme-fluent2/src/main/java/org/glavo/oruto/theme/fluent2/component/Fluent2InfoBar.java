@@ -13,7 +13,6 @@ import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.core.style.StyleKey;

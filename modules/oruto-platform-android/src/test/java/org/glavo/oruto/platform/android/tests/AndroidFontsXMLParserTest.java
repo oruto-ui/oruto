@@ -1,7 +1,6 @@
 package org.glavo.oruto.platform.android.tests;
 
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.glavo.oruto.platform.android.internal.AndroidSystemFontProvider;

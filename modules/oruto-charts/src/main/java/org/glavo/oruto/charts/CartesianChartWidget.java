@@ -23,7 +23,6 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;

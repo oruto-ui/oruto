@@ -1,10 +1,8 @@
 package org.glavo.oruto.core.tests;
 
-import java.util.List;
 import java.util.Set;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.SubtreeSnapshotOptions;

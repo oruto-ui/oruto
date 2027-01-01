@@ -1,7 +1,6 @@
 package org.glavo.oruto.theme.fluent2;
 
 import org.glavo.oruto.core.control.Button;
-import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.theme.SkinRegistry;

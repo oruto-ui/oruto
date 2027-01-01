@@ -20,7 +20,6 @@ import org.glavo.oruto.text.WritingMode;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
 
 /// Single-line flex layout. Shrinkable items use intrinsic bases and grow-only items start at zero.
 /// Unbounded main axes take the natural size of every child.

@@ -4,7 +4,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.scene.composition.*;
 import java.time.Duration;

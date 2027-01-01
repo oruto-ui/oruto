@@ -1,10 +1,8 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.WidgetSource;
-import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import java.util.ArrayList;

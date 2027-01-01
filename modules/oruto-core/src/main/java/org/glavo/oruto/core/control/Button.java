@@ -7,7 +7,6 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestPolicy;
-import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyPattern;
 import org.glavo.oruto.core.input.ModifierMatch;

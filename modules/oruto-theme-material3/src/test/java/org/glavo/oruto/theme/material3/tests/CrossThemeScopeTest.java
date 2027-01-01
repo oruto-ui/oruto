@@ -3,7 +3,6 @@ package org.glavo.oruto.theme.material3.tests;
 import java.time.Duration;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.control.TextInput;
-import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;

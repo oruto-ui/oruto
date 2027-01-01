@@ -3,7 +3,6 @@ package org.glavo.oruto.core.tests;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.base.geometry.Size;

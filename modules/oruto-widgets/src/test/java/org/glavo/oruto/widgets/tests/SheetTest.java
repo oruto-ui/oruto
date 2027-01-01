@@ -7,8 +7,6 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;

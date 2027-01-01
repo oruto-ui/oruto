@@ -3,17 +3,13 @@ package org.glavo.oruto.theme.material3.component;
 import java.util.function.Function;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
 
 /// Shared typography and MD3 focus-indicator helpers for Material Design 3 components.
 @NotNullByDefault

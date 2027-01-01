@@ -22,7 +22,6 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;

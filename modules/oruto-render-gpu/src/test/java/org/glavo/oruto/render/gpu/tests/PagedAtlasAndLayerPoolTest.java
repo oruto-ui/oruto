@@ -7,7 +7,6 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.VariationCoordinates;
-import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.render.gpu.internal.*;
 import org.glavo.oruto.scene.*;

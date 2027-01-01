@@ -5,7 +5,6 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;

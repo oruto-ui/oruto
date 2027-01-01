@@ -2,7 +2,6 @@ package org.glavo.oruto.webview.spi;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.webview.*;
-import java.util.concurrent.CompletableFuture;
 import org.glavo.oruto.spi.host.PlatformHost;
 /// Selectable engine factory.
 @NotNullByDefault

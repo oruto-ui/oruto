@@ -3,7 +3,6 @@ package org.glavo.oruto.text.tests;
 import static org.glavo.oruto.text.tests.TestFontBuilder.style;
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.text.ParagraphFormat;
 import org.glavo.oruto.text.TabStops;
 import org.glavo.oruto.text.TextAlign;

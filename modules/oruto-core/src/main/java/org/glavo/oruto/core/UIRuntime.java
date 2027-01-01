@@ -1,7 +1,6 @@
 package org.glavo.oruto.core;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +30,6 @@ import org.glavo.oruto.core.input.AcceleratorConflictPolicy;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.InputDispatcher;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.scene.SceneProjector;

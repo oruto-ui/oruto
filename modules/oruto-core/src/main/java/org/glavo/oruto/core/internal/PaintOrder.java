@@ -3,7 +3,6 @@ package org.glavo.oruto.core.internal;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.ClipShape;

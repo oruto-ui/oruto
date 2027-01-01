@@ -8,7 +8,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.control.ControlSkin;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;

@@ -22,7 +22,6 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.focus.NavigationBinding;
 import org.glavo.oruto.core.focus.NavigationGroupId;
-import org.glavo.oruto.core.focus.NavigationInputChannel;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.VirtualOutputHost;

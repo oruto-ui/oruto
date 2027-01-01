@@ -19,7 +19,6 @@ import org.glavo.oruto.core.component.PortalTargetWidget;
 import org.glavo.oruto.core.component.PortalWidget;
 import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.SwitchWidget;
-import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;

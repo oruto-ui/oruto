@@ -1,6 +1,5 @@
 package org.glavo.oruto.theme.material3.component;
 
-import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;

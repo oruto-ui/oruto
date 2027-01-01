@@ -8,7 +8,6 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.theme.ControlSize;

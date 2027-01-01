@@ -5,7 +5,6 @@ import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.theme.*;
 import org.glavo.oruto.widgets.icon.*;

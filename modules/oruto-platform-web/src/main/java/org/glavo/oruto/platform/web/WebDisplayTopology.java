@@ -1,7 +1,6 @@
 package org.glavo.oruto.platform.web;
 
 import java.util.List;
-import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;

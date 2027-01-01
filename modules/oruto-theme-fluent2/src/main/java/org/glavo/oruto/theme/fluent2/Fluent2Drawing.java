@@ -1,12 +1,9 @@
 package org.glavo.oruto.theme.fluent2;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.control.PartId;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;

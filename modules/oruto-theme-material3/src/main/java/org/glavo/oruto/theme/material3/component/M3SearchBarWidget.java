@@ -2,7 +2,6 @@ package org.glavo.oruto.theme.material3.component;
 
 import java.util.Objects;
 import java.util.function.Consumer;
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -19,7 +18,6 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HoverBoundary;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;

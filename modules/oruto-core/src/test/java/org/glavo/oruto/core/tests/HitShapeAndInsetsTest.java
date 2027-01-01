@@ -2,7 +2,6 @@ package org.glavo.oruto.core.tests;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.time.Duration;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Insets;
 import org.glavo.oruto.base.geometry.Size;

@@ -1,7 +1,6 @@
 package org.glavo.oruto.core.dnd;
 
 import org.glavo.oruto.base.geometry.Point;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;

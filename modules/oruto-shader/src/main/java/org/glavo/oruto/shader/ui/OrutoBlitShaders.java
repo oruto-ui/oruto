@@ -10,7 +10,6 @@ import org.glavo.oruto.shader.ir.Expr.Call;
 import org.glavo.oruto.shader.ir.Expr.Cast;
 import org.glavo.oruto.shader.ir.Expr.Construct;
 import org.glavo.oruto.shader.ir.Expr.FloatLit;
-import org.glavo.oruto.shader.ir.Expr.IntLit;
 import org.glavo.oruto.shader.ir.Expr.IntrinsicCall;
 import org.glavo.oruto.shader.ir.Expr.StageInputRef;
 import org.glavo.oruto.shader.ir.Expr.Swizzle;

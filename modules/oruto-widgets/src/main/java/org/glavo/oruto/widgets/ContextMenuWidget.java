@@ -1,7 +1,6 @@
 package org.glavo.oruto.widgets;
 
 import java.util.List;
-import java.util.Objects;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
@@ -15,7 +14,6 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.spi.host.ContextMenuTrigger;

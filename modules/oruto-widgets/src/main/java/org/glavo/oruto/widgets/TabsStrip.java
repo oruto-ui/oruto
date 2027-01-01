@@ -3,7 +3,6 @@ package org.glavo.oruto.widgets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;

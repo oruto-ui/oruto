@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets;
 
-import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Resting height stop for a bottom {@link SheetWidget}.

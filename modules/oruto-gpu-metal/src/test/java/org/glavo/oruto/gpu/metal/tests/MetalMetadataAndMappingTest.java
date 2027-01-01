@@ -13,7 +13,6 @@ import java.util.ServiceLoader;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import static java.lang.foreign.MemoryLayout.PathElement.groupElement;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.gpu.metal.internal.MetalStructs.*;
 import static org.junit.jupiter.api.Assertions.*;

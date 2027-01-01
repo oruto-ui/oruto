@@ -2,7 +2,6 @@ package org.glavo.oruto.core.input;
 
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.scene.composition.EvaluatedPose;

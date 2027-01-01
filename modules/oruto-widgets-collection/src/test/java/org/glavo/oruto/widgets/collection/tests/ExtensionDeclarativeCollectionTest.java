@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.widgets.Text;
-import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.widgets.collection.TreeDataSource;
 import org.glavo.oruto.widgets.collection.VirtualGrid;
 import org.glavo.oruto.widgets.collection.VirtualGridWidget;

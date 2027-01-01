@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 import static java.lang.foreign.MemorySegment.NULL;
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 
 /// Encodes ordered UI and hardware Z-buffered 3D passes into one retained command buffer.
 @NotNullByDefault

@@ -13,8 +13,6 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.image.AlphaMode;
-import org.glavo.oruto.image.ImageCodecRegistry;
-import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;

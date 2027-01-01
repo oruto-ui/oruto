@@ -1,6 +1,5 @@
 package org.glavo.oruto.core.tests;
 
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;

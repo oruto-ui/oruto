@@ -7,7 +7,6 @@ import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
 
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;

@@ -5,7 +5,6 @@ import org.glavo.oruto.spi.controller.*;
 import java.util.*;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusManager;
 import org.glavo.oruto.core.focus.NavigationBinding;
 import org.glavo.oruto.core.focus.NavigationGroupId;

@@ -4,7 +4,6 @@ import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.invoke.MethodHandles;
 import java.util.function.BiFunction;
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.surface.*;

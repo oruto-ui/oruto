@@ -1,6 +1,5 @@
 package org.glavo.oruto.charts.tests;
 
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.charts.CartesianChartWidget;
@@ -43,7 +42,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Unit, layout invariant, interaction, and full vector PDF round-trip tests for Slice 36C charts.

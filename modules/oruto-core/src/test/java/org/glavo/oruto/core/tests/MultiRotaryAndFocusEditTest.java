@@ -2,7 +2,6 @@ package org.glavo.oruto.core.tests;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.ArrayList;
 import java.util.List;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.Widget;

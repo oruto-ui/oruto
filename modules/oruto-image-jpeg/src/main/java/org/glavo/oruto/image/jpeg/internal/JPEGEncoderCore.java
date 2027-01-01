@@ -2,7 +2,6 @@ package org.glavo.oruto.image.jpeg.internal;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import org.glavo.oruto.image.*;
 import org.jetbrains.annotations.NotNullByDefault;

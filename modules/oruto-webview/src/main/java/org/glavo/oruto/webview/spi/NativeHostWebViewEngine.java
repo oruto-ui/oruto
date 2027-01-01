@@ -2,7 +2,6 @@ package org.glavo.oruto.webview.spi;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.webview.*;
-import java.util.concurrent.CompletableFuture;
 
 /// Engine backed by a native slot.
 @NotNullByDefault

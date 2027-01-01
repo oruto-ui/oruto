@@ -1,7 +1,6 @@
 package org.glavo.oruto.widgets.osk.tests;
 
 import java.util.function.BooleanSupplier;
-import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;

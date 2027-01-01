@@ -9,7 +9,6 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.*;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.scene.SceneProjector;
 import org.glavo.oruto.core.scroll.ScrollableViewport;

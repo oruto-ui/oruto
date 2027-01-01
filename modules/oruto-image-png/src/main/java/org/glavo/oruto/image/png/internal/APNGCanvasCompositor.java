@@ -2,7 +2,6 @@ package org.glavo.oruto.image.png.internal;
 
 import java.lang.foreign.MemorySegment;
 import java.util.List;
-import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.image.*;
 import org.jetbrains.annotations.NotNullByDefault;

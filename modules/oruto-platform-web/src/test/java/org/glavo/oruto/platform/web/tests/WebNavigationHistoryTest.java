@@ -1,11 +1,7 @@
 package org.glavo.oruto.platform.web.tests;
 
-import java.util.ArrayList;
-import java.util.List;
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
-import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 

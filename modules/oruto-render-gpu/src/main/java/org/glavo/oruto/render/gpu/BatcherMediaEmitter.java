@@ -6,7 +6,6 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.resource.ImageResourceId;
-import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.TriangleMesh;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;

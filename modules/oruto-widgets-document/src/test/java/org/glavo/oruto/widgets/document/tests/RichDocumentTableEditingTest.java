@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.document.tests;
 
-import java.util.List;
 import java.util.Locale;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;

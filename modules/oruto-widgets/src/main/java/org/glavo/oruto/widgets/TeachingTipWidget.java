@@ -21,8 +21,6 @@ import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.theme.ActionRole;
-import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.widgets.icon.StandardIcon;

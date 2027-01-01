@@ -5,7 +5,6 @@ import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlSkin;
-import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.jetbrains.annotations.NotNullByDefault;
