@@ -13,6 +13,7 @@ import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
+import org.glavo.oruto.widgets.PinInputWidget;
 import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.ProgressRingWidget;
@@ -61,7 +62,8 @@ final class Fluent2Skins {
             .with(ButtonMatrixWidget.class, Fluent2ButtonMatrixSkin::new)
             .with(TimePickerWidget.Trigger.class, Fluent2TimePickerSkin::new)
             .with(RatingWidget.class, Fluent2RatingSkin::new)
-            .with(PipsPagerWidget.class, Fluent2PipsPagerSkin::new);
+            .with(PipsPagerWidget.class, Fluent2PipsPagerSkin::new)
+            .with(PinInputWidget.class, Fluent2PinInputSkin::new);
 
     /// Static registry holder only.
     private Fluent2Skins() {}

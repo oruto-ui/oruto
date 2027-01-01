@@ -115,6 +115,7 @@ final class Fluent2SkinCompletenessTest {
         assertDedicatedSkin(skins, ButtonMatrixWidget.of(ButtonMatrixRow.labels("1", "2")));
         assertDedicatedSkin(skins, RatingWidget.of(3.0));
         assertDedicatedSkin(skins, PipsPagerWidget.of(5, org.glavo.oruto.base.reactive.Signal.ofInt(1), _ -> {}));
+        assertDedicatedSkin(skins, PinInputWidget.of(6));
     }
 
     @Test

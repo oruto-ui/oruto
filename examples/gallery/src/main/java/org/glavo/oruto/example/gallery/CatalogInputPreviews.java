@@ -12,7 +12,9 @@ import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.NumberField;
 import org.glavo.oruto.widgets.PasswordField;
+import org.glavo.oruto.widgets.PinInput;
 import org.glavo.oruto.widgets.SearchField;
+import org.glavo.oruto.widgets.TagInput;
 import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.ToggleSwitch;
@@ -228,5 +230,61 @@ final class CatalogInputPreviews {
                     .onDismiss(() -> ctx.onEvent().accept("OSK dismiss pressed")));
             return col(field, toggle, frame(keyboard)).materialize();
         };
+    }
+
+    /// Card preview for TagInput.
+    static WidgetSpec tagInputCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var tags = Signal.<@org.jetbrains.annotations.Unmodifiable List<String>>of(List.of("java", "oruto", "ui"));
+        return TagInput.controlled(tags, next -> {
+            tags.set(next);
+            ctx.onEvent().accept("Tags: " + next);
+        }).placeholder("Add tag…").disabled(ctx.disabled());
+    }
+
+    /// Detail preview for TagInput with delimiter parsing, max tags, validation, and suggestions.
+    static WidgetSpec tagInputDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var tags = Signal.<@org.jetbrains.annotations.Unmodifiable List<String>>of(List.of("desktop", "gpu"));
+        var presets = List.of("java", "kotlin", "vulkan", "metal", "opengl", "wayland", "fluent2", "material3");
+        return col(
+                caption("Free-Form Entry (Comma / Enter / Paste / Backspace)"),
+                TagInput.controlled(tags, next -> {
+                    tags.set(next);
+                    ctx.onEvent().accept("Tags: " + next);
+                }).placeholder("Type or paste a, b, c…")
+                        .delimiters(",;")
+                        .maxTags(6)
+                        .validator(t -> t.length() < 2 ? "Use at least 2 characters." : null)
+                        .suggestions(q -> presets.stream()
+                                .filter(p -> q.isBlank() || p.contains(q.toLowerCase(java.util.Locale.ROOT)))
+                                .limit(5).toList())
+                        .disabled(ctx.disabled()),
+                mutedText("Try pasting \"alpha, beta\" or pressing Backspace on an empty buffer."));
+    }
+
+    /// Card preview for PinInput.
+    static WidgetSpec pinInputCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var pin = Signal.of("482");
+        return PinInput.controlled(6, pin, next -> {
+            pin.set(next);
+            ctx.onEvent().accept("PIN: " + next);
+        }).groupSize(3).placeholder('○').disabled(ctx.disabled());
+    }
+
+    /// Detail preview for PinInput with masking, error highlight, and alphanumeric modes.
+    static WidgetSpec pinInputDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var otp = Signal.of("1234");
+        var secret = Signal.of("9042");
+        var error = Signal.ofBoolean(false);
+        return col(
+                caption("Grouped 6-Digit OTP"),
+                PinInput.controlled(6, otp, otp::set)
+                        .groupSize(3)
+                        .placeholder('○')
+                        .error(error)
+                        .onComplete(code -> ctx.onEvent().accept("OTP complete: " + code))
+                        .disabled(ctx.disabled()),
+                ToggleSwitch.controlled("Show error state", error, error::set),
+                caption("Masked 4-Digit PIN"),
+                PinInput.controlled(4, secret, secret::set).masked(true).disabled(ctx.disabled()));
     }
 }

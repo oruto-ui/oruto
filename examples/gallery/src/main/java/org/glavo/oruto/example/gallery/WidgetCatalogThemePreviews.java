@@ -42,6 +42,7 @@ import org.glavo.oruto.theme.fluent2.component.Fluent2SettingsCard;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Surface;
 import org.glavo.oruto.theme.fluent2.component.Fluent2SurfaceKind;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Text;
+import org.glavo.oruto.theme.material3.component.M3BottomAppBar;
 import org.glavo.oruto.theme.material3.component.M3BottomSheet;
 import org.glavo.oruto.theme.material3.component.M3Card;
 import org.glavo.oruto.theme.material3.component.M3CardVariant;
@@ -610,6 +611,33 @@ final class WidgetCatalogThemePreviews {
                             .styleConfigurer(s -> s.bind(StyleKey.OPACITY, () -> infoSig.get().revealFraction())))
                     .background(bg);
         }).strategy(strategy).viewportHeight(height);
+    }
+
+    /// Card preview for M3BottomAppBar.
+    static WidgetSpec m3BottomAppBarCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return M3BottomAppBar.of(
+                        org.glavo.oruto.widgets.IconButton.of(StandardIcon.SEARCH, "Search", () -> {}),
+                        org.glavo.oruto.widgets.IconButton.of(StandardIcon.SETTINGS, "Settings", () -> {}))
+                .fab(M3Fab.of(Icon.of(StandardIcon.PLUS).size(20f), "Create",
+                        () -> ctx.onEvent().accept("M3BottomAppBar FAB clicked")));
+    }
+
+    /// Detail preview for M3BottomAppBar with multiple leading actions and trailing FAB.
+    static WidgetSpec m3BottomAppBarDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return col(
+                caption("Docked 80dp Bottom App Bar with Trailing FAB"),
+                M3BottomAppBar.of(
+                                org.glavo.oruto.widgets.IconButton.of(StandardIcon.CHECK, "Complete",
+                                        () -> ctx.onEvent().accept("Complete")),
+                                org.glavo.oruto.widgets.IconButton.of(StandardIcon.SEARCH, "Search",
+                                        () -> ctx.onEvent().accept("Search")),
+                                org.glavo.oruto.widgets.IconButton.of(StandardIcon.CALENDAR, "Schedule",
+                                        () -> ctx.onEvent().accept("Schedule")),
+                                org.glavo.oruto.widgets.IconButton.of(StandardIcon.SETTINGS, "Settings",
+                                        () -> ctx.onEvent().accept("Settings")))
+                        .fab(M3Fab.of(Icon.of(StandardIcon.PLUS).size(22f), "New item",
+                                () -> ctx.onEvent().accept("New item"))),
+                mutedText("Supports M3BottomAppBarScrollBehavior.exitOnScroll() with NestedScrollConnection."));
     }
 
     // =========================================================================

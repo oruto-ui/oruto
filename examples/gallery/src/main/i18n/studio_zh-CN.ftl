@@ -696,7 +696,7 @@ m3-image-extract = 图像动态取色预览
 
 ## Widget Catalog
 nav-catalog = 控件目录
-ov-card-catalog-desc = 通过局部 ThemeScope 跨主题实时浏览全部 81 项标准、Material 3 与 Fluent 2 控件。
+ov-card-catalog-desc = 通过局部 ThemeScope 跨主题实时浏览全部 111 项标准、Material 3 与 Fluent 2 控件。
 cat-title = 控件目录
 cat-subtitle = 在独立 ThemeScope 中实时预览全部通用控件与设计系统专属组件。
 cat-search-placeholder = 搜索控件…

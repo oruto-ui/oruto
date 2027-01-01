@@ -141,7 +141,7 @@ public final class WidgetCatalogRegistry {
         }
     }
 
-    /// Immutable ordered list of all 94 catalog entries.
+    /// Immutable ordered list of all 111 catalog entries.
     private static final @Unmodifiable List<CatalogEntry> ENTRIES = buildEntries();
 
     /// Utility container only.
@@ -221,7 +221,7 @@ public final class WidgetCatalogRegistry {
                 Objects.requireNonNull(card, "card"), Objects.requireNonNull(detail, "detail"));
     }
 
-    /// Builds the full 94-entry catalog matrix.
+    /// Builds the full 111-entry catalog matrix.
     private static @Unmodifiable List<CatalogEntry> buildEntries() {
         return List.of(
                 // --- ACTIONS (10) ---
@@ -303,6 +303,14 @@ public final class WidgetCatalogRegistry {
                         "Non-focus-stealing embedded QWERTY and numeric virtual keyboard bound to a TextField.",
                         List.of("osk", "keyboard", "virtual", "touch", "qwerty"), ALL_PACKS,
                         CatalogInputPreviews::oskKeyboardCard, CatalogInputPreviews::oskKeyboardDetail),
+                entry("tag-input", CatalogCategory.INPUTS, "TagInput", "Tag Input",
+                        "Free-form removable pill entry supporting delimiters, paste splitting, validation, and suggestions.",
+                        List.of("tag", "chip", "token", "input", "freeform"), ALL_PACKS,
+                        CatalogInputPreviews::tagInputCard, CatalogInputPreviews::tagInputDetail),
+                entry("pin-input", CatalogCategory.INPUTS, "PinInput", "PIN / OTP Input",
+                        "Single-focusable N-cell verification code input with auto-advance, paste, grouping, and masking.",
+                        List.of("pin", "otp", "code", "verification", "digits"), ALL_PACKS,
+                        CatalogInputPreviews::pinInputCard, CatalogInputPreviews::pinInputDetail),
 
                 // --- SELECTION (10) ---
                 entry("checkbox", CatalogCategory.SELECTION, "Checkbox", "Checkbox",
@@ -391,6 +399,50 @@ public final class WidgetCatalogRegistry {
                         "Lightweight snapped page viewer with drag threshold, chevrons, and integrated pager.",
                         List.of("flip", "pager", "carousel", "slides", "swipe"), ALL_PACKS,
                         CatalogNavigationPreviews::flipViewCard, CatalogNavigationPreviews::flipViewDetail),
+                entry("aspect-ratio", CatalogCategory.NAVIGATION, "AspectRatio", "Aspect Ratio",
+                        "Single-child layout container constraining width and height to a target ratio.",
+                        List.of("aspect", "ratio", "layout", "16:9"), ALL_PACKS,
+                        CatalogNavigationPreviews::aspectRatioCard, CatalogNavigationPreviews::aspectRatioDetail),
+                entry("fractionally-sized-box", CatalogCategory.NAVIGATION, "FractionallySizedBox", "Fractionally Sized Box",
+                        "Layout container sizing its child to fractions of the incoming maximum constraints.",
+                        List.of("fraction", "percent", "layout", "width"), ALL_PACKS,
+                        CatalogNavigationPreviews::fractionallySizedBoxCard, CatalogNavigationPreviews::fractionallySizedBoxDetail),
+                entry("indexed-stack", CatalogCategory.NAVIGATION, "IndexedStack", "Indexed Stack",
+                        "Displays one active child while hibernating inactive siblings to preserve state.",
+                        List.of("stack", "indexed", "activity", "hibernate"), ALL_PACKS,
+                        CatalogNavigationPreviews::indexedStackCard, CatalogNavigationPreviews::indexedStackDetail),
+                entry("wrap-overflow", CatalogCategory.NAVIGATION, "Wrap", "Wrap Overflow",
+                        "Multi-run wrapping layout with maxLines clamping and reactive +N overflow summary.",
+                        List.of("wrap", "overflow", "maxlines", "flow"), ALL_PACKS,
+                        CatalogNavigationPreviews::wrapOverflowCard, CatalogNavigationPreviews::wrapOverflowDetail),
+                entry("clip-path", CatalogCategory.NAVIGATION, "ClipPath", "Clip Path",
+                        "Exact arbitrary vector path clipping matching both rendering and hit testing.",
+                        List.of("clip", "path", "polygon", "star", "circle"), ALL_PACKS,
+                        CatalogNavigationPreviews::clipPathCard, CatalogNavigationPreviews::clipPathDetail),
+                entry("card", CatalogCategory.NAVIGATION, "Card", "Card",
+                        "Neutral elevated, filled, and outlined surface container adapting across themes.",
+                        List.of("card", "elevated", "filled", "outlined", "surface"), ALL_PACKS,
+                        CatalogNavigationPreviews::cardCard, CatalogNavigationPreviews::cardDetail),
+                entry("list-item", CatalogCategory.NAVIGATION, "ListItem", "List Item",
+                        "Structured row supporting overlines, icons, badges, checkable, and switchable modes.",
+                        List.of("list", "item", "row", "settings", "checkable"), ALL_PACKS,
+                        CatalogNavigationPreviews::listItemCard, CatalogNavigationPreviews::listItemDetail),
+                entry("interactive-viewer", CatalogCategory.NAVIGATION, "InteractiveViewer", "Interactive Viewer",
+                        "Pannable and cursor-anchored zoomable viewport with inertia and keyboard controls.",
+                        List.of("pan", "zoom", "viewer", "canvas", "pinch"), ALL_PACKS,
+                        CatalogNavigationPreviews::interactiveViewerCard, CatalogNavigationPreviews::interactiveViewerDetail),
+                entry("reorderable-list", CatalogCategory.NAVIGATION, "ReorderableList", "Reorderable List",
+                        "Keyed drag-and-drop list with live midpoint displacement, auto-scroll, and Alt+Arrow reorder.",
+                        List.of("reorder", "drag", "drop", "list", "sort"), ALL_PACKS,
+                        CatalogNavigationPreviews::reorderableListCard, CatalogNavigationPreviews::reorderableListDetail),
+                entry("stepper", CatalogCategory.NAVIGATION, "Stepper", "Stepper",
+                        "Horizontal and vertical multi-step wizard with state badges, connectors, and animated bodies.",
+                        List.of("stepper", "wizard", "steps", "workflow"), ALL_PACKS,
+                        CatalogNavigationPreviews::stepperCard, CatalogNavigationPreviews::stepperDetail),
+                entry("pagination", CatalogCategory.NAVIGATION, "Pagination", "Pagination",
+                        "1-based page bar with smart ellipsis collapsing, First/Last jumps, compact mode, and page size.",
+                        List.of("pagination", "pages", "pager", "table", "ellipsis"), ALL_PACKS,
+                        CatalogNavigationPreviews::paginationCard, CatalogNavigationPreviews::paginationDetail),
 
                 // --- FEEDBACK (11) ---
                 entry("badge", CatalogCategory.FEEDBACK, "Badge", "Badge",
@@ -437,6 +489,18 @@ public final class WidgetCatalogRegistry {
                         "Concise label paired with a trailing info button opening tooltip or popover help.",
                         List.of("info", "label", "help", "tooltip", "popover"), ALL_PACKS,
                         CatalogFeedbackPreviews::infoLabelCard, CatalogFeedbackPreviews::infoLabelDetail),
+                entry("progress-ring", CatalogCategory.FEEDBACK, "ProgressRing", "Progress Ring",
+                        "Determinate and indeterminate circular progress arc with optional center percentage.",
+                        List.of("progress", "ring", "circular", "loading"), ALL_PACKS,
+                        CatalogFeedbackPreviews::progressRingCard, CatalogFeedbackPreviews::progressRingDetail),
+                entry("badged-box", CatalogCategory.FEEDBACK, "BadgedBox", "Badged Box",
+                        "Anchored corner badge overlay for icon buttons, avatars, and action triggers.",
+                        List.of("badge", "box", "overlay", "dot", "count"), ALL_PACKS,
+                        CatalogFeedbackPreviews::badgedBoxCard, CatalogFeedbackPreviews::badgedBoxDetail),
+                entry("swipe-to-dismiss", CatalogCategory.FEEDBACK, "SwipeToDismiss", "Swipe to Dismiss",
+                        "Horizontal swipe container with reveal backgrounds, veto guard, and height collapse.",
+                        List.of("swipe", "dismiss", "archive", "delete", "gesture"), ALL_PACKS,
+                        CatalogFeedbackPreviews::swipeToDismissCard, CatalogFeedbackPreviews::swipeToDismissDetail),
 
                 // --- OVERLAYS (11) ---
                 entry("dialog", CatalogCategory.OVERLAYS, "Dialog", "Dialog",
@@ -565,6 +629,10 @@ public final class WidgetCatalogRegistry {
                         "Multi-browse, Hero, Center-aligned Hero, and Uncontained masking carousel.",
                         List.of("carousel", "keyline", "hero", "browse", "m3"), ONLY_M3,
                         WidgetCatalogThemePreviews::m3CarouselCard, WidgetCatalogThemePreviews::m3CarouselDetail),
+                entry("m3-bottom-app-bar", CatalogCategory.MATERIAL3, "M3BottomAppBar", "M3 Bottom App Bar",
+                        "Docked 80dp surfaceContainer bar holding leading actions, optional FAB, and scroll-hide.",
+                        List.of("bottomappbar", "appbar", "fab", "scroll", "m3"), ONLY_M3,
+                        WidgetCatalogThemePreviews::m3BottomAppBarCard, WidgetCatalogThemePreviews::m3BottomAppBarDetail),
 
                 // --- FLUENT 2 (12) ---
                 entry("fluent2-surface", CatalogCategory.FLUENT2, "Fluent2Surface", "Fluent 2 Surfaces",

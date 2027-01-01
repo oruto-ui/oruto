@@ -699,7 +699,7 @@ m3-image-extract = Dynamic Image Seed Extraction
 
 ## Widget Catalog
 nav-catalog = Widget Catalog
-ov-card-catalog-desc = Browse all 81 standard, Material 3, and Fluent 2 controls across themes via local ThemeScope.
+ov-card-catalog-desc = Browse all 111 standard, Material 3, and Fluent 2 controls across themes via local ThemeScope.
 cat-title = Widget Catalog
 cat-subtitle = Every universal control and design-system exclusive component previewed live in isolated ThemeScopes.
 cat-search-placeholder = Search controls…

@@ -18,18 +18,23 @@ import org.glavo.oruto.widgets.AvatarGroup;
 import org.glavo.oruto.widgets.AvatarShape;
 import org.glavo.oruto.widgets.AvatarStatus;
 import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.BadgedBox;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.ControllerGlyph;
 import org.glavo.oruto.widgets.EmptyState;
 import org.glavo.oruto.widgets.GamepadPromptBar;
+import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.InfoLabel;
 import org.glavo.oruto.widgets.InlineAlert;
 import org.glavo.oruto.widgets.NumericRollDirection;
 import org.glavo.oruto.widgets.NumericText;
 import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ProgressRing;
 import org.glavo.oruto.widgets.Skeleton;
 import org.glavo.oruto.widgets.Slider;
 import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SwipeDirection;
+import org.glavo.oruto.widgets.SwipeToDismiss;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.TagGroup;
 import org.glavo.oruto.widgets.Tone;
@@ -281,5 +286,73 @@ final class CatalogFeedbackPreviews {
                 InfoLabel.ofContent("Color profile", col(
                         envText("Display P3 / sRGB", 13f, 600f),
                         mutedText("Click outside or press Escape to dismiss."))));
+    }
+
+    /// Card preview for ProgressRing.
+    static WidgetSpec progressRingCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return wrapRow(
+                ProgressRing.of(0.35f).size(ControlSize.S),
+                ProgressRing.of(0.72f).size(ControlSize.M),
+                motionGated(ctx.animate(), () -> ProgressRing.indeterminate().size(ControlSize.M)));
+    }
+
+    /// Detail preview for determinate and indeterminate ProgressRing.
+    static WidgetSpec progressRingDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var value = Signal.ofFloat(0.64f);
+        var sliderVal = Signal.ofDouble(0.64);
+        return col(
+                caption("Determinate Value"),
+                Slider.controlled(0.0, 1.0, 0.01, sliderVal, v -> {
+                    sliderVal.set(v);
+                    value.set((float) v);
+                }).disabled(ctx.disabled()),
+                wrapRow(
+                        ProgressRing.controlled(value).size(ControlSize.S),
+                        ProgressRing.controlled(value).size(ControlSize.M),
+                        ProgressRing.controlled(value).size(ControlSize.L)),
+                caption("Indeterminate"),
+                motionGated(ctx.animate(), () -> ProgressRing.indeterminate().size(ControlSize.L)));
+    }
+
+    /// Card preview for BadgedBox.
+    static WidgetSpec badgedBoxCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return wrapRow(
+                BadgedBox.of(IconButton.of(StandardIcon.INFO, "Inbox", () -> {}), Badge.count(7)),
+                BadgedBox.of(Avatar.of("Ada Lovelace").initials("AL"), Badge.dot(Tone.POSITIVE)));
+    }
+
+    /// Detail preview for BadgedBox anchoring numeric and dot badges.
+    static WidgetSpec badgedBoxDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return col(
+                caption("Anchored Corner Badges"),
+                wrapRow(
+                        BadgedBox.of(IconButton.of(StandardIcon.SETTINGS, "Updates", () -> {}), Badge.count(12)),
+                        BadgedBox.of(IconButton.of(StandardIcon.CLOCK, "Alerts", () -> {}), Badge.dot(Tone.WARNING)),
+                        BadgedBox.of(ActionButton.of("Messages", () -> {}), Badge.of("NEW", Tone.ACCENT))));
+    }
+
+    /// Card preview for SwipeToDismiss.
+    static WidgetSpec swipeToDismissCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return SwipeToDismiss.of(frame(envText("Swipe left or right to dismiss", 12f, 500f)))
+                .startBackground(org.glavo.oruto.core.widgets.Box.of(envText("Archive", 11f, 600f)).padding(8f, 12f))
+                .endBackground(org.glavo.oruto.core.widgets.Box.of(envText("Delete", 11f, 600f)).padding(8f, 12f))
+                .onDismissed(dir -> ctx.onEvent().accept("Dismissed: " + dir));
+    }
+
+    /// Detail preview for SwipeToDismiss with reset trigger.
+    static WidgetSpec swipeToDismissDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var visible = Signal.ofBoolean(true);
+        return col(
+                Switch.of(Signal.computed(visible::get), shown -> shown
+                        ? SwipeToDismiss.of(frame(col(
+                                envText("Weekly Release Notes", 13f, 600f),
+                                mutedText("Drag horizontally past 40% to archive or delete."))))
+                                .directions(SwipeDirection.BOTH)
+                                .onDismissed(dir -> {
+                                    visible.set(false);
+                                    ctx.onEvent().accept("Swiped " + dir);
+                                })
+                        : ActionButton.of("Restore item", () -> visible.set(true))
+                                .controlStyle(ControlStyle.OUTLINE)));
     }
 }

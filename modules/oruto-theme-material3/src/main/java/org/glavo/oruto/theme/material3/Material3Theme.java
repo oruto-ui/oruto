@@ -94,7 +94,8 @@ public final class Material3Theme {
             .with(org.glavo.oruto.widgets.ButtonMatrixWidget.class, M3ButtonMatrixSkin::new)
             .with(TimePickerWidget.Trigger.class, M3TimePickerTriggerSkin::new)
             .with(RatingWidget.class, M3RatingSkin::new)
-            .with(PipsPagerWidget.class, M3PipsPagerSkin::new);
+            .with(PipsPagerWidget.class, M3PipsPagerSkin::new)
+            .with(org.glavo.oruto.widgets.PinInputWidget.class, M3PinInputSkin::new);
 
     /// Factories only.
     private Material3Theme() {}
