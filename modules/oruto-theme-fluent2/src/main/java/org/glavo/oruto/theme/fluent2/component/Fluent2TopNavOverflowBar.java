@@ -25,7 +25,7 @@ final class Fluent2TopNavOverflowBar<K> extends ContainerWidget {
     /// Owning navigation view receiving item selections.
     private final Fluent2NavigationViewWidget<K> owner;
     /// Rendered horizontal item rows.
-    private final List<Fluent2NavigationViewWidget.NavRow<K>> rows = new ArrayList<>();
+    private final List<Fluent2NavRow> rows = new ArrayList<>();
     /// Parallel item metadata for building the overflow flyout menu.
     private final List<Fluent2NavigationEntry.Item<K>> items = new ArrayList<>();
     /// Overflow trigger and flyout host.
@@ -44,7 +44,7 @@ final class Fluent2TopNavOverflowBar<K> extends ContainerWidget {
         for (var entry : entries) {
             if (entry instanceof Fluent2NavigationEntry.Item<K> item) {
                 items.add(item);
-                var row = new Fluent2NavigationViewWidget.NavRow<>(owner, item, 0, !item.children().isEmpty(), false, true);
+                var row = owner.createNavRow(item, 0, !item.children().isEmpty(), false, true);
                 rows.add(row);
                 all.add(row);
             }

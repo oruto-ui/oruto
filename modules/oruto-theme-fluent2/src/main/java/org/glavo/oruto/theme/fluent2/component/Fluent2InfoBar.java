@@ -104,116 +104,17 @@ public final class Fluent2InfoBar extends AbstractWidgetSpec<Fluent2InfoBar> {
 
     @Override
     protected Widget createWidget() {
-        if (action == null) {
-            var tone = switch (severity) {
-                case INFORMATIONAL -> org.glavo.oruto.widgets.Tone.INFORMATIVE;
-                case SUCCESS -> org.glavo.oruto.widgets.Tone.POSITIVE;
-                case WARNING -> org.glavo.oruto.widgets.Tone.WARNING;
-                case ERROR -> org.glavo.oruto.widgets.Tone.NEGATIVE;
-            };
-            var alert = org.glavo.oruto.widgets.InlineAlertWidget.of(tone, title, message);
-            if (actionLabel != null && onAction != null) alert.action(actionLabel, onAction);
-            if (onDismiss != null) alert.dismissible(onDismiss);
-            alert.semanticName(title.isEmpty() ? message : title + ": " + message);
-            return alert;
-        }
-        var rowChildren = new ArrayList<Widget>();
-        rowChildren.add(new SeverityBadge(severity));
-
-        var copyChildren = new ArrayList<Widget>();
-        if (!title.isEmpty()) {
-            copyChildren.add(Fluent2Text.of(title, Fluent2TypeScale.BODY_STRONG).wrap(true).materialize());
-        }
-        if (!message.isEmpty()) {
-            copyChildren.add(Fluent2Text.of(message, Fluent2TypeScale.BODY).wrap(true).materialize());
-        }
-        var copy = FlexWidget.create(FlexDirection.BLOCK).gap(2f)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(copyChildren.toArray(Widget[]::new));
-        rowChildren.add(FlexLayoutData.grow(1f).applyTo(copy));
-
-        if (action != null) {
-            rowChildren.add(action.materialize());
-        } else if (actionLabel != null && onAction != null) {
-            rowChildren.add(ActionButtonWidget.of(actionLabel, onAction).size(ControlSize.S));
-        }
-        if (onDismiss != null) {
-            rowChildren.add(IconButtonWidget.of(StandardIcon.CLOSE, "Dismiss", onDismiss)
-                    .controlStyle(ControlStyle.QUIET).size(ControlSize.S));
-        }
-
-        var row = FlexWidget.create(FlexDirection.INLINE)
-                .gap(12f)
-                .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(rowChildren.toArray(Widget[]::new));
-
-        var banner = BoxWidget.create().child(row);
-        banner.semanticRole(severity == Severity.ERROR || severity == Severity.WARNING
-                ? SemanticRole.ALERT : SemanticRole.STATUS);
-        banner.semanticName(title.isEmpty() ? message : title + ": " + message);
-        banner.style(s -> {
-            s.paddingInline(14f).paddingBlock(12f).rounded(6f).borderWidth(1f);
-            s.bind(StyleKey.BACKGROUND, () -> {
-                var p = Theme.from(banner.environment()).palette();
-                var tint = accentColor(severity, p);
-                return Brush.solid(p.surface().lerpOklab(tint, 0.12f));
-            });
-            s.bind(StyleKey.BORDER_COLOR, () -> {
-                var p = Theme.from(banner.environment()).palette();
-                var tint = accentColor(severity, p);
-                return Color.of(tint.space(), tint.c0(), tint.c1(), tint.c2(), 0.35f);
-            });
-        });
-        return banner;
-    }
-
-    private static Color accentColor(Severity severity, ThemePalette p) {
-        return switch (severity) {
-            case INFORMATIONAL -> p.informative();
-            case SUCCESS -> p.positive();
-            case WARNING -> p.notice();
-            case ERROR -> p.negative();
+        var tone = switch (severity) {
+            case INFORMATIONAL -> org.glavo.oruto.widgets.Tone.INFORMATIVE;
+            case SUCCESS -> org.glavo.oruto.widgets.Tone.POSITIVE;
+            case WARNING -> org.glavo.oruto.widgets.Tone.WARNING;
+            case ERROR -> org.glavo.oruto.widgets.Tone.NEGATIVE;
         };
-    }
-
-    /// Filled circular semantic severity glyph (`18dp`).
-    @NotNullByDefault
-    private static final class SeverityBadge extends Control<SeverityBadge, ControlBehavior<SeverityBadge>> {
-        SeverityBadge(Severity severity) {
-            super(new ControlBehavior<>() {}, new Skin(severity));
-            focusable(false);
-        }
-
-        @NotNullByDefault
-        private static final class Skin implements ControlSkin<SeverityBadge> {
-            private final Severity severity;
-
-            Skin(Severity severity) {
-                this.severity = severity;
-            }
-
-            @Override
-            public LayoutMetrics measure(SeverityBadge c, LayoutContext cx, BoxConstraints limits) {
-                var s = limits.constrain(new Size(18f, 18f));
-                return LayoutMetrics.of(s.width(), s.height());
-            }
-
-            @Override
-            public void paint(SeverityBadge c, Canvas canvas, Rect box, float scale) {
-                if (box.isEmpty()) return;
-                var p = Theme.from(c.environment()).palette();
-                Color fill = accentColor(severity, p);
-                Color ink = ThemeContrast.pickOnColor(fill);
-                float r = Math.min(box.width(), box.height()) * 0.5f;
-                canvas.fillCircle(box.centerX(), box.centerY(), r, Brush.solid(fill));
-                StandardIcon glyph = switch (severity) {
-                    case INFORMATIONAL -> StandardIcon.INFO;
-                    case SUCCESS -> StandardIcon.CHECK;
-                    case WARNING -> StandardIcon.WARNING;
-                    case ERROR -> StandardIcon.CLOSE;
-                };
-                VectorIcons.paint(canvas, glyph, box.inset(4f, 4f), ink, 1.6f);
-            }
-        }
+        var alert = org.glavo.oruto.widgets.InlineAlertWidget.of(tone, title, message);
+        if (action != null) alert.action(action.materialize());
+        else if (actionLabel != null && onAction != null) alert.action(actionLabel, onAction);
+        if (onDismiss != null) alert.dismissible(onDismiss);
+        alert.semanticName(title.isEmpty() ? message : title + ": " + message);
+        return alert;
     }
 }

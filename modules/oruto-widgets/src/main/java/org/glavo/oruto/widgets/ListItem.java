@@ -34,6 +34,8 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
     private final @Nullable WidgetSpec trailing;
     /// Whether a hairline bottom divider is shown.
     private final boolean showDivider;
+    /// Whether the bottom divider starts after the leading slot.
+    private final boolean insetDivider;
     /// Whether compact row heights are used.
     private final boolean dense;
     /// Optional click callback for clickable rows.
@@ -62,6 +64,7 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
             @Nullable WidgetSpec leading,
             @Nullable WidgetSpec trailing,
             boolean showDivider,
+            boolean insetDivider,
             boolean dense,
             @Nullable Runnable onClick,
             @Nullable ReadableBooleanSignal stateSignal,
@@ -79,6 +82,7 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
         this.leading = leading;
         this.trailing = trailing;
         this.showDivider = showDivider;
+        this.insetDivider = insetDivider;
         this.dense = dense;
         this.onClick = onClick;
         this.stateSignal = stateSignal;
@@ -93,47 +97,47 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
     /// Creates a list item with a static headline string.
     public static ListItem of(String headline) {
         return new ListItem(WidgetModifiers.EMPTY, Text.of(headline), null, null, null, null,
-                false, false, null, null, null, null, null, ListItemWidget.Mode.PASSIVE, null, headline);
+                false, false, false, null, null, null, null, null, ListItemWidget.Mode.PASSIVE, null, headline);
     }
 
     /// Creates a list item with a reactive headline string.
     public static ListItem of(ReadableSignal<String> headline) {
         return new ListItem(WidgetModifiers.EMPTY, Text.of(headline), null, null, null, null,
-                false, false, null, null, null, null, null, ListItemWidget.Mode.PASSIVE, null, null);
+                false, false, false, null, null, null, null, null, ListItemWidget.Mode.PASSIVE, null, null);
     }
 
     /// Creates a list item with a custom headline widget specification.
     public static ListItem of(WidgetSpec headline) {
         return new ListItem(WidgetModifiers.EMPTY, headline, null, null, null, null,
-                false, false, null, null, null, null, null, ListItemWidget.Mode.PASSIVE, null, null);
+                false, false, false, null, null, null, null, null, ListItemWidget.Mode.PASSIVE, null, null);
     }
 
     /// Creates a single-focus-stop checkable list item row.
     public static ListItem checkable(String headline, ReadableBooleanSignal checked, Consumer<Boolean> onChange) {
         return new ListItem(WidgetModifiers.EMPTY, Text.of(headline), null, null, null, null,
-                false, false, null, Objects.requireNonNull(checked, "checked"), null, null, null,
+                false, false, false, null, Objects.requireNonNull(checked, "checked"), null, null, null,
                 ListItemWidget.Mode.CHECKABLE, Objects.requireNonNull(onChange, "onChange"), headline);
     }
 
     /// Creates a single-focus-stop switchable list item row.
     public static ListItem switchable(String headline, ReadableBooleanSignal checked, Consumer<Boolean> onChange) {
         return new ListItem(WidgetModifiers.EMPTY, Text.of(headline), null, null, null, null,
-                false, false, null, Objects.requireNonNull(checked, "checked"), null, null, null,
+                false, false, false, null, Objects.requireNonNull(checked, "checked"), null, null, null,
                 ListItemWidget.Mode.SWITCHABLE, Objects.requireNonNull(onChange, "onChange"), headline);
     }
 
     /// Creates a single-focus-stop selectable list item row.
     public static ListItem selectable(String headline, ReadableBooleanSignal selected, Runnable onSelect) {
         return new ListItem(WidgetModifiers.EMPTY, Text.of(headline), null, null, null, null,
-                false, false, Objects.requireNonNull(onSelect, "onSelect"),
+                false, false, false, Objects.requireNonNull(onSelect, "onSelect"),
                 Objects.requireNonNull(selected, "selected"), null, null, null,
                 ListItemWidget.Mode.SELECTABLE, null, headline);
     }
 
     @Override
     protected ListItem withModifiers(WidgetModifiers next) {
-        return new ListItem(next, headline, overline, supportingText, leading, trailing, showDivider, dense,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(next, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy with an overline caption.
@@ -143,8 +147,8 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
 
     /// Returns a copy with a custom overline specification.
     public ListItem overline(@Nullable WidgetSpec value) {
-        return new ListItem(modifiers, headline, value, supportingText, leading, trailing, showDivider, dense,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, value, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy with supporting secondary text.
@@ -154,14 +158,14 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
 
     /// Returns a copy with a custom supporting text specification.
     public ListItem supportingText(@Nullable WidgetSpec value) {
-        return new ListItem(modifiers, headline, overline, value, leading, trailing, showDivider, dense,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, value, leading, trailing, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy with a leading widget specification.
     public ListItem leading(@Nullable WidgetSpec value) {
-        return new ListItem(modifiers, headline, overline, supportingText, value, trailing, showDivider, dense,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, supportingText, value, trailing, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy with a leading standard vector icon.
@@ -199,8 +203,8 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
 
     /// Returns a copy with a trailing widget specification.
     public ListItem trailing(@Nullable WidgetSpec value) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, value, showDivider, dense,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, supportingText, leading, value, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy with trailing text.
@@ -210,47 +214,53 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
 
     /// Returns a copy toggling a bottom hairline divider.
     public ListItem showDivider(boolean value) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, value, dense,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, value, insetDivider,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+    }
+
+    /// Returns a copy toggling whether the bottom divider starts after the leading slot.
+    public ListItem insetDivider(boolean value) {
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, value,
+                dense, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy toggling compact row height.
     public ListItem dense(boolean value) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, value,
-                onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                value, onClick, stateSignal, stateStatic, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy attaching a row click action.
     public ListItem onClick(@Nullable Runnable action) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, dense,
-                action, stateSignal, stateStatic, enabledSignal, enabledStatic,
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, action, stateSignal, stateStatic, enabledSignal, enabledStatic,
                 action != null && mode == ListItemWidget.Mode.PASSIVE ? ListItemWidget.Mode.CLICKABLE : mode,
                 onToggle, headlineLabel);
     }
 
     /// Returns a copy setting static selection state.
     public ListItem selected(boolean value) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, dense,
-                onClick, null, value, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, onClick, null, value, enabledSignal, enabledStatic, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy binding selection state to a reactive signal.
     public ListItem selected(ReadableBooleanSignal signal) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, dense,
-                onClick, Objects.requireNonNull(signal, "signal"), null, enabledSignal, enabledStatic,
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, onClick, Objects.requireNonNull(signal, "signal"), null, enabledSignal, enabledStatic,
                 mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy setting static enabled state.
     public ListItem enabled(boolean value) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, dense,
-                onClick, stateSignal, stateStatic, null, value, mode, onToggle, headlineLabel);
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, null, value, mode, onToggle, headlineLabel);
     }
 
     /// Returns a copy binding enabled state to a reactive signal.
     public ListItem enabled(ReadableBooleanSignal signal) {
-        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, dense,
-                onClick, stateSignal, stateStatic, Objects.requireNonNull(signal, "signal"), null,
+        return new ListItem(modifiers, headline, overline, supportingText, leading, trailing, showDivider, insetDivider,
+                dense, onClick, stateSignal, stateStatic, Objects.requireNonNull(signal, "signal"), null,
                 mode, onToggle, headlineLabel);
     }
 
@@ -278,6 +288,7 @@ public final class ListItem extends AbstractWidgetSpec<ListItem> {
                         showDivider, dense, sel, en, onClick);
             }
         };
+        if (insetDivider) row.insetDivider(true);
         if (mode == ListItemWidget.Mode.CHECKABLE
                 || mode == ListItemWidget.Mode.SWITCHABLE
                 || mode == ListItemWidget.Mode.SELECTABLE) {

@@ -67,6 +67,8 @@ public final class ListItemWidget extends ContainerWidget {
     private ReadableBooleanSignal enabled = Signal.ofBoolean(true);
     /// Whether compact row heights are used.
     private boolean dense;
+    /// Whether the bottom divider starts after the leading slot instead of spanning full width.
+    private boolean insetDivider;
 
     /// Constructs a neutral list item.
     private ListItemWidget(
@@ -198,6 +200,16 @@ public final class ListItemWidget extends ContainerWidget {
         return this;
     }
 
+    /// Configures whether the bottom hairline divider aligns with the text start instead of the full row width.
+    public ListItemWidget insetDivider(boolean value) {
+        checkMutation();
+        if (insetDivider != value) {
+            insetDivider = value;
+            markDirty(DirtyDomain.LAYOUT);
+        }
+        return this;
+    }
+
     /// Returns the shared interaction source, or {@code null} for passive rows.
     public @Nullable MutableInteractionSource interactionSource() {
         return interactionSource;
@@ -304,11 +316,6 @@ public final class ListItemWidget extends ContainerWidget {
 
         LayoutMetrics dm = LayoutMetrics.of(0f, 0f);
         Size size = limits.constrain(new Size(naturalW, naturalH));
-        if (dividerWidget != null) {
-            dm = cx.layout(dividerWidget, BoxConstraints.loose(new Size(size.width(), size.height())), false);
-            cx.place(dividerWidget, 0f, size.height() - dm.height());
-        }
-
         cx.layout(surface, BoxConstraints.tight(size), false);
         cx.place(surface, 0f, 0f);
 
@@ -340,6 +347,13 @@ public final class ListItemWidget extends ContainerWidget {
             if (trailingWidget != null) {
                 trailX = size.width() - padX - trailW;
             }
+        }
+
+        if (dividerWidget != null) {
+            float divStart = insetDivider ? (leadingWidget != null ? padX + leadW + gap : padX) : 0f;
+            float divW = Math.max(0f, size.width() - divStart);
+            dm = cx.layout(dividerWidget, BoxConstraints.loose(new Size(divW, size.height())), false);
+            cx.place(dividerWidget, rtl ? 0f : divStart, size.height() - dm.height());
         }
 
         if (leadingWidget != null) {

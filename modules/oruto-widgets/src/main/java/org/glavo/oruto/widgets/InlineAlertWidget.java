@@ -21,7 +21,7 @@ public final class InlineAlertWidget extends Component {
     private final String title;
     private final String message;
     private @Nullable StandardIcon icon;
-    private @Nullable ActionButtonWidget action;
+    private @Nullable Widget action;
     private @Nullable Runnable dismiss;
 
     private InlineAlertWidget(Tone tone, String title, String message) {
@@ -60,6 +60,12 @@ public final class InlineAlertWidget extends Component {
     public InlineAlertWidget action(String label, Runnable onClick) {
         checkBeforeMount();
         action = ActionButtonWidget.of(label, onClick).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
+        return this;
+    }
+    /// Sets an arbitrary trailing action widget on the alert banner.
+    public InlineAlertWidget action(@Nullable Widget widget) {
+        checkBeforeMount();
+        action = widget;
         return this;
     }
     public InlineAlertWidget dismissible(Runnable onDismiss) { checkBeforeMount(); dismiss = onDismiss; return this; }

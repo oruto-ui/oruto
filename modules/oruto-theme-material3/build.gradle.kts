@@ -8,3 +8,6 @@ dependencies {
 }
 
 useThemeParityTests()
+exportInternalsToTests(
+    "org.glavo.oruto.theme.material3/org.glavo.oruto.theme.material3.internal=org.glavo.oruto.theme.material3.tests"
+)

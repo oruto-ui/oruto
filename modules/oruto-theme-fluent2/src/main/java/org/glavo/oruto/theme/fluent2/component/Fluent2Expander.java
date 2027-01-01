@@ -101,93 +101,50 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
     protected Widget createWidget() {
         @Nullable BooleanSignal local = expandedSignal == null ? Signal.ofBoolean(initialExpanded) : null;
         ReadableBooleanSignal source = expandedSignal != null ? expandedSignal : Objects.requireNonNull(local);
-        if (icon == null && (description == null || description.isEmpty())) {
-            var disclosure = org.glavo.oruto.widgets.DisclosureWidget.controlled(
-                    source,
-                    next -> {
-                        if (local != null) local.set(next);
-                        if (onExpandedChange != null) onExpandedChange.accept(next);
-                    },
-                    title,
-                    () -> {
-                        var body = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(12f))
-                                .child(content.materialize());
-                        return FlexWidget.create(FlexDirection.BLOCK)
-                                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                .children(DividerWidget.horizontal(), body);
-                    });
-            if (headerAccessory != null) disclosure.trailing(headerAccessory.materialize());
-            return org.glavo.oruto.widgets.CardWidget.of(disclosure, org.glavo.oruto.widgets.CardVariant.OUTLINED, null)
-                    .padding(0f, 0f)
-                    .cornerRadius(6f);
-        }
-        Runnable toggle = () -> {
-            boolean next = !source.peek();
-            if (local != null) local.set(next);
-            if (onExpandedChange != null) onExpandedChange.accept(next);
-        };
-
-        var headerItems = new ArrayList<Widget>();
-        if (icon != null) {
-            headerItems.add(org.glavo.oruto.widgets.icon.IconWidget.of(icon).size(20f));
-        }
-        var copyItems = new ArrayList<Widget>();
-        var titleWidget = Fluent2Text.of(title, Fluent2TypeScale.BODY).wrap(true).materialize();
-        titleWidget.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        copyItems.add(titleWidget);
-        if (description != null && !description.isEmpty()) {
-            var descWidget = Fluent2Text.of(description, Fluent2TypeScale.CAPTION).muted(true).wrap(true).materialize();
-            descWidget.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-            copyItems.add(descWidget);
-        }
-        var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(copyItems.toArray(Widget[]::new));
-        textCol.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        headerItems.add(FlexLayoutData.grow(1f).applyTo(textCol));
-        if (headerAccessory != null) {
-            headerItems.add(headerAccessory.materialize());
-        }
-        // Use a non-focusable chevron icon inside headerRow so the expander exposes a single Tab stop and valid BUTTON semantics.
-        var chevron = ShowWidget.when(source, () -> {
-            var up = IconWidget.of(StandardIcon.CHEVRON_UP).size(16f);
-            up.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-            return up;
-        });
-        var chevronCollapsed = ShowWidget.when(() -> !source.get(), () -> {
-            var down = IconWidget.of(StandardIcon.CHEVRON_DOWN).size(16f);
-            down.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-            return down;
-        });
-        headerItems.add(chevron);
-        headerItems.add(chevronCollapsed);
-
-        var headerFlex = FlexWidget.create(FlexDirection.INLINE).gap(16f)
-                .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(headerItems.toArray(Widget[]::new));
-        headerFlex.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-        var headerRow = BoxWidget.create()
-                .style(s -> s.paddingInline(16f).paddingBlock(14f).cursor(CursorShape.POINTER))
-                .child(headerFlex);
-        headerRow.hitTestPolicy(HitTestPolicy.OPAQUE);
-        headerRow.semanticName(title);
-        WidgetDirectives.clickable(null, SemanticRole.BUTTON, "Toggle " + title, toggle).attach(headerRow);
-        headerRow.semanticFlagsSupplier(() -> source.peek() ? SemanticFlag.EXPANDED.mask() : 0);
-        headerRow.whenActive(scope -> headerRow.watchSemantics(scope, source::get));
-
-        var bodySection = ShowWidget.when(source, () -> {
-            var body = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(12f))
-                    .child(content.materialize());
-            return FlexWidget.create(FlexDirection.BLOCK)
+        var disclosure = org.glavo.oruto.widgets.DisclosureWidget.controlled(
+                source,
+                next -> {
+                    if (local != null) local.set(next);
+                    if (onExpandedChange != null) onExpandedChange.accept(next);
+                },
+                title,
+                () -> {
+                    var body = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(12f))
+                            .child(content.materialize());
+                    return FlexWidget.create(FlexDirection.BLOCK)
+                            .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                            .children(DividerWidget.horizontal(), body);
+                });
+        if (icon != null || (description != null && !description.isEmpty())) {
+            var headerItems = new ArrayList<Widget>();
+            if (icon != null) {
+                var lead = IconWidget.of(icon).size(20f);
+                lead.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+                headerItems.add(lead);
+            }
+            var copyItems = new ArrayList<Widget>();
+            var titleWidget = Fluent2Text.of(title, Fluent2TypeScale.BODY).wrap(true).materialize();
+            titleWidget.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            copyItems.add(titleWidget);
+            if (description != null && !description.isEmpty()) {
+                var descWidget = Fluent2Text.of(description, Fluent2TypeScale.CAPTION).muted(true).wrap(true).materialize();
+                descWidget.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+                copyItems.add(descWidget);
+            }
+            var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(DividerWidget.horizontal(), body);
-        });
-
-        var container = FlexWidget.create(FlexDirection.BLOCK)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(headerRow, bodySection);
-        return Fluent2Surface.of(Fluent2SurfaceKind.CARD, () -> container)
-                .cornerRadius(6f)
-                .materialize();
+                    .children(copyItems.toArray(Widget[]::new));
+            textCol.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            headerItems.add(FlexLayoutData.grow(1f).applyTo(textCol));
+            var headerFlex = FlexWidget.create(FlexDirection.INLINE).gap(12f)
+                    .crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(headerItems.toArray(Widget[]::new));
+            headerFlex.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            disclosure.headerContent(headerFlex);
+        }
+        if (headerAccessory != null) disclosure.trailing(headerAccessory.materialize());
+        return org.glavo.oruto.widgets.CardWidget.of(disclosure, org.glavo.oruto.widgets.CardVariant.OUTLINED, null)
+                .padding(0f, 0f)
+                .cornerRadius(6f);
     }
 }

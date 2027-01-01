@@ -308,6 +308,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
         var result = runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
         shapeCache.put(key, result);
         shapeMissCount++;
+        org.glavo.oruto.theme.material3.internal.PickerShapeCacheStats.recordTimeDialMiss();
         return result;
     }
 

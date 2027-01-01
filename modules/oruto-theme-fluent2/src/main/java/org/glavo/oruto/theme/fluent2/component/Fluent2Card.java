@@ -84,23 +84,21 @@ public final class Fluent2Card extends AbstractWidgetSpec<Fluent2Card> {
 
     @Override
     protected Widget createWidget() {
-        if (kind == Fluent2SurfaceKind.CARD) {
-            var body = child.materialize();
-            var card = org.glavo.oruto.widgets.CardWidget.of(
-                    body, org.glavo.oruto.widgets.CardVariant.OUTLINED, onClick);
-            card.padding(paddingInline, paddingBlock).cornerRadius(cornerRadius);
-            return card;
-        }
-        var surface = Fluent2Surface.of(kind, child)
-                .padding(paddingInline, paddingBlock)
-                .cornerRadius(cornerRadius)
-                .materialize();
-        if (onClick != null) {
-            var source = MutableInteractionSource.create();
-            surface.style(s -> s.cursor(CursorShape.POINTER));
-            WidgetDirectives.clickable(source, Signal.ofBoolean(true), SemanticRole.BUTTON, null, onClick).attach(surface);
-            WidgetDirectives.indication(source, null, null, () -> CornerRadii.all(cornerRadius)).attach(surface);
-        }
-        return surface;
+        var card = kind == Fluent2SurfaceKind.CARD
+                ? org.glavo.oruto.widgets.CardWidget.of(
+                        child.materialize(), org.glavo.oruto.widgets.CardVariant.OUTLINED, onClick)
+                        .padding(paddingInline, paddingBlock)
+                        .cornerRadius(cornerRadius)
+                : org.glavo.oruto.widgets.CardWidget.of(
+                        Fluent2Surface.of(kind, child)
+                                .padding(paddingInline, paddingBlock)
+                                .cornerRadius(cornerRadius)
+                                .elevationBorder(false)
+                                .materialize(),
+                        org.glavo.oruto.widgets.CardVariant.OUTLINED,
+                        onClick)
+                        .padding(0f, 0f)
+                        .cornerRadius(cornerRadius);
+        return card;
     }
 }

@@ -510,6 +510,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
         var result = runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
         shapeCache.put(key, result);
         shapeMissCount++;
+        org.glavo.oruto.theme.material3.internal.PickerShapeCacheStats.recordCalendarGridMiss();
         return result;
     }
 

@@ -773,7 +773,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
     /// Builds a single expanded navigation item row plus optional animated nested children.
     private Widget buildExpandedItem(Fluent2NavigationEntry.Item<K> item, int depth) {
         boolean hasChildren = !item.children().isEmpty();
-        var row = new NavRow<>(this, item, depth, hasChildren, false);
+        var row = createNavRow(item, depth, hasChildren, false, false);
         if (!hasChildren) return row;
 
         var childrenContainer = SwitchWidget.of(
@@ -789,7 +789,7 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
 
     /// Builds a single compact rail icon button with tooltip (and submenu flyout for groups).
     private Widget buildCompactItem(Fluent2NavigationEntry.Item<K> item) {
-        var row = new NavRow<>(this, item, 0, !item.children().isEmpty(), true);
+        var row = createNavRow(item, 0, !item.children().isEmpty(), true, false);
         if (item.children().isEmpty()) {
             return TooltipWidget.of(row, item.label());
         }
@@ -911,209 +911,29 @@ public final class Fluent2NavigationViewWidget<K> extends Component {
         onSelect.accept(key);
     }
 
-    @NotNullByDefault
-    static final class NavRow<K> extends Control<NavRow<K>, ControlBehavior<NavRow<K>>> {
-        private final Fluent2NavigationViewWidget<K> owner;
-        private final Fluent2NavigationEntry.Item<K> item;
-        private final int depth;
-        private final boolean hasChildren;
-        private final boolean compact;
-        private final boolean topMode;
-
-        NavRow(Fluent2NavigationViewWidget<K> owner, Fluent2NavigationEntry.Item<K> item,
-               int depth, boolean hasChildren, boolean compact) {
-            this(owner, item, depth, hasChildren, compact, false);
-        }
-
-        NavRow(Fluent2NavigationViewWidget<K> owner, Fluent2NavigationEntry.Item<K> item,
-               int depth, boolean hasChildren, boolean compact, boolean topMode) {
-            super(new NavRowBehavior<>(), new NavRowSkin<>());
-            this.owner = owner;
-            this.item = item;
-            this.depth = depth;
-            this.hasChildren = hasChildren;
-            this.compact = compact;
-            this.topMode = topMode;
-            focusable(!item.disabled());
-            disabled(item.disabled());
-            semanticName(item.label());
-            style(s -> s.cursor(item.disabled() ? CursorShape.DEFAULT : CursorShape.POINTER));
-            whenActive(scope -> watchSemantics(scope, () -> {
-                owner.selected.get();
-                if (hasChildren) owner.expandedGroups.get();
-            }));
-            onSlotRecycle(() -> ((NavRowBehavior<K>) behavior()).resetPress(this));
-        }
-
-        @Override
-        protected void onMount() {
-            super.onMount();
-            watchPaint(() -> {
-                owner.selected.get();
-                if (hasChildren) owner.expandedGroups.get();
-            });
-        }
-
-        @Override
-        public SemanticRole semanticRole() {
-            return SemanticRole.LIST_ITEM;
-        }
-
-        @Override
-        public int semanticFlags(@Nullable PartId part) {
-            int flags = 0;
-            if (Objects.equals(owner.selected.peek(), item.key())) flags |= SemanticFlag.SELECTED.mask();
-            if (hasChildren && owner.isGroupExpanded(item.key())) flags |= SemanticFlag.EXPANDED.mask();
-            return flags;
-        }
-    }
-
-    /// Pointer, keyboard (`Enter`/`Space`/`Right`/`Left`), and semantic `CLICK` handling for {@link NavRow}.
-    @NotNullByDefault
-    private static final class NavRowBehavior<K> implements ControlBehavior<NavRow<K>> {
-        private int activePointer = -1;
-        private boolean pressedInside;
-
-        void resetPress(NavRow<K> c) {
-            activePointer = -1;
-            pressedInside = false;
-            c.setPseudoState(PseudoState.PRESSED, false);
-        }
-
-        @Override
-        public void pointer(NavRow<K> c, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> cx) {
-            var e = cx.event();
-            if (e.action() == PointerAction.CANCEL || e.action() == PointerAction.LEAVE) {
-                resetPress(c);
-                return;
-            }
-            if (c.item.disabled() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c) || e.button() > 1) {
-                if (e.action() == PointerAction.UP) resetPress(c);
-                return;
-            }
-            if (e.action() == PointerAction.DOWN) {
-                activePointer = e.pointerId();
-                pressedInside = true;
-                c.setPseudoState(PseudoState.PRESSED, true);
-                c.focusManager().requestFocus(new FocusTarget(c), FocusOrigin.POINTER);
-                cx.stopPropagation();
-            } else if (e.action() == PointerAction.MOVE) {
-                if (activePointer == e.pointerId() && !Fluent2RowChrome.isInside(c, cx.localX(), cx.localY())) {
-                    resetPress(c);
-                }
-            } else if (e.action() == PointerAction.UP) {
-                boolean fire = activePointer == e.pointerId()
-                        && pressedInside
-                        && Fluent2RowChrome.isInside(c, cx.localX(), cx.localY());
-                resetPress(c);
-                if (fire) {
-                    c.owner.activateItem(c.item);
-                    cx.preventDefault();
-                }
-            }
-        }
-
-        @Override
-        public void key(NavRow<K> c, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> cx) {
-            var e = cx.event();
-            if (c.item.disabled() || e.action() != KeyAction.DOWN) return;
-            boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            PhysicalKey key = e.physicalKey();
-            if (key == PhysicalKey.ENTER || key == PhysicalKey.SPACE) {
-                c.owner.activateItem(c.item);
-                cx.preventDefault();
-            } else if (c.hasChildren && !c.topMode) {
-                if (key == (rtl ? PhysicalKey.LEFT : PhysicalKey.RIGHT) && !c.owner.isGroupExpanded(c.item.key())) {
-                    c.owner.expandGroup(c.item.key());
-                    cx.preventDefault();
-                } else if (key == (rtl ? PhysicalKey.RIGHT : PhysicalKey.LEFT) && c.owner.isGroupExpanded(c.item.key())) {
-                    c.owner.collapseGroup(c.item.key());
-                    cx.preventDefault();
-                }
-            }
-        }
-
-        @Override
-        public boolean perform(NavRow<K> c, @Nullable PartId part, SemanticAction action, @Nullable Object value) {
-            if (action != SemanticAction.CLICK || c.item.disabled()) return false;
-            c.owner.activateItem(c.item);
-            return true;
-        }
-    }
-
-    /// WinUI 3 row painter supporting left expanded, compact icon rail, and horizontal `TOP` styles.
-    @NotNullByDefault
-    private static final class NavRowSkin<K> implements ControlSkin<NavRow<K>> {
-        private final Fluent2RowChrome.CachedTextLayout measureCache = new Fluent2RowChrome.CachedTextLayout();
-        private final Fluent2RowChrome.CachedTextLayout paintCache = new Fluent2RowChrome.CachedTextLayout();
-
-        @Override
-        public LayoutMetrics measure(NavRow<K> c, LayoutContext cx, BoxConstraints limits) {
-            if (c.compact) {
-                var size = limits.constrain(new Size(38f, 36f));
-                return LayoutMetrics.of(size.width(), size.height());
-            }
-            var text = measureCache.getOrShape(c, c.item.label(), Fluent2TypeScale.BODY.fontSize(), 400f,
-                    Fluent2TypeScale.BODY.lineHeightRatio());
-            float textW = text == null ? c.item.label().length() * 7f : text.extent().width();
-            float iconW = c.item.icon() == null ? 0f : 26f;
-            float chevronW = c.hasChildren ? 22f : 0f;
-            float indent = c.topMode ? 0f : c.depth * 16f;
-            float minW = c.topMode ? 48f : 80f;
-            var size = limits.constrain(new Size(Math.max(minW, indent + 24f + iconW + textW + chevronW), 36f));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-
-        @Override
-        public void paint(NavRow<K> c, Canvas canvas, Rect box, float scale) {
-            if (box.isEmpty()) return;
-            var theme = Theme.from(c.environment());
-            var p = theme.palette();
-            boolean disabled = c.item.disabled() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c);
-            boolean isSelected = Objects.equals(c.owner.selected.peek(), c.item.key());
-            boolean hovered = !disabled && (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
-            boolean pressed = !disabled && (c.pseudoStateMask() & PseudoState.PRESSED.mask()) != 0;
-            boolean focused = !disabled && (c.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-
-            Fluent2RowChrome.paintPillBackground(canvas, box, 2f, 1f, theme, isSelected, hovered, pressed, false);
-            if (isSelected && !disabled) {
-                if (c.topMode) {
-                    Fluent2RowChrome.paintSelectionPillHorizontal(canvas, box, p.accent());
-                } else {
-                    Fluent2RowChrome.paintSelectionPillVertical(canvas, box, p.accent(), rtl, 2f);
-                }
-            }
-            Color ink = disabled ? p.textDisabled() : p.textPrimary();
-            if (c.compact) {
-                StandardIcon icon = c.item.icon() != null ? c.item.icon() : StandardIcon.INFO;
-                VectorIcons.paint(canvas, icon, new Rect(box.centerX() - 8f, box.centerY() - 8f, 16f, 16f), ink, 1.5f);
-            } else {
-                float start = 12f + (c.topMode ? 0f : c.depth * 16f);
-                if (c.item.icon() != null) {
-                    float ix = rtl ? box.maxX() - start - 16f : box.x() + start;
-                    VectorIcons.paint(canvas, c.item.icon(), new Rect(ix, box.centerY() - 8f, 16f, 16f), ink, 1.5f);
-                    start += 26f;
-                }
-                var text = paintCache.getOrShape(c, c.item.label(), Fluent2TypeScale.BODY.fontSize(),
-                        isSelected ? 600f : 400f, Fluent2TypeScale.BODY.lineHeightRatio());
-                if (text != null) {
-                    float tx = rtl ? box.maxX() - start - text.extent().width() : box.x() + start;
-                    canvas.drawGlyphRuns(text.glyphRuns(), tx,
-                            box.centerY() - text.extent().height() * 0.5f, Brush.solid(ink));
-                }
-                if (c.hasChildren) {
-                    boolean expanded = c.owner.isGroupExpanded(c.item.key());
-                    float cx = rtl ? box.x() + 8f : box.maxX() - 22f;
-                    StandardIcon chev = expanded ? StandardIcon.CHEVRON_DOWN : StandardIcon.CHEVRON_RIGHT;
-                    VectorIcons.paint(canvas, chev, new Rect(cx, box.centerY() - 6f, 12f, 12f), p.textSecondary(), 1.5f);
-                }
-            }
-            if (focused) {
-                Fluent2RowChrome.paintFocusRing(canvas,
-                        RoundedRect.of(box.inset(1f, 1f), CornerRadii.all(4f)), p.focusRing());
-            }
-        }
+    /// Creates a shared {@link Fluent2NavRow} bound to this navigation view's selection and group state.
+    Fluent2NavRow createNavRow(Fluent2NavigationEntry.Item<K> item, int depth,
+                               boolean hasChildren, boolean compact, boolean topMode) {
+        return new Fluent2NavRow(
+                item.label(),
+                item.icon(),
+                depth,
+                hasChildren,
+                compact,
+                topMode,
+                item.disabled(),
+                SemanticRole.LIST_ITEM,
+                () -> Objects.equals(selected.peek(), item.key()),
+                () -> isGroupExpanded(item.key()),
+                () -> {
+                    selected.get();
+                    if (hasChildren) expandedGroups.get();
+                },
+                () -> activateItem(item),
+                expand -> {
+                    if (expand) expandGroup(item.key());
+                    else collapseGroup(item.key());
+                });
     }
 
     /// Single-child container enforcing explicit width bounds and minimum height.
