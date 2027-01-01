@@ -1,10 +1,13 @@
 package org.glavo.oruto.core.widgets;
 
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.ContentClipHost;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -15,9 +18,12 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
+import org.glavo.oruto.scene.ClipShape;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.scene.NinePatch;
+import org.glavo.oruto.scene.RectClip;
+import org.glavo.oruto.scene.RoundedRectClip;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -25,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// A single-child decoration. Explicit dimensions include padding and border.
 @NotNullByDefault
-public final class BoxWidget extends ContainerWidget {
+public final class BoxWidget extends ContainerWidget implements ContentClipHost {
     /// Explicit lens override, independent of the local style sheet.
     private @Nullable org.glavo.oruto.scene.OpticalGlassSpec glass;
 
@@ -321,6 +327,21 @@ public final class BoxWidget extends ContainerWidget {
     /// Whether the child is clipped.
     public boolean clipContent() {
         return clip;
+    }
+
+    /// Resolves the inner clip shape inside the box border and rounded corners when {@link #clipContent()} is enabled.
+    @Override
+    public @Nullable ClipShape resolveContentClip(Rect worldBounds, float scale) {
+        if (!clip || children().isEmpty()) return null;
+        float bw = borderWidth().toLogical(scale);
+        var inner = bw > 0 ? worldBounds.inset(bw, bw) : worldBounds;
+        var r = RoundedRect.of(worldBounds, resolvedCornerRadii(scale)).normalizedRadii();
+        var radii = bw > 0 ? new CornerRadii(
+                Math.max(0, r.topLeft() - bw),
+                Math.max(0, r.topRight() - bw),
+                Math.max(0, r.bottomRight() - bw),
+                Math.max(0, r.bottomLeft() - bw)) : r;
+        return radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
     }
 
     /// Materializes and replaces the sole child from a {@link org.glavo.oruto.core.component.WidgetSource}.

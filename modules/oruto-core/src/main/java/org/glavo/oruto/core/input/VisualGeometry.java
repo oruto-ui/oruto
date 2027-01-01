@@ -5,10 +5,8 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.ContentClipHost;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.internal.ProjectedTransform;
 import org.glavo.oruto.core.internal.ProjectedComposition;
-import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.ClipShape;
 import org.glavo.oruto.scene.PathClip;
 import org.glavo.oruto.scene.RoundedRectClip;
@@ -116,20 +114,13 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
         return new VisualGeometry(transform, new Clip(shape.bounds(), radii, path, transform, clip, 0, 0, 0), elevated);
     }
 
-    /// Captures a scroll viewport or the exact inner shape of a clipping box or custom clip host.
+    /// Captures a scroll viewport or the exact inner shape of a {@link ContentClipHost}.
     VisualGeometry clipped(Widget widget, Rect world, float scale) {
-        if (!widget.isViewportClipBoundary() && widget instanceof ContentClipHost host) {
+        if (!widget.isViewportClipBoundary() && widget instanceof ContentClipHost host && host.clipsContentHitTest()) {
             @Nullable var shape = host.resolveContentClip(world, scale);
             if (shape != null) return clipped(shape);
         }
-        var bounds = world;
-        var radii = CornerRadii.ZERO;
-        if (!widget.isViewportClipBoundary() && widget instanceof BoxWidget box) {
-            var shape = PaintOrder.contentClip(box, world, scale);
-            bounds = shape.bounds();
-            if (shape instanceof RoundedRectClip rounded) radii = rounded.roundedRect().normalizedRadii();
-        }
-        return new VisualGeometry(transform, new Clip(bounds, radii, null, transform, clip, 0, 0, 0), elevated);
+        return new VisualGeometry(transform, new Clip(world, CornerRadii.ZERO, null, transform, clip, 0, 0, 0), elevated);
     }
 
     /// Distinguishes static sibling branches from visually transformed branches.

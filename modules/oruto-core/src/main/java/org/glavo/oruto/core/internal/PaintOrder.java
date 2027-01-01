@@ -1,23 +1,24 @@
 package org.glavo.oruto.core.internal;
 
-import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.scene.ClipShape;
-import org.glavo.oruto.scene.RectClip;
-import org.glavo.oruto.scene.RoundedRectClip;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.scene.RasterCachePolicy;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.Nullable;
 
-/// Stable overlay ordering shared by visual and input projections.
+/// Stable overlay ordering and stacking-boundary rules shared by visual and input projections.
 @NotNullByDefault
 public final class PaintOrder {
+    /// Stacking rank for ordinary document content.
+    public static final int RANK_BASE = 0;
+    /// Base stacking rank for overlays; effective rank is {@code RANK_OVERLAY_BASE + max(0, overlayPriority())}.
+    public static final int RANK_OVERLAY_BASE = 1;
+    /// Highest stacking rank reserved for {@link HitTestPolicy#MODAL_BARRIER}.
+    public static final int RANK_MODAL_BARRIER = Integer.MAX_VALUE;
     /// Shared order for trees without elevated content.
     public static final PaintOrder EMPTY = new PaintOrder();
 
@@ -62,17 +63,33 @@ public final class PaintOrder {
     /// Active overlays only.
     private final List<Widget> overlays = new ArrayList<>();
 
+    /// Computes the direct stacking rank of {@code widget} while preserving full {@link Widget#overlayPriority()} order.
+    public static int ownOverlayRank(Widget widget) {
+        if (widget.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) return RANK_MODAL_BARRIER;
+        if (!widget.isOverlay()) return RANK_BASE;
+        int priority = Math.max(0, widget.overlayPriority());
+        return priority >= RANK_MODAL_BARRIER - RANK_OVERLAY_BASE
+                ? RANK_MODAL_BARRIER - 1
+                : RANK_OVERLAY_BASE + priority;
+    }
+
+    /// Reports whether {@code widget} creates a stacking boundary that flushes elevated descendants.
+    public static boolean isStackingBoundary(Widget widget, int ownRank, boolean clips,
+                                             boolean hasOpacityLayer, boolean hasTransformOrClip) {
+        return ownRank > RANK_BASE || clips || hasOpacityLayer || hasTransformOrClip
+                || widget.rasterCachePolicy() != RasterCachePolicy.NONE;
+    }
+
     /// Indexes each branch once without changing document order.
     public int index(Widget widget) {
         if (this == EMPTY) throw new UnsupportedOperationException("Immutable order");
-        int own = widget.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER ? 3
-                : widget.isOverlay() ? (widget.overlayPriority() > 0 ? 2 : 1) : 0;
+        int own = ownOverlayRank(widget);
         if (widget.isOverlay()) overlays.add(widget);
-        if (own > 0) ownRanks.put(widget, own);
+        if (own > RANK_BASE) ownRanks.put(widget, own);
         int rank = own;
         var children = widget.activeChildren();
         for (int i = 0; i < children.size(); i++) rank = Math.max(rank, index(children.get(i)));
-        if (rank > 0) ranks.put(widget, rank);
+        if (rank > RANK_BASE) ranks.put(widget, rank);
         return rank;
     }
 
@@ -106,16 +123,6 @@ public final class PaintOrder {
             }
         }
         return geometry.snappedLogicalBounds();
-    }
-
-    /// The child clip lies inside the box border and respects its rounded corners.
-    public static ClipShape contentClip(BoxWidget box, Rect bounds, float scale) {
-        float bw = box.borderWidth().toLogical(scale);
-        var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
-        var r = RoundedRect.of(bounds, box.resolvedCornerRadii(scale)).normalizedRadii();
-        var radii = bw > 0 ? new CornerRadii(Math.max(0, r.topLeft() - bw), Math.max(0, r.topRight() - bw),
-                Math.max(0, r.bottomRight() - bw), Math.max(0, r.bottomLeft() - bw)) : r;
-        return radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
     }
 
     /// Returns children in local paint order without leaking overlay elevation onto unrelated siblings.

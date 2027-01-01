@@ -421,8 +421,7 @@ public final class SceneProjector {
         }
 
         @Nullable List<Elevated> childElevated = order.hasElevated(widget) ? new ArrayList<>() : null;
-        @Nullable ClipShape customContentClip = null;
-        @Nullable ClipShape controlClip = null;
+        @Nullable ClipShape contentClip = null;
         SceneNode result;
         if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
             if (activeMarqueeTrack != null) {
@@ -435,11 +434,9 @@ public final class SceneProjector {
                 result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
             }
         } else {
-            if (widget instanceof ContentClipHost host && !widget.children().isEmpty()) {
-                customContentClip = host.resolveContentClip(bounds, scale);
-            }
-            if (widget instanceof Control<?, ?> control && !widget.children().isEmpty()) {
-                controlClip = resolveControlContentClip(control, bounds, scale);
+            if (!widget.isViewportClipBoundary() && widget instanceof ContentClipHost host
+                    && !widget.children().isEmpty()) {
+                contentClip = host.resolveContentClip(bounds, scale);
             }
             var children = new ArrayList<SceneNode>(widget.children().size());
             var ordered = order.children(widget);
@@ -454,12 +451,8 @@ public final class SceneProjector {
                 content = new ScrollNode(id, bounds, viewport.scrollTranslationX(), viewport.scrollTranslationY(), content);
             } else if (widget.isViewportClipBoundary()) {
                 content = new ScrollNode(id, bounds, 0, 0, content);
-            } else if (customContentClip != null) {
-                content = new ClipNode(id, customContentClip, content);
-            } else if (widget instanceof BoxWidget box && box.clipContent()) {
-                content = new ClipNode(id, PaintOrder.contentClip(box, bounds, scale), content);
-            } else if (controlClip != null) {
-                content = new ClipNode(id, controlClip, content);
+            } else if (contentClip != null) {
+                content = new ClipNode(id, contentClip, content);
             }
             if (tape.isEmpty() && foregroundTape.isEmpty()) {
                 result = content;
@@ -526,12 +519,11 @@ public final class SceneProjector {
         boolean hasTransformOrClip = projected != null
                 || (flip != null && (flip.transform() != null || flip.clip() != null))
                 || arrival != null;
-        boolean clips = widget.isViewportClipBoundary() || customContentClip != null
-                || widget instanceof BoxWidget box && box.clipContent() || controlClip != null;
+        boolean clips = widget.isViewportClipBoundary() || contentClip != null;
         RasterCachePolicy cachePolicy = widget.rasterCachePolicy();
         boolean hasRasterCache = cachePolicy != RasterCachePolicy.NONE;
-        boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer
-                || hasTransformOrClip || hasRasterCache;
+        boolean isBoundary = parentElevated == null
+                || PaintOrder.isStackingBoundary(widget, ownRank, clips, hasOpacityLayer, hasTransformOrClip);
 
         // Flush extracted overlays after base borders and OverlayPainter chrome, yet inside this node's layers/transforms.
         int flushedMaxRank = 0;
@@ -546,39 +538,9 @@ public final class SceneProjector {
                 for (int i = 0; i < childElevated.size(); i++) {
                     elevatedNodes.add(childElevated.get(i).node());
                 }
-                if (widget.isViewportClipBoundary()) {
-                    double sx = widget instanceof ScrollableViewport vp ? vp.scrollTranslationX() : 0d;
-                    double sy = widget instanceof ScrollableViewport vp ? vp.scrollTranslationY() : 0d;
-                    if (tape.isEmpty() && foregroundTape.isEmpty() && !hasOverlayOutput && !hasSubLayers
-                            && result instanceof ScrollNode scrollNode
-                            && scrollNode.child() instanceof GroupNode group) {
-                        var merged = new ArrayList<SceneNode>(group.children().size() + elevatedNodes.size());
-                        merged.addAll(group.children());
-                        merged.addAll(elevatedNodes);
-                        result = new ScrollNode(id, bounds, sx, sy, new GroupNode(id, merged));
-                    } else {
-                        var elevatedScroll = new ScrollNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), bounds, sx, sy,
-                                new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
-                        result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedScroll));
-                    }
-                } else if (customContentClip != null) {
-                    var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), customContentClip,
-                            new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
-                    result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
-                } else if (widget instanceof BoxWidget box && box.clipContent()) {
-                    var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), PaintOrder.contentClip(box, bounds, scale),
-                            new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
-                    result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
-                } else if (controlClip != null) {
-                    var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), controlClip,
-                            new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
-                    result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
-                } else {
-                    var combined = new ArrayList<SceneNode>(1 + elevatedNodes.size());
-                    combined.add(result);
-                    combined.addAll(elevatedNodes);
-                    result = new GroupNode(taggedId(id, parentElevated == null ? ROLE_ROOT_ELEVATION : ROLE_ELEVATED_GROUP), combined);
-                }
+                result = wrapElevated(id, widget, result, elevatedNodes, bounds, contentClip,
+                        tape.isEmpty() && foregroundTape.isEmpty() && !hasOverlayOutput && !hasSubLayers,
+                        parentElevated == null);
             } else {
                 propagatedElevated = List.copyOf(childElevated);
             }
@@ -618,8 +580,11 @@ public final class SceneProjector {
         }
         int extractRank = 0;
         if (parentElevated != null && !(arrival != null && arrival.elevated()) && ownRank > 0) {
-            // Containers wrapping a MODAL_BARRIER (Dialog, Modal, M3Dialog, M3BottomSheet) extract together at rank 3.
-            extractRank = (ownRank == 3 || flushedMaxRank == 3) ? 3 : ownRank;
+            // Containers wrapping a MODAL_BARRIER (Dialog, Modal, M3Dialog, M3BottomSheet) extract together at barrier rank.
+            extractRank = (ownRank == PaintOrder.RANK_MODAL_BARRIER
+                    || flushedMaxRank == PaintOrder.RANK_MODAL_BARRIER)
+                    ? PaintOrder.RANK_MODAL_BARRIER
+                    : ownRank;
         }
         if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
@@ -636,11 +601,33 @@ public final class SceneProjector {
         return result;
     }
 
-    /// Resolves an optional content-child clip shape for controls hosting child widgets.
-    private static @Nullable ClipShape resolveControlContentClip(Control<?, ?> control, Rect bounds, float scale) {
-        @Nullable ClipShape shape = control.contentClipShape(bounds, scale);
-        if (shape != null) return shape;
-        return control.clipsContentChildren() ? new RectClip(bounds) : null;
+    /// Wraps flushed elevated nodes inside the owning viewport or content clip boundary.
+    private static SceneNode wrapElevated(long id, Widget widget, SceneNode result, List<SceneNode> elevatedNodes,
+                                          Rect bounds, @Nullable ClipShape contentClip, boolean canMergeScroll,
+                                          boolean rootLevel) {
+        if (widget.isViewportClipBoundary()) {
+            double sx = widget instanceof ScrollableViewport vp ? vp.scrollTranslationX() : 0d;
+            double sy = widget instanceof ScrollableViewport vp ? vp.scrollTranslationY() : 0d;
+            if (canMergeScroll && result instanceof ScrollNode scrollNode
+                    && scrollNode.child() instanceof GroupNode group) {
+                var merged = new ArrayList<SceneNode>(group.children().size() + elevatedNodes.size());
+                merged.addAll(group.children());
+                merged.addAll(elevatedNodes);
+                return new ScrollNode(id, bounds, sx, sy, new GroupNode(id, merged));
+            }
+            var elevatedScroll = new ScrollNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), bounds, sx, sy,
+                    new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
+            return new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedScroll));
+        }
+        if (contentClip != null) {
+            var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), contentClip,
+                    new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
+            return new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
+        }
+        var combined = new ArrayList<SceneNode>(1 + elevatedNodes.size());
+        combined.add(result);
+        combined.addAll(elevatedNodes);
+        return new GroupNode(taggedId(id, rootLevel ? ROLE_ROOT_ELEVATION : ROLE_ELEVATED_GROUP), combined);
     }
 
     /// Fades both sides independently within one shared moving coordinate system.

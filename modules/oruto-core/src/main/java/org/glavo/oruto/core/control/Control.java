@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.component.ContentClipHost;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestEntry;
@@ -31,6 +32,7 @@ import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.ClipShape;
+import org.glavo.oruto.scene.RectClip;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextAlign;
@@ -53,7 +55,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// A lookless leaf. The first type parameter must be the concrete control type.
 @NotNullByDefault
-public abstract class Control<C extends Control<C, B>, B extends ControlBehavior<C>> extends Widget {
+public abstract class Control<C extends Control<C, B>, B extends ControlBehavior<C>> extends Widget implements ContentClipHost {
     /// Interaction logic retained across presentation changes.
     private final B behavior;
     /// Active presentation.
@@ -131,6 +133,21 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Defaults to {@code null} (unclipped, or {@code RectClip(bounds)} when {@link #clipsContentChildren()} is {@code true}).
     public @Nullable ClipShape contentClipShape(Rect bounds, float scale) {
         return null;
+    }
+
+    /// Resolves the unified world-space content clip for hosted child widgets.
+    @Override
+    public @Nullable ClipShape resolveContentClip(Rect worldBounds, float scale) {
+        if (children().isEmpty()) return null;
+        @Nullable ClipShape shape = contentClipShape(worldBounds, scale);
+        if (shape != null) return shape;
+        return clipsContentChildren() ? new RectClip(worldBounds) : null;
+    }
+
+    /// Enforces {@link #resolveContentClip(Rect, float)} during hit testing whenever content children are mounted.
+    @Override
+    public boolean clipsContentHitTest() {
+        return !children().isEmpty();
     }
 
     /// Returns the attached {@link MutableInteractionSource}, or {@code null} when unused.

@@ -14,9 +14,9 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.scene.ClipShape;
+import org.glavo.oruto.scene.RectClip;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -307,19 +307,24 @@ public final class HitTestSnapshot {
             while (targetScopes.size() < start) targetScopes.add(null);
             while (targetScopes.size() < targetOut.size()) targetScopes.add(visual);
         }
-        boolean clips = clipsChildren(widget);
-        if (clips) {
+        @Nullable ClipShape visualClip = null;
+        @Nullable ClipShape hitClip = null;
+        if (!widget.isViewportClipBoundary() && widget instanceof ContentClipHost host && !widget.children().isEmpty()) {
+            visualClip = host.resolveContentClip(world, scale);
+            if (host.clipsContentHitTest()) hitClip = visualClip;
+        }
+        boolean hitClips = widget.isViewportClipBoundary() || hitClip != null;
+        boolean stackingClips = widget.isViewportClipBoundary() || visualClip != null;
+        if (hitClips) {
             if (clipWorldBounds != null) clipWorldBounds.put(widget, world);
-            if (widget instanceof ContentClipHost host) {
-                @Nullable ClipShape customClip = host.resolveContentClip(world, scale);
-                if (customClip != null) {
-                    clip = clip.intersect(customClip.bounds());
-                    if (visual != null) {
-                        if (!visual.transformed()) {
-                            visual = materializeAncestorClips(visual, widget, clipWorldBounds, scale);
-                        }
-                        visual = visual.clipped(customClip);
+            if (hitClip != null) {
+                clip = clip.intersect(hitClip.bounds());
+                boolean nonRect = !(hitClip instanceof RectClip);
+                if (visual != null && (visual.transformed() || nonRect)) {
+                    if (!visual.transformed()) {
+                        visual = materializeAncestorClips(visual, widget, clipWorldBounds, scale);
                     }
+                    visual = visual.clipped(hitClip);
                 }
             } else {
                 clip = clip.intersect(world);
@@ -331,8 +336,9 @@ public final class HitTestSnapshot {
             collect(child, dx, dy, clip, disabled, context, targetOut, descriptors, index, order, transforms,
                     targetScopes, visual, scale, nowNanos, clipWorldBounds, childBucket, extractedFlag);
         }
-        boolean isBoundary = parentBucket == null || ownRank > 0 || clips
-                || PaintOrder.hasOpacityLayer(widget, nowNanos) || transform != null;
+        boolean isBoundary = parentBucket == null
+                || PaintOrder.isStackingBoundary(widget, ownRank, stackingClips,
+                        PaintOrder.hasOpacityLayer(widget, nowNanos), transform != null);
         int flushedMaxRank = 0;
         if (childBucket != null && !childBucket.isEmpty()) {
             childBucket.sort(Comparator.comparingInt(ExtractedEntries::rank));
@@ -356,7 +362,10 @@ public final class HitTestSnapshot {
             }
         }
         if (extractSelf) {
-            int extractRank = (ownRank == 3 || flushedMaxRank == 3) ? 3 : ownRank;
+            int extractRank = (ownRank == PaintOrder.RANK_MODAL_BARRIER
+                    || flushedMaxRank == PaintOrder.RANK_MODAL_BARRIER)
+                    ? PaintOrder.RANK_MODAL_BARRIER
+                    : ownRank;
             parentBucket.add(new ExtractedEntries(extractRank, targetOut, targetScopes));
             extractedFlag[0] = true;
         }
@@ -366,21 +375,11 @@ public final class HitTestSnapshot {
     private static VisualGeometry materializeAncestorClips(VisualGeometry visual, Widget widget,
                                                            @Nullable Map<Widget, Rect> clipWorldBounds, float scale) {
         for (@Nullable var ancestor = widget.parent(); ancestor != null; ancestor = ancestor.parent()) {
-            if (!clipsChildren(ancestor)) continue;
             @Nullable var ancestorBounds = clipWorldBounds == null ? null : clipWorldBounds.get(ancestor);
-            if (ancestorBounds == null) break;
+            if (ancestorBounds == null) continue;
             visual = visual.clipped(ancestor, ancestorBounds, scale);
         }
         return visual;
-    }
-
-    /// Matches the viewport, box, custom clip host, and hybrid control content boundaries in the scene.
-    private static boolean clipsChildren(Widget widget) {
-        return widget.isViewportClipBoundary()
-                || widget instanceof BoxWidget box && box.clipContent()
-                || widget instanceof ContentClipHost host && host.clipsContentHitTest()
-                || widget instanceof Control<?, ?> control && !control.children().isEmpty()
-                        && control.clipsContentChildren();
     }
 
     /// Standalone snapshots have no staged scene from which to borrow resolved decorators.
