@@ -47,13 +47,9 @@ val demoClass = "org.glavo.oruto.platform.win32.demo.Win32SmokeDemo"
 val demoRuntime = configurations.named(demo.runtimeClasspathConfigurationName)
 val demoPath = files(demoJar, demoRuntime)
 
-val internalAccess = "org.glavo.oruto.platform.win32/org.glavo.oruto.platform.win32.internal=org.glavo.oruto.platform.win32.tests"
-tasks.compileTestJava {
-    options.compilerArgs.addAll(listOf("--add-exports", internalAccess))
-}
+exportInternalsToTests("org.glavo.oruto.platform.win32/org.glavo.oruto.platform.win32.internal=org.glavo.oruto.platform.win32.tests")
 
 tasks.test {
-    jvmArgs("--add-exports", internalAccess)
     // Keep deny for all other modules, including the black-box tests.
     jvmArgs(nativeAccess)
 }

@@ -9,12 +9,11 @@ dependencies {
     testImplementation(project(":oruto-render-cpu"))
 }
 
-val internals = "org.glavo.oruto.platform.macos/org.glavo.oruto.platform.macos.internal=org.glavo.oruto.platform.macos.tests"
-tasks.compileTestJava { options.compilerArgs.addAll(listOf("--add-exports", internals)) }
+val testExports = exportInternalsToTests("org.glavo.oruto.platform.macos/org.glavo.oruto.platform.macos.internal=org.glavo.oruto.platform.macos.tests")
+
 val testPath = files(tasks.jar, sourceSets.test.get().output, configurations.testRuntimeClasspath)
 tasks.test {
     classpath = testPath
-    jvmArgs("--add-exports", internals)
 }
 
 val macosLiveSmoke = tasks.register<JavaExec>("macosLiveSmoke") {
@@ -22,7 +21,8 @@ val macosLiveSmoke = tasks.register<JavaExec>("macosLiveSmoke") {
     classpath = testPath
     mainModule.set("org.glavo.oruto.platform.macos.tests")
     mainClass.set("org.glavo.oruto.platform.macos.tests.MacOSLiveSmoke")
-    jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny", "--add-exports", internals,
+    jvmArgs(testExports)
+    jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny",
         "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.gpu.metal")
 }
 tasks.check { dependsOn(macosLiveSmoke) }

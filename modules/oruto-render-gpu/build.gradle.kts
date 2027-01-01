@@ -11,13 +11,7 @@ dependencies {
     testRuntimeOnly(project(":oruto-image-png"))
 }
 
-val stripTests = "org.glavo.oruto.scene/org.glavo.oruto.scene.strips=org.glavo.oruto.render.gpu.tests"
-val internalTests = "org.glavo.oruto.render.gpu/org.glavo.oruto.render.gpu.internal=org.glavo.oruto.render.gpu.tests"
-
-tasks.compileTestJava {
-    options.compilerArgs.addAll(listOf("--add-exports", stripTests, "--add-exports", internalTests))
-}
-
-tasks.test {
-    jvmArgs("--add-exports", stripTests, "--add-exports", internalTests)
-}
+exportInternalsToTests(
+    "org.glavo.oruto.scene/org.glavo.oruto.scene.strips=org.glavo.oruto.render.gpu.tests",
+    "org.glavo.oruto.render.gpu/org.glavo.oruto.render.gpu.internal=org.glavo.oruto.render.gpu.tests"
+)

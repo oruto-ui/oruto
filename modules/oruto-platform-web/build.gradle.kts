@@ -39,12 +39,14 @@ configurations.consumable("videoScriptAsset") {
 
 tasks.check { dependsOn(generateWebGpuAssets) }
 
-val codecAccess = "--add-exports=org.glavo.oruto.platform.web/org.glavo.oruto.platform.web.internal.protocol=org.glavo.oruto.platform.web.tests"
-val internalAccess = "--add-exports=org.glavo.oruto.platform.web/org.glavo.oruto.platform.web.internal=org.glavo.oruto.platform.web.tests"
-tasks.compileTestJava { options.compilerArgs.addAll(listOf(codecAccess, internalAccess)) }
+exportInternalsToTests(
+    "org.glavo.oruto.platform.web/org.glavo.oruto.platform.web.internal.protocol=org.glavo.oruto.platform.web.tests",
+    "org.glavo.oruto.platform.web/org.glavo.oruto.platform.web.internal=org.glavo.oruto.platform.web.tests"
+)
+
 tasks.test {
     // Gradle runs modular tests against exploded classes and a separate resource directory.
-    jvmArgs(codecAccess, internalAccess, "--patch-module=org.glavo.oruto.platform.web=${layout.buildDirectory.dir("resources/main").get()}")
+    jvmArgs("--patch-module=org.glavo.oruto.platform.web=${layout.buildDirectory.dir("resources/main").get()}")
     // Keep Unix socket names short and inside the writable project directory.
     systemProperty("java.io.tmpdir", layout.buildDirectory.get().asFile.absolutePath)
 }

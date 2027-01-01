@@ -13,14 +13,18 @@ dependencies {
     testImplementation(project(":oruto-gpu-vulkan"))
 }
 
-val access = listOf("internal", "internal.wayland", "internal.xcb", "internal.dbus", "internal.portal", "internal.a11y").map {
-    "--add-exports=org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.$it=org.glavo.oruto.platform.xdg.tests"
-}
-tasks.compileTestJava { options.compilerArgs.addAll(access) }
+exportInternalsToTests(
+    "org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.internal=org.glavo.oruto.platform.xdg.tests",
+    "org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.internal.wayland=org.glavo.oruto.platform.xdg.tests",
+    "org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.internal.xcb=org.glavo.oruto.platform.xdg.tests",
+    "org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.internal.dbus=org.glavo.oruto.platform.xdg.tests",
+    "org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.internal.portal=org.glavo.oruto.platform.xdg.tests",
+    "org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.internal.a11y=org.glavo.oruto.platform.xdg.tests"
+)
+useModularMainJarInTests()
+
 tasks.test {
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     systemProperty("java.io.tmpdir", layout.buildDirectory.get().asFile.absolutePath)
-    jvmArgs(access)
     jvmArgs("--enable-native-access=org.glavo.oruto.platform.xdg.tests,org.glavo.oruto.platform.xdg,org.glavo.oruto.gpu.vulkan")
     systemProperty("oruto.vulkan.pipelineCache", "false")
 }

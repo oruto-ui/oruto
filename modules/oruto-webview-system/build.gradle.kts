@@ -9,16 +9,14 @@ dependencies {
     }
 }
 
-val exportsForTests = listOf("webview.system", "platform.win32").flatMap {
-    listOf("--add-exports", "org.glavo.oruto.$it/org.glavo.oruto.$it.internal=org.glavo.oruto.webview.system.tests")
-}
-tasks.compileTestJava {
-    options.compilerArgs.addAll(exportsForTests)
-}
+val exportsForTests = exportInternalsToTests(
+    "org.glavo.oruto.webview.system/org.glavo.oruto.webview.system.internal=org.glavo.oruto.webview.system.tests",
+    "org.glavo.oruto.platform.win32/org.glavo.oruto.platform.win32.internal=org.glavo.oruto.webview.system.tests"
+)
+useModularMainJarInTests()
+
 tasks.test {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
-    jvmArgs(exportsForTests)
     jvmArgs("--enable-native-access=org.glavo.oruto.webview.system,org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg")
 }
 

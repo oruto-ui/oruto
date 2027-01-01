@@ -14,9 +14,8 @@ dependencies {
     videoScriptAsset(project(path = ":oruto-platform-web", configuration = "videoScriptAsset"))
 }
 
-val internalAccess = "--add-exports=org.glavo.oruto.platform.wasm/org.glavo.oruto.platform.wasm.internal=org.glavo.oruto.platform.wasm.tests"
-tasks.compileTestJava { options.compilerArgs.add(internalAccess) }
-tasks.test { jvmArgs(internalAccess) }
+exportInternalsToTests("org.glavo.oruto.platform.wasm/org.glavo.oruto.platform.wasm.internal=org.glavo.oruto.platform.wasm.tests")
+
 
 // Embed the same DOM controller in Web Image without a runtime import or dynamic evaluation.
 val generateVideoScript = tasks.register<GenerateVideoScriptTask>("generateVideoScript") {

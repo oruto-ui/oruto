@@ -9,12 +9,9 @@ dependencies {
     testImplementation(project(":oruto-image-png"))
 }
 
-val internals = "org.glavo.oruto.image.system/org.glavo.oruto.image.system.internal=org.glavo.oruto.image.system.tests"
-tasks.compileTestJava {
-    options.compilerArgs.addAll(listOf("--add-exports", internals))
-}
+exportInternalsToTests("org.glavo.oruto.image.system/org.glavo.oruto.image.system.internal=org.glavo.oruto.image.system.tests")
+useModularMainJarInTests()
 
 tasks.test {
-    jvmArgs("--add-exports", internals, "--enable-native-access=org.glavo.oruto.image.system")
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
+    jvmArgs("--enable-native-access=org.glavo.oruto.image.system")
 }

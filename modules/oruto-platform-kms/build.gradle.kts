@@ -7,9 +7,9 @@ dependencies {
     api(project(":oruto-spi"))
 }
 
-val access = "--add-exports=org.glavo.oruto.platform.kms/org.glavo.oruto.platform.kms.internal=org.glavo.oruto.platform.kms.tests"
-tasks.compileTestJava { options.compilerArgs.add(access) }
+exportInternalsToTests("org.glavo.oruto.platform.kms/org.glavo.oruto.platform.kms.internal=org.glavo.oruto.platform.kms.tests")
+useModularMainJarInTests()
+
 tasks.test {
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
-    jvmArgs(access, "--enable-native-access=org.glavo.oruto.platform.kms")
+    jvmArgs("--enable-native-access=org.glavo.oruto.platform.kms")
 }

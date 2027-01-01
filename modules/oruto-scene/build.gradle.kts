@@ -7,14 +7,7 @@ dependencies {
     api(project(":oruto-spi"))
 }
 
-val rasterTests = listOf("raster", "strips").map {
-    "--add-exports=org.glavo.oruto.scene/org.glavo.oruto.scene.$it=org.glavo.oruto.scene.tests"
-}
-
-tasks.compileTestJava {
-    options.compilerArgs.addAll(rasterTests)
-}
-
-tasks.test {
-    jvmArgs(rasterTests)
-}
+exportInternalsToTests(
+    "org.glavo.oruto.scene/org.glavo.oruto.scene.raster=org.glavo.oruto.scene.tests",
+    "org.glavo.oruto.scene/org.glavo.oruto.scene.strips=org.glavo.oruto.scene.tests"
+)

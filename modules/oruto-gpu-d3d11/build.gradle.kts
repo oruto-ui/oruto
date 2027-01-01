@@ -11,24 +11,13 @@ dependencies {
     api(project(":oruto-spi"))
     implementation(project(":oruto-shader"))
     mongolianFont(project(path = ":examples:common", configuration = "mongolianFontAsset"))
-    testImplementation(project(":oruto-render-gpu"))
-    testImplementation(project(":oruto-render-cpu"))
-    testImplementation(project(":oruto-image"))
-    testImplementation(project(":oruto-font"))
-    testImplementation(project(":oruto-text"))
-    testImplementation(project(":oruto-core"))
     testImplementation(project(":oruto-platform-win32"))
 }
 
-sourceSets.test {
-    java.srcDir(rootProject.file("modules/oruto-render-cpu/src/parity/java"))
-    java.srcDir(rootProject.file("modules/oruto-render-gpu/src/parity/java"))
-}
+useGPUParityTests()
 
-val metadataTests = "org.glavo.oruto.gpu.d3d11/org.glavo.oruto.gpu.d3d11.internal=org.glavo.oruto.gpu.d3d11.tests"
-tasks.compileTestJava {
-    options.compilerArgs.addAll(listOf("--add-exports", metadataTests))
-}
+exportInternalsToTests("org.glavo.oruto.gpu.d3d11/org.glavo.oruto.gpu.d3d11.internal=org.glavo.oruto.gpu.d3d11.tests")
+useModularMainJarInTests()
 
 val dxbcDirectory = layout.buildDirectory.dir("generated/resources/dxbc")
 val precompileDxbc = tasks.register<JavaExec>("precompileDxbc") {
@@ -42,9 +31,7 @@ val precompileDxbc = tasks.register<JavaExec>("precompileDxbc") {
 sourceSets.main { resources.srcDir(precompileDxbc) }
 
 tasks.test {
-    // Load classes and native metadata from the same named module.
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
-    jvmArgs("--add-exports", metadataTests, "--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32")
+    jvmArgs("--enable-native-access=org.glavo.oruto.gpu.d3d11,org.glavo.oruto.platform.win32")
     jvmArgumentProviders.add(objects.newInstance<MongolianFontArgumentProvider>().apply {
         font.fileProvider(mongolianFont.elements.map { it.single().asFile })
     })
