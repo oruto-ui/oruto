@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-macos-objc"))
     implementation(project(":oruto-native-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-shader"))

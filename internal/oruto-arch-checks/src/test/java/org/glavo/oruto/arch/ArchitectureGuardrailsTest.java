@@ -217,7 +217,7 @@ class ArchitectureGuardrailsTest {
             }
             checkBackend(root, "FFM: ");
         }
-        assertEquals(Set.of("org.glavo.oruto.win32.abi", "org.glavo.oruto.nativeabi"), modules);
+        assertEquals(Set.of("org.glavo.oruto.win32.abi", "org.glavo.oruto.nativeabi", "org.glavo.oruto.macos.objc"), modules);
     }
 
     /// Checks all classes with one explicitly permitted dependency category.

@@ -1,12 +1,12 @@
 package org.glavo.oruto.platform.macos.internal;
 
+import org.glavo.oruto.macos.objc.ObjcRuntime;
 import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import org.glavo.oruto.nativeabi.ForeignCalls;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
 import java.lang.invoke.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import static java.lang.foreign.ValueLayout.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static org.glavo.oruto.platform.macos.internal.MacOSStructs.*;
@@ -20,13 +20,11 @@ public final class MacOSObjc {
             Map.entry("GetApplicationEventTarget","p"), Map.entry("InstallEventHandler","ipplppp"),
             Map.entry("RegisterEventHotKey","iiiKpip"), Map.entry("UnregisterEventHotKey","ip"),
             Map.entry("GetEventParameter","ipiiplpp"), Map.entry("RemoveEventHandler","ip"),
-            Map.entry("pthread_main_np","i"), Map.entry("objc_getClass","pp"),
-            Map.entry("sel_registerName","pp"), Map.entry("objc_allocateClassPair","pppl"),
+            Map.entry("pthread_main_np","i"), Map.entry("objc_allocateClassPair","pppl"),
             Map.entry("class_addMethod","bpppp"), Map.entry("objc_registerClassPair","vp"),
             Map.entry("objc_getProtocol","pp"), Map.entry("class_addProtocol","bpp"),
-            Map.entry("objc_autoreleasePoolPush","p"), Map.entry("objc_autoreleasePoolPop","vp"),
             Map.entry("CGColorSpaceCreateDeviceRGB","p"), Map.entry("CGColorSpaceRelease","vp"),
-            Map.entry("CFDataCreate","pppl"), Map.entry("CFRelease","vp"),
+            Map.entry("CFDataCreate","pppl"),
             Map.entry("CGDataProviderCreateWithCFData","pp"), Map.entry("CGDataProviderRelease","vp"),
             Map.entry("CGDisplayCreateImage","pi"), Map.entry("CGWindowListCreateImage","pRiii"),
             Map.entry("CGPreflightScreenCaptureAccess","b"),
@@ -77,6 +75,7 @@ public final class MacOSObjc {
     /// All ABI descriptors used by the module.
     public static String metadata() {
         var down = new ArrayList<>(FUNCTIONS.values());
+        down.addAll(ObjcRuntime.SIGNATURES.keySet());
         MESSAGES.forEach(code -> down.add(full(code)));
         var calls = down.stream().distinct().sorted().map(MacOSObjc::descriptor)
                 .map(ForeignMetadataJSON::formatDowncall).toList();
@@ -96,8 +95,8 @@ public final class MacOSObjc {
     private static final class Native {
         /// Fixed downcalls.
         static final Map<String, MethodHandle> HANDLES = new HashMap<>();
-        /// Selector table.
-        static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
+        /// Runtime services bound to the AppKit framework lookup.
+        static final ObjcRuntime OBJC;
         /// Loaded system exports.
         static final SymbolLookup SYMBOLS;
         /// Exact handles for fixed message overloads.
@@ -115,6 +114,7 @@ public final class MacOSObjc {
                 // Desktop services remain available without game controllers.
             }
             SYMBOLS = symbols;
+            OBJC = new ObjcRuntime((name, fd) -> linker.downcallHandle(symbol(name), fd));
             FUNCTIONS.forEach((name, code) -> {
                 if (name.startsWith("IOPMAssertion") || name.equals("CGAssociateMouseAndMouseCursorPosition")
                         || name.equals("CGDisplayCreateImage") || name.equals("CGWindowListCreateImage")
@@ -122,12 +122,10 @@ public final class MacOSObjc {
                     SYMBOLS.find(name).ifPresent(address -> HANDLES.put(name, linker.downcallHandle(address, descriptor(code))));
                 } else HANDLES.put(name, linker.downcallHandle(symbol(name), descriptor(code)));
             });
-            boolean intel = Set.of("amd64","x86_64").contains(System.getProperty("os.arch"));
             for (var code : MESSAGES) {
                 var fd = descriptor(full(code));
-                boolean stret = intel && fd.returnLayout().orElse(ADDRESS).byteSize() > 16;
-                var address = symbol(stret ? "objc_msgSend_stret" : "objc_msgSend");
-                HANDLES.put(code, linker.downcallHandle(address, fd));
+                var dispatch = ObjcRuntime.messageSymbol(fd.returnLayout().orElse(ADDRESS).byteSize());
+                HANDLES.put(code, linker.downcallHandle(symbol(dispatch), fd));
             }
             EXACT.putAll(HANDLES);
             HANDLES.replaceAll((key, handle) -> ForeignCalls.adapt(handle));
@@ -144,15 +142,15 @@ public final class MacOSObjc {
             return Objects.requireNonNullElse((Object) method.invokeExact(args), NULL);
         } catch (Throwable failure) { throw new IllegalStateException("AppKit call failed: " + name, failure); }
     }
-    /// Looks up a class, protocol or selector.
+    /// Looks up a named Objective-C protocol.
     public static MemorySegment lookup(String function, String name) {
         try (var a = Arena.ofConfined()) { return (MemorySegment) call(function, a.allocateFrom(name)); }
     }
     /// Objective-C class.
-    public static MemorySegment cls(String name) { return lookup("objc_getClass", name); }
+    public static MemorySegment cls(String name) { return Native.OBJC.cls(name); }
     /// Interned selector.
     public static MemorySegment sel(String name) {
-        return Native.SELECTORS.computeIfAbsent(name, n -> lookup("sel_registerName", n));
+        return Native.OBJC.selector(name);
     }
     /// Tests an optional selector without sending messages to a missing receiver.
     public static boolean responds(MemorySegment receiver, String selectorName) {
@@ -187,13 +185,9 @@ public final class MacOSObjc {
         return ptr(value,"UTF8String").reinterpret(bytes+1).getString(0);
     }
     /// Opens a thread-local autorelease scope.
-    public static Pool pool() { return new Pool((MemorySegment)call("objc_autoreleasePoolPush")); }
-    /// Drains on the creating thread.
-    @NotNullByDefault
-    public record Pool(MemorySegment token) implements AutoCloseable {
-        /// Ends this scope.
-        @Override public void close() { call("objc_autoreleasePoolPop", token); }
-    }
+    public static ObjcRuntime.AutoreleasePool pool() { return Native.OBJC.pool(); }
+    /// Releases one owned Core Foundation reference.
+    public static void cfRelease(MemorySegment ref) { Native.OBJC.cfRelease(ref); }
     /// Callback body with native carrier arguments.
     @FunctionalInterface @NotNullByDefault
     public interface Callback {

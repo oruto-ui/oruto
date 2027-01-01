@@ -48,8 +48,8 @@ final class MacOSPower implements SystemPowerCapability {
                                 (int) number(max, "integerValue"), flag(charging, "boolValue"), saver);
                     }
                     return MacOSPowerParser.parse(null, -1, -1, false, saver);
-                } finally { call("CFRelease", list); }
-            } finally { call("CFRelease", info); }
+                } finally { cfRelease(list); }
+            } finally { cfRelease(info); }
         }
     }
 

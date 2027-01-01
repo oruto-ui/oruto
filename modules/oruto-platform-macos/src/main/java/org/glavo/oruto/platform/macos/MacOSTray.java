@@ -38,7 +38,7 @@ final class MacOSTray implements TrayCapability, AutoCloseable {
             } finally {
                 if (space.address()!=0) call("CGColorSpaceRelease",space);
                 if (provider.address()!=0) call("CGDataProviderRelease",provider);
-                if (data.address()!=0) call("CFRelease",data);
+                if (data.address()!=0) cfRelease(data);
             }
         }
     }

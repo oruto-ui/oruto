@@ -323,18 +323,6 @@ public final class Calls {
         }
     }
 
-    /// Cached P downcall.
-    private static final MethodHandle P = LINKER.downcallHandle(FunctionDescriptor.of(ADDRESS));
-
-    /// Invokes a function with signature P.
-    public static MemorySegment callP(MemorySegment function) {
-        try {
-            return (MemorySegment) P.invokeExact(function);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call P failed", error);
-        }
-    }
-
     /// Cached PP downcall.
     private static final MethodHandle PP = LINKER.downcallHandle(FunctionDescriptor.of(ADDRESS, ADDRESS));
 

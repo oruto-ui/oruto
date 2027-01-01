@@ -1,6 +1,7 @@
 plugins { id("oruto.java-library") }
 
 dependencies {
+    implementation(project(":oruto-macos-objc"))
     implementation(project(":oruto-native-abi"))
     api(project(":oruto-spi"))
     testImplementation(project(":oruto-gpu-metal"))

@@ -1,6 +1,7 @@
 /// Desktop playback using operating system media frameworks.
 module org.glavo.oruto.media.system {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.macos.objc;
     requires transitive org.glavo.oruto.media;
 
     exports org.glavo.oruto.media.system;

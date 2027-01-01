@@ -37,7 +37,7 @@ val ffmBackendModules = listOf(
     "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv",
     "media-system", "tui-native", "terminal-pty", "image-system"
 )
-val ffmAbiModules = listOf("win32-abi", "native-abi")
+val ffmAbiModules = listOf("win32-abi", "native-abi", "macos-objc")
 val coreModules = listOf(
     "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "shader", "print",
     "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",

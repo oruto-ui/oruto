@@ -83,7 +83,7 @@ final class MacOSPixels implements SoftwarePresentCapability {
             } finally {
                 if (space.address()!=0) call("CGColorSpaceRelease",space);
                 if (provider.address()!=0) call("CGDataProviderRelease",provider);
-                if (bytes.address()!=0) call("CFRelease",bytes);
+                if (bytes.address()!=0) cfRelease(bytes);
             }
         }
         /// Ends exclusive access.

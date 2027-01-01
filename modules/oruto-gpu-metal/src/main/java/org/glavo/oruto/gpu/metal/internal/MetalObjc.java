@@ -1,12 +1,12 @@
 package org.glavo.oruto.gpu.metal.internal;
 
+import org.glavo.oruto.macos.objc.ObjcRuntime;
 import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import org.glavo.oruto.nativeabi.ForeignCalls;
 import org.glavo.oruto.gpu.metal.MetalGPUBackendProvider;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.*;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -16,17 +16,12 @@ import static java.lang.foreign.ValueLayout.*;
 public final class MetalObjc {
     /// Function signatures include the return type followed by the native parameters.
     private static final @Unmodifiable Map<String, String> FUNCTIONS = Map.ofEntries(
-            Map.entry("objc_getClass", "pp"),
-            Map.entry("sel_registerName", "pp"),
-            Map.entry("objc_autoreleasePoolPush", "p"),
-            Map.entry("objc_autoreleasePoolPop", "vp"),
             Map.entry("MTLCreateSystemDefaultDevice", "p"),
             Map.entry("MTLCopyAllDevices", "p"),
             Map.entry("IOSurfaceLookup", "pi"),
             Map.entry("IOSurfaceCreate", "pp"),
             Map.entry("IOSurfaceGetID", "ip"),
             Map.entry("IOSurfaceGetBytesPerRow", "lp"),
-            Map.entry("CFRelease", "vp"),
             Map.entry("CGColorSpaceCreateWithName", "pp"),
             Map.entry("CGColorSpaceRelease", "vp"));
     /// Message signatures omit the implicit receiver and selector.
@@ -69,6 +64,7 @@ public final class MetalObjc {
     /// Produces the published metadata without initializing a linker.
     public static String metadata() {
         var entries = new TreeSet<String>();
+        ObjcRuntime.SIGNATURES.values().forEach(fd -> entries.add(ForeignMetadataJSON.formatDowncall(fd)));
         FUNCTIONS.values().forEach(code -> entries.add(ForeignMetadataJSON.formatDowncall(descriptor(code, false))));
         MESSAGES.forEach(code -> entries.add(ForeignMetadataJSON.formatDowncall(descriptor(code, true))));
         return ForeignMetadataJSON.document(entries);
@@ -82,8 +78,8 @@ public final class MetalObjc {
     private static final class Native {
         /// Native methods and dispatch variants.
         static final Map<String, MethodHandle> CALLS = new HashMap<>();
-        /// Selectors are interned by libobjc for the lifetime of the process.
-        static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
+        /// Runtime services available after successful linking.
+        static @Nullable ObjcRuntime objcRuntime;
         /// Exact handles for fixed message overloads.
         static final java.util.Map<String, java.lang.invoke.MethodHandle> EXACT = new java.util.HashMap<>();
         /// CoreGraphics symbol lookup used to resolve named CGColorSpace constants.
@@ -119,19 +115,17 @@ public final class MetalObjc {
                 if (name.equals("CoreGraphics")) CORE_GRAPHICS = fw;
                 lookup = lookup.or(fw);
             }
+            var frameworks = lookup;
+            objcRuntime = new ObjcRuntime((name, fd) -> linker.downcallHandle(frameworks.find(name).orElseThrow(), fd));
             for (var entry : FUNCTIONS.entrySet()) {
                 var address = lookup.find(entry.getKey());
                 if (address.isEmpty() && entry.getKey().equals("MTLCopyAllDevices")) continue;
                 CALLS.put(entry.getKey(), linker.downcallHandle(address.orElseThrow(), descriptor(entry.getValue(), false)));
             }
-            String arch = System.getProperty("os.arch");
-            boolean intel = arch.equals("x86_64") || arch.equals("amd64");
             for (var code : MESSAGES) {
                 var fd = descriptor(code, true);
-                // FFM supplies the hidden result address. Only Intel uses a separate dispatcher.
-                boolean stret = intel && fd.returnLayout().orElse(ADDRESS).byteSize() > 16;
-                var address = objc.find(stret ? "objc_msgSend_stret" : "objc_msgSend").orElseThrow();
-                CALLS.put(code, linker.downcallHandle(address, fd));
+                var dispatch = ObjcRuntime.messageSymbol(fd.returnLayout().orElse(ADDRESS).byteSize());
+                CALLS.put(code, linker.downcallHandle(objc.find(dispatch).orElseThrow(), fd));
             }
             EXACT.putAll(CALLS);
             CALLS.replaceAll((key, handle) -> ForeignCalls.adapt(handle));
@@ -151,19 +145,15 @@ public final class MetalObjc {
         }
     }
 
-    /// Looks up an interned class or selector name.
-    private static MemorySegment lookup(String function, String name) {
-        try (var arena = Arena.ofConfined()) {
-            return (MemorySegment) call(function, arena.allocateFrom(name));
-        }
-    }
+    /// Requires the framework lookup established by the device probe.
+    private static ObjcRuntime runtime() { return Objects.requireNonNull(Native.objcRuntime); }
 
     /// A missing optional class returns nil.
-    static MemorySegment cls(String name) { return lookup("objc_getClass", name); }
+    static MemorySegment cls(String name) { return runtime().cls(name); }
 
     /// Resolves a named method once.
     private static MemorySegment selector(String name) {
-        return Native.SELECTORS.computeIfAbsent(name, n -> lookup("sel_registerName", n));
+        return runtime().selector(name);
     }
 
     /// Distinguishes by-value structures from pointer parameters.
@@ -218,7 +208,7 @@ public final class MetalObjc {
     /// Actual storage stride.
     static long ioSurfaceGetBytesPerRow(MemorySegment surface) { return (long) call("IOSurfaceGetBytesPerRow", surface); }
     /// Balances a CoreFoundation create operation.
-    static void cfRelease(MemorySegment ref) { call("CFRelease", ref); }
+    static void cfRelease(MemorySegment ref) { runtime().cfRelease(ref); }
     /// Creates an owned CGColorSpace from a CoreGraphics symbol name such as {@code kCGColorSpaceDisplayP3}.
     static MemorySegment createCgColorSpace(String symbolName) {
         @Nullable var cg = Native.CORE_GRAPHICS;
@@ -325,14 +315,7 @@ public final class MetalObjc {
     }
 
     /// Opens a thread-local autorelease scope.
-    static Pool pool() { return new Pool((MemorySegment) call("objc_autoreleasePoolPush")); }
-
-    /// Must close on the creating thread, in stack order.
-    @NotNullByDefault
-    record Pool(MemorySegment token) implements AutoCloseable {
-        /// Drains objects autoreleased since push.
-        @Override public void close() { call("objc_autoreleasePoolPop", token); }
-    }
+    static ObjcRuntime.AutoreleasePool pool() { return runtime().pool(); }
 
     /// Returns an owned IOSurface reference.
     static MemorySegment ioSurfaceLookup(int id) { return (MemorySegment) call("IOSurfaceLookup", id); }

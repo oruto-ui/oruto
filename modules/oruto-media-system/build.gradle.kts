@@ -1,6 +1,7 @@
 plugins { id("oruto.java-library") }
 
 dependencies {
+    implementation(project(":oruto-macos-objc"))
     api(project(":oruto-media"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-test"))
