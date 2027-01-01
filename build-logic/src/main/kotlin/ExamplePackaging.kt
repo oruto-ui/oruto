@@ -33,14 +33,14 @@ fun Project.registerOrutoShadowJar(
     description: String = "Package this application and its runtime backends into an executable shadow JAR."
 ): TaskProvider<ShadowJar> {
     val sourceSets = extensions.getByType(SourceSetContainer::class.java)
-    val runtimeClasspath = configurations.named("runtimeClasspath").get()
+    val runtimeClasspath = configurations.named("runtimeClasspath")
     return tasks.register<ShadowJar>("shadowJar") {
         group = "distribution"
         this.description = description
         this.archiveFileName.set(archiveFileName)
         destinationDirectory.set(destinationDir)
-        from(sourceSets.getByName("main").output)
-        configurations.add(runtimeClasspath)
+        from(sourceSets.named("main").map { it.output })
+        configurations.add(runtimeClasspath.get())
         for (extra in extraConfigurations) {
             configurations.add(extra)
         }

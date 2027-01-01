@@ -5,8 +5,12 @@ import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeElement;
 import java.lang.classfile.Instruction;
+import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LoadInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.module.ModuleDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -217,7 +221,6 @@ class AotMetadataGuardrailsTest {
         allDirs.addAll(List.of(System.getProperty("oruto.backends").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.desktopBridges").split(File.pathSeparator)));
         allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
-        allDirs.addAll(List.of(System.getProperty("oruto.abi").split(File.pathSeparator)));
 
         for (String dir : allDirs) {
             Path classesDir = Path.of(dir);
@@ -296,11 +299,7 @@ class AotMetadataGuardrailsTest {
                                         && inv.owner().asInternalName().equals("java/util/ServiceLoader")
                                         && (inv.name().equalsString("load") || inv.name().equalsString("loadInstalled"))) {
                                     String desc = inv.type().stringValue();
-                                    int offset = desc.equals("(Ljava/lang/Class;Ljava/lang/ClassLoader;)Ljava/util/ServiceLoader;")
-                                            ? 2 : 1;
-                                    boolean literal = i >= offset
-                                            && instructions.get(i - offset) instanceof ConstantInstruction.LoadConstantInstruction ldc
-                                            && ldc.constantValue() instanceof java.lang.constant.ClassDesc;
+                                    boolean literal = isConstantClassLoad(instructions, i, desc);
                                     if (!literal) {
                                         violations.add(binaryName + "." + method.methodName().stringValue()
                                                 + " calls ServiceLoader.load" + desc + " without a constant Class literal");
@@ -654,5 +653,61 @@ class AotMetadataGuardrailsTest {
         private void skipWs() {
             while (pos < src.length() && Character.isWhitespace(src.charAt(pos))) pos++;
         }
+    }
+
+    /// Walks backwards from a {@code ServiceLoader.load*} call accounting for multi-instruction
+    /// {@code ClassLoader} argument expressions to verify the {@code Class<?>} argument is a constant literal.
+    private static boolean isConstantClassLoad(List<Instruction> instructions, int invokeIndex, String desc) {
+        int needed = desc.equals("(Ljava/lang/Class;Ljava/lang/ClassLoader;)Ljava/util/ServiceLoader;") ? 2 : 1;
+        int depth = needed;
+        for (int j = invokeIndex - 1; j >= 0; j--) {
+            var inst = instructions.get(j);
+            if (depth == 1
+                    && inst instanceof ConstantInstruction.LoadConstantInstruction ldc
+                    && ldc.constantValue() instanceof java.lang.constant.ClassDesc) {
+                return true;
+            }
+            int delta = stackDelta(inst);
+            if (delta == Integer.MIN_VALUE) {
+                return false;
+            }
+            // Walking backwards inverts each instruction's net stack effect.
+            depth -= delta;
+            if (depth <= 0) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /// Computes the net operand-stack slot delta for instructions that commonly compute a {@code ClassLoader} argument.
+    private static int stackDelta(Instruction inst) {
+        return switch (inst) {
+            case ConstantInstruction.LoadConstantInstruction ldc -> ldc.typeKind().slotSize();
+            case ConstantInstruction.IntrinsicConstantInstruction _ -> 1;
+            case ConstantInstruction.ArgumentConstantInstruction _ -> 1;
+            case LoadInstruction load -> load.typeKind().slotSize();
+            case FieldInstruction fi -> switch (fi.opcode()) {
+                case GETSTATIC -> fi.typeSymbol().descriptorString().equals("J")
+                        || fi.typeSymbol().descriptorString().equals("D") ? 2 : 1;
+                case GETFIELD -> (fi.typeSymbol().descriptorString().equals("J")
+                        || fi.typeSymbol().descriptorString().equals("D") ? 2 : 1) - 1;
+                default -> Integer.MIN_VALUE;
+            };
+            case InvokeInstruction inv -> {
+                var mtd = inv.typeSymbol();
+                int pops = 0;
+                for (int k = 0; k < mtd.parameterCount(); k++) {
+                    var p = mtd.parameterType(k).descriptorString();
+                    pops += p.equals("J") || p.equals("D") ? 2 : 1;
+                }
+                if (inv.opcode() != Opcode.INVOKESTATIC) pops += 1;
+                var ret = mtd.returnType().descriptorString();
+                int pushes = ret.equals("V") ? 0 : (ret.equals("J") || ret.equals("D") ? 2 : 1);
+                yield pushes - pops;
+            }
+            case TypeCheckInstruction _ -> 0;
+            default -> Integer.MIN_VALUE;
+        };
     }
 }

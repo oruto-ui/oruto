@@ -31,7 +31,7 @@ public final class DrawerController extends OpenStateController<DrawerController
     }
 
     /// Toggles drawer open state.
-    public boolean toggle() {
-        return toggleOpen();
+    public void toggle() {
+        toggleOpen();
     }
 }

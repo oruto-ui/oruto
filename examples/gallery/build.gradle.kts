@@ -86,7 +86,7 @@ dependencies {
 }
 
 // The browser uses the gallery classes and portable dependencies without native runtime providers.
-val galleryClasses = sourceSets.main.get().output.classesDirs
+val galleryClasses = files(sourceSets.named("main").map { it.output.classesDirs })
 val wasm = sourceSets.create("wasm") {
     compileClasspath += galleryClasses
     runtimeClasspath += galleryClasses
@@ -122,7 +122,7 @@ val buildWebImage = tasks.register<BuildWebImageTask>("buildWebImage") {
 }
 
 // Keep the compiler output available for fast iterations and size comparisons.
-val optimizeWeb = providers.gradleProperty("oruto.wasm.optimize").map { it.toBooleanStrict() }.orElse(false).get()
+val optimizeWeb = providers.gradleProperty("oruto.wasm.optimize").map { it.toBooleanStrict() }.orElse(false)
 val optimizeWebImage = tasks.register<Exec>("optimizeWebImage") {
     group = "distribution"
     description = "Minimize the gallery module with Binaryen before distribution."
@@ -246,8 +246,7 @@ val webDistributions = fontPolicies.associateWith { policy ->
         description = "Stage browser-local gallery assets with the $policy font policy."
         inputs.property("fontPolicy", policy)
         inputs.property("optimize", optimizeWeb)
-        if (optimizeWeb) from(optimizeWebImage, streamWebImage)
-        else from(buildWebImage)
+        from(optimizeWeb.map { if (it) listOf(optimizeWebImage, streamWebImage) else listOf(buildWebImage) })
         configureGalleryWebStaticAssets(policy)
         into(stagedDir)
     }
