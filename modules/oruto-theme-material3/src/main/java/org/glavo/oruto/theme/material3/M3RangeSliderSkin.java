@@ -22,6 +22,8 @@ import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.RangeSliderSkinLayout;
+import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,11 +54,17 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements 
         return new Size(200f, 44f);
     }
 
-    /// Uses tall touch targets centered on a thick Material track.
+    /// Uses tall touch targets centered on a thick Material track, honoring Expressive track size presets.
     @Override public Geometry geometry(RangeSlider c, Rect area) {
         float width = Math.min(20f, Math.min(area.height(), area.width()));
-        float trackHeight = Math.clamp(area.height() * 0.45f, 8f, 16f);
-        return RangeSliderSkinLayout.geometry(c, area, width, Math.min(44f, area.height()), trackHeight);
+        @Nullable M3SliderTrackSize trackSize = M3Styles.sliderTrackSize(c);
+        float trackHeight = trackSize != null
+                ? Math.min(area.height(), trackSize.thickness())
+                : Math.clamp(area.height() * 0.45f, 8f, 16f);
+        float handleHeight = trackSize != null
+                ? Math.min(area.height(), trackSize.handleHeight())
+                : Math.min(44f, area.height());
+        return RangeSliderSkinLayout.geometry(c, area, width, handleHeight, trackHeight);
     }
 
     /// Paints the track and both handles using the hit-test geometry.
@@ -86,7 +94,10 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements 
                 : colors.onPrimary();
         Color inactiveDot = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
                 : colors.onSecondaryContainer();
-        float r = rail.height() / 2f;
+        @Nullable M3SliderTrackSize trackSize = M3Styles.sliderTrackSize(c);
+        float r = trackSize != null
+                ? Math.min(trackSize.outerCornerRadius(), rail.height() * 0.5f)
+                : rail.height() / 2f;
         float gap = 6f;
         float lowW = width(c, LOWER_THUMB, lowMask);
         float highW = width(c, UPPER_THUMB, highMask);
@@ -123,6 +134,19 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements 
             c.paintPartBorder(TRACK, canvas, trackShape, 0f, colors.outline());
         }
 
+        // Optional Expressive inset icon for range tracks >= 24dp.
+        @Nullable StandardIcon insetIcon = M3Styles.sliderInsetIcon(c);
+        if (insetIcon != null && rail.height() >= 24f) {
+            float iconSize = trackSize != null && trackSize.iconSize() > 0f
+                    ? Math.min(trackSize.iconSize(), rail.height() - 6f)
+                    : (rail.height() >= 56f ? 24f : rail.height() >= 40f ? 20f : 18f);
+            float activeSpan = Math.max(0f, activeEnd - activeStart);
+            boolean insideActive = activeSpan >= iconSize + 24f;
+            float iconX = insideActive ? activeStart + 12f : rail.x() + 12f;
+            var iconRect = new Rect(iconX, rail.centerY() - iconSize * 0.5f, iconSize, iconSize);
+            VectorIcons.paint(canvas, insetIcon, iconRect, insideActive ? activeDot : inactiveDot, 1.8f);
+        }
+
         double count = (c.max() - c.min()) / c.step();
         boolean hasTicks = count > 0.0 && count <= 24.0;
         float innerStart = rail.x() + 6f;
@@ -134,6 +158,16 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements 
                     || Math.abs(x - rightThumb.centerX()) <= gap + rightW / 2f) continue;
             boolean inside = x > leftThumb.centerX() && x < rightThumb.centerX();
             canvas.fillCircle(x, rail.centerY(), 2f, Brush.solid(inside ? activeDot : inactiveDot));
+        }
+        // Center stop dot when range spans zero.
+        if (!hasTicks && c.min() < 0.0 && c.max() > 0.0) {
+            float zeroFrac = (float) (-c.min() / (c.max() - c.min()));
+            float zeroX = rail.x() + (rtl ? 1f - zeroFrac : zeroFrac) * rail.width();
+            if (Math.abs(zeroX - leftThumb.centerX()) > gap + leftW / 2f
+                    && Math.abs(zeroX - rightThumb.centerX()) > gap + rightW / 2f) {
+                boolean inside = zeroX > leftThumb.centerX() && zeroX < rightThumb.centerX();
+                canvas.fillCircle(zeroX, rail.centerY(), 2f, Brush.solid(inside ? activeDot : inactiveDot));
+            }
         }
         paintThumb(c, LOWER_THUMB, lowMask, lowDisabled, activeColor, colors.secondary(), colors.onSurface(),
                 area, canvas, low, lowW);

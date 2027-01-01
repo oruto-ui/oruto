@@ -206,6 +206,7 @@ public final class ProgressRingWidget extends Indicator<ProgressRingWidget> {
     public float resolvedDiameter(float mediumDefault) {
         if (!Float.isNaN(diameter)) return diameter;
         return switch (size) {
+            case XS -> 16f;
             case S -> 20f;
             case M -> mediumDefault;
             case L -> 48f;

@@ -67,12 +67,30 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget>
         return ink;
     }
 
+    /// Computes the corner radius clipping hybrid custom content to match the active button shape.
+    @Override
+    public float contentCornerRadius(ActionButtonWidget button, Rect box) {
+        var tokens = tokens(button);
+        float block = Math.min(box.width(), box.height());
+        float resting = M3Styles.buttonShape(button) == M3ButtonShape.SQUARE
+                ? Math.min(block * 0.5f, squareRestRadius(tokens, block))
+                : block * 0.5f;
+        boolean pressed = !button.isEffectivelyDisabled() && button.hasPseudoState(PseudoState.PRESSED);
+        if (tokens.motion().expressive() && pressed) {
+            float pressedTarget = M3Styles.buttonShape(button) == M3ButtonShape.SQUARE
+                    ? Math.min(resting, tokens.shapes().small())
+                    : Math.min(resting, block >= 56f ? tokens.shapes().medium() : tokens.shapes().small());
+            return pressedTarget;
+        }
+        return resting;
+    }
+
     /// Reserves MD3 pill horizontal padding around label and icons or measures a hybrid content slot.
     @Override
     public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         var tokens = tokens(c);
         boolean expressive = tokens.motion().expressive();
-        float h = height(c.theme(), c.size());
+        float h = height(c, c.size());
         float[] pads = paddings(c.controlStyle(), expressive, h,
                 c.leadingIcon() != null, c.trailingIcon() != null);
         if (c.contentSlot() != null) {
@@ -119,9 +137,14 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget>
 
         float block = thickness(c, box);
         float pillRadius = block / 2f;
-        float pressedTarget = Math.min(pillRadius,
-                block >= 56f ? tokens.shapes().medium() : tokens.shapes().small());
-        float radius = feedback.radius(c, pillRadius, pressedTarget, pressed);
+        M3ButtonShape shapeMode = M3Styles.buttonShape(c);
+        float restingRadius = shapeMode == M3ButtonShape.SQUARE
+                ? Math.min(pillRadius, squareRestRadius(tokens, block))
+                : pillRadius;
+        float pressedTarget = shapeMode == M3ButtonShape.SQUARE
+                ? Math.min(restingRadius, tokens.shapes().small())
+                : Math.min(pillRadius, block >= 56f ? tokens.shapes().medium() : tokens.shapes().small());
+        float radius = feedback.radius(c, restingRadius, pressedTarget, pressed);
         var shape = rounded(box, radius);
 
         ControlStyle style = c.controlStyle();

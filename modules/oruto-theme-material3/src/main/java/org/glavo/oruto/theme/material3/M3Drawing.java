@@ -35,14 +35,75 @@ final class M3Drawing {
         return Material3Tokens.from(c.environment());
     }
 
-    /// Computes MD3 interactive heights (`32dp` compact, `40dp` comfortable, `48dp` touch for size M).
+    /// Computes Classic MD3 interactive heights (`32dp` compact, `40dp` comfortable, `48dp` touch for size M).
     static float height(Theme theme, ControlSize size) {
-        int base = switch (theme.density()) {
-            case COMPACT -> 32;
-            case COMFORTABLE -> 40;
-            case TOUCH -> 48;
+        int delta = switch (theme.density()) {
+            case COMPACT -> -8;
+            case COMFORTABLE -> 0;
+            case TOUCH -> 8;
         };
-        return Math.max(24f, base + (size.ordinal() - 1) * 4f);
+        float base = switch (size) {
+            case XS -> 32f;
+            case S -> 36f;
+            case M -> 40f;
+            case L -> 44f;
+            case XL -> 48f;
+        };
+        return Math.max(24f, base + delta);
+    }
+
+    /// Computes MD3 heights honoring Expressive size tiers (`32 / 36 / 40 / 56 / 96` at comfortable density).
+    static float height(Theme theme, Material3Tokens tokens, ControlSize size) {
+        if (!tokens.motion().expressive()) {
+            return height(theme, size);
+        }
+        int delta = switch (theme.density()) {
+            case COMPACT -> -8;
+            case COMFORTABLE -> 0;
+            case TOUCH -> 8;
+        };
+        float base = switch (size) {
+            case XS -> 32f;
+            case S -> 36f;
+            case M -> 40f;
+            case L -> 56f;
+            case XL -> 96f;
+        };
+        return Math.max(24f, base + delta);
+    }
+
+    /// Computes MD3 height for {@code c} using its active theme density and motion scheme.
+    static float height(ThemedControl<?> c, ControlSize size) {
+        return height(c.theme(), tokens(c), size);
+    }
+
+    /// Computes resting corner radius for square MD3 Expressive buttons at block extent {@code block}.
+    static float squareRestRadius(Material3Tokens tokens, float block) {
+        if (block >= 96f) return tokens.shapes().extraLarge();
+        if (block >= 56f) return tokens.shapes().large();
+        return tokens.shapes().medium();
+    }
+
+    /// Computes MD3 Expressive icon button width for {@code width} tier and block height {@code h}.
+    static float iconButtonWidth(M3IconButtonWidth width, float h) {
+        return switch (width) {
+            case DEFAULT -> h;
+            case NARROW -> {
+                if (h == 32f) yield 28f;
+                if (h == 36f || h == 40f) yield 32f;
+                if (h == 56f) yield 48f;
+                if (h == 96f) yield 64f;
+                yield Math.max(24f, Math.round(h * 0.8f / 4f) * 4f);
+            }
+            case WIDE -> {
+                if (h == 32f) yield 40f;
+                if (h == 36f) yield 48f;
+                if (h == 40f) yield 52f;
+                if (h == 56f) yield 72f;
+                if (h == 96f) yield 128f;
+                yield Math.round(h * 1.3f / 4f) * 4f;
+            }
+        };
     }
 
     /// Shapes a single line label using an MD3 typography role including line-height multiplier and letter spacing.

@@ -28,11 +28,24 @@ import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 /// Material Design 3 icon button supporting Standard, Filled, Filled Tonal, and Outlined styles.
 @NotNullByDefault
 final class M3IconButtonSkin extends M3InteractiveSkin<IconButtonWidget> {
-    /// Reserves a square interactive target sized to MD3 density rules.
+    /// Aligns the icon button hit mask with its active width tier without mutating during commit reconciliation.
+    @Override
+    public void install(IconButtonWidget c) {
+        M3IconButtonWidth width = M3Styles.iconButtonWidth(c);
+        if (width == M3IconButtonWidth.DEFAULT) return;
+        c.runtime().scheduleAfterCommit(() -> {
+            if (c.isMounted() && M3Styles.iconButtonWidth(c) != M3IconButtonWidth.DEFAULT) {
+                M3Styles.syncIconButtonHitShape(c, M3Styles.iconButtonWidth(c));
+            }
+        });
+    }
+
+    /// Reserves an interactive target sized to MD3 density and Expressive width rules.
     @Override
     public LayoutMetrics measure(IconButtonWidget c, LayoutContext cx, BoxConstraints limits) {
-        float side = height(c.theme(), c.size());
-        return measureBox(c, limits, side, side);
+        float h = height(c, c.size());
+        float w = iconButtonWidth(M3Styles.iconButtonWidth(c), h);
+        return measureBox(c, limits, w, h);
     }
 
     /// Paints the icon button container, Expressive morph, state layer, icon glyph, and optional badge.
@@ -49,16 +62,28 @@ final class M3IconButtonSkin extends M3InteractiveSkin<IconButtonWidget> {
         boolean selected = c.isSelected();
         boolean toggleable = c.isToggleable();
 
-        float side = Math.min(box.width(), box.height());
-        var square = box.inset((box.width() - side) / 2f, (box.height() - side) / 2f);
-        float restRadius = c.shape() == IconButtonShape.CIRCLE ? side / 2f : tokens.shapes().medium();
-        float selectedRadius = c.shape() == IconButtonShape.CIRCLE ? tokens.shapes().medium() : side / 2f;
-        float pressedRadius = tokens.shapes().small();
+        M3IconButtonWidth widthTier = M3Styles.iconButtonWidth(c);
+        Rect target;
+        if (widthTier == M3IconButtonWidth.DEFAULT) {
+            float sqSide = Math.min(box.width(), box.height());
+            target = box.inset((box.width() - sqSide) / 2f, (box.height() - sqSide) / 2f);
+        } else {
+            // Non-square targets paint a pill or rounded rectangle spanning the full box.
+            target = box;
+        }
+        float side = Math.min(target.width(), target.height());
+        float restRadius = c.shape() == IconButtonShape.CIRCLE
+                ? side / 2f
+                : Math.min(side / 2f, tokens.shapes().medium());
+        float selectedRadius = c.shape() == IconButtonShape.CIRCLE
+                ? Math.min(side / 2f, squareRestRadius(tokens, side))
+                : side / 2f;
+        float pressedRadius = Math.min(side / 2f, tokens.shapes().small());
         float radiusTarget = expressive
                 ? (pressed ? pressedRadius : selected ? selectedRadius : restRadius)
                 : restRadius;
         float radius = feedback.spring("radius").animateTo(c, radiusTarget, tokens.motion().fastSpatial());
-        var shape = rounded(square, radius);
+        var shape = rounded(target, radius);
 
         ControlStyle style = c.controlStyle();
         ControlVariant variant = c.variant();
@@ -117,17 +142,18 @@ final class M3IconButtonSkin extends M3InteractiveSkin<IconButtonWidget> {
         if (style == ControlStyle.OUTLINE && !selected) {
             Color edge = disabled ? withAlpha(colors.onSurface(), disabledContainerAlpha)
                     : expressive ? colors.outlineVariant() : colors.outline();
-            border(canvas, square, radius, 1f, edge);
+            border(canvas, target, radius, 1f, edge);
         }
         if (!disabled) {
             feedback.paint(c, canvas, box, shape, ink, hovered, focused, pressed, null);
         }
 
         float iconSize = side <= 32f ? 20f : 24f;
-        float inset = Math.max(0f, (side - iconSize) / 2f);
-        var iconBox = square.inset(inset, inset);
+        float insetX = Math.max(0f, (target.width() - iconSize) / 2f);
+        float insetY = Math.max(0f, (target.height() - iconSize) / 2f);
+        var iconBox = target.inset(insetX, insetY);
         c.painter().paint(canvas, iconBox, ink, selected ? 2.2f : 1.8f);
-        outerFocusRing(c, canvas, box, square, radius, null, tokens);
+        outerFocusRing(c, canvas, box, target, radius, null, tokens);
 
         int count = c.badgeCount();
         if (count <= 0 && !c.hasBadgeDot()) return;

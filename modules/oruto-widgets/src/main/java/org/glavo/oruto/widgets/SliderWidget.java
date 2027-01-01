@@ -85,6 +85,8 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
     private final @Nullable DoubleSignal local;
     private DoubleConsumer change;
     private boolean ticks, bubble, wheel;
+    private @Nullable Double originOverride;
+    private ControlSize size = ControlSize.M;
     private int pointer = -1;
     private DoubleFunction<String> format = v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP)
             .stripTrailingZeros().toPlainString();
@@ -140,7 +142,38 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
     public SliderWidget formatValue(DoubleFunction<String> formatter) { checkMutation(); format = formatter; markDirty(DirtyDomain.PAINT); return this; }
     /// Toggles mouse-wheel adjustments. May be updated before or after mounting.
     public SliderWidget wheelEnabled(boolean enabled) { checkMutation(); wheel = enabled; return this; }
+    /// Toggles bidirectional centered fill originating at `(min + max) / 2`. May be updated before or after mounting.
+    public SliderWidget centered(boolean enabled) {
+        checkMutation();
+        originOverride = enabled ? min + (max - min) * 0.5 : null;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+    /// Sets the track fill origin clamped to `[min, max]`. May be updated before or after mounting.
+    public SliderWidget origin(double value) {
+        checkMutation();
+        if (!Double.isFinite(value)) throw new IllegalArgumentException("origin must be finite");
+        originOverride = Math.clamp(value, min, max);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+    /// Sets the control size tier. May be updated before or after mounting.
+    public SliderWidget size(ControlSize value) {
+        checkMutation();
+        size = java.util.Objects.requireNonNull(value, "value");
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
     public double value() { return Math.clamp(source.peek(), min, max); }
+
+    /// Active fill origin clamped to `[min, max]`, defaulting to {@link #min()}.
+    public double origin() { return originOverride == null ? min : Math.clamp(originOverride, min, max); }
+
+    /// Whether the active track fills bidirectionally from an origin above {@link #min()}.
+    public boolean isCentered() { return origin() > min; }
+
+    /// Configured control size tier.
+    public ControlSize size() { return size; }
 
     /// Inclusive lower endpoint.
     public double min() { return min; }
@@ -319,10 +352,15 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
                     : new Rect(bounds.x(), bounds.y() + reserve, bounds.width(), bounds.height() - reserve);
             float span = Math.max(0, SkinDrawing.length(c, box) - 20);
             float t = (float) ((c.value() - c.min) / (c.max - c.min));
+            float t0 = c.isCentered() ? (float) ((c.origin() - c.min) / (c.max - c.min)) : 0f;
+            float fillLow = Math.min(t0, t);
+            float fillHigh = Math.max(t0, t);
             float start = Math.min(10, SkinDrawing.length(c, box) / 2);
             float at = start + (vertical ? 1 - t : t) * span;
             var track = SkinDrawing.slot(c, box, start, span, 4);
-            var fill = SkinDrawing.slot(c, box, vertical ? at : start, span * t, 4);
+            float fillStart = start + (vertical ? 1 - fillHigh : fillLow) * span;
+            float fillSpan = span * (fillHigh - fillLow);
+            var fill = SkinDrawing.slot(c, box, fillStart, fillSpan, 4);
             var ink = DefaultSkinDrawing.accent(c);
             var rail = c.partShape(TRACK, SkinDrawing.rounded(track, 2));
             canvas.fillRoundedRect(rail, c.partBrush(TRACK, c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST

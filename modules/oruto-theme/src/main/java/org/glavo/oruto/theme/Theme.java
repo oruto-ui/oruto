@@ -287,7 +287,13 @@ public final class Theme {
             case COMFORTABLE -> 32;
             case TOUCH -> 40;
         };
-        return base + (size.ordinal() - 1) * 4;
+        return switch (size) {
+            case XS -> Math.max(18f, base - 8f);
+            case S -> base - 4f;
+            case M -> base;
+            case L -> base + 4f;
+            case XL -> base + 8f;
+        };
     }
 
     /// Inline padding at each end.
@@ -298,6 +304,7 @@ public final class Theme {
     /// Type size for one control.
     public float fontSize(ControlSize size) {
         float base = switch (size) {
+            case XS -> Math.max(10f, metrics.fontSm() - 1f);
             case S -> metrics.fontSm();
             case M -> metrics.fontMd();
             case L -> metrics.fontLg();

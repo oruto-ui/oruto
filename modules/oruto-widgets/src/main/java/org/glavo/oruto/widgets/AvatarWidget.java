@@ -136,9 +136,10 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
         return this;
     }
 
-    /// Maps standard control sizes (`S=24`, `M=36`, `L=48`, `XL=64`).
+    /// Maps standard control sizes (`XS=20`, `S=24`, `M=36`, `L=48`, `XL=64`).
     public AvatarWidget size(ControlSize value) {
         return size(switch (Objects.requireNonNull(value)) {
+            case XS -> 20f;
             case S -> 24f;
             case M -> 36f;
             case L -> 48f;

@@ -5,6 +5,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Relative size within one density.
 @NotNullByDefault
 public enum ControlSize {
+    /// Extra small.
+    XS,
     /// Small.
     S,
     /// Medium.

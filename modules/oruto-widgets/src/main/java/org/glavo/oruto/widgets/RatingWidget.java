@@ -235,6 +235,7 @@ public final class RatingWidget extends ThemedControl<RatingWidget> implements F
     /// Returns the logical star diameter in dp for the active size tier.
     public float starSize() {
         return switch (size) {
+            case XS -> 12f;
             case S -> 16f;
             case M -> 20f;
             case L -> 26f;
@@ -245,6 +246,7 @@ public final class RatingWidget extends ThemedControl<RatingWidget> implements F
     /// Returns horizontal spacing between neighboring stars in dp.
     public float starGap() {
         return switch (size) {
+            case XS -> 2f;
             case S -> 3f;
             case M -> 4f;
             case L -> 6f;

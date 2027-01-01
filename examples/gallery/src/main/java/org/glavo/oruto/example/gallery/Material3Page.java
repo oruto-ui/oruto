@@ -40,6 +40,11 @@ import org.glavo.oruto.scene.LinearGradient;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.material3.M3ButtonShape;
+import org.glavo.oruto.theme.material3.M3IconButtonWidth;
+import org.glavo.oruto.theme.material3.M3ProgressStyle;
+import org.glavo.oruto.theme.material3.M3SliderTrackSize;
+import org.glavo.oruto.theme.material3.M3Styles;
 import org.glavo.oruto.theme.material3.Material3ColorScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
@@ -47,6 +52,8 @@ import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffold;
 import org.glavo.oruto.theme.material3.component.M3BottomSheet;
+import org.glavo.oruto.theme.material3.component.M3ButtonGroup;
+import org.glavo.oruto.theme.material3.component.M3ButtonGroupItem;
 import org.glavo.oruto.theme.material3.component.M3Card;
 import org.glavo.oruto.theme.material3.component.M3CardVariant;
 import org.glavo.oruto.theme.material3.component.M3Carousel;
@@ -93,6 +100,7 @@ import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ProgressRing;
 import org.glavo.oruto.widgets.RadioGroup;
 import org.glavo.oruto.widgets.RadioOption;
 import org.glavo.oruto.widgets.SegmentOption;
@@ -210,6 +218,7 @@ final class Material3Page {
                 row().children(expressive, dark), imageSeedCard(state))))
                 .testTag("gallery.material3.hero");
         return column().children(hero, controlsAndChipsCard(state), expressiveAndMotionCard(state),
+                expressiveButtonsSlidersProgressCard(state),
                 searchAndPickersCard(state), chromeTooltipsSheetsCard(state), carouselShowcaseCard(state),
                 signatureComponentsCard(state), adaptivePreviewCard(state), colorRolesCard(state));
     }
@@ -424,6 +433,68 @@ final class Material3Page {
                 AdaptivePair.of(640f,
                         column().children(splitRow, loadingRow),
                         Box.of(fabMenu).padding(12f, 12f)).gap(16f)));
+    }
+
+    /// Showcases Expressive `XS`/square/wide buttons, button groups, centered & sized sliders, and wavy progress.
+    private static WidgetSpec expressiveButtonsSlidersProgressCard(GalleryState state) {
+        var notice = state.m3SnackbarMessage;
+        var shapeButtons = row().gap(8f).children(
+                ActionButton.of("XS", () -> notice.set("XS clicked")).size(ControlSize.XS),
+                ActionButton.of("Square", () -> notice.set("Square clicked"))
+                        .use(M3Styles.buttonShape(M3ButtonShape.SQUARE)),
+                IconButton.of(StandardIcon.PLUS, "Narrow add", () -> notice.set("Narrow icon"))
+                        .controlStyle(ControlStyle.FILL).variant(ControlVariant.PRIMARY)
+                        .use(M3Styles.iconButtonWidth(M3IconButtonWidth.NARROW)),
+                IconButton.of(StandardIcon.STAR, "Wide star", () -> notice.set("Wide icon"))
+                        .controlStyle(ControlStyle.FILL).variant(ControlVariant.ACCENT)
+                        .use(M3Styles.iconButtonWidth(M3IconButtonWidth.WIDE)));
+
+        var connectedSingle = Signal.of("week");
+        var connectedMulti = Signal.of(java.util.Set.of("bold"));
+        var stdGroup = M3ButtonGroup.standard(List.of(
+                M3ButtonGroupItem.of("edit", "Edit", StandardIcon.SETTINGS),
+                M3ButtonGroupItem.of("add", "Add", StandardIcon.PLUS),
+                M3ButtonGroupItem.of("done", "Done", StandardIcon.CHECK)),
+                key -> notice.set("Group action: " + key));
+        var singleGroup = M3ButtonGroup.connectedSingle(List.of(
+                M3ButtonGroupItem.of("day", "Day"),
+                M3ButtonGroupItem.of("week", "Week"),
+                M3ButtonGroupItem.of("month", "Month")),
+                connectedSingle, connectedSingle::set)
+                .showSelectedCheckmark(true)
+                .testTag("gallery.material3.connectedGroup");
+        var multiGroup = M3ButtonGroup.connectedMulti(List.of(
+                M3ButtonGroupItem.of("bold", "Bold"),
+                M3ButtonGroupItem.of("italic", "Italic"),
+                M3ButtonGroupItem.of("star", "Star", StandardIcon.STAR)),
+                connectedMulti, connectedMulti::set)
+                .controlStyle(ControlStyle.OUTLINE);
+
+        var centeredValue = Signal.ofDouble(0.0);
+        var thickValue = Signal.ofDouble(65.0);
+        var sliderSection = column().gap(12f).children(
+                Slider.controlled(-50, 50, 1, centeredValue, centeredValue::set)
+                        .centered(true).showValueBubble(true),
+                Slider.controlled(0, 100, 1, thickValue, thickValue::set)
+                        .use(M3Styles.sliderTrackSize(M3SliderTrackSize.M))
+                        .use(M3Styles.sliderInsetIcon(StandardIcon.SETTINGS)));
+
+        var wavyEnabled = Signal.ofBoolean(false);
+        var wavyToggle = ToggleSwitch.controlled("Wavy progress", wavyEnabled, wavyEnabled::set);
+        var wavyProgress = Signal.ofFloat(0.62f);
+        var progressRow = Switch.of(Signal.computed(() -> wavyEnabled.get()), (Boolean wavy) -> (WidgetSpec) row().gap(16f).children(
+                Flex.grow(1f, ProgressBar.of(wavyProgress)
+                        .use(M3Styles.progressStyle(wavy ? M3ProgressStyle.WAVY : M3ProgressStyle.FLAT))),
+                ProgressRing.controlled(wavyProgress)
+                        .use(M3Styles.progressStyle(wavy ? M3ProgressStyle.WAVY : M3ProgressStyle.FLAT))));
+
+        return GalleryComponents.surfaceCard(column().gap(12f).children(
+                title(state, "Expressive buttons, groups, sliders & wavy progress", Material3TypeScale::titleLarge),
+                shapeButtons,
+                AdaptivePair.of(640f, stdGroup, column().gap(8f).children(singleGroup, multiGroup)).gap(12f),
+                sliderSection,
+                wavyToggle,
+                progressRow));
     }
 
     /// Search bar/view, single & range date pickers, and 12h/24h time picker showcase.

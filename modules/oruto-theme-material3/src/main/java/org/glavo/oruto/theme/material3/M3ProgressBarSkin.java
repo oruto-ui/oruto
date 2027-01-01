@@ -2,7 +2,10 @@ package org.glavo.oruto.theme.material3;
 
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.CompositionBinding;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -10,14 +13,17 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionRepeat;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
@@ -29,16 +35,99 @@ import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 import static org.glavo.oruto.widgets.SkinDrawing.slot;
 import static org.glavo.oruto.widgets.SkinDrawing.thickness;
 
-/// Material Design 3 linear progress indicator (`4dp` track, `4dp` gap, stop dot, compositor indeterminate sweep).
+/// Material Design 3 linear progress indicator (`4dp` track, `4dp` gap, stop dot, flat compositor sweep or wavy path).
 @NotNullByDefault
 final class M3ProgressBarSkin implements ControlSkin<ProgressBarWidget>, IndependentCompositionSkin {
-    /// Reserves the canonical `4dp` linear progress indicator track thickness.
+    /// Cached reusable vertex buffer for wavy polyline generation.
+    private float[] waveCoords = new float[0];
+    /// Cached wave path matching the last sampled geometry.
+    private @Nullable Path cachedWavePath;
+    /// Cached geometry parameters corresponding to {@link #cachedWavePath}.
+    private float lastStart = Float.NaN;
+    private float lastEnd = Float.NaN;
+    private float lastCross = Float.NaN;
+    private float lastWavelength = Float.NaN;
+    private float lastAmplitude = Float.NaN;
+    private float lastPhase = Float.NaN;
+    private boolean lastVertical;
+    /// Monotonic phase origin for wavy animation.
+    private long wavyStartNanos = Long.MIN_VALUE;
+    /// Accumulated elapsed nanoseconds for wavy animation.
+    private long wavyElapsedNanos;
+    /// Mount scope currently hosting {@link #wavyTicker}, or `null` if unregistered.
+    private @Nullable EffectScope tickerScope;
+    /// Control bound to {@link #wavyTicker}, or `null` when detached.
+    private @Nullable ProgressBarWidget tickerOwner;
+    /// Lightweight frame ticker driving wavy phase scroll and indeterminate motion.
+    private final FrameTicker wavyTicker = new FrameTicker() {
+        @Override
+        public boolean isActive() {
+            return tickerOwner != null && wavyMoving(tickerOwner);
+        }
+
+        @Override
+        public void tick(long frameTimeNanos) {
+            @Nullable ProgressBarWidget owner = tickerOwner;
+            if (owner == null || !wavyMoving(owner)) {
+                wavyStartNanos = Long.MIN_VALUE;
+                return;
+            }
+            if (wavyStartNanos == Long.MIN_VALUE) {
+                wavyStartNanos = frameTimeNanos;
+                return;
+            }
+            wavyElapsedNanos += Math.max(0L, frameTimeNanos - wavyStartNanos);
+            wavyStartNanos = frameTimeNanos;
+            owner.runtime().invalidateTickerOwner(owner, DirtyDomain.PAINT);
+        }
+    };
+
+    /// Releases cached buffers and ticker ownership when the skin is removed.
     @Override
-    public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
-        return measureBox(c, limits, 160f, 4f);
+    public void uninstall(ProgressBarWidget c) {
+        tickerOwner = null;
+        tickerScope = null;
+        wavyStartNanos = Long.MIN_VALUE;
+        wavyElapsedNanos = 0L;
+        cachedWavePath = null;
+        lastStart = Float.NaN;
     }
 
-    /// Paints the active bar, `4dp` gap, inactive track, and end stop indicator dot.
+    /// Reports whether wavy animation should actively advance right now.
+    private static boolean wavyMoving(ProgressBarWidget c) {
+        if (M3Styles.progressStyle(c) != M3ProgressStyle.WAVY) return false;
+        if (!c.isMounted() || c.isEffectivelyDisabled() || !c.animationsEnabled()) return false;
+        if (c.theme().motion() == ThemeMotion.REDUCED) return false;
+        if (tokens(c).motion() == Material3MotionScheme.REDUCED) return false;
+        return c.isIndeterminate() || (c.value() > 0f && c.value() < 1f);
+    }
+
+    /// Lazily registers {@link #wavyTicker} only while wavy motion is active.
+    private void ensureTicker(ProgressBarWidget c) {
+        if (!wavyMoving(c)) {
+            wavyStartNanos = Long.MIN_VALUE;
+            return;
+        }
+        var scope = c.mountScope();
+        if (tickerOwner != c || tickerScope != scope) {
+            tickerOwner = c;
+            tickerScope = scope;
+            wavyStartNanos = Long.MIN_VALUE;
+            c.runtime().addTicker(scope, wavyTicker);
+        }
+    }
+
+    /// Reserves `4dp` for flat bars or `stroke + 2*amplitude + 2dp` for wavy bars so peaks never clip.
+    @Override
+    public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
+        float block = M3Styles.progressStyle(c) == M3ProgressStyle.WAVY
+                ? M3WavyProgressMath.linearBlockExtent(M3WavyProgressMath.LINEAR_STROKE,
+                        M3Styles.progressAmplitude(c, M3WavyProgressMath.LINEAR_AMPLITUDE))
+                : 4f;
+        return measureBox(c, limits, 160f, block);
+    }
+
+    /// Paints the active bar (flat or sinusoidal wavy), `4dp` gap, inactive track, and end stop indicator dot.
     @Override
     public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
@@ -53,6 +142,13 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBarWidget>, Indepen
                 : colors.primary();
         var inactiveColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
                 : colors.secondaryContainer();
+
+        if (M3Styles.progressStyle(c) == M3ProgressStyle.WAVY) {
+            ensureTicker(c);
+            paintWavy(c, canvas, box, width, height, track, activeColor, inactiveColor);
+            c.paintPartBorder(TRACK, canvas, trackShape, 0f, colors.outline());
+            return;
+        }
 
         if (!c.usesIndependentIndicator()) {
             float rawEnd = width * (c.isIndeterminate() ? 0.4f : Math.clamp(c.value(), 0f, 1f));
@@ -73,6 +169,99 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBarWidget>, Indepen
             }
         }
         c.paintPartBorder(TRACK, canvas, trackShape, 0f, colors.outline());
+    }
+
+    /// Renders a wavy linear progress bar with smoothstep amplitude damping and cached coordinate buffers.
+    private void paintWavy(ProgressBarWidget c, Canvas canvas, Rect box, float width, float stroke,
+                           Rect track, org.glavo.oruto.base.color.Color activeColor,
+                           org.glavo.oruto.base.color.Color inactiveColor) {
+        boolean vertical = c.isVerticalWriting();
+        float wavelength = M3Styles.progressWavelength(c, M3WavyProgressMath.LINEAR_WAVELENGTH);
+        float maxAmp = M3Styles.progressAmplitude(c, M3WavyProgressMath.LINEAR_AMPLITUDE);
+        float maxFitAmp = Math.max(0f, (thickness(c, box) - stroke) * 0.5f);
+        float amplitude = Math.min(maxAmp, maxFitAmp);
+        double elapsedSec = wavyMoving(c) ? wavyElapsedNanos / 1_000_000_000.0 : 0.0;
+        float phaseRad = (float) (elapsedSec * M3WavyProgressMath.LINEAR_PHASE_SPEED * Math.TAU / wavelength);
+        var activeBrush = c.partBrush(INDICATOR, activeColor);
+        var trackBrush = c.partBrush(TRACK, inactiveColor);
+
+        float segStart;
+        float segEnd;
+        float effectiveAmp;
+        if (c.isIndeterminate()) {
+            float segSpan = width * 0.35f;
+            float cycle = (float) ((elapsedSec / 1.8) % 1.0);
+            if (!wavyMoving(c)) cycle = 0.25f;
+            segStart = Math.max(0f, (width + segSpan) * cycle - segSpan);
+            segEnd = Math.min(width, segStart + segSpan);
+            effectiveAmp = amplitude;
+            // Draw flat inactive rail on both sides outside the 4dp gap.
+            float beforeEnd = segStart - 4f;
+            if (beforeEnd > 0f) {
+                var r = slot(c, track, 0f, beforeEnd, stroke);
+                canvas.fillRoundedRect(c.partShape(TRACK, rounded(r, stroke * 0.5f)), trackBrush);
+            }
+            float afterStart = segEnd + 4f;
+            if (afterStart < width) {
+                var r = slot(c, track, afterStart, width - afterStart, stroke);
+                canvas.fillRoundedRect(c.partShape(TRACK, rounded(r, stroke * 0.5f)), trackBrush);
+            }
+        } else {
+            float progress = Math.clamp(c.value(), 0f, 1f);
+            float rawEnd = width * progress;
+            float end = rawEnd > 0f ? Math.max(stroke, Math.min(width, rawEnd)) : 0f;
+            float gapStart = end == 0f ? 0f : end + 4f;
+            if (gapStart < width) {
+                var rest = slot(c, track, gapStart, width - gapStart, stroke);
+                canvas.fillRoundedRect(c.partShape(TRACK, rounded(rest, stroke * 0.5f)), trackBrush);
+            }
+            if (gapStart <= width - stroke) {
+                var dot = slot(c, track, width - stroke, stroke, stroke);
+                canvas.fillCircle(dot.centerX(), dot.centerY(), stroke * 0.5f, Brush.solid(activeColor));
+            }
+            segStart = 0f;
+            segEnd = end;
+            effectiveAmp = amplitude * M3WavyProgressMath.amplitudeScale(progress);
+        }
+
+        float segSpan = segEnd - segStart;
+        if (segSpan <= 0f) return;
+        if (effectiveAmp <= 0.05f || segSpan <= stroke) {
+            var bar = slot(c, track, segStart, segSpan, stroke);
+            canvas.fillRoundedRect(c.partShape(INDICATOR, rounded(bar, stroke * 0.5f)), activeBrush);
+            return;
+        }
+        var activeSlot = slot(c, track, segStart, segSpan, stroke);
+        float drawStart = vertical ? activeSlot.y() : activeSlot.x();
+        float drawEnd = vertical ? activeSlot.maxY() : activeSlot.maxX();
+        float centerCross = vertical ? activeSlot.centerX() : activeSlot.centerY();
+        Path wave = wavePath(drawStart, drawEnd, centerCross, vertical, wavelength, effectiveAmp, phaseRad);
+        canvas.strokePath(wave, M3WavyProgressMath.roundStroke(stroke), activeBrush);
+    }
+
+    /// Reuses {@link #waveCoords} and caches the last sampled wave path to minimize allocations.
+    private Path wavePath(float start, float end, float centerCross, boolean vertical,
+                          float wavelength, float amplitude, float phaseRad) {
+        if (cachedWavePath != null
+                && start == lastStart && end == lastEnd && centerCross == lastCross
+                && vertical == lastVertical && wavelength == lastWavelength
+                && amplitude == lastAmplitude && phaseRad == lastPhase) {
+            return cachedWavePath;
+        }
+        int needed = (Math.max(2, (int) Math.ceil((end - start) / 2f)) + 1) * 2;
+        waveCoords = M3WavyProgressMath.ensureCapacity(waveCoords, needed);
+        int count = M3WavyProgressMath.sampleLinearWave(start, end, centerCross, vertical,
+                wavelength, amplitude, phaseRad, waveCoords);
+        Path built = M3WavyProgressMath.buildPolyline(waveCoords, count);
+        cachedWavePath = built;
+        lastStart = start;
+        lastEnd = end;
+        lastCross = centerCross;
+        lastVertical = vertical;
+        lastWavelength = wavelength;
+        lastAmplitude = amplitude;
+        lastPhase = phaseRad;
+        return built;
     }
 
     /// Common clock origin for the five moving clips.
@@ -118,10 +307,11 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBarWidget>, Indepen
     /// Trailing stroke tail.
     private static final Edge SECOND_TAIL = new Edge(1267, 1800, new CompositionCurve.CubicBezier(.1f, 0f, .45f, 1f));
 
-    /// Drives both strokes and the transparent gaps entirely on the compositor.
+    /// Drives both strokes and the transparent gaps entirely on the compositor when flat.
     @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
             ProgressBarWidget c, Rect bounds, float scale, long nowNanos) {
-        if (bounds.isEmpty() || !c.usesIndependentIndicator()) {
+        if (bounds.isEmpty() || !c.usesIndependentIndicator()
+                || M3Styles.progressStyle(c) == M3ProgressStyle.WAVY) {
             epoch = Long.MIN_VALUE;
             return List.of();
         }

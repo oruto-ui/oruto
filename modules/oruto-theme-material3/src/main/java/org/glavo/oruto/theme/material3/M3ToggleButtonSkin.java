@@ -55,7 +55,7 @@ final class M3ToggleButtonSkin extends M3InteractiveSkin<ToggleButtonWidget>
     @Override
     public LayoutMetrics measure(ToggleButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         var tokens = tokens(c);
-        float h = height(c.theme(), c.size());
+        float h = height(c, c.size());
         float pad = h >= 48f ? 20f : 16f;
         if (c.contentSlot() != null) {
             caption = null;
@@ -83,12 +83,15 @@ final class M3ToggleButtonSkin extends M3InteractiveSkin<ToggleButtonWidget>
 
         float block = thickness(c, box);
         float pillRadius = block * 0.5f;
-        float selectedRadius = tokens.shapes().medium();
-        float pressedRadius = tokens.shapes().small();
+        M3ButtonShape shapeMode = M3Styles.buttonShape(c);
+        float squareRadius = Math.min(pillRadius, squareRestRadius(tokens, block));
+        float restingRadius = shapeMode == M3ButtonShape.SQUARE ? squareRadius : pillRadius;
+        float selectedRadius = shapeMode == M3ButtonShape.SQUARE ? pillRadius : squareRadius;
+        float pressedRadius = Math.min(pillRadius, tokens.shapes().small());
         float targetRadius = expressive
-                ? (pressed ? pressedRadius : engaged ? selectedRadius : pillRadius)
-                : (pressed ? Math.min(pillRadius, tokens.shapes().small()) : pillRadius);
-        float radius = feedback.radius(c, pillRadius, targetRadius, pressed || (expressive && engaged));
+                ? (pressed ? pressedRadius : engaged ? selectedRadius : restingRadius)
+                : (pressed ? Math.min(restingRadius, tokens.shapes().small()) : restingRadius);
+        float radius = feedback.spring("radius").animateTo(c, targetRadius, tokens.motion().fastSpatial());
         var shape = rounded(box, radius);
 
         float disabledContainerAlpha = expressive
