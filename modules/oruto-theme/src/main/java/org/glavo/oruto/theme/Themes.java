@@ -3,32 +3,32 @@ package org.glavo.oruto.theme;
 import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Shared palettes with OKLCH neutral ramps and contrasting action colors.
+/// Shared palettes with balanced neutral ramps and WCAG-checked contrasting action colors.
 @NotNullByDefault
 public final class Themes {
-    /// Desktop defaults.
+    /// Desktop defaults aligned with clean neutral surfaces and a vivid blue accent.
     private static final Theme LIGHT = preset(ThemeAppearance.LIGHT, new ThemePalette(
-            gray(.969f), Color.WHITE, Color.WHITE, gray(.948f), gray(.925f), gray(.88f), color(0x6610192C),
-            gray(.86f), gray(.585f), gray(.44f), gray(.24f), gray(.405f), gray(.54f),
-            rgb(0x185BC9), rgb(0x114CAC), rgb(0x103C89), Color.WHITE,
-            rgb(0x1654AA), rgb(0x08744C), rgb(0x915000), rgb(0xB31D36), rgb(0x91142D), Color.WHITE,
-            rgb(0x135CCD), rgb(0xD8E8FF)));
+            rgb(0xF8F8F8), Color.WHITE, Color.WHITE, rgb(0xF3F3F3), rgb(0xE9E9E9), rgb(0xE1E1E1), color(0x66000000),
+            rgb(0xE1E1E1), rgb(0x8F8F8F), rgb(0x717171), rgb(0x292929), rgb(0x505050), rgb(0x8F8F8F),
+            rgb(0x3B63FB), rgb(0x274DEA), rgb(0x1E3FD0), Color.WHITE,
+            rgb(0x3B63FB), rgb(0x07784C), rgb(0xA65E00), rgb(0xD73220), rgb(0xB82515), Color.WHITE,
+            rgb(0x3B63FB), rgb(0xE0E7FF)));
 
-    /// Dark surfaces use light action colors with dark foregrounds.
+    /// Dark surfaces pair deep neutral grays with high-contrast blue accents and dark ink.
     private static final Theme DARK = preset(ThemeAppearance.DARK, new ThemePalette(
-            gray(.19f), gray(.24f), gray(.29f), gray(.275f), gray(.335f), gray(.38f), color(0xA0000000),
-            gray(.4f), gray(.64f), gray(.78f), gray(.97f), gray(.81f), gray(.66f),
-            rgb(0x82B6FF), rgb(0xA2CBFF), rgb(0x6BA4F8), rgb(0x071C37),
-            rgb(0x8DC2FF), rgb(0x60E2B2), rgb(0xFFD070), rgb(0xFF9099), rgb(0xFFADB5), rgb(0x340914),
-            rgb(0x9BCDFF), rgb(0x284772)));
+            rgb(0x1B1B1B), rgb(0x222222), rgb(0x2C2C2C), rgb(0x292929), rgb(0x393939), rgb(0x494949), color(0x99000000),
+            rgb(0x393939), rgb(0x6E6E6E), rgb(0x8A8A8A), rgb(0xEBEBEB), rgb(0xC2C2C2), rgb(0x707070),
+            rgb(0x789CFF), rgb(0x92B0FF), rgb(0x5F87F5), Color.BLACK,
+            rgb(0x789CFF), rgb(0x26A975), rgb(0xF29D28), rgb(0xF25848), rgb(0xFF7261), Color.BLACK,
+            rgb(0x789CFF), rgb(0x1E2C5E)));
 
     /// Forced colors also distinguish selection without relying on subtle shade changes.
     private static final Theme CONTRAST = preset(ThemeAppearance.HIGH_CONTRAST, new ThemePalette(
-            Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK, gray(.22f), gray(.29f), color(0xCC000000),
-            Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, gray(.83f),
-            rgb(0xFFEC50), Color.WHITE, rgb(0xFFE060), Color.BLACK,
-            rgb(0x75EAFF), rgb(0x82FFB4), rgb(0xFFDA55), rgb(0xFF9898), Color.WHITE, Color.BLACK,
-            rgb(0x64F7FF), rgb(0x254369)));
+            Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK, rgb(0x222222), rgb(0x393939), color(0xCC000000),
+            Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, rgb(0xB1B1B1),
+            rgb(0x5CE1FF), Color.WHITE, rgb(0x41C9E9), Color.BLACK,
+            rgb(0x5CE1FF), rgb(0x64FFB0), rgb(0xFFD400), rgb(0xFF9088), Color.WHITE, Color.BLACK,
+            rgb(0xFFD400), rgb(0x003746)));
 
     /// True-black self-emissive palette minimizing OLED pixel power, halation, and black smearing.
     private static final Theme DARK_OLED = preset(ThemeAppearance.DARK, new ThemePalette(

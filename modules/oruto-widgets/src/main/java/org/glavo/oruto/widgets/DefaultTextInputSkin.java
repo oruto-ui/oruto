@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.spectrum2;
+package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
@@ -18,19 +18,28 @@ import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.widgets.SkinDrawing.border;
 import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
-/// Spectrum 2 single-line text field with crisp rounded border and high-visibility focus outline.
+/// Default single-line text field skin with a rounded border and high-visibility focus outline.
 @NotNullByDefault
-final class S2TextInputSkin implements ControlSkin<TextInput> {
+final class DefaultTextInputSkin implements ControlSkin<TextInput> {
+    /// Reusable stateless instance for fallback providers.
+    static final DefaultTextInputSkin INSTANCE = new DefaultTextInputSkin();
+
+    /// Creates a new default text input skin.
+    DefaultTextInputSkin() {}
+
+    /// Delegates intrinsic sizing to the text input control.
     @Override
     public float intrinsic(TextInput c, IntrinsicKind kind, float crossExtent) {
         return c.intrinsicTextContent(kind, crossExtent);
     }
 
+    /// Delegates measurement to the text input control.
     @Override
     public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
         return c.measureTextContent(cx, limits);
     }
 
+    /// Paints the optional frame and delegates text, selection, and caret rendering.
     @Override
     public void paint(TextInput c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;

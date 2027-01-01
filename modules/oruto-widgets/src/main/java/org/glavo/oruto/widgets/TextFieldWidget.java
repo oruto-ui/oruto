@@ -208,7 +208,7 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>();
         if (leading != null) items.add(decoration(leading));
-        items.add(FlexLayoutData.grow(1).applyTo(new ContentSlotWidget(input)));
+        items.add(FlexLayoutData.grow(1).applyTo(new InputSlot(input)));
         if (trailing != null) items.add(decoration(trailing));
         items.add(SwitchWidget.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
                 show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : BoxWidget.create()));
@@ -218,6 +218,47 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
         row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
         if (tokens == null) return row;
         return new TokenRows(new ContentSlotWidget(tokens), row);
+    }
+
+    /// Temporarily parents the inner text input while supplying {@link DefaultTextInputSkin} as fallback.
+    @NotNullByDefault
+    private static final class InputSlot extends Component {
+        /// Externally owned text input retained across composite rebuilds.
+        private final TextInput input;
+
+        /// Wraps the inner text input without altering sibling controls' skin providers.
+        InputSlot(TextInput input) { this.input = input; }
+
+        /// Adopts the inner text input for this mount.
+        @Override protected Widget build(BuildContext cx) {
+            return input;
+        }
+
+        /// Preserves custom theme skin overrides while falling back to {@link DefaultTextInputSkin}.
+        @Override protected Environment childEnvironment() {
+            var env = environment();
+            var parentProvider = env.get(ControlSkinProvider.KEY);
+            return env.with(ControlSkinProvider.KEY, new TextInputFallbackProvider(parentProvider));
+        }
+    }
+
+    /// Delegates skin resolution first, installing {@link DefaultTextInputSkin} only for unskinned {@link TextInput}.
+    @NotNullByDefault
+    private record TextInputFallbackProvider(ControlSkinProvider delegate) implements ControlSkinProvider {
+        /// Uses the delegated skin when overridden, otherwise {@link DefaultTextInputSkin#INSTANCE}.
+        @SuppressWarnings("unchecked")
+        @Override public <C extends Control<?, ?>> ControlSkin<C> resolve(C control, ControlSkin<C> fallback) {
+            var resolved = delegate.resolve(control, fallback);
+            if (resolved == fallback && control instanceof TextInput) {
+                return (ControlSkin<C>) DefaultTextInputSkin.INSTANCE;
+            }
+            return resolved;
+        }
+
+        /// Mirrors the delegate revision so theme switches still invalidate cached skins.
+        @Override public Object skinRevision() {
+            return delegate.skinRevision();
+        }
     }
 
     /// Keeps the editing row at control height as wrapped selections grow.

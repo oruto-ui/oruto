@@ -69,7 +69,6 @@ final class AppearanceStudio {
     private static WidgetSpec content(GalleryState state, Runnable followSystem, GalleryShell.FontActions picker) {
         var m = state.messages();
         var packsSegmented = SegmentedControl.controlled(List.of(
-                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
                         SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),

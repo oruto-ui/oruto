@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.spectrum2;
+package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
@@ -12,16 +12,18 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.widgets.MultilineEditorControl;
-import org.glavo.oruto.widgets.SkinDrawing;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.widgets.SkinDrawing.border;
 import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
-/// Spectrum 2 multiline text editor frame matching {@link S2TextInputSkin}.
+/// Default multiline text editor frame matching {@link DefaultTextInputSkin}.
 @NotNullByDefault
-final class S2TextEditorSkin implements ControlSkin<Control<?, ?>> {
+final class DefaultTextEditorSkin implements ControlSkin<Control<?, ?>> {
+    /// Creates a new default multiline editor skin.
+    DefaultTextEditorSkin() {}
+
+    /// Delegates measurement to {@link MultilineEditorControl}.
     @Override
     public LayoutMetrics measure(Control<?, ?> c, LayoutContext cx, BoxConstraints limits) {
         if (c instanceof MultilineEditorControl editor) {
@@ -30,14 +32,14 @@ final class S2TextEditorSkin implements ControlSkin<Control<?, ?>> {
         return LayoutMetrics.of(0f, 0f);
     }
 
+    /// Paints the optional frame and clipped editor viewport contents.
     @Override
     public void paint(Control<?, ?> c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty() || !(c instanceof MultilineEditorControl editor)) return;
         var theme = Theme.from(c.environment());
         var p = theme.palette();
-        boolean disabled = SkinDrawing.isEffectivelyDisabled(c)
-                || (c.pseudoStateMask() & PseudoState.DISABLED.mask()) != 0;
         int mask = c.pseudoStateMask();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c) || (mask & PseudoState.DISABLED.mask()) != 0;
         boolean focused = !disabled && (mask & PseudoState.FOCUSED.mask()) != 0;
         boolean hovered = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
         Color borderColor = c.presented(StyleKey.BORDER_COLOR);

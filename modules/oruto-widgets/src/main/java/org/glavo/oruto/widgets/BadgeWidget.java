@@ -93,42 +93,46 @@ public final class BadgeWidget extends FormControl<BadgeWidget> {
         watchLayout(() -> text = readLabel());
     }
 
+    /// Status lozenge with a compact notification-dot alternative.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<BadgeWidget> {
-        private @Nullable TextLayoutResult label;
-        private float span;
+        /// Shaped status text for the current value.
+        private @Nullable TextLayoutResult caption;
 
+        /// Collapses empty counts while retaining space for icon-only badges.
         @Override public LayoutMetrics measure(BadgeWidget c, LayoutContext cx, BoxConstraints limits) {
-            if (c.hidden()) return c.preferred(limits, 0, 0);
-            if (c.dot) return c.preferred(limits, 8, 8);
-            label = c.shape(c.text, 0, cx.writingMode(), c.theme().fontSize(c.size), Float.POSITIVE_INFINITY, 600);
-            span = (label == null ? 7f * c.text.length() : c.advance(label)) + (c.icon == null ? 0 : 16);
-            float block = c.theme().height(c.size) - 4;
-            return c.preferred(limits, Math.max(block, span + 14), block);
+            if (c.isDot()) return SkinDrawing.measureBox(c, limits, 8, 8);
+            if (c.semanticRole() == null) return SkinDrawing.measureBox(c, limits, 0, 0);
+            caption = SkinDrawing.label(c, c.label(), c.size, 600);
+            float width = SkinDrawing.span(SkinDrawing.advance(c, caption, c.label()),
+                    c.icon, null, 12, DefaultSkinDrawing.ICON_GAP);
+            float height = c.theme().height(c.size) - 4;
+            return SkinDrawing.measureBox(c, limits, Math.max(height, width + 14), height);
         }
 
+        /// Uses a pill for counts and six-unit corners for text badges.
         @Override public void paint(BadgeWidget c, Canvas canvas, Rect box, float scale) {
-            if (c.hidden() || box.isEmpty()) return;
+            if (box.isEmpty() || c.semanticRole() == null) return;
             var p = c.theme().palette();
-            var accent = ToneColors.accentColor(c.tone, p);
-            if (c.dot) {
-                canvas.fillCircle(box.centerX(), box.centerY(), 4, Brush.solid(accent));
+            var tint = c.isEffectivelyDisabled() ? p.textDisabled() : SkinDrawing.tone(c.tone, p);
+            if (c.isDot()) {
+                canvas.fillCircle(box.centerX(), box.centerY(),
+                        Math.min(4, Math.min(box.width(), box.height()) / 2), Brush.solid(tint));
                 return;
             }
-            var pill = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 999);
-            boolean solid = c.variant == BadgeVariant.SOLID;
-            if (solid) canvas.fillRoundedRect(pill, Brush.solid(accent));
-            else {
-                if (c.variant == BadgeVariant.SOFT) canvas.fillRoundedRect(pill, Brush.solid(ToneColors.softFill(c.tone, c.theme())));
-                canvas.strokeRoundedRect(pill, 1, Brush.solid(c.variant == BadgeVariant.OUTLINE ? accent
-                        : ToneColors.softBorder(c.tone, c.theme())));
+            float radius = c.label().chars().allMatch(ch -> Character.isDigit(ch) || ch == '+')
+                    ? SkinDrawing.thickness(c, box) / 2 : 6;
+            boolean contrast = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST;
+            if (c.variant == BadgeVariant.SOLID) {
+                canvas.fillRoundedRect(SkinDrawing.rounded(box, radius), Brush.solid(tint));
+            } else if (c.variant == BadgeVariant.OUTLINE || contrast) {
+                SkinDrawing.border(canvas, box, radius, 1.5f, tint);
+            } else {
+                canvas.fillRoundedRect(SkinDrawing.rounded(box, radius), Brush.solid(p.surface().lerpOklab(tint, .12f)));
             }
-            var ink = solid ? ToneColors.onSolidColor(c.tone, p) : accent;
-            float start = (c.length(box) - span) / 2;
-            canvas.withClip(box, clip -> {
-                if (c.icon != null) VectorIcons.paint(clip, c.icon, c.slot(box, start, 12, 12), ink, 1.5f);
-                c.text(clip, box, start + (c.icon == null ? 0 : 16), label, ink);
-            });
+            var ink = c.variant == BadgeVariant.SOLID ? ThemeContrast.pickOnColor(tint) : tint;
+            SkinDrawing.content(c, canvas, box, caption, c.icon, null,
+                    12, DefaultSkinDrawing.ICON_GAP, DefaultSkinDrawing.ICON_STROKE, ink);
         }
     }
 }

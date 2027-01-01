@@ -81,7 +81,7 @@ final class WidgetCatalogTest {
              var platform = HeadlessTestPlatform.create(new Size(640f, 480f), 1f, Color.WHITE)) {
             var chain = fonts.chain(Locale.ENGLISH);
             var cases = WidgetCatalogRegistry.matrixCases(fonts);
-            assertEquals(972, cases.size());
+            assertEquals(756, cases.size());
             for (var c : cases) {
                 var root = c.spec().get().materialize();
                 var env = c.theme().environment()
@@ -106,8 +106,8 @@ final class WidgetCatalogTest {
         }
     }
 
-    /// Verifies Compare 4 Themes mode mounts four isolated ThemeScopes simultaneously without mutating global state.
-    @Test void compareModeMountsFourDistinctThemeScopes() throws IOException {
+    /// Verifies Compare 3 Themes mode mounts three isolated ThemeScopes simultaneously without mutating global state.
+    @Test void compareModeMountsThreeDistinctThemeScopes() throws IOException {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
             OrutoShowcase.runHeadless(host, PAGE_CATALOG, (runtime, resources) -> {
@@ -128,24 +128,22 @@ final class WidgetCatalogTest {
 
                     var root = runtime.root();
                     assertNotNull(root);
-                    var oruto = findWidgetByTag(root, "catalog.compare.ORUTO");
                     var spectrum = findWidgetByTag(root, "catalog.compare.SPECTRUM2");
                     var m3 = findWidgetByTag(root, "catalog.compare.MATERIAL3");
                     var fluent = findWidgetByTag(root, "catalog.compare.FLUENT2");
-                    assertNotNull(oruto);
                     assertNotNull(spectrum);
                     assertNotNull(m3);
                     assertNotNull(fluent);
+                    assertNull(findWidgetByTag(root, "catalog.compare.ORUTO"));
 
-                    var orutoChild = oruto.children().getFirst();
                     var spectrumChild = spectrum.children().getFirst();
                     var m3Child = m3.children().getFirst();
                     var fluentChild = fluent.children().getFirst();
 
-                    assertNull(Theme.from(orutoChild.environment()).extension(Material3Tokens.class));
+                    assertNull(Theme.from(spectrumChild.environment()).extension(Material3Tokens.class));
                     assertNotEquals(AdaptivePolicy.FLUENT_2,
-                            Theme.from(orutoChild.environment()).extension(AdaptivePolicy.class));
-                    assertNotEquals(Theme.from(orutoChild.environment()).skins(),
+                            Theme.from(spectrumChild.environment()).extension(AdaptivePolicy.class));
+                    assertSame(org.glavo.oruto.widgets.DefaultWidgetSkins.skins(),
                             Theme.from(spectrumChild.environment()).skins());
                     assertNotNull(Theme.from(m3Child.environment()).extension(Material3Tokens.class));
                     assertEquals(AdaptivePolicy.FLUENT_2,

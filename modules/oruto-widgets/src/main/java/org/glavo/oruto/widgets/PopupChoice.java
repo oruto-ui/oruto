@@ -533,46 +533,33 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         }
 
         /// Draws the visible trigger before any open panels.
-        protected void trigger(C c, Canvas canvas, Rect b) {
+        protected void trigger(C c, Canvas canvas, Rect box) {
             var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
-            int mask = c.pseudoStateMask();
-            boolean pressed = !disabled && (mask & org.glavo.oruto.core.style.PseudoState.PRESSED.mask()) != 0;
-            boolean hover = !disabled && (mask & org.glavo.oruto.core.style.PseudoState.HOVERED.mask()) != 0;
-            if (c.isMenuBarItem()) {
-                boolean active = pressed || c.isExpanded();
-                if (!disabled && (hover || active)) {
-                    var chip = RoundedRect.of(b, CornerRadii.all(5));
-                    canvas.fillRoundedRect(chip, Brush.solid(active ? p.surfaceActive() : p.surfaceHover()));
-                    if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
-                        canvas.strokeRoundedRect(chip, 1, Brush.solid(active ? p.accent() : p.borderStrong()));
-                    }
+            boolean hover = !disabled && c.hasPseudoState(org.glavo.oruto.core.style.PseudoState.HOVERED);
+            boolean active = !disabled && (c.isOpen() || c.hasPseudoState(org.glavo.oruto.core.style.PseudoState.PRESSED));
+            boolean quiet = c.isMenuBarItem();
+            if (!quiet || active || hover) {
+                var fill = disabled ? p.surfaceSubtle() : active ? p.surfaceActive() : hover ? p.surfaceHover() : p.surface();
+                canvas.fillRoundedRect(SkinDrawing.rounded(box, 8), Brush.solid(fill));
+                if (!quiet || c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                    var edge = disabled ? p.borderSubtle() : active ? p.accent() : hover ? p.borderStrong() : p.border();
+                    SkinDrawing.border(canvas, box, 8, active || hover ? 2 : 1.5f, edge);
                 }
-                var label = c.menuItemLabel(c.caption());
-                if (label != null) canvas.withClip(b, clip -> clip.drawGlyphRuns(label.glyphRuns(),
-                        b.centerX() - label.extent().width() / 2, b.centerY() - label.extent().height() / 2,
-                        Brush.solid(disabled ? p.textDisabled() : p.textPrimary())));
-                c.ring(canvas, b, 5, null);
-                return;
             }
-            var fill = disabled ? p.surfaceSubtle() : pressed ? p.surfaceActive()
-                    : hover ? p.surfaceHover() : p.surface();
-            var border = c.isExpanded() ? p.accent() : disabled ? p.borderSubtle()
-                    : hover ? p.borderStrong() : p.border();
-            var trigger = RoundedRect.of(b.x(), b.y(), b.width(), b.height(), 6);
-            canvas.fillRoundedRect(trigger, Brush.solid(fill));
-            canvas.strokeRoundedRect(trigger, 1, Brush.solid(border));
-            var ink = disabled ? p.textDisabled() : p.textPrimary();
-            boolean v = c.environment().get(Environment.WRITING_MODE).isVertical();
-            boolean rtl = !v && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            var icon = v ? new Rect(b.centerX() - 7, b.maxY() - 20, 14, 14)
-                    : new Rect(rtl ? b.x() + 8 : b.maxX() - 22, b.centerY() - 7, 14, 14);
-            VectorIcons.paint(canvas, c.isExpanded() ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN,
-                    icon, ink, 1.5f);
-            var textRect = v ? new Rect(b.x(), b.y() + 10, b.width(), Math.max(0, b.height() - 34))
-                    : new Rect(b.x() + (rtl ? 24 : 10), b.y(), Math.max(0, b.width() - 34), b.height());
-            drawStart(canvas, textRect, c.menuItemLabel(c.caption()), ink, v, rtl);
-            c.ring(canvas, b, 6, null);
+            String caption = c.displayLabel();
+            var ink = disabled ? p.textDisabled() : caption.isEmpty() ? p.textSecondary() : p.textPrimary();
+            @Nullable var title = SkinDrawing.label(c, caption.isEmpty() ? c.placeholder() : caption, c.size(), 400);
+            if (quiet) {
+                canvas.withClip(box, clip -> SkinDrawing.centered(clip, box, title, ink));
+            } else {
+                float span = SkinDrawing.length(c, box);
+                var body = SkinDrawing.slot(c, box, 12, Math.max(0, span - 40), SkinDrawing.thickness(c, box));
+                if (!body.isEmpty()) canvas.withClip(body, clip -> SkinDrawing.text(c, clip, body, 0, title, ink));
+                var arrow = c.isOpen() ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN;
+                canvas.withClip(box, clip -> VectorIcons.paint(clip, arrow, SkinDrawing.slot(c, box, span - 24, 14, 14), ink, 1.7f));
+            }
+            DefaultSkinDrawing.focus(c, canvas, box, box, 8, null);
         }
 
         /// Outer shape shared by the panel and its content clip.

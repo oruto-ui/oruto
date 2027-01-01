@@ -125,85 +125,69 @@ final class TabsBarSkin {
         return List.copyOf(result);
     }
 
-    /// Paints baseline divider, labels, optional icons, gliding indicator, and independent focus rings.
+    /// Paints visible tab fragments, pill hovers, gliding selection indicator, and independent focus rings.
     static <K> void paint(TabsWidget.Skin<K> skin, TabsWidget.Bar<K> c, Canvas canvas, Rect b) {
-        var theme = c.theme();
-        var p = theme.palette();
-        var dividerColor = theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.borderSubtle();
-        if (c.vertical()) {
-            float dx = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
-                    ? b.x() : b.maxX() - 1;
-            canvas.fillRect(new Rect(dx, b.y(), 1, b.height()), Brush.solid(dividerColor));
-        } else {
-            canvas.fillRect(new Rect(b.x(), b.maxY() - 1, b.width(), 1), Brush.solid(dividerColor));
-        }
-        var visibleTrack = skin.track(c, b);
+        var p = c.theme().palette();
+        var view = skin.track(c, b);
+        boolean hasSelectedIndicator = false;
+        boolean selectedDisabled = false;
+        float drawStart = 0f;
+        float drawEnd = 0f;
         for (int i = 0; i < c.ids.size(); i++) {
             var item = c.items().get(i);
-            var full = skin.segment(c, b, i);
-            var r = full.intersect(visibleTrack);
-            if (r.isEmpty()) continue;
-            boolean selected = c.owner.selectedKey().equals(item.key());
-            int mask = c.partPseudoStateMask(c.part(i));
-            boolean disabled = c.isEffectivelyDisabled() || item.disabled();
-            Color color = disabled ? p.textDisabled() : selected ? p.accent() : p.textPrimary();
-            if (!disabled && (mask & PseudoState.PRESSED.mask()) != 0)
-                canvas.fillRect(r, Brush.solid(p.surfaceActive()));
-            else if (!disabled && (mask & PseudoState.HOVERED.mask()) != 0)
-                canvas.fillRect(r, Brush.solid(p.surfaceHover()));
+            var tab = skin.segment(c, b, i);
+            var visible = tab.intersect(view);
+            if (visible.isEmpty()) continue;
+            var part = c.part(i);
+            boolean disabled = item.disabled() || c.isEffectivelyDisabled();
+            boolean selected = c.selectedKey().equals(item.key());
+            var ink = disabled ? p.textDisabled() : selected ? p.textPrimary() : p.textSecondary();
+            int index = i;
+            canvas.withClip(visible, clip -> {
+                if (!disabled && (c.isHovered(index) || c.draggedIndex() == index
+                        || c.hasPartPseudoState(part, PseudoState.PRESSED))) {
+                    var fill = c.draggedIndex() == index ? p.selectionFill()
+                            : c.hasPartPseudoState(part, PseudoState.PRESSED) ? p.surfaceActive() : p.surfaceHover();
+                    clip.fillRoundedRect(SkinDrawing.rounded(tab.inset(2, 3), SkinDrawing.thickness(c, tab) / 2),
+                            Brush.solid(fill));
+                }
+                float span = Math.max(0, SkinDrawing.length(c, tab) - (c.isClosable(index) ? 22 : 0));
+                var body = SkinDrawing.slot(c, tab, 0, span, SkinDrawing.thickness(c, tab));
+                SkinDrawing.content(c, clip, body, skin.measuredLabel(index), item.icon(), null, 14,
+                        DefaultSkinDrawing.ICON_GAP, DefaultSkinDrawing.ICON_STROKE, ink);
+                if (c.isClosable(index)) {
+                    var close = skin.button(c, tab);
+                    if (!disabled && c.hasPartPseudoState(c.closePart(index), PseudoState.HOVERED)) {
+                        clip.fillRoundedRect(SkinDrawing.rounded(close, 10), Brush.solid(p.surfaceActive()));
+                    }
+                    VectorIcons.paint(clip, StandardIcon.CLOSE, close.inset(3, 3), ink, 1.6f);
+                }
+            });
             if (selected) {
-                float segStart = c.vertical() ? r.y() - b.y() : r.x() - b.x();
-                float segEnd = c.vertical() ? r.maxY() - b.y() : r.maxX() - b.x();
+                var inner = tab.inset(6, 6);
+                float segStart = c.vertical() ? inner.y() - b.y() : inner.x() - b.x();
+                float segEnd = c.vertical() ? inner.maxY() - b.y() : inner.maxX() - b.x();
+                if (segEnd < segStart) segEnd = segStart;
                 c.updatePillTarget(segStart, segEnd);
                 float pStart = c.indicatorStart();
                 float pEnd = c.indicatorEnd();
-                float drawStart = Float.isFinite(pStart) ? pStart : segStart;
-                float drawEnd = Float.isFinite(pEnd) ? Math.max(drawStart + 2f, pEnd) : segEnd;
-                float x = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
-                        ? b.x() : b.maxX() - 2;
-                canvas.fillRect(c.vertical() ? new Rect(x, b.y() + drawStart, 2, drawEnd - drawStart)
-                        : new Rect(b.x() + drawStart, b.maxY() - 2, drawEnd - drawStart, 2), Brush.solid(color));
+                drawStart = Float.isFinite(pStart) ? pStart : segStart;
+                drawEnd = Float.isFinite(pEnd) ? Math.max(drawStart + 2.5f, pEnd) : segEnd;
+                hasSelectedIndicator = true;
+                selectedDisabled = disabled;
             }
-            if (c.dragging && i == c.from) canvas.fillRect(r, Brush.solid(p.selectionFill()));
-            var textBox = !c.isClosable(i) ? full : c.vertical()
-                    ? new Rect(full.x(), full.y(), full.width(), full.height() - 22)
-                    : new Rect(full.x() + (c.rtl() ? 22 : 0), full.y(), full.width() - 22, full.height());
-            @Nullable var tabShape = skin.measuredLabel(i);
-            canvas.withClip(r.intersect(textBox), clip -> {
-                if (item.icon() != null) {
-                    float labelExtent = tabShape == null ? 0
-                            : c.vertical() ? tabShape.extent().height() : tabShape.extent().width();
-                    float total = 14 + (labelExtent > 0 ? 6 + labelExtent : 0);
-                    if (c.vertical()) {
-                        float start = textBox.centerY() - total / 2;
-                        VectorIcons.paint(clip, item.icon(), new Rect(textBox.centerX() - 7, start, 14, 14), color, 1.5f);
-                        if (tabShape != null) {
-                            Navigation.label(clip, new Rect(textBox.x(), start + 20, textBox.width(), labelExtent), tabShape, color);
-                        }
-                    } else {
-                        float start = textBox.centerX() - total / 2;
-                        var iconRect = new Rect(c.rtl() ? textBox.centerX() + total / 2 - 14 : start, textBox.centerY() - 7, 14, 14);
-                        VectorIcons.paint(clip, item.icon(), iconRect, color, 1.5f);
-                        if (tabShape != null) {
-                            float textX = c.rtl() ? start : start + 20;
-                            Navigation.label(clip, new Rect(textX, textBox.y(), labelExtent, textBox.height()), tabShape, color);
-                        }
-                    }
-                } else {
-                    Navigation.label(clip, textBox, tabShape, color);
-                }
-            });
-            if (c.isClosable(i)) {
-                var rect = skin.button(c, full);
-                boolean hot = (c.partPseudoStateMask(c.closes.get(i)) & PseudoState.HOVERED.mask()) != 0;
-                canvas.withClip(r, clip -> {
-                    if (hot) clip.fillRoundedRect(RoundedRect.of(rect, CornerRadii.all(5)), Brush.solid(p.surfaceHover()));
-                    VectorIcons.paint(clip, StandardIcon.CLOSE, rect.inset(3, 3), color, 1.4f);
-                });
-            }
-            c.paintBarFocusRing(canvas, r, 5, c.part(i));
+            DefaultSkinDrawing.focus(c, canvas, visible, tab, 8, part);
         }
-        skin.paintDragIndicator(c, canvas, b);
+        if (hasSelectedIndicator) {
+            boolean reverse = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
+            float span = Math.max(0f, drawEnd - drawStart);
+            var bar = c.isVerticalWriting()
+                    ? new Rect(reverse ? b.x() : b.maxX() - 2.5f, b.y() + drawStart, 2.5f, span)
+                    : new Rect(b.x() + drawStart, b.maxY() - 2.5f, span, 2.5f);
+            var barColor = selectedDisabled ? p.textDisabled() : p.accent();
+            canvas.withClip(view, clip -> clip.fillRoundedRect(SkinDrawing.rounded(bar, 1.25f), Brush.solid(barColor)));
+        }
+        if (c.draggedIndex() >= 0) skin.paintDragIndicator(c, canvas, b);
     }
 
     /// Paints the insertion mark and drag handle for a tab being reordered.

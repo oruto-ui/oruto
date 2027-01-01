@@ -449,62 +449,64 @@ public final class ToggleSwitchWidget extends FormControl<ToggleSwitchWidget> im
         }
     }
 
-    /// Inline indicator and label.
+    /// Binary switch with a bordered off state and an animated round thumb.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<ToggleSwitchWidget>, IndependentCompositionSkin, TrackGeometry {
-        /// Shaped label for the active font chain.
-        private @Nullable TextLayoutResult text;
+        /// Label retained until the next measure.
+        private @Nullable TextLayoutResult caption;
 
         /// Exact thumb travel between unchecked and checked positions.
-        @Override public float thumbTravel(ToggleSwitchWidget control) { return 14f; }
+        @Override public float thumbTravel(ToggleSwitchWidget control) { return 16f; }
 
-        /// Aligns the indicator and label along the writing axis.
+        /// Reserves the entire track and focus halo before the caption.
         @Override public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
-            text = c.labelLayout(c.label, ControlSize.M);
-            return c.preferred(limits, 32 + (c.label.isEmpty() ? 0 : 8 + c.advance(text)), c.theme().height(ControlSize.M));
+            caption = SkinDrawing.label(c, c.label, ControlSize.M, 400);
+            return SkinDrawing.measureBox(c, limits, c.label.isEmpty() ? 42 : 46 + SkinDrawing.advance(c, caption, c.label),
+                    Math.max(26, c.theme().height(ControlSize.M)));
         }
 
-        /// Highlights the indicator independently of the caption.
+        /// Moves the thumb along the logical inline axis.
         @Override public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
-            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
-            boolean hover = !disabled && c.state(PseudoState.HOVERED);
             boolean on = c.visualChecked();
-            var active = disabled ? p.textDisabled() : pressed ? p.accentActive()
-                    : hover ? p.accentHover() : p.accent();
-            var inactive = disabled ? p.surfaceSubtle() : pressed ? p.textSecondary()
-                    : hover ? p.textSecondary() : p.borderStrong();
-            var slot = c.slot(box, 0, 32, 18);
-            var track = c.partShape(TRACK, RoundedRect.of(slot.x(), slot.y(), slot.width(), slot.height(), 9));
-            canvas.fillRoundedRect(track, c.partBrush(TRACK, on ? active : inactive));
-            c.strokePart(TRACK, canvas, track, c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST && disabled,
-                    p.border());
+            var off = disabled ? p.textDisabled() : c.hasPseudoState(PseudoState.HOVERED) ? p.textPrimary() : p.borderStrong();
+            var track = SkinDrawing.slot(c, box, 4, 34, 18);
+            var shape = c.partShape(TRACK, SkinDrawing.rounded(track, 9));
+            canvas.fillRoundedRect(shape, c.partBrush(TRACK, on ? DefaultSkinDrawing.accent(c) : p.surfaceSubtle()));
+            c.paintPartBorder(TRACK, canvas, shape, on ? 0 : 2, off);
             if (c.skin() != this || !c.usesIndependentComposition()) {
-                var center = c.slot(box, 2 + 14 * c.thumbPosition(), 14, 14);
-                c.paintPartCircle(THUMB, canvas, center,
-                        on ? p.onAccent() : disabled ? p.surfaceActive() : p.surface(), 0, p.border(), null);
+                float position = c.thumbPosition();
+                float radius = 6 + position;
+                var thumb = SkinDrawing.slot(c, track, 9 - radius + position * 16, 2 * radius, 2 * radius);
+                c.paintPartCircle(THUMB, canvas, thumb,
+                        on ? disabled ? p.surface() : p.onAccent() : off, 0, p.border(), null);
             }
             var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
-            canvas.withClip(box, clip -> c.text(clip, box, 40, text, labelInk));
-            c.ring(canvas, slot, 9, null);
+            canvas.withClip(box, clip -> SkinDrawing.text(c, clip, box, 46, caption, labelInk));
+            DefaultSkinDrawing.focus(c, canvas, box, track, 9, null);
         }
 
-        /// Lifts the sliding thumb onto an independent compositor transform layer.
+        /// Lifts the sliding, growing thumb onto an independent compositor transform layer.
         @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
                 ToggleSwitchWidget c, Rect bounds, float scale, long nowNanos) {
             if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
             var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
+            var off = disabled ? p.textDisabled() : c.hasPseudoState(PseudoState.HOVERED) ? p.textPrimary() : p.borderStrong();
             var local = new Rect(0, 0, bounds.width(), bounds.height());
-            var startRect = c.slot(local, 2, 14, 14);
-            var endRect = c.slot(local, 16, 14, 14);
-            var fill = c.visualChecked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface();
+            var track = SkinDrawing.slot(c, local, 4, 34, 18);
+            var startThumb = SkinDrawing.slot(c, track, 2, 14, 14);
+            var endThumb = SkinDrawing.slot(c, track, 18, 14, 14);
+            float pivotX = bounds.x() + startThumb.centerX();
+            float pivotY = bounds.y() + startThumb.centerY();
+            var fill = c.visualChecked() ? (disabled ? p.surface() : p.onAccent()) : off;
             var border = p.border();
             return List.of(new CompositionSubLayer(1,
-                    canvas -> c.paintPartCircle(THUMB, canvas, startRect, fill, 0, border, null),
-                    c.thumbCompositionBinding(endRect.x() - startRect.x(), endRect.y() - startRect.y(), nowNanos)));
+                    canvas -> c.paintPartCircle(THUMB, canvas, startThumb, fill, 0, border, null),
+                    c.thumbCompositionBinding(endThumb.x() - startThumb.x(), endThumb.y() - startThumb.y(),
+                            6f / 7f, 1f, pivotX, pivotY, nowNanos)));
         }
     }
 }

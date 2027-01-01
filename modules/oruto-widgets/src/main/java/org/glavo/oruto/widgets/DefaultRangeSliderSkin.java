@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.spectrum2;
+package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
@@ -10,16 +10,19 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemePalette;
-import org.glavo.oruto.widgets.RangeSliderSkinLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 
-import static org.glavo.oruto.core.control.RangeSlider.*;
+import static org.glavo.oruto.core.control.RangeSlider.LOWER_THUMB;
+import static org.glavo.oruto.core.control.RangeSlider.UPPER_THUMB;
 import static org.glavo.oruto.widgets.SkinDrawing.border;
 
-/// Spectrum 2 RangeSlider with rounded track and bordered circular handles.
+/// Default {@link RangeSlider} skin with a rounded track and bordered circular handles.
 @NotNullByDefault
-final class S2RangeSliderSkin implements RangeSliderSkinLayout {
-    /// Paints the track and both handles using the hit-test geometry.
+final class DefaultRangeSliderSkin implements RangeSliderSkinLayout {
+    /// Creates a new default range slider skin.
+    DefaultRangeSliderSkin() {}
+
+    /// Paints the track and both handles using the shared hit-test geometry.
     @Override
     public void paint(RangeSlider c, Canvas canvas, Rect area, float scale) {
         if (area.isEmpty()) return;
@@ -44,6 +47,7 @@ final class S2RangeSliderSkin implements RangeSliderSkinLayout {
         paintHandle(c, canvas, UPPER_THUMB, high, p, disabled, theme.metrics().focusRingWidth());
     }
 
+    /// Paints one circular handle with hover, press, disabled, and keyboard focus states.
     private static void paintHandle(RangeSlider c, Canvas canvas, PartId part, Rect bounds,
                                     ThemePalette p, boolean disabled, float focusWidth) {
         int mask = c.partPseudoStateMask(part);

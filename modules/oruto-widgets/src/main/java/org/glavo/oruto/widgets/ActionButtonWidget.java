@@ -233,89 +233,31 @@ public final class ActionButtonWidget extends FormControl<ActionButtonWidget> {
         click.run();
     }
 
-    /// Rounded command surface with centered inline content.
+    /// Pill command with compact rounded corners for quiet actions.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<ActionButtonWidget> {
-        /// Measured label.
-        private @Nullable TextLayoutResult text;
-        /// Label and icon span.
-        private float span;
+        /// Retained text for the current label and density.
+        private @Nullable TextLayoutResult caption;
 
-        /// Reserves symmetric padding around icons and text.
+        /// Reserves equal end padding including space for both icons.
         @Override public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
-            var theme = c.theme();
-            text = c.labelLayout(c.label, c.size);
-            float iconSize = iconSize(c.size);
-            float iconGap = Math.round(iconSize * 0.375f);
-            int count = (c.leading == null ? 0 : 1) + (c.trailing == null ? 0 : 1);
-            span = c.advance(text) + count * iconSize + Math.max(0, count - (c.label.isEmpty() ? 1 : 0)) * iconGap;
-            float height = theme.height(c.size);
-            return c.preferred(limits, c.label.isEmpty() && count == 1 ? height
-                    : Math.max(height, span + 2 * theme.padding(c.size)), height);
+            caption = SkinDrawing.label(c, c.label, c.size, 600);
+            float height = c.theme().height(c.size);
+            float width = SkinDrawing.span(SkinDrawing.advance(c, caption, c.label),
+                    c.leading, c.trailing, c.theme().fontSize(c.size) + 2, DefaultSkinDrawing.ICON_GAP);
+            return SkinDrawing.measureBox(c, limits, Math.max(height, width + 2 * c.theme().padding(c.size)), height);
         }
 
-        /// Scales vector icon edge slightly with control size.
-        private static float iconSize(ControlSize size) {
-            return switch (size) {
-                case S -> 14f;
-                case M -> 15f;
-                case L -> 17f;
-                case XL -> 18f;
-            };
-        }
-
-        /// Resolves semantic colors without changing the behavior.
+        /// Keeps a disclosure arrow synchronized with the expanded state.
         @Override public void paint(ActionButtonWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
-            var theme = c.theme();
-            var p = theme.palette();
-            boolean disabled = c.isEffectivelyDisabled();
-            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
-            boolean hover = !disabled && c.state(PseudoState.HOVERED);
-            boolean fill = c.treatment == ControlStyle.FILL;
-            var tone = switch (c.variant) {
-                case ACCENT -> pressed ? p.accentActive() : hover ? p.accentHover() : p.accent();
-                case NEGATIVE -> pressed || hover ? p.negativeHover() : p.negative();
-                case PRIMARY -> p.textPrimary();
-                case SECONDARY -> p.textSecondary();
-            };
-            var ink = disabled ? p.textDisabled() : !fill ? tone : switch (c.variant) {
-                case ACCENT -> p.onAccent();
-                case NEGATIVE -> p.onNegative();
-                default -> p.surface();
-            };
-            float radius = theme.metrics().radiusMd();
-            var r = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-            if (fill || hover || pressed) {
-                var bg = disabled ? p.surfaceSubtle()
-                        : fill ? tone : pressed ? p.surfaceActive() : p.surfaceHover();
-                canvas.fillRoundedRect(r, Brush.solid(bg));
-                if (fill && !disabled && (c.variant == ControlVariant.PRIMARY || c.variant == ControlVariant.SECONDARY)
-                        && (hover || pressed)) {
-                    var tint = p.surface();
-                    canvas.fillRoundedRect(r, Brush.solid(org.glavo.oruto.base.color.Color.of(
-                            tint.space(), tint.c0(), tint.c1(), tint.c2(), pressed ? 0.22f : 0.12f)));
-                } else if (fill && !disabled && c.variant == ControlVariant.NEGATIVE && pressed) {
-                    canvas.fillRoundedRect(r, Brush.solid(org.glavo.oruto.base.color.Color.srgb(0, 0, 0, 0.16f)));
-                }
-            }
-            if (c.treatment == ControlStyle.OUTLINE
-                    || (fill && disabled && theme.appearance() == ThemeAppearance.HIGH_CONTRAST)) {
-                var inset = box.inset(0.5f, 0.5f);
-                var outline = RoundedRect.of(inset, org.glavo.oruto.base.geometry.CornerRadii.all(Math.max(0, radius - 0.5f)));
-                canvas.strokeRoundedRect(outline, 1f, Brush.solid(disabled ? p.textDisabled()
-                        : c.variant == ControlVariant.SECONDARY ? p.borderStrong() : ink));
-            }
-            float iconSize = iconSize(c.size);
-            float iconGap = Math.round(iconSize * 0.375f);
-            float stroke = c.size == ControlSize.S ? 1.4f : 1.55f;
-            canvas.withClip(r, clip -> {
-                float start = (c.length(box) - span) / 2;
-                if (c.leading != null) VectorIcons.paint(clip, c.expansion != null && c.expansion.getAsBoolean() ? StandardIcon.CHEVRON_DOWN : c.leading, c.slot(box, start, iconSize, iconSize), ink, stroke);
-                c.text(clip, box, start + (c.leading == null ? 0 : iconSize + iconGap), text, ink);
-                if (c.trailing != null) VectorIcons.paint(clip, c.trailing, c.slot(box, start + span - iconSize, iconSize, iconSize), ink, stroke);
-            });
-            c.ring(canvas, box, radius, null);
+            float radius = c.treatment == ControlStyle.QUIET ? 8 : SkinDrawing.thickness(c, box) / 2;
+            var ink = DefaultSkinDrawing.command(c, canvas, box, radius, c.variant, c.treatment, false);
+            @Nullable var leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0
+                    ? StandardIcon.CHEVRON_DOWN : c.leading;
+            SkinDrawing.content(c, canvas, box, caption, leading, c.trailing,
+                    c.theme().fontSize(c.size) + 2, DefaultSkinDrawing.ICON_GAP, DefaultSkinDrawing.ICON_STROKE, ink);
+            DefaultSkinDrawing.focus(c, canvas, box, box, radius, null);
         }
     }
 

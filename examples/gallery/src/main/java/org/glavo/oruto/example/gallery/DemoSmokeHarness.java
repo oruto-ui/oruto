@@ -277,8 +277,7 @@ final class DemoSmokeHarness {
                 }
                 continue;
             }
-            var expected = pack == GalleryState.ThemePack.ORUTO
-                    ? Themes.dark() : Spectrum2Theme.darkest(Spectrum2Accent.PURPLE);
+            var expected = Spectrum2Theme.darkest(Spectrum2Accent.PURPLE);
             if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())
                     || current.density() != Density.COMPACT || current.skins() != expected.skins()
                     || !current.palette().equals(expected.palette()) || ui.lastFailure() != null) {

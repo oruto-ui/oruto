@@ -106,52 +106,58 @@ public final class TagWidget extends FormControl<TagWidget> {
         return true;
     }
 
+    /// Selectable tag with an independent round removal affordance.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<TagWidget> {
-        private @Nullable TextLayoutResult label;
+        /// Label for the current control size.
+        private @Nullable TextLayoutResult caption;
 
+        /// Reserves the trailing target separately from the label.
         @Override public LayoutMetrics measure(TagWidget c, LayoutContext cx, BoxConstraints limits) {
-            label = c.labelLayout(c.label, c.size);
-            float span = label == null ? 7 * c.label.length() : c.advance(label);
-            return c.preferred(limits, span + 16 + (c.icon == null ? 0 : 18) + (c.remove == null ? 0 : 18),
-                    c.theme().height(c.size));
+            caption = SkinDrawing.label(c, c.label, c.size, 400);
+            float width = SkinDrawing.advance(c, caption, c.label)
+                    + (c.icon == null ? 0 : 20) + (c.isRemovable() ? 36 : 16);
+            return SkinDrawing.measureBox(c, limits, width, c.theme().height(c.size));
         }
 
+        /// Returns the trailing part in both physical orientations.
         private Rect close(TagWidget c, Rect b) {
-            float span = Math.min(c.length(b), 24);
-            return c.slot(b, c.length(b) - span, span, c.vertical() ? b.width() : b.height());
+            float width = Math.min(SkinDrawing.length(c, b), 24);
+            return SkinDrawing.slot(c, b, SkinDrawing.length(c, b) - width, width, SkinDrawing.thickness(c, b));
         }
 
-        @Override public @Unmodifiable List<SubPart> subParts(TagWidget c, Rect bounds) {
-            return c.remove == null ? List.of() : List.of(new SubPart(REMOVE, close(c, bounds), true, false,
-                    SemanticRole.BUTTON, "Remove " + c.label, null, null, null));
+        /// Projects a keyboard-accessible remove button when present.
+        @Override public @Unmodifiable List<SubPart> subParts(TagWidget c, Rect b) {
+            return c.isRemovable() ? List.of(new SubPart(c.removePart(), close(c, b), true, false,
+                    SemanticRole.BUTTON, "Remove " + c.label, null, null, null)) : List.of();
         }
 
+        /// Highlights selection and removal independently.
         @Override public void paint(TagWidget c, Canvas canvas, Rect box, float scale) {
-            var theme = c.theme();
-            var p = theme.palette();
+            if (box.isEmpty()) return;
+            var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
-            var tone = c.checked() ? Tone.ACCENT : c.tone;
-            var ink = disabled ? p.textDisabled() : c.checked() ? p.onAccent() : ToneColors.accentColor(tone, p);
-            var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6);
-            canvas.fillRoundedRect(shape, Brush.solid(disabled ? p.surfaceSubtle() : c.checked() ? p.accent()
-                    : c.state(PseudoState.HOVERED) ? p.surfaceHover() : ToneColors.softFill(tone, theme)));
-            canvas.strokeRoundedRect(shape, 1, Brush.solid(disabled ? p.borderSubtle() : ToneColors.softBorder(tone, theme)));
-            var body = c.slot(box, 0, Math.max(0, c.length(box) - (c.remove == null ? 0 : 24)),
-                    c.vertical() ? box.width() : box.height());
+            var ink = disabled ? p.textDisabled() : c.isSelected() ? p.textPrimary() : SkinDrawing.tone(c.tone, p);
+            var fill = disabled ? p.surfaceSubtle() : c.isSelected() ? p.selectionFill()
+                    : c.isSelectable() && c.hasPseudoState(PseudoState.HOVERED) ? p.surfaceHover() : p.surface();
+            canvas.fillRoundedRect(SkinDrawing.rounded(box, 8), Brush.solid(fill));
+            SkinDrawing.border(canvas, box, 8, 1, disabled ? p.borderSubtle() : c.isSelected() ? p.accent() : p.border());
+            var body = SkinDrawing.slot(c, box, 0, Math.max(0, SkinDrawing.length(c, box) - (c.isRemovable() ? 24 : 0)),
+                    SkinDrawing.thickness(c, box));
             canvas.withClip(body, clip -> {
-                if (c.icon != null) VectorIcons.paint(clip, c.icon, c.slot(box, 8, 14, 14), ink, 1.5f);
-                c.text(clip, box, c.icon == null ? 8 : 26, label, ink);
+                if (c.icon != null) VectorIcons.paint(clip, c.icon, SkinDrawing.slot(c, body, 8, 14, 14), ink, 1.5f);
+                SkinDrawing.text(c, clip, body, c.icon == null ? 8 : 28, caption, ink);
             });
-            if (c.remove != null) {
-                var r = close(c, box);
-                var icon = new Rect(r.centerX() - 6, r.centerY() - 6, 12, 12);
-                if (!disabled && (c.partPseudoStateMask(REMOVE) & PseudoState.HOVERED.mask()) != 0)
-                    canvas.fillCircle(r.centerX(), r.centerY(), 9, Brush.solid(c.checked() ? p.accentActive() : p.surfaceActive()));
-                VectorIcons.paint(canvas, StandardIcon.CLOSE, icon, ink, 1.5f);
-                c.ring(canvas, icon, 4, REMOVE);
+            if (c.isRemovable()) {
+                var area = close(c, box);
+                var icon = new Rect(area.centerX() - 6, area.centerY() - 6, 12, 12);
+                if (!disabled && c.hasPartPseudoState(c.removePart(), PseudoState.HOVERED)) {
+                    canvas.fillCircle(area.centerX(), area.centerY(), 9, Brush.solid(p.surfaceActive()));
+                }
+                VectorIcons.paint(canvas, StandardIcon.CLOSE, icon, ink, 1.6f);
+                DefaultSkinDrawing.focus(c, canvas, area, icon, 6, c.removePart());
             }
-            c.ring(canvas, box, 6, null);
+            DefaultSkinDrawing.focus(c, canvas, box, box, 8, null);
         }
     }
 }

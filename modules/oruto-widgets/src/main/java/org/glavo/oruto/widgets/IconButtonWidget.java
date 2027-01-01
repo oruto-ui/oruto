@@ -169,62 +169,39 @@ public final class IconButtonWidget extends FormControl<IconButtonWidget> {
     /// Runs the bound command.
     @Override void activate(@Nullable PartId part) { action.run(); }
 
-    /// Density-aware square icon skin.
+    /// Square or circular icon action with a trailing notification.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<IconButtonWidget> {
-        /// Requests the standard control height on both axes.
+        /// Keeps the target square at the requested density.
         @Override public LayoutMetrics measure(IconButtonWidget c, LayoutContext cx, BoxConstraints limits) {
             float side = c.theme().height(c.size);
-            var s = limits.constrain(new Size(side, side));
-            return LayoutMetrics.of(s.width(), s.height());
+            return SkinDrawing.measureBox(c, limits, side, side);
         }
 
-        /// Paints state, icon and badge in that order.
+        /// Centers the supplied painter and caps notification counts at 99+.
         @Override public void paint(IconButtonWidget c, Canvas canvas, Rect box, float scale) {
-            var theme = c.theme();
-            var p = theme.palette();
-            boolean disabled = c.isEffectivelyDisabled(), selected = !disabled && c.checked();
-            boolean hover = !disabled && c.state(PseudoState.HOVERED);
-            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
-            boolean fill = c.treatment == ControlStyle.FILL;
-            var tone = switch (c.variant) {
-                case ACCENT -> pressed ? p.accentActive() : hover ? p.accentHover() : p.accent();
-                case NEGATIVE -> pressed || hover ? p.negativeHover() : p.negative();
-                case PRIMARY -> p.textPrimary();
-                case SECONDARY -> p.textSecondary();
-            };
-            var ink = disabled ? p.textDisabled() : !fill ? tone : switch (c.variant) {
-                case ACCENT -> p.onAccent();
-                case NEGATIVE -> p.onNegative();
-                default -> p.surface();
-            };
+            if (box.isEmpty()) return;
             float side = Math.min(box.width(), box.height());
-            float radius = c.shape == IconButtonShape.CIRCLE ? side / 2 : c.size == ControlSize.S ? 5 : 6;
-            var r = RoundedRect.of(box, CornerRadii.all(radius));
-            if (selected || fill || hover || pressed) {
-                canvas.fillRoundedRect(r, Brush.solid(disabled ? p.surfaceSubtle()
-                        : selected ? fill ? p.accentActive() : p.selectionFill()
-                        : fill ? tone : pressed ? p.surfaceActive() : p.surfaceHover()));
-            }
-            if (c.treatment == ControlStyle.OUTLINE
-                    || theme.appearance() == ThemeAppearance.HIGH_CONTRAST && (hover || selected || pressed))
-                canvas.strokeRoundedRect(r, 1, Brush.solid(selected ? p.accent() : disabled ? p.textDisabled() : p.borderStrong()));
-            if (selected) ink = fill ? p.onAccent() : p.accent();
-            else if (!fill && (hover || pressed) && c.variant == ControlVariant.SECONDARY) ink = p.textPrimary();
-            float d = side < 26 ? 14 : 16;
-            c.painter.paint(canvas, new Rect(box.centerX() - d / 2, box.centerY() - d / 2, d, d), ink, 1.45f);
-            c.ring(canvas, box, radius, null);
-            int n = c.count == null ? 0 : c.count.peek();
-            if (n <= 0 && (c.dot == null || !c.dot.peek())) return;
-            @Nullable var label = n > 0 ? c.shape(n > 99 ? "99+" : Integer.toString(n), n,
-                    WritingMode.HORIZONTAL_TB, 10) : null;
-            float h = n > 0 ? 14 : 7, w = label == null ? h : Math.max(h, label.extent().width() + 5);
-            float x = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL ? box.x() : box.maxX() - w;
-            var pill = RoundedRect.of(x, box.y(), w, h, h / 2);
-            canvas.strokeRoundedRect(pill, 3, Brush.solid(p.surface()));
-            canvas.fillRoundedRect(pill, Brush.solid(ToneColors.accentColor(c.badge, p)));
-            if (label != null) canvas.drawGlyphRuns(label.glyphRuns(), x + (w - label.extent().width()) / 2,
-                    box.y() + (h - label.extent().height()) / 2, Brush.solid(ToneColors.onSolidColor(c.badge, p)));
+            var square = box.inset((box.width() - side) / 2, (box.height() - side) / 2);
+            float radius = c.shape == IconButtonShape.CIRCLE ? side / 2 : 8;
+            var ink = DefaultSkinDrawing.command(c, canvas, square, radius, c.variant, c.treatment, c.checked());
+            float inset = Math.max(0, (side - c.theme().fontSize(c.size) - 2) / 2);
+            c.painter.paint(canvas, square.inset(inset, inset), ink, 1.6f);
+            DefaultSkinDrawing.focus(c, canvas, box, square, radius, null);
+
+            int count = c.count == null ? 0 : c.count.peek();
+            boolean showDot = c.dot != null && c.dot.peek();
+            if (count <= 0 && !showDot) return;
+            @Nullable var text = count > 0 ? c.shapeText(count > 99 ? "99+" : Integer.toString(count),
+                    600, WritingMode.HORIZONTAL_TB, 10) : null;
+            float height = count > 0 ? 14 : 8;
+            float width = text == null ? height : Math.max(height, text.extent().width() + 6);
+            var pill = new Rect(c.isRtlHorizontal() ? square.x() : square.maxX() - width, square.y(), width, height);
+            var p = c.theme().palette();
+            var fill = c.isEffectivelyDisabled() ? p.textDisabled() : SkinDrawing.tone(c.badge, p);
+            canvas.fillRoundedRect(SkinDrawing.rounded(pill.outset(1, 1), height / 2 + 1), Brush.solid(p.surface()));
+            canvas.fillRoundedRect(SkinDrawing.rounded(pill, height / 2), Brush.solid(fill));
+            SkinDrawing.centered(canvas, pill, text, ThemeContrast.pickOnColor(fill));
         }
     }
 }

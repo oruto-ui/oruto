@@ -135,41 +135,39 @@ public final class CheckboxWidget extends FormControl<CheckboxWidget> {
         change.accept(next);
     }
 
-    /// Inline indicator and label.
+    /// Tri-state choice with a two-unit stroke and rounded tick.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<CheckboxWidget> {
-        /// Shaped label for the active font chain.
-        private @Nullable TextLayoutResult text;
+        /// Measured label for the current font chain.
+        private @Nullable TextLayoutResult caption;
 
-        /// Aligns the indicator and label along the writing axis.
+        /// Allows a four-unit focus halo around the indicator.
         @Override public LayoutMetrics measure(CheckboxWidget c, LayoutContext cx, BoxConstraints limits) {
-            text = c.labelLayout(c.label, ControlSize.M);
-            return c.preferred(limits, 16 + (c.label.isEmpty() ? 0 : 8 + c.advance(text)), c.theme().height(ControlSize.M));
+            caption = SkinDrawing.label(c, c.label, ControlSize.M, 400);
+            return SkinDrawing.measureBox(c, limits, c.label.isEmpty() ? 24 : 28 + SkinDrawing.advance(c, caption, c.label),
+                    Math.max(24, c.theme().height(ControlSize.M)));
         }
 
-        /// Highlights the indicator independently of the caption.
+        /// Displays the selection state separately from the caption.
         @Override public void paint(CheckboxWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
-            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
-            boolean hover = !disabled && c.state(PseudoState.HOVERED);
-            var active = disabled ? p.textDisabled() : pressed ? p.accentActive()
-                    : hover ? p.accentHover() : p.accent();
-            var slot = c.slot(box, 0, 16, 16);
-            var shape = c.partShape(BOX, RoundedRect.of(slot.x(), slot.y(), 16, 16, 4));
+            boolean hover = !disabled && c.hasPseudoState(PseudoState.HOVERED);
+            var mark = SkinDrawing.slot(c, box, 4, 16, 16);
+            var shape = c.partShape(BOX, SkinDrawing.rounded(mark, 4));
             boolean empty = c.state() == CheckState.UNCHECKED;
-            canvas.fillRoundedRect(shape, c.partBrush(BOX, !empty ? active : pressed ? p.surfaceActive()
+            canvas.fillRoundedRect(shape, c.partBrush(BOX, !empty ? DefaultSkinDrawing.accent(c)
                     : hover ? p.surfaceHover() : p.surface()));
-            c.paintPartBorder(BOX, canvas, shape, empty ? 1.5f : 0,
-                    disabled ? p.textDisabled() : (hover || pressed) ? active : p.borderStrong());
+            c.paintPartBorder(BOX, canvas, shape, empty ? 2 : 0,
+                    disabled ? p.textDisabled() : hover ? p.textPrimary() : p.borderStrong());
             if (!empty) {
                 VectorIcons.paint(canvas, c.state() == CheckState.CHECKED ? StandardIcon.CHECK : StandardIcon.MINUS,
-                        slot.inset(1, 1), c.partInk(CHECKMARK, p.onAccent()), 2);
+                        mark.inset(1, 1), c.partInk(CHECKMARK, disabled ? p.surface() : p.onAccent()), 2.2f);
             }
             var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
-            canvas.withClip(box, clip -> c.text(clip, box, 24, text, labelInk));
-            c.ring(canvas, slot, 4, null);
+            canvas.withClip(box, clip -> SkinDrawing.text(c, clip, box, 28, caption, labelInk));
+            DefaultSkinDrawing.focus(c, canvas, box, mark, 4, null);
         }
     }
 }

@@ -101,12 +101,12 @@ final class ThemeAndContrastTest {
         assertSame(Themes.light().palette(), dark.withPaletteResolver(null).withAppearance(ThemeAppearance.LIGHT).palette());
     }
 
-    /// Editor corners follow a live metric change while retaining the default six-unit radius.
+    /// Editor corners follow a live metric change while defaulting to the eight-unit baseline radius.
     @Test void editorChromeTracksThemeMetrics() {
         var base = Themes.light();
         var theme = Signal.of(base);
         var m = base.metrics();
-        var custom = new ThemeMetrics(m.spacing(), 8, 10, 16, m.radiusFull(), m.hairline(), m.stroke(),
+        var custom = new ThemeMetrics(m.spacing(), 12, 14, 18, m.radiusFull(), m.hairline(), m.stroke(),
                 m.focusRingWidth(), m.focusRingOffset(), m.elevationSm(), m.elevationMd(), m.elevationLg(),
                 m.fontSm(), m.fontMd(), m.fontLg(), m.fontXl());
         var next = new Theme(base.appearance(), base.palette(), base.density(), custom, base.motion(), base.skins());
@@ -114,14 +114,32 @@ final class ThemeAndContrastTest {
         var area = TextAreaWidget.create();
         try (var app = HeadlessTestPlatform.create(new Size(300, 180), 1, Color.WHITE)) {
             app.mount(ColumnWidget.create().children(field, area), Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
-            assertEquals(CornerRadii.all(6), field.presented(StyleKey.CORNER_RADII));
-            assertEquals(CornerRadii.all(6), area.presented(StyleKey.CORNER_RADII));
-            app.runtime().runEventBatch(() -> theme.set(next));
-            app.commit();
             assertEquals(CornerRadii.all(8), field.presented(StyleKey.CORNER_RADII));
             assertEquals(CornerRadii.all(8), area.presented(StyleKey.CORNER_RADII));
+            app.runtime().runEventBatch(() -> theme.set(next));
+            app.commit();
+            assertEquals(CornerRadii.all(12), field.presented(StyleKey.CORNER_RADII));
+            assertEquals(CornerRadii.all(12), area.presented(StyleKey.CORNER_RADII));
             assertEquals("Draft", field.text());
         }
+    }
+
+    /// Default Themes.light() uses the promoted visual skins, independent composition, and 16dp switch travel.
+    @Test void defaultBaselineUsesPromotedSkinsAndGeometry() {
+        var toggle = org.glavo.oruto.widgets.ToggleSwitchWidget.of("Sync", false);
+        var progress = org.glavo.oruto.widgets.ProgressBarWidget.indeterminate();
+        try (var app = HeadlessTestPlatform.create(new Size(240, 80), 1, Color.WHITE)) {
+            app.mount(ColumnWidget.create().children(toggle, progress),
+                    Environment.empty().with(Theme.KEY, Themes.light()));
+            var geometry = assertInstanceOf(org.glavo.oruto.widgets.ToggleSwitchWidget.TrackGeometry.class, toggle.skin());
+            assertEquals(16f, geometry.thumbTravel(toggle));
+            assertInstanceOf(org.glavo.oruto.widgets.IndependentCompositionSkin.class, toggle.skin());
+            assertInstanceOf(org.glavo.oruto.widgets.IndependentCompositionSkin.class, progress.skin());
+            assertTrue(Themes.light().metrics().framedFields());
+        }
+        var applied = org.glavo.oruto.widgets.DefaultWidgetSkins.apply(Themes.light());
+        assertSame(org.glavo.oruto.widgets.DefaultWidgetSkins.skins(), applied.skins());
+        assertEquals(Themes.light().palette(), applied.palette());
     }
 
     /// Plain labels inherit the current palette while local themes and explicit ink remain independent.

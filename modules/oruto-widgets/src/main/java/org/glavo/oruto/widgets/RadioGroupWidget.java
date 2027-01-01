@@ -195,7 +195,7 @@ public final class RadioGroupWidget<T> extends FormControl<RadioGroupWidget<T>>
         change.accept(next);
     }
 
-    /// Equal inline cells with independent labels and focus rings.
+    /// Radio options with a thick selected ring around a surface-colored center.
     @NotNullByDefault
     private static final class Skin<T> implements ControlSkin<RadioGroupWidget<T>> {
         /// Captions retained for the current layout.
@@ -203,8 +203,8 @@ public final class RadioGroupWidget<T> extends FormControl<RadioGroupWidget<T>>
 
         /// Reserves space for the indicator and the longest caption.
         @Override public LayoutMetrics measure(RadioGroupWidget<T> c, LayoutContext cx, BoxConstraints limits) {
-            return layout.measure(c, limits, 40f, c.theme().height(ControlSize.M),
-                    text -> c.labelLayout(text, ControlSize.M));
+            return layout.measure(c, limits, 36f, Math.max(24f, c.theme().height(ControlSize.M)),
+                    text -> SkinDrawing.label(c, text, ControlSize.M, 400));
         }
 
         /// Exposes the same option cells used during painting.
@@ -212,26 +212,27 @@ public final class RadioGroupWidget<T> extends FormControl<RadioGroupWidget<T>>
             return RadioGroupSkinLayout.subParts(c, box);
         }
 
-        /// Draws selection, hover and keyboard focus per option.
+        /// Uses a five-unit selected ring and two-unit empty ring.
         @Override public void paint(RadioGroupWidget<T> c, Canvas canvas, Rect box, float scale) {
             var p = c.theme().palette();
             for (int i = 0; i < c.options().size(); i++) {
-                var id = c.part(i);
                 var cell = RadioGroupSkinLayout.cell(c, box, i);
-                var dot = c.slot(cell, 4, 16, 16);
-                boolean checked = c.semanticFlags(id) != 0;
-                boolean disabled = c.isEffectivelyDisabled() || c.options.get(i).disabled();
-                int partState = c.partPseudoStateMask(id);
-                boolean hover = !disabled && (partState & PseudoState.HOVERED.mask()) != 0;
-                boolean pressed = !disabled && (partState & PseudoState.PRESSED.mask()) != 0;
-                var color = disabled ? p.textDisabled() : pressed ? p.accentActive()
-                        : hover ? p.accentHover() : checked ? p.accent() : p.borderStrong();
-                canvas.fillCircle(dot.centerX(), dot.centerY(), 8, Brush.solid(color));
-                canvas.fillCircle(dot.centerX(), dot.centerY(), checked ? 3.5f : 6.5f,
-                        Brush.solid(checked ? p.onAccent() : p.surface()));
-                @Nullable var label = layout.caption(i);
-                canvas.withClip(cell, clip -> c.text(clip, cell, 26, label, disabled ? p.textDisabled() : p.textPrimary()));
-                c.ring(canvas, dot, 8, id);
+                if (cell.isEmpty()) continue;
+                var part = c.part(i);
+                var item = c.options().get(i);
+                boolean checked = item.value().equals(c.selected());
+                boolean disabled = item.disabled() || c.isEffectivelyDisabled();
+                var ink = disabled ? p.textDisabled() : c.hasPartPseudoState(part, PseudoState.PRESSED) ? p.accentActive()
+                        : c.hasPartPseudoState(part, PseudoState.HOVERED) ? p.accentHover()
+                        : checked ? p.accent() : p.borderStrong();
+                var dot = SkinDrawing.slot(c, cell, 4, 16, 16);
+                @Nullable var caption = layout.caption(i);
+                canvas.withClip(cell, clip -> {
+                    clip.fillCircle(dot.centerX(), dot.centerY(), 8, Brush.solid(ink));
+                    clip.fillCircle(dot.centerX(), dot.centerY(), checked ? 3 : 6, Brush.solid(p.surface()));
+                    SkinDrawing.text(c, clip, cell, 28, caption, disabled ? p.textDisabled() : p.textPrimary());
+                });
+                DefaultSkinDrawing.focus(c, canvas, cell, dot, 8, part);
             }
         }
     }

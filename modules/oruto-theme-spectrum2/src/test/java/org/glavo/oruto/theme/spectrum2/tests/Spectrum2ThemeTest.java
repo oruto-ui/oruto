@@ -167,8 +167,7 @@ final class Spectrum2ThemeTest {
                 for (int i = 0; i < atomic.size(); i++) {
                     var c = atomic.get(i);
                     assertSame(next, c.theme());
-                    if (next == Themes.light()) assertSame(original.get(i), c.skin());
-                    else assertNotSame(original.get(i), c.skin());
+                    assertSame(original.get(i), c.skin());
                 }
                 assertEquals("a", field.text());
                 assertEquals(CheckState.CHECKED, check.state());
@@ -186,7 +185,7 @@ final class Spectrum2ThemeTest {
                 pixels.rowOffset(y) + x * 4L);
     }
 
-    /// Field decoration appears behind the editor, with a rounded border and no change to default pixels.
+    /// Field decoration renders consistently across default and Spectrum 2 presets with rounded borders.
     @Test void editorSurfacesFollowThePack() {
         for (var editor : List.<Widget>of(TextFieldWidget.create(), TextAreaWidget.create())) {
             var theme = Signal.of(Themes.light());
@@ -199,39 +198,29 @@ final class Spectrum2ThemeTest {
                     assertEquals(mount, editor.mountId());
                     try (var pixels = app.renderPixels(SceneRenderResources.EMPTY)) {
                         assertEquals(0, rgba(pixels, 0, 0) & 255);
-                        if (next == Themes.light()) {
-                            assertEquals(0, rgba(pixels, 80, 0) & 255);
-                            assertEquals(0, rgba(pixels, 80, 24) & 255);
-                        } else {
-                            assertEquals(next.palette().border().toRGBA8(), rgba(pixels, 80, 0));
-                            assertEquals(next.palette().surface().toRGBA8(), rgba(pixels, 80, 24));
-                        }
+                        assertEquals(next.palette().border().toRGBA8(), rgba(pixels, 80, 0));
+                        assertEquals(next.palette().surface().toRGBA8(), rgba(pixels, 80, 24));
                     }
                 }
             }
         }
     }
 
-    /// The center proves the accent token and the transparent corner proves the pill silhouette.
+    /// Both Themes.light() and Spectrum2Theme.light() share the pill silhouette and accent token.
     @Test void accentPillChangesPixels() {
         var theme = Signal.of(Themes.light());
         var button = ActionButtonWidget.of("").variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         try (var app = HeadlessTestPlatform.create(new Size(120, 40), 1, Color.TRANSPARENT)) {
             app.mount(button, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
             try (var before = app.renderPixels(SceneRenderResources.EMPTY)) {
+                assertEquals(0x3b63fbff, rgba(before, 60, 20));
+                assertEquals(0, rgba(before, 4, 4) & 255);
                 app.runtime().runEventBatch(() -> theme.set(Spectrum2Theme.light()));
                 app.commit();
                 try (var after = app.renderPixels(SceneRenderResources.EMPTY)) {
                     assertEquals(0x3b63fbff, rgba(after, 60, 20));
-                    assertEquals(255, rgba(before, 4, 4) & 255);
                     assertEquals(0, rgba(after, 4, 4) & 255);
-                    int changed = 0;
-                    for (int y = 0; y < after.height(); y++) {
-                        for (int x = 0; x < after.width(); x++) {
-                            if (rgba(before, x, y) != rgba(after, x, y)) changed++;
-                        }
-                    }
-                    assertTrue(changed > after.width() * after.height() / 2);
+                    assertEquals(-1, before.segment().mismatch(after.segment()));
                 }
             }
         }

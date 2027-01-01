@@ -243,9 +243,7 @@ final class GalleryState {
     /// Available control skin families.
     @NotNullByDefault
     enum ThemePack {
-        /// Built-in Oruto styles.
-        ORUTO,
-        /// Adobe Spectrum 2 styles.
+        /// Adobe Spectrum 2 styles (default visual baseline).
         SPECTRUM2,
         /// Material Design 3 styles and dynamic HCT color tokens.
         MATERIAL3,
@@ -255,7 +253,6 @@ final class GalleryState {
         /// Localized family name for menus and pickers.
         String label(StudioMessages m) {
             return switch (this) {
-                case ORUTO -> m.themeOruto();
                 case SPECTRUM2 -> m.themeSpectrum();
                 case MATERIAL3 -> m.themeMaterial3();
                 case FLUENT2 -> m.themeFluent2();
@@ -285,7 +282,7 @@ final class GalleryState {
     );
 
     /// Active skin family, independent of the system color scheme.
-    final Signal<ThemePack> themePack = Signal.of(ThemePack.ORUTO);
+    final Signal<ThemePack> themePack = Signal.of(ThemePack.SPECTRUM2);
     /// Selected color scheme, including the Spectrum-only workstation palette.
     final Signal<Spectrum2Appearance> appearance = Signal.of(Spectrum2Appearance.LIGHT);
     /// Non-Spectrum packs display Dark while preserving the user's Darkest preference for Spectrum.
@@ -368,12 +365,7 @@ final class GalleryState {
         if (pack == ThemePack.FLUENT2) {
             return Fluent2Theme.of(mode, fluent2Accent.get(), targetDensity);
         }
-        Theme preset = switch (mode) {
-            case LIGHT -> Themes.light();
-            case DARK -> Themes.dark();
-            case HIGH_CONTRAST -> Themes.highContrast();
-        };
-        return preset.withDensity(targetDensity);
+        return Spectrum2Theme.of(app, s2Accent.get(), targetDensity);
     }
 
     // --- Widget Catalog Room ---
@@ -392,7 +384,7 @@ final class GalleryState {
     final Signal<@Nullable Spectrum2Appearance> catalogAppearanceOverride = Signal.of(null);
     /// Local density override for Widget Catalog previews (null follows global {@link #density}).
     final Signal<@Nullable Density> catalogDensityOverride = Signal.of(null);
-    /// Whether the Widget Catalog displays the 4-theme side-by-side comparison matrix.
+    /// Whether the Widget Catalog displays the 3-theme side-by-side comparison matrix.
     final BooleanSignal catalogCompareMode = Signal.ofBoolean(false);
     /// Whether interactive controls inside the Widget Catalog preview stage are disabled.
     final BooleanSignal catalogDisabled = Signal.ofBoolean(false);

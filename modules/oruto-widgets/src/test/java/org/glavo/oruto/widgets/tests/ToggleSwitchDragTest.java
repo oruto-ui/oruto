@@ -51,18 +51,18 @@ final class ToggleSwitchDragTest {
             var toggle = ToggleSwitchWidget.of("Sync", false).onChange(ignored -> changes.incrementAndGet());
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
-            float startX = b.x() + 9f;
+            float startX = b.x() + 13f;
             float y = b.centerY();
 
             pointer(host, PointerAction.DOWN, startX, y);
             host.advanceTime(Duration.ofMillis(16));
-            // Default skin travel is 14dp; 4.2dp is 30%.
-            pointer(host, PointerAction.MOVE, startX + 4.2f, y);
+            // Default skin travel is 16dp; 4.8dp is 30%.
+            pointer(host, PointerAction.MOVE, startX + 4.8f, y);
             assertTrue(toggle.isDragging());
             assertFalse(toggle.visualChecked());
             assertEquals(0.3f, toggle.thumbPosition(), 0.02f);
 
-            pointer(host, PointerAction.UP, startX + 4.2f, y);
+            pointer(host, PointerAction.UP, startX + 4.8f, y);
             assertFalse(toggle.isDragging());
             assertFalse(toggle.checked());
             assertEquals(0, changes.get());
@@ -86,17 +86,17 @@ final class ToggleSwitchDragTest {
             var toggle = ToggleSwitchWidget.of("Sync", true).onChange(ignored -> changes.incrementAndGet());
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
-            float startX = b.x() + 23f;
+            float startX = b.x() + 29f;
             float y = b.centerY();
 
             pointer(host, PointerAction.DOWN, startX, y);
             host.advanceTime(Duration.ofMillis(16));
-            pointer(host, PointerAction.MOVE, startX - 4.2f, y);
+            pointer(host, PointerAction.MOVE, startX - 4.8f, y);
             assertTrue(toggle.isDragging());
             assertTrue(toggle.visualChecked());
             assertEquals(0.7f, toggle.thumbPosition(), 0.02f);
 
-            pointer(host, PointerAction.UP, startX - 4.2f, y);
+            pointer(host, PointerAction.UP, startX - 4.8f, y);
             assertFalse(toggle.isDragging());
             assertTrue(toggle.checked());
             assertEquals(0, changes.get());
@@ -120,37 +120,37 @@ final class ToggleSwitchDragTest {
             var b = host.requireByTestTag("sw").bounds();
             float y = b.centerY();
 
-            pointer(host, PointerAction.DOWN, b.x() + 9f, y);
+            pointer(host, PointerAction.DOWN, b.x() + 13f, y);
             host.advanceTime(Duration.ofMillis(16));
-            pointer(host, PointerAction.MOVE, b.x() + 9f + 10.5f, y);
+            pointer(host, PointerAction.MOVE, b.x() + 13f + 12f, y);
             assertTrue(toggle.isDragging());
             assertTrue(toggle.visualChecked());
             assertFalse(toggle.checked());
             assertEquals(0.75f, toggle.thumbPosition(), 0.02f);
 
-            pointer(host, PointerAction.UP, b.x() + 9f + 10.5f, y);
+            pointer(host, PointerAction.UP, b.x() + 13f + 12f, y);
             assertTrue(toggle.checked());
             host.advanceTime(Duration.ofMillis(600));
             assertEquals(1f, toggle.thumbPosition(), 0.002f);
 
-            pointer(host, PointerAction.DOWN, b.x() + 23f, y);
+            pointer(host, PointerAction.DOWN, b.x() + 29f, y);
             host.advanceTime(Duration.ofMillis(16));
-            pointer(host, PointerAction.MOVE, b.x() + 23f - 10.5f, y);
+            pointer(host, PointerAction.MOVE, b.x() + 29f - 12f, y);
             assertFalse(toggle.visualChecked());
             assertTrue(toggle.checked());
             assertEquals(0.25f, toggle.thumbPosition(), 0.02f);
 
-            pointer(host, PointerAction.UP, b.x() + 23f - 10.5f, y);
+            pointer(host, PointerAction.UP, b.x() + 29f - 12f, y);
             assertFalse(toggle.checked());
             host.advanceTime(Duration.ofMillis(600));
             assertEquals(0f, toggle.thumbPosition(), 0.002f);
 
             // Dragging all the way to the end and releasing must not overshoot past 1.0.
-            pointer(host, PointerAction.DOWN, b.x() + 9f, y);
+            pointer(host, PointerAction.DOWN, b.x() + 13f, y);
             host.advanceTime(Duration.ofMillis(16));
-            pointer(host, PointerAction.MOVE, b.x() + 9f + 20f, y);
+            pointer(host, PointerAction.MOVE, b.x() + 13f + 22f, y);
             assertEquals(1f, toggle.thumbPosition(), 0.002f);
-            pointer(host, PointerAction.UP, b.x() + 9f + 20f, y);
+            pointer(host, PointerAction.UP, b.x() + 13f + 22f, y);
             assertTrue(toggle.checked());
             assertEquals(1f, toggle.thumbPosition(), 0.002f);
             host.advanceTime(Duration.ofMillis(40));
@@ -201,9 +201,9 @@ final class ToggleSwitchDragTest {
             var b = host.requireByTestTag("sw").bounds();
             pointer(host, PointerAction.DOWN, b.centerX(), b.centerY());
             host.advanceTime(Duration.ofMillis(16));
-            pointer(host, PointerAction.MOVE, b.centerX() - 7f, b.centerY());
+            pointer(host, PointerAction.MOVE, b.centerX() - 8f, b.centerY());
             assertEquals(0.5f, toggle.thumbPosition(), 0.02f);
-            pointer(host, PointerAction.UP, b.centerX() - 7f, b.centerY());
+            pointer(host, PointerAction.UP, b.centerX() - 8f, b.centerY());
             assertTrue(toggle.checked());
         }
         try (var host = platform()) {
@@ -212,9 +212,9 @@ final class ToggleSwitchDragTest {
             var b = host.requireByTestTag("sw").bounds();
             pointer(host, PointerAction.DOWN, b.centerX(), b.centerY());
             host.advanceTime(Duration.ofMillis(16));
-            pointer(host, PointerAction.MOVE, b.centerX(), b.centerY() + 7f);
+            pointer(host, PointerAction.MOVE, b.centerX(), b.centerY() + 8f);
             assertEquals(0.5f, toggle.thumbPosition(), 0.02f);
-            pointer(host, PointerAction.UP, b.centerX(), b.centerY() + 7f);
+            pointer(host, PointerAction.UP, b.centerX(), b.centerY() + 8f);
             assertTrue(toggle.checked());
         }
     }

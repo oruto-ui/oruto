@@ -155,72 +155,57 @@ public final class ProgressBarWidget extends Indicator<ProgressBarWidget> {
         return cycles ? null : (double) value();
     }
 
-    /// Compact pill track aligned with the inline axis.
+    /// Slim pill track with a moving indeterminate segment.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<ProgressBarWidget>, IndependentCompositionSkin {
-        /// Reserves one standard inline span.
+        /// Leaves block-axis padding for adjacent controls.
         @Override public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
-            float h = c.theme().height(ControlSize.M) / 2;
-            var size = limits.constrain(c.environment().get(Environment.WRITING_MODE).isVertical()
-                    ? new Size(h, 160) : new Size(160, h));
-            return LayoutMetrics.of(size.width(), size.height());
+            return SkinDrawing.measureBox(c, limits, 160, c.theme().height(ControlSize.M) / 2);
         }
 
-        /// Paints a moving segment or an exact fraction clipped to the rounded track.
+        /// Moves the segment smoothly between the inline edges.
         @Override public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
-            var theme = c.theme();
-            var p = theme.palette();
-            boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
-            boolean rtl = !vertical && c.environment().get(Environment.TEXT_DIRECTION) == org.glavo.oruto.text.TextDirection.RTL;
-            float h = Math.min(6, vertical ? box.width() : box.height());
-            float span = vertical ? box.height() : box.width();
-            float offset = c.cycles ? (float) (span * .33 * (1 - Math.cos(2 * Math.PI * c.phase()))) : 0;
-            float end = span * (c.cycles ? .34f : c.value());
-            float x = box.centerX() - h / 2;
-            float y = box.centerY() - h / 2;
-            var track = c.partShape(TRACK, vertical ? RoundedRect.of(x, box.y(), h, span, h / 2)
-                    : RoundedRect.of(box.x(), y, span, h, h / 2));
-            canvas.fillRoundedRect(track, c.partBrush(TRACK, p.surfaceActive()));
-            c.strokePart(TRACK, canvas, track, theme.appearance() == ThemeAppearance.HIGH_CONTRAST, p.border());
-            if (end > 0 && (!c.cycles || c.skin() != this || !c.usesIndependentComposition())) {
-                float fillX = rtl ? box.maxX() - offset - end : box.x() + offset;
-                var fill = c.partShape(INDICATOR, vertical ? RoundedRect.of(x, box.y() + offset, h, end, h / 2)
-                        : RoundedRect.of(fillX, y, end, h, h / 2));
-                var fillBrush = c.partBrush(INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
-                canvas.withClip(track, clip -> clip.fillRoundedRect(fill, fillBrush));
+            var p = c.theme().palette();
+            float width = SkinDrawing.length(c, box);
+            float height = Math.min(6, SkinDrawing.thickness(c, box));
+            var track = SkinDrawing.slot(c, box, 0, width, height);
+            float span = width * (c.isIndeterminate() ? .34f : c.value());
+            float start = c.isIndeterminate() ? (width - span) * (float) (.5 - .5 * Math.cos(Math.TAU * c.phase())) : 0;
+            var shape = c.partShape(TRACK, SkinDrawing.rounded(track, 3));
+            canvas.fillRoundedRect(shape, c.partBrush(TRACK, p.surfaceActive()));
+            if (span > 0 && (!c.isIndeterminate() || c.skin() != this || !c.usesIndependentIndicator())) {
+                var bar = c.partShape(INDICATOR, SkinDrawing.rounded(SkinDrawing.slot(c, track, start, span, height), 3));
+                canvas.withClip(shape, clip -> clip.fillRoundedRect(bar,
+                        c.partBrush(INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent())));
             }
+            c.paintPartBorder(TRACK, canvas, shape, c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST ? 1 : 0, p.border());
         }
 
         /// Lifts the indeterminate indicator segment onto a track-clipped compositor layer.
         @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
                 ProgressBarWidget c, Rect bounds, float scale, long nowNanos) {
-            if (bounds.isEmpty() || !c.cycles || !c.usesIndependentComposition()) return List.of();
+            if (bounds.isEmpty() || !c.isIndeterminate() || !c.usesIndependentIndicator()) return List.of();
             var p = c.theme().palette();
             var local = new Rect(0, 0, bounds.width(), bounds.height());
-            boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
-            boolean rtl = !vertical && c.environment().get(Environment.TEXT_DIRECTION) == org.glavo.oruto.text.TextDirection.RTL;
-            float h = Math.min(6, vertical ? local.width() : local.height());
-            float span = vertical ? local.height() : local.width();
-            float end = span * .34f;
-            if (end <= 0) return List.of();
-            float x = local.centerX() - h / 2;
-            float y = local.centerY() - h / 2;
-            var track = c.partShape(TRACK, vertical ? RoundedRect.of(x, local.y(), h, span, h / 2)
-                    : RoundedRect.of(local.x(), y, span, h, h / 2));
-            var r = track.normalizedRadii();
-            float clipRadius = Math.min(Math.min(r.topLeft(), r.topRight()), Math.min(r.bottomRight(), r.bottomLeft()));
-            var trackInParent = new Rect(bounds.x() + track.bounds().x(), bounds.y() + track.bounds().y(),
-                    track.bounds().width(), track.bounds().height());
-            float fillX = rtl ? local.maxX() - end : local.x();
-            var fill = c.partShape(INDICATOR, vertical ? RoundedRect.of(x, local.y(), h, end, h / 2)
-                    : RoundedRect.of(fillX, y, end, h, h / 2));
+            float width = SkinDrawing.length(c, local);
+            float height = Math.min(6, SkinDrawing.thickness(c, local));
+            var track = SkinDrawing.slot(c, local, 0, width, height);
+            float span = width * .34f;
+            if (span <= 0) return List.of();
+            var shape = c.partShape(TRACK, SkinDrawing.rounded(track, 3));
+            var startRect = SkinDrawing.slot(c, track, 0, span, height);
+            var endRect = SkinDrawing.slot(c, track, width - span, span, height);
+            var bar = c.partShape(INDICATOR, SkinDrawing.rounded(startRect, 3));
             var fillBrush = c.partBrush(INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
-            float travelX = vertical ? 0f : (rtl ? -(span - end) : (span - end));
-            float travelY = vertical ? (span - end) : 0f;
+            var r = shape.normalizedRadii();
+            float clipRadius = Math.min(Math.min(r.topLeft(), r.topRight()), Math.min(r.bottomRight(), r.bottomLeft()));
+            var trackInParent = new Rect(bounds.x() + shape.bounds().x(), bounds.y() + shape.bounds().y(),
+                    shape.bounds().width(), shape.bounds().height());
             return List.of(new CompositionSubLayer(1,
-                    canvas -> canvas.fillRoundedRect(fill, fillBrush),
-                    c.indeterminateBinding(trackInParent, clipRadius, travelX, travelY, nowNanos)));
+                    canvas -> canvas.fillRoundedRect(bar, fillBrush),
+                    c.indeterminateBinding(trackInParent, clipRadius,
+                            endRect.x() - startRect.x(), endRect.y() - startRect.y(), nowNanos)));
         }
     }
 

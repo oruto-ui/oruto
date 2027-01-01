@@ -208,7 +208,6 @@ final class ControlsPage {
     private static WidgetSpec themeStudioBar(GalleryState state) {
         var m = state.messages();
         var packs = SegmentedControl.controlled(List.of(
-                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
                         SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
@@ -217,23 +216,6 @@ final class ControlsPage {
                 .testTag("gallery.themePack")
                 .semanticName(m.menuTheme());
         var presets = Switch.of(state.themePack, pack -> {
-            if (pack == GalleryState.ThemePack.ORUTO) {
-                var dots = Flex.inline(
-                        paletteDot(state, ThemePalette::accent),
-                        paletteDot(state, ThemePalette::informative),
-                        paletteDot(state, ThemePalette::positive),
-                        paletteDot(state, ThemePalette::notice),
-                        paletteDot(state, ThemePalette::negative))
-                        .gap(6f)
-                        .crossAxisAlignment(CrossAxisAlignment.CENTER);
-                return Flex.inline(
-                        Flex.grow(1f, Box.create()),
-                        dots,
-                        GalleryComponents.badge(() -> GalleryState.appearanceLabel(
-                                state.effectiveAppearance.get(), m), GalleryComponents.Tone.NEUTRAL))
-                        .gap(12f)
-                        .crossAxisAlignment(CrossAxisAlignment.CENTER);
-            }
             if (pack == GalleryState.ThemePack.MATERIAL3) {
                 var variant = ComboBox.controlled(List.of(Material3SchemeVariant.values()),
                         Enum::name, state.m3Variant, state.m3Variant::set);
@@ -283,16 +265,6 @@ final class ControlsPage {
         });
         var row = AdaptivePair.of(760f, packs, presets).gap(12f).weights(1.15f, 1.25f);
         return GalleryComponents.surfaceCard(Box.of(row).paddingBlock(0f));
-    }
-
-    /// Creates a compact circular live swatch dot for the theme studio strip.
-    private static WidgetSpec paletteDot(GalleryState state, Function<ThemePalette, Color> extractor) {
-        return Box.create()
-                .size(12f, 12f)
-                .cornerRadius(999f)
-                .borderWidth(BorderWidth.dp(1f))
-                .background(Signal.computed(() -> Brush.solid(extractor.apply(state.theme.get().palette()))))
-                .borderColor(Signal.computed(() -> state.theme.get().palette().borderSubtle()));
     }
 
     /// Records control interaction feedback into both the header badge and status bar.

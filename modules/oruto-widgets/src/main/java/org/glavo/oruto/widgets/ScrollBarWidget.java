@@ -218,27 +218,40 @@ public final class ScrollBarWidget extends ThemedControl<ScrollBarWidget> {
         }
     }
 
-    /// Fixed thickness independent of density.
+    /// Overlay scrollbar expanding on pointer interaction.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<ScrollBarWidget> {
-        /// Fills the available track length.
+        /// Keeps the full hit region independent of the visible thumb thickness.
         @Override public LayoutMetrics measure(ScrollBarWidget c, LayoutContext cx, BoxConstraints limits) {
-            float length = c.vertical ? limits.maxHeight() : limits.maxWidth();
-            if (!Float.isFinite(length)) length = 160;
-            var size = limits.constrain(c.vertical ? new Size(10, length) : new Size(length, 10));
+            float span = c.isVertical() ? limits.maxHeight() : limits.maxWidth();
+            if (!Float.isFinite(span)) span = 160;
+            var size = limits.constrain(c.isVertical() ? new Size(10, span) : new Size(span, 10));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Centers the expanding thumb on the track.
+        /// Matches the physical scroll axis and minimum drag length of the behavior.
         @Override public void paint(ScrollBarWidget c, Canvas canvas, Rect b, float scale) {
+            if (b.isEmpty()) return;
             var p = c.theme().palette();
-            boolean active = c.pointer >= 0 || (c.pseudoStateMask() & PseudoState.HOVERED.mask()) != 0;
-            float t = active ? 8 : 6, length = c.thumb(c.span(b)), start = c.start(c.span(b) - length);
-            if (active) canvas.fillRect(b, Brush.solid(p.surfaceSubtle()));
-            var ink = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST ? p.accent()
-                    : c.pointer >= 0 ? p.textSecondary() : active ? p.borderStrong() : p.border();
-            canvas.fillRoundedRect(c.vertical ? RoundedRect.of(b.centerX() - t / 2, b.y() + start, t, length, t / 2)
-                    : RoundedRect.of(b.x() + start, b.centerY() - t / 2, length, t, t / 2), Brush.solid(ink));
+            boolean active = !c.isEffectivelyDisabled() && (c.isDragging() || c.hasPseudoState(PseudoState.HOVERED));
+            boolean vertical = c.isVertical();
+            float span = vertical ? b.height() : b.width();
+            double range = c.contentExtent() - c.viewportExtent();
+            float thumb = range <= 0 ? span : Math.clamp((float) (span * c.viewportExtent() / c.contentExtent()),
+                    Math.min(span, 24), span);
+            float at = range <= 0 ? 0 : (span - thumb) * (float) Math.clamp(c.scrollOffset() / range, 0, 1);
+            float width = Math.min(active ? 7 : 4, vertical ? b.width() : b.height());
+            if (active) {
+                var ink = p.textPrimary();
+                canvas.fillRoundedRect(SkinDrawing.rounded(b, 5),
+                        Brush.solid(org.glavo.oruto.base.color.Color.of(ink.space(), ink.c0(), ink.c1(), ink.c2(), .08f)));
+            }
+            var pill = vertical ? new Rect(b.centerX() - width / 2, b.y() + at, width, thumb)
+                    : new Rect(b.x() + at, b.centerY() - width / 2, thumb, width);
+            var color = c.isEffectivelyDisabled() ? p.textDisabled() : c.isDragging() ? p.textPrimary()
+                    : active ? p.textSecondary() : p.borderStrong();
+            canvas.fillRoundedRect(SkinDrawing.rounded(pill, width / 2), Brush.solid(color));
+            DefaultSkinDrawing.focus(c, canvas, b, b, 5, null);
         }
     }
 }

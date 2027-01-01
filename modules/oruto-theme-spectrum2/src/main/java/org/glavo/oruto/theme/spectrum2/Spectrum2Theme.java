@@ -1,45 +1,18 @@
 package org.glavo.oruto.theme.spectrum2;
 
-import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.core.layout.BorderWidth;
-import org.glavo.oruto.scene.Shadow;
-import org.glavo.oruto.widgets.*;
+import org.glavo.oruto.widgets.DefaultWidgetSkins;
 import org.glavo.oruto.theme.*;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Spectrum 2 themes using the host's font chain. All presets share one immutable skin registry.
+/// Spectrum 2 themes using the host's font chain. All presets share {@link DefaultWidgetSkins#skins()}.
 @NotNullByDefault
 public final class Spectrum2Theme {
     /// Shared control geometry, type scale and elevations in logical units.
-    private static final ThemeMetrics METRICS = new ThemeMetrics(4, 8, 10, 16, 999,
-            BorderWidth.physicalPixels(1), BorderWidth.dp(2), 2, 2,
-            Shadow.outer(0, 1, 2, Color.argb8(0x26000000)),
-            Shadow.outer(0, 4, 10, Color.argb8(0x33000000)),
-            Shadow.outer(0, 8, 24, Color.argb8(0x47000000)), 12, 14, 16, 18);
+    private static final ThemeMetrics METRICS = ThemeMetrics.DEFAULT;
 
-    /// Exact-type registrations shared across all 20 control types and appearance presets.
-    private static final SkinRegistry SKINS = SkinRegistry.EMPTY
-            .with(ActionButtonWidget.class, S2ActionButtonSkin::new)
-            .with(IconButtonWidget.class, S2IconButtonSkin::new)
-            .with(org.glavo.oruto.core.control.Button.class, S2CoreButtonSkin::new)
-            .with(CheckboxWidget.class, S2CheckboxSkin::new)
-            .withRaw(RadioGroupWidget.class, S2RadioGroupSkin::new)
-            .with(ToggleSwitchWidget.class, S2ToggleSwitchSkin::new)
-            .with(SliderWidget.class, S2SliderSkin::new)
-            .with(org.glavo.oruto.core.control.RangeSlider.class, S2RangeSliderSkin::new)
-            .with(ProgressBarWidget.class, S2ProgressBarSkin::new)
-            .with(SpinnerWidget.class, S2SpinnerSkin::new)
-            .with(org.glavo.oruto.core.control.TextInput.class, S2TextInputSkin::new)
-            .withBase(MultilineEditorControl.class, S2TextEditorSkin::new)
-            .withRaw(SegmentedControlWidget.class, S2SegmentedControlSkin::new)
-            .withRaw(TabsWidget.Bar.class, S2TabsBarSkin::new)
-            .with(BadgeWidget.class, S2BadgeSkin::new)
-            .with(TagWidget.class, S2TagSkin::new)
-            .withRaw(ComboBoxWidget.class, S2PopupChoiceSkin::new)
-            .with(MenuWidget.class, S2PopupChoiceSkin<MenuWidget>::new)
-            .with(ScrollBarWidget.class, S2ScrollBarSkin::new)
-            .with(ButtonMatrixWidget.class, S2ButtonMatrixSkin::new);
+    /// Shared immutable registry reusing the promoted built-in default widget skins.
+    private static final SkinRegistry SKINS = DefaultWidgetSkins.skins();
 
     /// Factories only.
     private Spectrum2Theme() {}

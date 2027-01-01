@@ -233,7 +233,7 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
         change.accept(next);
     }
 
-    /// Proportional/auto inline cells with stable selection bounds, ellipsis truncation, and focus rings.
+    /// Recessed tray with an elevated selected segment, proportional/auto sizing, and safe ellipsis truncation.
     @NotNullByDefault
     private static final class Skin<T> implements ControlSkin<SegmentedControlWidget<T>> {
         /// Minimum inline padding.
@@ -243,12 +243,12 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
         /// Gap between the icon and caption.
         private static final float ICON_GAP = 6f;
         /// Icon stroke width.
-        private static final float ICON_STROKE = 1.5f;
-        /// Font weight reserved for selected captions.
-        private static final int NATURAL_WEIGHT = 600;
+        private static final float ICON_STROKE = 1.6f;
+        /// Font weight of each caption.
+        private static final int LABEL_WEIGHT = 500;
         /// Retains measured labels and stable segment spans.
         private final SegmentedControlSkinLayout layout =
-                new SegmentedControlSkinLayout.Tray(16f, NATURAL_WEIGHT, 400);
+                new SegmentedControlSkinLayout.Tray(18f, LABEL_WEIGHT, LABEL_WEIGHT);
         /// Caches single-line ellipsized labels for narrow cells.
         private final SegmentedLayout.LabelCache labelCache = new SegmentedLayout.LabelCache();
 
@@ -267,46 +267,46 @@ public final class SegmentedControlWidget<T> extends FormControl<SegmentedContro
             return layout.subParts(c, box);
         }
 
-        /// Draws selection, hover, inner-padded clipped labels with ellipsis fallback, and keyboard focus per option.
+        /// Distinguishes the current value from the focused or hovered segment.
         @Override public void paint(SegmentedControlWidget<T> c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean contrast = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST;
-            var track = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 7);
-            canvas.fillRoundedRect(track, Brush.solid(p.surfaceSubtle()));
-            canvas.strokeRoundedRect(track, 1, Brush.solid(contrast ? p.border() : p.borderSubtle()));
+            canvas.fillRoundedRect(SkinDrawing.rounded(box, 8), Brush.solid(p.surfaceSubtle()));
+            if (contrast) SkinDrawing.border(canvas, box, 8, 1, p.border());
 
             var rects = layout.cells(c, box);
             int n = rects.length;
-            float fontSize = c.theme().fontSize(c.size);
+            float fontSize = c.theme().fontSize(c.size());
             for (int i = 0; i < n; i++) {
-                var id = c.part(i);
-                var option = c.options.get(i);
+                var item = c.options().get(i);
+                var part = c.part(i);
                 var cell = rects[i];
                 if (cell.isEmpty()) continue;
-                var pill = RoundedRect.of(cell.x(), cell.y(), cell.width(), cell.height(), 5);
-                boolean selected = c.semanticFlags(id) != 0;
-                boolean disabled = c.isEffectivelyDisabled() || option.disabled();
+                boolean selected = item.value().equals(c.selected());
+                boolean disabled = c.isEffectivelyDisabled() || item.disabled();
+                var shape = SkinDrawing.rounded(cell, 6);
                 if (selected) {
-                    canvas.drawShadow(pill, c.theme().metrics().elevationSm());
-                    canvas.fillRoundedRect(pill, Brush.solid(p.surfaceElevated()));
-                    canvas.strokeRoundedRect(pill, 1, Brush.solid(contrast ? p.accent() : p.borderSubtle()));
-                } else if (!disabled && (c.partPseudoStateMask(id) & PseudoState.HOVERED.mask()) != 0) {
-                    canvas.fillRoundedRect(pill, Brush.solid(p.surfaceHover()));
+                    canvas.drawShadow(shape, c.theme().metrics().elevationSm());
+                    canvas.fillRoundedRect(shape, Brush.solid(p.surface()));
+                    SkinDrawing.border(canvas, cell, 6, 1, contrast ? p.accent() : p.borderSubtle());
+                } else if (!disabled && c.hasPartPseudoState(part, PseudoState.PRESSED)) {
+                    canvas.fillRoundedRect(shape, Brush.solid(p.surfaceActive()));
+                } else if (!disabled && c.hasPartPseudoState(part, PseudoState.HOVERED)) {
+                    canvas.fillRoundedRect(shape, Brush.solid(p.surfaceHover()));
                 }
                 var ink = disabled ? p.textDisabled() : selected ? p.textPrimary() : p.textSecondary();
                 @Nullable var full = layout.caption(i);
-                boolean hasIcon = option.icon() != null;
-                boolean hasLabel = !option.iconOnly();
+                boolean hasIcon = item.icon() != null;
+                boolean hasLabel = !item.iconOnly();
                 float maxLabelSpan = SegmentedLayout.availableLabelSpan(
-                        c.length(cell), MIN_INLINE_PAD, hasIcon, ICON_EDGE, hasLabel ? ICON_GAP : 0f);
+                        SkinDrawing.length(c, cell), MIN_INLINE_PAD, hasIcon, ICON_EDGE, hasLabel ? ICON_GAP : 0f);
                 @Nullable var ellipsized = hasLabel
-                        ? labelCache.getOrShape(c, n, i, option.label(), full,
-                                selected ? NATURAL_WEIGHT : 400, fontSize, maxLabelSpan)
+                        ? labelCache.getOrShape(c, n, i, item.label(), full, LABEL_WEIGHT, fontSize, maxLabelSpan)
                         : null;
                 SegmentedLayout.paintCellContent(c, canvas, cell, full, ellipsized, MIN_INLINE_PAD,
-                        option.icon(), ICON_EDGE, ICON_GAP, ICON_STROKE, ink);
-                c.ring(canvas, cell, 5, id);
+                        item.icon(), ICON_EDGE, ICON_GAP, ICON_STROKE, ink);
+                DefaultSkinDrawing.focus(c, canvas, cell, cell, 6, part);
             }
         }
     }

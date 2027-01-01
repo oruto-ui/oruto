@@ -92,7 +92,7 @@ final class GalleryRedesignTest {
                         assertNull(runtime.lastFailure());
                         var selector = platform.requireByTestTag("gallery.overview.themePack");
                         var packs = selector.bounds();
-                        assertEquals(width <= 480 ? 0 : 4, platform.findAll(n -> n.role() == SemanticRole.RADIO
+                        assertEquals(width <= 390 ? 0 : 3, platform.findAll(n -> n.role() == SemanticRole.RADIO
                                 && n.widgetNodeId() == selector.widgetNodeId()).size());
                         var font = platform.requireByTestTag("gallery.overview.font").bounds();
                         var language = platform.requireByTestTag("gallery.overview.language").bounds();
@@ -128,8 +128,8 @@ final class GalleryRedesignTest {
         var group = platform.requireByTestTag("gallery.overview.themePack");
         var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
                 && n.widgetNodeId() == group.widgetNodeId());
-        assertEquals(4, options.size());
-        platform.click(options.get(2));
+        assertEquals(3, options.size());
+        platform.click(options.get(1));
         for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
     }
 
@@ -257,8 +257,8 @@ final class GalleryRedesignTest {
         }
     }
 
-    /// Verifies OverviewPage, AppearanceStudio, and ControlsPage render theme selectors cleanly across all 4 packs.
-    @Test void themeSelectorsFitAcrossAllFourThemePacksAndStudioPopover() throws IOException {
+    /// Verifies OverviewPage, AppearanceStudio, and ControlsPage render theme selectors cleanly across all 3 packs.
+    @Test void themeSelectorsFitAcrossAllThreeThemePacksAndStudioPopover() throws IOException {
         var previous = Locale.getDefault(Locale.Category.DISPLAY);
         Locale.setDefault(Locale.Category.DISPLAY, Locale.SIMPLIFIED_CHINESE);
         try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
@@ -269,16 +269,16 @@ final class GalleryRedesignTest {
                     host.drainPending();
                     platform.commit();
 
-                    for (int packIndex = 0; packIndex < 4; packIndex++) {
+                    for (int packIndex = 0; packIndex < 3; packIndex++) {
                         var group = platform.requireByTestTag("gallery.overview.themePack");
                         var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
                                 && n.widgetNodeId() == group.widgetNodeId());
-                        assertEquals(4, options.size(), "Expected 4 segments for pack " + packIndex);
+                        assertEquals(3, options.size(), "Expected 3 segments for pack " + packIndex);
                         for (int i = 1; i < options.size(); i++) {
                             assertTrue(options.get(i).bounds().x() >= options.get(i - 1).bounds().maxX() - 0.5f,
                                     "Overlapping segment bounds for pack " + packIndex);
                         }
-                        assertTrue(options.get(1).bounds().width() >= options.get(3).bounds().width(),
+                        assertTrue(options.get(0).bounds().width() >= options.get(2).bounds().width(),
                                 "Adobe Spectrum 2 must not be narrower than Fluent 2 for pack " + packIndex);
                         platform.click(options.get(packIndex));
                         for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
@@ -296,18 +296,18 @@ final class GalleryRedesignTest {
                     host.drainPending();
                     platform.commit();
 
-                    // ControlsPage keeps gallery.themePack as a 4-option non-overlapping segmented bar.
+                    // ControlsPage keeps gallery.themePack as a 3-option non-overlapping segmented bar.
                     platform.click(platform.requireByTestTag("gallery.page.1"));
                     host.drainPending();
                     platform.commit();
                     var controlsBar = platform.requireByTestTag("gallery.themePack");
                     var controlsOptions = platform.findAll(n -> n.role() == SemanticRole.RADIO
                             && n.widgetNodeId() == controlsBar.widgetNodeId());
-                    assertEquals(4, controlsOptions.size());
+                    assertEquals(3, controlsOptions.size());
                     for (int i = 1; i < controlsOptions.size(); i++) {
                         assertTrue(controlsOptions.get(i).bounds().x() >= controlsOptions.get(i - 1).bounds().maxX() - 0.5f);
                     }
-                    assertTrue(controlsOptions.get(1).bounds().width() >= controlsOptions.get(3).bounds().width());
+                    assertTrue(controlsOptions.get(0).bounds().width() >= controlsOptions.get(2).bounds().width());
                 }
             });
         } finally {
@@ -327,12 +327,12 @@ final class GalleryRedesignTest {
                     host.drainPending();
                     platform.commit();
 
-                    // Select Fluent 2 theme pack (index 3).
+                    // Select Fluent 2 theme pack (index 2).
                     var group = platform.requireByTestTag("gallery.overview.themePack");
                     var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
                             && n.widgetNodeId() == group.widgetNodeId());
-                    assertEquals(4, options.size());
-                    platform.click(options.get(3));
+                    assertEquals(3, options.size());
+                    platform.click(options.get(2));
                     for (int i = 0; i < 15; i++) platform.advanceTime(Duration.ofMillis(20));
                     host.drainPending();
                     platform.commit();

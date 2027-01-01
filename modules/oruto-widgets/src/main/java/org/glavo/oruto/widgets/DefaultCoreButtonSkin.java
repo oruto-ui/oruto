@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.spectrum2;
+package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
@@ -24,12 +24,16 @@ import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.widgets.SkinDrawing.border;
 
-/// Adobe Spectrum 2 pill chrome for core-level {@link Button} controls.
+/// Default pill chrome for core-level {@link Button} controls.
 @NotNullByDefault
-final class S2CoreButtonSkin implements ControlSkin<Button> {
+final class DefaultCoreButtonSkin implements ControlSkin<Button> {
     /// Cached label layout from the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
+    /// Creates a new core button skin.
+    DefaultCoreButtonSkin() {}
+
+    /// Shapes the caption and reserves symmetric pill padding.
     @Override
     public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
         var theme = Theme.from(c.environment());
@@ -42,6 +46,7 @@ final class S2CoreButtonSkin implements ControlSkin<Button> {
         return LayoutMetrics.of(size.width(), size.height());
     }
 
+    /// Paints the pill surface, border, clipped caption, and focus ring.
     @Override
     public void paint(Button c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;

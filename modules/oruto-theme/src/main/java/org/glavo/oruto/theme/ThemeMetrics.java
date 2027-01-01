@@ -21,10 +21,10 @@ public record ThemeMetrics(float spacing, float radiusSm, float radiusMd, float 
                 elevationSm, elevationMd, elevationLg, fontSm, fontMd, fontLg, fontXl, radiusSm, radiusMd, elevationSm, true);
     }
 
-    /// Standard desktop scale with unframed editors and flat inline alerts.
-    public static final ThemeMetrics DEFAULT = new ThemeMetrics(4, 4, 8, 14, 999,
-            BorderWidth.physicalPixels(1), BorderWidth.dp(1.5f), 2, 2,
-            Shadow.outer(0, 1, 3, Color.argb8(0x24000000)), Shadow.outer(0, 4, 12, Color.argb8(0x30000000)),
-            Shadow.outer(0, 10, 30, Color.argb8(0x40000000)), 12, 14, 16, 18,
-            6, 10, Shadow.outer(0, 0, 0, Color.TRANSPARENT), false);
+    /// Standard desktop scale matching framed fields, rounded popovers, and subtle elevations.
+    public static final ThemeMetrics DEFAULT = new ThemeMetrics(4, 8, 10, 16, 999,
+            BorderWidth.physicalPixels(1), BorderWidth.dp(2), 2, 2,
+            Shadow.outer(0, 1, 2, Color.argb8(0x26000000)),
+            Shadow.outer(0, 4, 10, Color.argb8(0x33000000)),
+            Shadow.outer(0, 8, 24, Color.argb8(0x47000000)), 12, 14, 16, 18);
 }
