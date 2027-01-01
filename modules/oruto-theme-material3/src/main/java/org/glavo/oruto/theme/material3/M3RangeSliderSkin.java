@@ -1,7 +1,6 @@
 package org.glavo.oruto.theme.material3;
 
 import java.math.BigDecimal;
-import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.CornerRadii;
@@ -10,13 +9,6 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.RangeSlider;
-import org.glavo.oruto.core.control.SubPart;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.IntrinsicKind;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -28,72 +20,42 @@ import org.glavo.oruto.text.TextLayoutConstraints;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
+import org.glavo.oruto.widgets.RangeSliderSkinLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.core.control.RangeSlider.*;
+import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
+import static org.glavo.oruto.widgets.SkinDrawing.border;
+import static org.glavo.oruto.widgets.SkinDrawing.centered;
+import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 
 /// Modern 2024/2025 Material Design 3 range slider with dual vertical pill handles, track gaps, and stop dots.
 @NotNullByDefault
-final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> {
-    /// Preferred height accommodating the vertical pill handles.
-    @Override
-    public LayoutMetrics measure(RangeSlider c, LayoutContext cx, BoxConstraints limits) {
-        var size = limits.constrain(new Size(200f, 44f));
-        return LayoutMetrics.of(size.width(), size.height());
+final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements RangeSliderSkinLayout {
+    /// Makes room for the vertical pill handles.
+    @Override public Size preferredSize() {
+        return new Size(200f, 44f);
     }
 
-    /// Natural extent for shrinkable flex containers.
-    @Override
-    public float intrinsic(RangeSlider c, IntrinsicKind kind, float crossExtent) {
-        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-        return inline != c.environment().get(Environment.WRITING_MODE).isVertical() ? 200f : 44f;
+    /// Uses tall touch targets centered on a thick Material track.
+    @Override public Geometry geometry(RangeSlider c, Rect area) {
+        float width = Math.min(20f, Math.min(area.height(), area.width()));
+        float trackHeight = Math.clamp(area.height() * 0.45f, 8f, 16f);
+        return RangeSliderSkinLayout.geometry(c, area, width, Math.min(44f, area.height()), trackHeight);
     }
 
-    /// Returns whether horizontal text direction is RTL for this slider.
-    private static boolean isRtlHorizontal(RangeSlider c) {
-        return !c.environment().get(Environment.WRITING_MODE).isVertical()
-                && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-    }
-
-    /// Emits `TRACK`, `LOWER_THUMB`, and `UPPER_THUMB` sub-parts mirroring horizontal RTL layouts.
-    @Override
-    public @Unmodifiable List<SubPart> subParts(RangeSlider c, Rect area) {
-        float handleHalf = Math.min(10f, Math.min(area.height(), area.width()) / 2f);
-        float length = Math.max(0f, area.width() - handleHalf * 2f);
-        float trackH = Math.min(16f, Math.max(8f, area.height() * 0.45f));
-        var track = new Rect(handleHalf, area.centerY() - trackH / 2f, length, trackH);
-        double span = Math.max(1e-9, c.max() - c.min());
-        boolean rtl = isRtlHorizontal(c);
-        double lowFrac = (c.lower() - c.min()) / span;
-        double highFrac = (c.upper() - c.min()) / span;
-        float low = (float) ((rtl ? 1.0 - lowFrac : lowFrac) * length);
-        float high = (float) ((rtl ? 1.0 - highFrac : highFrac) * length);
-        float handleH = Math.min(44f, area.height());
-        float top = area.centerY() - handleH / 2f;
-        var trackPart = new SubPart(TRACK, track, false, false, SemanticRole.GROUP, "Track", null, null, null);
-        var lowerPart = new SubPart(LOWER_THUMB, new Rect(low, top, handleHalf * 2f, handleH),
-                true, true, SemanticRole.SLIDER, "Lower", c.min(), c.upper(), c.lower());
-        var upperPart = new SubPart(UPPER_THUMB, new Rect(high, top, handleHalf * 2f, handleH),
-                true, true, SemanticRole.SLIDER, "Upper", c.lower(), c.max(), c.upper());
-        if (c.lower() == c.upper() && c.upper() >= c.max()) {
-            return List.of(trackPart, upperPart, lowerPart);
-        }
-        return List.of(trackPart, lowerPart, upperPart);
-    }
-
-    /// Paints inactive outer tracks, gapped active inner track, stop dots, and vertical pill handles.
+    /// Paints the track and both handles using the hit-test geometry.
     @Override
     public void paint(RangeSlider c, Canvas canvas, Rect area, float scale) {
         if (area.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
-        var parts = subParts(c, area);
-        var rail = parts.getFirst().localBounds();
-        var low = parts.get(1).id() == LOWER_THUMB ? parts.get(1).localBounds() : parts.get(2).localBounds();
-        var high = parts.get(1).id() == UPPER_THUMB ? parts.get(1).localBounds() : parts.get(2).localBounds();
+        var geometry = geometry(c, area);
+        var rail = geometry.track();
+        var low = geometry.lower();
+        var high = geometry.upper();
         int lowMask = c.partPseudoStateMask(LOWER_THUMB);
         int highMask = c.partPseudoStateMask(UPPER_THUMB);
         boolean disabled = c.isDisabled();
@@ -101,7 +63,7 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> {
                 || (lowMask & PseudoState.DISABLED.mask()) != 0;
         boolean highDisabled = disabled || c.isPartDisabled(UPPER_THUMB)
                 || (highMask & PseudoState.DISABLED.mask()) != 0;
-        boolean rtl = isRtlHorizontal(c);
+        boolean rtl = RangeSliderSkinLayout.isRtl(c);
 
         Color activeColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
                 : colors.primary();
