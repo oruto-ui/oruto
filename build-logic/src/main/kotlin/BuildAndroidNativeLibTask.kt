@@ -83,17 +83,12 @@ abstract class BuildAndroidNativeLibTask : DefaultTask() {
             else -> throw GradleException("Unsupported Android ABI '$targetAbi'. Expected arm64-v8a or x86_64.")
         }
 
-        val isWindows = System.getProperty("os.name").startsWith("Windows")
-        val nativeImageName = if (isWindows) "native-image.cmd" else "native-image"
-        val graalCandidates = buildList {
-            graalHome.orNull?.takeIf { it.isNotBlank() }?.let { add(File(it, "bin/$nativeImageName")) }
-            pathEnv.orNull?.split(File.pathSeparator)?.forEach { dir ->
-                add(File(dir, nativeImageName))
-                if (isWindows) add(File(dir, "native-image.exe"))
-            }
-        }
-        val nativeImage = graalCandidates.firstOrNull { it.isFile }
-            ?: throw GradleException(
+        val isWindows = GraalVMTooling.isWindows()
+        val nativeImage = GraalVMTooling.findNativeImage(
+            graalHome = graalHome.orNull,
+            pathEnv = pathEnv.orNull,
+            windows = isWindows
+        ) ?: throw GradleException(
                 "GraalVM 25 native-image not found. Set GRAALVM_HOME before invoking buildAndroidNativeLib."
             )
 

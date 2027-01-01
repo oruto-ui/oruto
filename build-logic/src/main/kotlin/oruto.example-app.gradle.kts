@@ -1,3 +1,4 @@
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.JavaExec
 import org.gradle.kotlin.dsl.create
@@ -29,6 +30,12 @@ interface ExampleAppExtension {
 
     /** Output executable name for the opt-in GraalVM native-image task. */
     val nativeImageName: Property<String>
+
+    /** Whether to add `:examples:common` to the `api` configuration (default `true`). */
+    val useExampleCommon: Property<Boolean>
+
+    /** Additional JPMS module names appended to `--enable-native-access` on `run`. */
+    val extraNativeAccessModules: ListProperty<String>
 }
 
 val exampleApp = extensions.create<ExampleAppExtension>("exampleApp")
@@ -36,9 +43,10 @@ exampleApp.i18nPackage.convention(exampleApp.mainClass.map { it.substringBeforeL
 exampleApp.i18nBaseLocale.convention("en")
 exampleApp.archiveName.convention("oruto-${project.name}-all.jar")
 exampleApp.nativeImageName.convention("oruto-${project.name}")
+exampleApp.useExampleCommon.convention(true)
+exampleApp.extraNativeAccessModules.convention(emptyList())
 
 dependencies {
-    api(project(":examples:common"))
     for (backend in listOf("render-cpu", "render-gpu",
         "platform-macos", "platform-xdg", "platform-sdl3", "platform-win32", "platform-web",
         "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl")) {
@@ -46,12 +54,21 @@ dependencies {
     }
 }
 
+afterEvaluate {
+    if (exampleApp.useExampleCommon.get()) {
+        dependencies.add("api", project(":examples:common"))
+    }
+}
+
 configureExampleMessages(exampleApp.i18nPackage, exampleApp.i18nClass, exampleApp.i18nBaseLocale)
 
 val appClasspath = files(tasks.jar, configurations.runtimeClasspath)
 val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
-val nativeAccessArg = "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.sdl3," +
-    "org.glavo.oruto.platform.win32,org.glavo.oruto.win32.abi,org.glavo.oruto.nativeabi,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl"
+val baseNativeAccessModules = listOf(
+    "org.glavo.oruto.platform.macos", "org.glavo.oruto.platform.xdg", "org.glavo.oruto.platform.sdl3",
+    "org.glavo.oruto.platform.win32", "org.glavo.oruto.win32.abi", "org.glavo.oruto.nativeabi",
+    "org.glavo.oruto.gpu.d3d11", "org.glavo.oruto.gpu.vulkan", "org.glavo.oruto.gpu.metal", "org.glavo.oruto.gpu.gl"
+)
 
 val shadowJar = registerOrutoShadowJar(
     archiveFileName = exampleApp.archiveName,
@@ -71,7 +88,11 @@ tasks.register<JavaExec>("run") {
     classpath = appClasspath
     mainModule.set(exampleApp.mainModule)
     mainClass.set(exampleApp.mainClass)
-    jvmArgs("--illegal-native-access=deny", nativeAccessArg)
+    jvmArgs("--illegal-native-access=deny")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        val extra = exampleApp.extraNativeAccessModules.get()
+        listOf("--enable-native-access=" + (baseNativeAccessModules + extra).distinct().joinToString(","))
+    })
     if (isMacOs) jvmArgs("-XstartOnFirstThread")
     args("--platform=auto", "--backend=auto")
 }

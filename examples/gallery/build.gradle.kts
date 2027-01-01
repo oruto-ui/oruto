@@ -136,9 +136,9 @@ val optimizeWebImage = tasks.register<Exec>("optimizeWebImage") {
         "--enable-nontrapping-float-to-int", "-Oz")
     inputs.property("options", options)
     executable(optimizer?.absolutePath ?: binary)
-    args(source.get().asFile)
-    args(options)
-    args("-o", target.get().asFile)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(source.get().asFile.absolutePath) + options + listOf("-o", target.get().asFile.absolutePath)
+    })
 }
 
 // GraalVM 25.6 reads the entire response into a second buffer before compilation.

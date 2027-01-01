@@ -56,9 +56,9 @@ abstract class BuildWebImageTask : DefaultTask() {
     /** Builds in task-local scratch space so compiler diagnostics stay out of the distribution. */
     @TaskAction
     fun build() {
-        val windows = System.getProperty("os.name").startsWith("Windows")
+        val windows = GraalVMTooling.isWindows()
         val home = graalHome.orNull?.let(::File)
-        val tool = if (windows) "bin/native-image.cmd" else "bin/native-image"
+        val tool = "bin/${GraalVMTooling.nativeImageName(windows)}"
         if (home == null || !home.resolve(tool).isFile || !home.resolve("lib/svm/tools/svm-wasm").isDirectory) {
             throw GradleException("Set GRAALVM_HOME or -Poruto.wasm.graalHome to Oracle GraalVM with Web Image support.")
         }

@@ -97,20 +97,8 @@ abstract class BuildNativeImageTask : DefaultTask() {
 
     companion object {
         /** Locates the GraalVM 25 `native-image` binary from explicit path, environment homes, or `PATH`. */
-        fun findBinary(explicit: String?, graalHome: String?, javaHome: String?, pathEnv: String?): File? {
-            val isWindows = System.getProperty("os.name").startsWith("Windows")
-            val binName = if (isWindows) "native-image.cmd" else "native-image"
-            val candidates = buildList {
-                explicit?.takeIf { it.isNotBlank() }?.let { add(File(it)) }
-                graalHome?.takeIf { it.isNotBlank() }?.let { add(File(it, "bin/$binName")) }
-                javaHome?.takeIf { it.isNotBlank() }?.let { add(File(it, "bin/$binName")) }
-                pathEnv?.split(File.pathSeparator)?.forEach { dir ->
-                    add(File(dir, binName))
-                    if (isWindows) add(File(dir, "native-image.exe"))
-                }
-            }
-            return candidates.firstOrNull { it.isFile }
-        }
+        fun findBinary(explicit: String?, graalHome: String?, javaHome: String?, pathEnv: String?): File? =
+            GraalVMTooling.findNativeImage(explicit, graalHome, javaHome, pathEnv)
     }
 
     @TaskAction

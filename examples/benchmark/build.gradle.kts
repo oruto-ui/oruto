@@ -19,9 +19,11 @@ dependencies {
 exampleApp {
     mainModule.set("org.glavo.oruto.example.benchmark")
     mainClass.set("org.glavo.oruto.example.benchmark.OrutoBenchmarkMain")
+    extraNativeAccessModules.add("org.glavo.oruto.platform.kms")
 }
 
-val benchmarkHeadlessSmoke = tasks.register<JavaExec>("benchmarkHeadlessSmoke") {
+// Keep manual alias without running the headless benchmark twice during `check`.
+tasks.register<JavaExec>("benchmarkHeadlessSmoke") {
     group = "verification"
     description = "Run a fast headless verification of representative benchmark scenes."
     classpath = files(tasks.jar, configurations.runtimeClasspath)
@@ -29,8 +31,4 @@ val benchmarkHeadlessSmoke = tasks.register<JavaExec>("benchmarkHeadlessSmoke") 
     mainClass.set("org.glavo.oruto.example.benchmark.OrutoBenchmarkMain")
     jvmArgs("--illegal-native-access=deny")
     args("--headless", "--warmup-frames=1", "--measure-frames=3", "--scenes=sdf_cards_opaque,sweep_chart_telemetry")
-}
-
-tasks.check {
-    dependsOn(benchmarkHeadlessSmoke)
 }

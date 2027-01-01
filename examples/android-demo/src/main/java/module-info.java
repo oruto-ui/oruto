@@ -1,7 +1,7 @@
 /// Touch-first mobile showcase demonstrating safe insets, sliver feeds, gestures, IME, and diagnostics.
 module org.glavo.oruto.example.android {
     requires static org.jetbrains.annotations;
-    requires transitive org.glavo.oruto.example.common;
+    requires transitive org.glavo.oruto.app;
     requires org.glavo.oruto.widgets;
     requires org.glavo.oruto.widgets.editor;
     requires org.glavo.oruto.theme.material3;

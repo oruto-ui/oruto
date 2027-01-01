@@ -15,6 +15,7 @@ val androidNativeRuntime = configurations.create("androidNativeRuntime") {
 }
 
 dependencies {
+    implementation(project(":oruto-app"))
     implementation(project(":oruto-widgets"))
     implementation(project(":oruto-widgets-editor"))
     implementation(project(":oruto-theme-material3"))
@@ -28,6 +29,7 @@ dependencies {
 exampleApp {
     mainModule.set("org.glavo.oruto.example.android")
     mainClass.set("org.glavo.oruto.example.android.AndroidDemoApp")
+    useExampleCommon.set(false)
 }
 
 val androidAbi = providers.gradleProperty("oruto.android.abi").orElse("arm64-v8a")
