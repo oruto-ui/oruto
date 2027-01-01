@@ -1,6 +1,8 @@
 package org.glavo.oruto.media.mpv.internal;
 
 import org.glavo.oruto.media.mpv.MPVProbeStatus;
+import org.glavo.oruto.win32.abi.Win32Libraries;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.NotNullByDefault;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
@@ -15,7 +17,7 @@ import static java.lang.foreign.MemorySegment.NULL;
 @SuppressWarnings("restricted")
 final class WindowsLibrary {
     /// Process-lifetime system library.
-    private static final SymbolLookup KERNEL = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
+    private static final SymbolLookup KERNEL = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("kernel32.dll"), Arena.global());
     /// Loads with per-call search flags.
     private static final MethodHandle LOAD = bind(MPVNativeABI.LoadLibraryExW);
     /// Captures the error before JVM transitions can overwrite the thread's last error.
@@ -34,9 +36,18 @@ final class WindowsLibrary {
     private static MethodHandle bind(MPVNativeABI api) {
         var address = KERNEL.find(api.name()).orElseThrow();
         var linker = Linker.nativeLinker();
+        var opts = WindowsABI.options();
         return api == MPVNativeABI.LoadLibraryExW
-                ? linker.downcallHandle(address, api.descriptor, Linker.Option.captureCallState("GetLastError"))
-                : linker.downcallHandle(address, api.descriptor);
+                ? linker.downcallHandle(address, api.descriptor,
+                        withCapture(opts, Linker.Option.captureCallState("GetLastError")))
+                : linker.downcallHandle(address, api.descriptor, opts);
+    }
+
+    /// Appends an extra linker option to {@code base}.
+    private static Linker.Option[] withCapture(Linker.Option[] base, Linker.Option extra) {
+        var combined = java.util.Arrays.copyOf(base, base.length + 1);
+        combined[base.length] = extra;
+        return combined;
     }
 
     /// Acquires a module and binds its lifetime to the library cache entry.

@@ -2,11 +2,13 @@ package org.glavo.oruto.image.system.internal;
 
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
-import java.nio.ByteOrder;
 import java.util.List;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.ImageDecodeSession;
+import org.glavo.oruto.win32.abi.Win32COM;
+import org.glavo.oruto.win32.abi.Win32GUID;
+import org.glavo.oruto.win32.abi.Win32Libraries;
 import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -97,8 +99,8 @@ final class Win32WICBackend implements SystemImageBackend {
             }
             var options = WindowsABI.options();
             var arena = Arena.global();
-            var ole32 = SymbolLookup.libraryLookup("ole32.dll", arena);
-            var wic = SymbolLookup.libraryLookup("windowscodecs.dll", arena);
+            var ole32 = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("ole32.dll"), arena);
+            var wic = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("windowscodecs.dll"), arena);
             if (wic.find("WICCreateImagingFactory_Proxy").isEmpty() && ole32.find("CoCreateInstance").isEmpty()) {
                 return null;
             }
@@ -132,19 +134,11 @@ final class Win32WICBackend implements SystemImageBackend {
     }
 
     private static byte[] guid(int d1, int d2, int d3, int... d4) {
-        byte[] g = new byte[16];
-        var seg = MemorySegment.ofArray(g);
-        seg.set(JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 0, d1);
-        seg.set(JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 4, (short) d2);
-        seg.set(JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 6, (short) d3);
-        for (int i = 0; i < 8; i++) g[8 + i] = (byte) d4[i];
-        return g;
+        return Win32GUID.encodeBytes(d1, d2, d3, d4);
     }
 
     private static MemorySegment vtableSlot(MemorySegment comPtr, int index) {
-        var self = comPtr.reinterpret(ADDRESS.byteSize());
-        var vtable = self.get(ADDRESS, 0).reinterpret((index + 1L) * ADDRESS.byteSize());
-        return vtable.get(ADDRESS, index * ADDRESS.byteSize());
+        return Win32COM.slot(comPtr, index, MemorySegment::reinterpret);
     }
 
     private static void safeRelease(MemorySegment comPtr) {

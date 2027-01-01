@@ -44,7 +44,8 @@ final class Win32TerminalTransport implements TerminalTransport {
 
     /// Downcall handles bound once against {@code kernel32.dll}.
     private static final Linker LINKER = Linker.nativeLinker();
-    private static final SymbolLookup KERNEL32 = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
+    private static final SymbolLookup KERNEL32 = SymbolLookup.libraryLookup(
+            org.glavo.oruto.win32.abi.Win32Libraries.system32Dll("kernel32.dll"), Arena.global());
     private static final MethodHandle GET_STD_HANDLE = bind("GetStdHandle",
             FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
     private static final MethodHandle GET_CONSOLE_MODE = bind("GetConsoleMode",

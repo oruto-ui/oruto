@@ -56,9 +56,9 @@ public final class AVFMediaEngine extends SystemEngine {
     /// Last clock sample.
     private double last;
 
-    /// Opens an installed framework.
+    /// Opens an installed framework via {@link ObjcRuntime#frameworkPath(String)}.
     private static SymbolLookup framework(String name) {
-        return SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name + ".framework/" + name, Arena.global());
+        return SymbolLookup.libraryLookup(ObjcRuntime.frameworkPath(name), Arena.global());
     }
 
     /// Resolves a named function once per process.

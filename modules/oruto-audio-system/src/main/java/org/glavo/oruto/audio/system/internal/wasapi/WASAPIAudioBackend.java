@@ -552,10 +552,10 @@ public final class WASAPIAudioBackend {
         }
     }
 
-    /// Loads an optional DLL without throwing when running on another OS.
+    /// Loads an optional System32 DLL without throwing when running on another OS.
     private static @Nullable SymbolLookup loadOptional(String name) {
         try {
-            return tryLoad(name, Arena.global());
+            return SymbolLookup.libraryLookup(org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(name), Arena.global());
         } catch (IllegalArgumentException | UnsatisfiedLinkError ignored) {
             return null;
         }

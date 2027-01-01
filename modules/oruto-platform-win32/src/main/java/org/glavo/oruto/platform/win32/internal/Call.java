@@ -398,15 +398,15 @@ enum Call {
         @SuppressWarnings("restricted")
         private static @Nullable MethodHandle @Unmodifiable [] load() {
             var linker = Linker.nativeLinker();
-            var symbols = SymbolLookup.libraryLookup("user32.dll", Arena.global())
-                    .or(SymbolLookup.libraryLookup("gdi32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("imm32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("oleaut32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("shell32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("ole32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("advapi32.dll", Arena.global()))
-                    .or(SymbolLookup.libraryLookup("kernel32.dll", Arena.global()));
             var system = org.glavo.oruto.win32.abi.Win32Libraries.system32Dir();
+            var symbols = SymbolLookup.libraryLookup(system.resolve("user32.dll"), Arena.global())
+                    .or(SymbolLookup.libraryLookup(system.resolve("gdi32.dll"), Arena.global()))
+                    .or(SymbolLookup.libraryLookup(system.resolve("imm32.dll"), Arena.global()))
+                    .or(SymbolLookup.libraryLookup(system.resolve("oleaut32.dll"), Arena.global()))
+                    .or(SymbolLookup.libraryLookup(system.resolve("shell32.dll"), Arena.global()))
+                    .or(SymbolLookup.libraryLookup(system.resolve("ole32.dll"), Arena.global()))
+                    .or(SymbolLookup.libraryLookup(system.resolve("advapi32.dll"), Arena.global()))
+                    .or(SymbolLookup.libraryLookup(system.resolve("kernel32.dll"), Arena.global()));
             for (var dll : java.util.List.of("dwmapi.dll", "uiautomationcore.dll", "shcore.dll", "hid.dll", "comdlg32.dll")) {
                 try {
                     symbols = symbols.or(SymbolLookup.libraryLookup(system.resolve(dll), Arena.global()));

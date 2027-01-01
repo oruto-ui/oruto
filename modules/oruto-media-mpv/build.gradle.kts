@@ -2,6 +2,7 @@ plugins { id("oruto.java-library") }
 
 dependencies {
     implementation(project(":oruto-native-abi"))
+    implementation(project(":oruto-win32-abi"))
     api(project(":oruto-media"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-test"))

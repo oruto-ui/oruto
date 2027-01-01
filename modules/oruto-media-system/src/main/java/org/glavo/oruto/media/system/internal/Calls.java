@@ -1,11 +1,15 @@
 package org.glavo.oruto.media.system.internal;
 
+import org.glavo.oruto.win32.abi.Win32Downcalls;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.NotNullByDefault;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Exact, cached native calls. Signature letters denote pointer, int, long, float, double, char, CMTime or void.
+///
+/// Overlapping Win32 signatures delegate to {@link Win32Downcalls} honoring {@link WindowsABI#options()}.
 @NotNullByDefault
 @SuppressWarnings("restricted")
 public final class Calls {
@@ -13,6 +17,15 @@ public final class Calls {
     public static final StructLayout TIME = MemoryLayout.structLayout(JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG);
     /// Platform ABI.
     private static final Linker LINKER = Linker.nativeLinker();
+    /// Platform calling-convention options (empty except 32-bit Windows stdcall).
+    private static final Linker.Option[] OPTIONS = WindowsABI.options();
+    /// Shared compact-signature cache from {@code oruto-win32-abi}.
+    private static final Win32Downcalls DOWNCALLS = new Win32Downcalls(Calls::bind);
+
+    /// Binds one descriptor with active {@link WindowsABI#options()}.
+    private static MethodHandle bind(FunctionDescriptor descriptor) {
+        return LINKER.downcallHandle(descriptor, OPTIONS);
+    }
 
     /// Static dispatch.
     private Calls() {}
@@ -28,7 +41,7 @@ public final class Calls {
     }
 
     /// Cached CPPT downcall.
-    private static final MethodHandle CPPT = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, TIME));
+    private static final MethodHandle CPPT = bind(FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, TIME));
 
     /// Invokes a function with signature CPPT.
     public static byte callCPPT(MemorySegment function, MemorySegment a0, MemorySegment a1, MemorySegment a2) {
@@ -39,56 +52,28 @@ public final class Calls {
         }
     }
 
-    /// Cached DP downcall.
-    private static final MethodHandle DP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_DOUBLE, ADDRESS));
-
     /// Invokes a function with signature DP.
     public static double callDP(MemorySegment function, MemorySegment a0) {
-        try {
-            return (double) DP.invokeExact(function, a0);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call DP failed", error);
-        }
+        return DOWNCALLS.callDP(function, a0);
     }
-
-    /// Cached I downcall.
-    private static final MethodHandle I = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT));
 
     /// Invokes a function with signature I.
     public static int callI(MemorySegment function) {
-        try {
-            return (int) I.invokeExact(function);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call I failed", error);
-        }
+        return DOWNCALLS.callI(function);
     }
-
-    /// Cached III downcall.
-    private static final MethodHandle III = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT));
 
     /// Invokes a function with signature III.
     public static int callIII(MemorySegment function, int a0, int a1) {
-        try {
-            return (int) III.invokeExact(function, a0, a1);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call III failed", error);
-        }
+        return DOWNCALLS.callIII(function, a0, a1);
     }
-
-    /// Cached IP downcall.
-    private static final MethodHandle IP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS));
 
     /// Invokes a function with signature IP.
     public static int callIP(MemorySegment function, MemorySegment a0) {
-        try {
-            return (int) IP.invokeExact(function, a0);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IP failed", error);
-        }
+        return DOWNCALLS.callIP(function, a0);
     }
 
     /// Cached IPD downcall.
-    private static final MethodHandle IPD = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_DOUBLE));
+    private static final MethodHandle IPD = bind(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_DOUBLE));
 
     /// Invokes a function with signature IPD.
     public static int callIPD(MemorySegment function, MemorySegment a0, double a1) {
@@ -100,7 +85,7 @@ public final class Calls {
     }
 
     /// Cached IPDIIILIL downcall.
-    private static final MethodHandle IPDIIILIL = LINKER.downcallHandle(
+    private static final MethodHandle IPDIIILIL = bind(
             FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_DOUBLE, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT,
                 JAVA_LONG));
 
@@ -114,33 +99,18 @@ public final class Calls {
         }
     }
 
-    /// Cached IPI downcall.
-    private static final MethodHandle IPI = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
-
     /// Invokes a function with signature IPI.
     public static int callIPI(MemorySegment function, MemorySegment a0, int a1) {
-        try {
-            return (int) IPI.invokeExact(function, a0, a1);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPI failed", error);
-        }
+        return DOWNCALLS.callIPI(function, a0, a1);
     }
-
-    /// Cached IPIP downcall.
-    private static final MethodHandle IPIP = LINKER.downcallHandle(
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS));
 
     /// Invokes a function with signature IPIP.
     public static int callIPIP(MemorySegment function, MemorySegment a0, int a1, MemorySegment a2) {
-        try {
-            return (int) IPIP.invokeExact(function, a0, a1, a2);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPIP failed", error);
-        }
+        return DOWNCALLS.callIPIP(function, a0, a1, a2);
     }
 
     /// Cached IPIPIPIIPPP downcall.
-    private static final MethodHandle IPIPIPIIPPP = LINKER.downcallHandle(
+    private static final MethodHandle IPIPIPIIPPP = bind(
             FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS,
                 ADDRESS, ADDRESS));
 
@@ -155,7 +125,7 @@ public final class Calls {
     }
 
     /// Cached IPIPP downcall.
-    private static final MethodHandle IPIPP = LINKER.downcallHandle(
+    private static final MethodHandle IPIPP = bind(
             FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature IPIPP.
@@ -167,100 +137,46 @@ public final class Calls {
         }
     }
 
-    /// Cached IPL downcall.
-    private static final MethodHandle IPL = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG));
-
     /// Invokes a function with signature IPL.
     public static int callIPL(MemorySegment function, MemorySegment a0, long a1) {
-        try {
-            return (int) IPL.invokeExact(function, a0, a1);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPL failed", error);
-        }
+        return DOWNCALLS.callIPL(function, a0, a1);
     }
-
-    /// Cached IPP downcall.
-    private static final MethodHandle IPP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature IPP.
     public static int callIPP(MemorySegment function, MemorySegment a0, MemorySegment a1) {
-        try {
-            return (int) IPP.invokeExact(function, a0, a1);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPP failed", error);
-        }
+        return DOWNCALLS.callIPP(function, a0, a1);
     }
-
-    /// Cached IPPI downcall.
-    private static final MethodHandle IPPI = LINKER.downcallHandle(
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT));
 
     /// Invokes a function with signature IPPI.
     public static int callIPPI(MemorySegment function, MemorySegment a0, MemorySegment a1, int a2) {
-        try {
-            return (int) IPPI.invokeExact(function, a0, a1, a2);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPPI failed", error);
-        }
+        return DOWNCALLS.callIPPI(function, a0, a1, a2);
     }
-
-    /// Cached IPPIIIP downcall.
-    private static final MethodHandle IPPIIIP = LINKER.downcallHandle(
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS));
 
     /// Invokes a function with signature IPPIIIP.
     public static int callIPPIIIP(MemorySegment function, MemorySegment a0, MemorySegment a1, int a2, int a3, int a4,
                 MemorySegment a5) {
-        try {
-            return (int) IPPIIIP.invokeExact(function, a0, a1, a2, a3, a4, a5);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPPIIIP failed", error);
-        }
+        return DOWNCALLS.callIPPIIIP(function, a0, a1, a2, a3, a4, a5);
     }
-
-    /// Cached IPPIPP downcall.
-    private static final MethodHandle IPPIPP = LINKER.downcallHandle(
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature IPPIPP.
     public static int callIPPIPP(MemorySegment function, MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3,
                 MemorySegment a4) {
-        try {
-            return (int) IPPIPP.invokeExact(function, a0, a1, a2, a3, a4);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPPIPP failed", error);
-        }
+        return DOWNCALLS.callIPPIPP(function, a0, a1, a2, a3, a4);
     }
-
-    /// Cached IPPP downcall.
-    private static final MethodHandle IPPP = LINKER.downcallHandle(
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature IPPP.
     public static int callIPPP(MemorySegment function, MemorySegment a0, MemorySegment a1, MemorySegment a2) {
-        try {
-            return (int) IPPP.invokeExact(function, a0, a1, a2);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPPP failed", error);
-        }
+        return DOWNCALLS.callIPPP(function, a0, a1, a2);
     }
-
-    /// Cached IPPPP downcall.
-    private static final MethodHandle IPPPP = LINKER.downcallHandle(
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature IPPPP.
     public static int callIPPPP(MemorySegment function, MemorySegment a0, MemorySegment a1, MemorySegment a2,
                 MemorySegment a3) {
-        try {
-            return (int) IPPPP.invokeExact(function, a0, a1, a2, a3);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call IPPPP failed", error);
-        }
+        return DOWNCALLS.callIPPPP(function, a0, a1, a2, a3);
     }
 
     /// Cached IPPPPP downcall.
-    private static final MethodHandle IPPPPP = LINKER.downcallHandle(
+    private static final MethodHandle IPPPPP = bind(
             FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature IPPPPP.
@@ -274,7 +190,7 @@ public final class Calls {
     }
 
     /// Cached L downcall.
-    private static final MethodHandle L = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_LONG));
+    private static final MethodHandle L = bind(FunctionDescriptor.of(JAVA_LONG));
 
     /// Invokes a function with signature L.
     public static long callL(MemorySegment function) {
@@ -286,7 +202,7 @@ public final class Calls {
     }
 
     /// Cached LP downcall.
-    private static final MethodHandle LP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_LONG, ADDRESS));
+    private static final MethodHandle LP = bind(FunctionDescriptor.of(JAVA_LONG, ADDRESS));
 
     /// Invokes a function with signature LP.
     public static long callLP(MemorySegment function, MemorySegment a0) {
@@ -298,7 +214,7 @@ public final class Calls {
     }
 
     /// Cached LPP downcall.
-    private static final MethodHandle LPP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_LONG, ADDRESS, ADDRESS));
+    private static final MethodHandle LPP = bind(FunctionDescriptor.of(JAVA_LONG, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature LPP.
     public static long callLPP(MemorySegment function, MemorySegment a0, MemorySegment a1) {
@@ -310,7 +226,7 @@ public final class Calls {
     }
 
     /// Cached LPPPPPI downcall.
-    private static final MethodHandle LPPPPPI = LINKER.downcallHandle(
+    private static final MethodHandle LPPPPPI = bind(
             FunctionDescriptor.of(JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT));
 
     /// Invokes a function with signature LPPPPPI.
@@ -324,7 +240,7 @@ public final class Calls {
     }
 
     /// Cached PP downcall.
-    private static final MethodHandle PP = LINKER.downcallHandle(FunctionDescriptor.of(ADDRESS, ADDRESS));
+    private static final MethodHandle PP = bind(FunctionDescriptor.of(ADDRESS, ADDRESS));
 
     /// Invokes a function with signature PP.
     public static MemorySegment callPP(MemorySegment function, MemorySegment a0) {
@@ -336,7 +252,7 @@ public final class Calls {
     }
 
     /// Cached PPI downcall.
-    private static final MethodHandle PPI = LINKER.downcallHandle(FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
+    private static final MethodHandle PPI = bind(FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
 
     /// Invokes a function with signature PPI.
     public static MemorySegment callPPI(MemorySegment function, MemorySegment a0, int a1) {
@@ -348,7 +264,7 @@ public final class Calls {
     }
 
     /// Cached PPL downcall.
-    private static final MethodHandle PPL = LINKER.downcallHandle(FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG));
+    private static final MethodHandle PPL = bind(FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG));
 
     /// Invokes a function with signature PPL.
     public static MemorySegment callPPL(MemorySegment function, MemorySegment a0, long a1) {
@@ -360,7 +276,7 @@ public final class Calls {
     }
 
     /// Cached PPP downcall.
-    private static final MethodHandle PPP = LINKER.downcallHandle(FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
+    private static final MethodHandle PPP = bind(FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature PPP.
     public static MemorySegment callPPP(MemorySegment function, MemorySegment a0, MemorySegment a1) {
@@ -372,7 +288,7 @@ public final class Calls {
     }
 
     /// Cached PPPI downcall.
-    private static final MethodHandle PPPI = LINKER.downcallHandle(
+    private static final MethodHandle PPPI = bind(
             FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_INT));
 
     /// Invokes a function with signature PPPI.
@@ -385,7 +301,7 @@ public final class Calls {
     }
 
     /// Cached PPPL downcall.
-    private static final MethodHandle PPPL = LINKER.downcallHandle(
+    private static final MethodHandle PPPL = bind(
             FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG));
 
     /// Invokes a function with signature PPPL.
@@ -398,7 +314,7 @@ public final class Calls {
     }
 
     /// Cached PPPP downcall.
-    private static final MethodHandle PPPP = LINKER.downcallHandle(
+    private static final MethodHandle PPPP = bind(
             FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature PPPP.
@@ -411,7 +327,7 @@ public final class Calls {
     }
 
     /// Cached PPPPP downcall.
-    private static final MethodHandle PPPPP = LINKER.downcallHandle(
+    private static final MethodHandle PPPPP = bind(
             FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature PPPPP.
@@ -425,7 +341,7 @@ public final class Calls {
     }
 
     /// Cached PPPTP downcall.
-    private static final MethodHandle PPPTP = LINKER.downcallHandle(
+    private static final MethodHandle PPPTP = bind(
             FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, TIME, ADDRESS));
 
     /// Invokes a function with signature PPPTP.
@@ -439,7 +355,7 @@ public final class Calls {
     }
 
     /// Cached TDI downcall.
-    private static final MethodHandle TDI = LINKER.downcallHandle(FunctionDescriptor.of(TIME, JAVA_DOUBLE, JAVA_INT));
+    private static final MethodHandle TDI = bind(FunctionDescriptor.of(TIME, JAVA_DOUBLE, JAVA_INT));
 
     /// Invokes a function with signature TDI.
     public static MemorySegment callTDI(MemorySegment function, SegmentAllocator allocator, double a0, int a1) {
@@ -451,7 +367,7 @@ public final class Calls {
     }
 
     /// Cached TPP downcall.
-    private static final MethodHandle TPP = LINKER.downcallHandle(FunctionDescriptor.of(TIME, ADDRESS, ADDRESS));
+    private static final MethodHandle TPP = bind(FunctionDescriptor.of(TIME, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature TPP.
     public static MemorySegment callTPP(MemorySegment function, SegmentAllocator allocator, MemorySegment a0,
@@ -463,32 +379,18 @@ public final class Calls {
         }
     }
 
-    /// Cached V downcall.
-    private static final MethodHandle V = LINKER.downcallHandle(FunctionDescriptor.ofVoid());
-
     /// Invokes a function with signature V.
     public static void callV(MemorySegment function) {
-        try {
-            V.invokeExact(function);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call V failed", error);
-        }
+        DOWNCALLS.callV(function);
     }
-
-    /// Cached VP downcall.
-    private static final MethodHandle VP = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS));
 
     /// Invokes a function with signature VP.
     public static void callVP(MemorySegment function, MemorySegment a0) {
-        try {
-            VP.invokeExact(function, a0);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call VP failed", error);
-        }
+        DOWNCALLS.callVP(function, a0);
     }
 
     /// Cached VPD downcall.
-    private static final MethodHandle VPD = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, JAVA_DOUBLE));
+    private static final MethodHandle VPD = bind(FunctionDescriptor.ofVoid(ADDRESS, JAVA_DOUBLE));
 
     /// Invokes a function with signature VPD.
     public static void callVPD(MemorySegment function, MemorySegment a0, double a1) {
@@ -500,7 +402,7 @@ public final class Calls {
     }
 
     /// Cached VPI downcall.
-    private static final MethodHandle VPI = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT));
+    private static final MethodHandle VPI = bind(FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT));
 
     /// Invokes a function with signature VPI.
     public static void callVPI(MemorySegment function, MemorySegment a0, int a1) {
@@ -512,7 +414,7 @@ public final class Calls {
     }
 
     /// Cached VPL downcall.
-    private static final MethodHandle VPL = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG));
+    private static final MethodHandle VPL = bind(FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG));
 
     /// Invokes a function with signature VPL.
     public static void callVPL(MemorySegment function, MemorySegment a0, long a1) {
@@ -523,20 +425,13 @@ public final class Calls {
         }
     }
 
-    /// Cached VPP downcall.
-    private static final MethodHandle VPP = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS));
-
     /// Invokes a function with signature VPP.
     public static void callVPP(MemorySegment function, MemorySegment a0, MemorySegment a1) {
-        try {
-            VPP.invokeExact(function, a0, a1);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call VPP failed", error);
-        }
+        DOWNCALLS.callVPP(function, a0, a1);
     }
 
     /// Cached VPPC downcall.
-    private static final MethodHandle VPPC = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_BYTE));
+    private static final MethodHandle VPPC = bind(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_BYTE));
 
     /// Invokes a function with signature VPPC.
     public static void callVPPC(MemorySegment function, MemorySegment a0, MemorySegment a1, byte a2) {
@@ -548,7 +443,7 @@ public final class Calls {
     }
 
     /// Cached VPPF downcall.
-    private static final MethodHandle VPPF = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_FLOAT));
+    private static final MethodHandle VPPF = bind(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_FLOAT));
 
     /// Invokes a function with signature VPPF.
     public static void callVPPF(MemorySegment function, MemorySegment a0, MemorySegment a1, float a2) {
@@ -559,20 +454,13 @@ public final class Calls {
         }
     }
 
-    /// Cached VPPI downcall.
-    private static final MethodHandle VPPI = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_INT));
-
     /// Invokes a function with signature VPPI.
     public static void callVPPI(MemorySegment function, MemorySegment a0, MemorySegment a1, int a2) {
-        try {
-            VPPI.invokeExact(function, a0, a1, a2);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call VPPI failed", error);
-        }
+        DOWNCALLS.callVPPI(function, a0, a1, a2);
     }
 
     /// Cached VPPL downcall.
-    private static final MethodHandle VPPL = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_LONG));
+    private static final MethodHandle VPPL = bind(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_LONG));
 
     /// Invokes a function with signature VPPL.
     public static void callVPPL(MemorySegment function, MemorySegment a0, MemorySegment a1, long a2) {
@@ -583,20 +471,13 @@ public final class Calls {
         }
     }
 
-    /// Cached VPPP downcall.
-    private static final MethodHandle VPPP = LINKER.downcallHandle(FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS));
-
     /// Invokes a function with signature VPPP.
     public static void callVPPP(MemorySegment function, MemorySegment a0, MemorySegment a1, MemorySegment a2) {
-        try {
-            VPPP.invokeExact(function, a0, a1, a2);
-        } catch (Throwable error) {
-            throw new IllegalStateException("Native call VPPP failed", error);
-        }
+        DOWNCALLS.callVPPP(function, a0, a1, a2);
     }
 
     /// Cached VPPPP downcall.
-    private static final MethodHandle VPPPP = LINKER.downcallHandle(
+    private static final MethodHandle VPPPP = bind(
             FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS, ADDRESS));
 
     /// Invokes a function with signature VPPPP.
@@ -610,7 +491,7 @@ public final class Calls {
     }
 
     /// Cached VPPTTT downcall.
-    private static final MethodHandle VPPTTT = LINKER.downcallHandle(
+    private static final MethodHandle VPPTTT = bind(
             FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, TIME, TIME, TIME));
 
     /// Invokes a function with signature VPPTTT.

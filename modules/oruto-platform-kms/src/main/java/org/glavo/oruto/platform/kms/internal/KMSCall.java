@@ -312,8 +312,7 @@ public enum KMSCall {
                         ? (int) poll.handle().invokeExact(state, descriptors, count, timeout)
                         : (int) poll.handle().invokeExact(state, descriptors, (long) count, timeout);
                 if (ready >= 0) return ready > 0;
-                int errno = state.get(JAVA_INT, Linker.Option.captureStateLayout().byteOffset(
-                        MemoryLayout.PathElement.groupElement("errno")));
+                int errno = org.glavo.oruto.nativeabi.PosixCalls.readErrno(state);
                 if (errno != 4) throw new IllegalStateException("poll failed with errno " + errno);
             }
         } catch (Throwable failure) {

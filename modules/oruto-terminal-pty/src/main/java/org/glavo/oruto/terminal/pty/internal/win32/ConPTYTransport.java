@@ -23,7 +23,8 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("restricted")
 public final class ConPTYTransport implements TerminalTransport {
     /// Kernel entry points are linked once, only when this backend is selected.
-    private static final SymbolLookup KERNEL = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
+    private static final SymbolLookup KERNEL = SymbolLookup.libraryLookup(
+            org.glavo.oruto.win32.abi.Win32Libraries.system32Dll("kernel32.dll"), Arena.global());
     /// Windows passes COORD by value on both pointer widths.
     private static final StructLayout COORD = MemoryLayout.structLayout(JAVA_SHORT.withName("X"), JAVA_SHORT.withName("Y"));
     /// Native pointer width in bytes.

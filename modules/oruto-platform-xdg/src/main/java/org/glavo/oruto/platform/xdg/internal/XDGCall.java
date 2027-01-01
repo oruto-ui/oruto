@@ -77,8 +77,7 @@ public final class XDGCall {
 
     /// POSIX errno captured atomically with the previous fallible call.
     public static int errno() {
-        return STATE.get().get(JAVA_INT, Linker.Option.captureStateLayout().byteOffset(
-                MemoryLayout.PathElement.groupElement("errno")));
+        return org.glavo.oruto.nativeabi.PosixCalls.readErrno(STATE.get());
     }
 
     /// Functions whose errors distinguish retry from disconnect.
@@ -124,7 +123,7 @@ public final class XDGCall {
                 () -> new UnsupportedOperationException("Missing function " + symbol)),
                 descriptor(Objects.requireNonNull(signatures.get(symbol), symbol)),
                 capture(symbol) ? new Linker.Option[]{Linker.Option.captureCallState("errno")}
-                        : (symbol.equals("fcntl") || symbol.equals("ioctl") || symbol.equals("open")) ? new Linker.Option[]{Linker.Option.firstVariadicArg(2)}
+                        : (symbol.equals("fcntl") || symbol.equals("ioctl") || symbol.equals("open")) ? new Linker.Option[]{org.glavo.oruto.nativeabi.PosixCalls.IOCTL_VARIADIC_OPTION}
                         : new Linker.Option[0]);
     }
 

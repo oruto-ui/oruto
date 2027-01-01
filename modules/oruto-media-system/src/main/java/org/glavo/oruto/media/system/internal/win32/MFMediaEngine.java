@@ -5,6 +5,8 @@ import org.glavo.oruto.media.spi.MediaEngineCallbacks;
 import org.glavo.oruto.media.system.internal.SystemEngine;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.win32.abi.Win32COM;
+import org.glavo.oruto.win32.abi.Win32Libraries;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import java.lang.foreign.*;
@@ -21,13 +23,13 @@ import static org.glavo.oruto.media.system.internal.Calls.*;
 @SuppressWarnings("restricted")
 public final class MFMediaEngine extends SystemEngine {
     /// Media Foundation entry points.
-    private static final SymbolLookup MF = SymbolLookup.libraryLookup("mfplat.dll", Arena.global());
+    private static final SymbolLookup MF = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("mfplat.dll"), Arena.global());
     /// COM apartment and class creation.
-    private static final SymbolLookup COM = SymbolLookup.libraryLookup("ole32.dll", Arena.global());
+    private static final SymbolLookup COM = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("ole32.dll"), Arena.global());
     /// Automation string ownership.
-    private static final SymbolLookup BSTR = SymbolLookup.libraryLookup("oleaut32.dll", Arena.global());
+    private static final SymbolLookup BSTR = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("oleaut32.dll"), Arena.global());
     /// Device creation.
-    private static final MemorySegment CREATE = symbol(SymbolLookup.libraryLookup("d3d11.dll", Arena.global()),
+    private static final MemorySegment CREATE = symbol(SymbolLookup.libraryLookup(Win32Libraries.system32Dll("d3d11.dll"), Arena.global()),
             "D3D11CreateDevice");
     /// Whether this thread owns a COM apartment.
     private boolean apartment;
@@ -111,7 +113,7 @@ public final class MFMediaEngine extends SystemEngine {
             context = ctx.get(ADDRESS, 0);
             check(callIPPP(slot(device, 0), device, guid(temp, "9b7e4e00-342c-4106-a19f-4f2704f689f0"), out));
             var multithread = out.get(ADDRESS, 0);
-            callIPI(slot(multithread, 5), multithread, 1);
+            callIPI(slot(multithread, Win32COM.D3D11Slots.MULTITHREAD_SET_PROTECTED), multithread, 1);
             release(multithread);
             var token = temp.allocate(JAVA_INT);
             check(callIPP(symbol(MF, "MFCreateDXGIDeviceManager"), token, out));
@@ -216,7 +218,7 @@ public final class MFMediaEngine extends SystemEngine {
         var desc = temp.allocateFrom(JAVA_INT, width, height, 1, 1, 87, 1, 0,
                 cpu ? 3 : 0, cpu ? 0 : 0x20, cpu ? 0x20000 : 0, 0);
         var out = temp.allocate(ADDRESS);
-        check(callIPPPP(slot(device, 5), device, desc, NULL, out));
+        check(callIPPPP(slot(device, Win32COM.D3D11Slots.DEVICE_CREATE_TEXTURE_2D), device, desc, NULL, out));
         return out.get(ADDRESS, 0);
     }
 
@@ -227,14 +229,14 @@ public final class MFMediaEngine extends SystemEngine {
         if (target.equals(NULL) && ready) size();
         if (target.equals(NULL) || callIPP(slot(engine, 44), engine, timestamp) != 0) return;
         check(callIPPPPP(slot(engine, 43), engine, target, NULL, rect, black));
-        callVPPP(slot(context, 47), context, staging, target);
-        check(callIPPIIIP(slot(context, 14), context, staging, 0, 1, 0, mapped));
+        callVPPP(slot(context, Win32COM.D3D11Slots.CONTEXT_COPY_RESOURCE), context, staging, target);
+        check(callIPPIIIP(slot(context, Win32COM.D3D11Slots.CONTEXT_MAP), context, staging, 0, 1, 0, mapped));
         try {
             int pitch = mapped.get(JAVA_INT, 8);
             if (current()) channel.submitPixels(width, height, pitch, GPUTextureFormat.BGRA8_UNORM, false,
                     mapped.get(ADDRESS, 0).reinterpret((long) pitch * height), List.of());
         } finally {
-            callVPPI(slot(context, 15), context, staging, 0);
+            callVPPI(slot(context, Win32COM.D3D11Slots.CONTEXT_UNMAP), context, staging, 0);
         }
     }
 
