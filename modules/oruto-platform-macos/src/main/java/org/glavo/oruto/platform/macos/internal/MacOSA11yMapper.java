@@ -13,6 +13,7 @@ public final class MacOSA11yMapper {
         return switch (role) {
             case WINDOW -> "AXWindow";
             case BUTTON -> "AXButton";
+            case LINK -> "AXLink";
             case TEXT, LIVE_REGION, STATUS, ALERT, TOOLTIP -> "AXStaticText";
             case SEPARATOR -> "AXSplitter";
             case IMAGE -> "AXImage";

@@ -54,7 +54,7 @@ public final class Win32UIA implements AccessibilityCapability, AutoCloseable {
             if (root) add(FRAGMENT_ROOT);
             if (key.row >= 0) add(VIRTUAL);
             switch (role) {
-                case BUTTON, CHECKBOX, SWITCH, RADIO, TAB, COMBO_BOX, MENU_ITEM -> add(UIAInterface.BUTTON);
+                case BUTTON, LINK, CHECKBOX, SWITCH, RADIO, TAB, COMBO_BOX, MENU_ITEM -> add(UIAInterface.BUTTON);
                 case TEXT_FIELD -> add(EDIT);
                 case SLIDER -> add(RANGE);
                 case LIST -> add(ITEMS);
@@ -422,6 +422,7 @@ public final class Win32UIA implements AccessibilityCapability, AutoCloseable {
             out.set(JAVA_INT, 8, switch (node.role()) {
                 case WINDOW, DIALOG -> 50032;
                 case BUTTON -> 50000;
+                case LINK -> 50005;
                 case TEXT_FIELD -> 50004;
                 case LIST_ITEM -> 50007;
                 case LIST -> 50008;

@@ -26,8 +26,12 @@ import org.glavo.oruto.theme.fluent2.Fluent2ElevationBorder;
 import org.glavo.oruto.theme.fluent2.Fluent2Theme;
 import org.glavo.oruto.theme.fluent2.Fluent2Tokens;
 import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.HyperlinkButtonWidget;
+import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SplitButtonWidget;
+import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -179,6 +183,9 @@ final class Fluent2ThemeTest {
         Fluent2Acrylic.apply(card, Fluent2Acrylic.AcrylicKind.DEFAULT, env);
         card.child(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(
                 ActionButtonWidget.of("Apply", () -> {}),
+                HyperlinkButtonWidget.of("Docs", () -> {}),
+                ToggleButtonWidget.of("Pin", true, _ -> {}),
+                SplitButtonWidget.of("Run", () -> {}, java.util.List.of(MenuItem.of("Debug", () -> {}))),
                 ToggleSwitchWidget.of("Enable", true),
                 SliderWidget.of(0.0, 1.0, 0.1, 0.5),
                 ProgressBarWidget.of(0.6f)));

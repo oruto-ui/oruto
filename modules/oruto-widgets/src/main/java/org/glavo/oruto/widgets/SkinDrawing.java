@@ -44,6 +44,12 @@ public final class SkinDrawing {
     /// Measures and centers a hybrid {@link ActionButtonWidget} content slot inside logical padding with distinct minimum inline and block extents.
     public static LayoutMetrics measureContentButton(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits,
                                                      float padInline, float padBlock, float minInline, float minBlock) {
+        return measureContentSlot(c, cx, limits, padInline, padBlock, minInline, minBlock);
+    }
+
+    /// Measures and centers a hybrid control content slot inside logical padding with distinct minimum inline and block extents.
+    public static LayoutMetrics measureContentSlot(ThemedControl<?> c, LayoutContext cx, BoxConstraints limits,
+                                                   float padInline, float padBlock, float minInline, float minBlock) {
         @Nullable Widget slot = c.contentSlot();
         if (slot == null) {
             return measureBox(c, limits, minInline, minBlock);

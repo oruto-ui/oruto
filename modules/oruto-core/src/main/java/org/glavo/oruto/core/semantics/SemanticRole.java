@@ -13,6 +13,8 @@ public enum SemanticRole {
     REGION,
     /// Activatable button.
     BUTTON,
+    /// Navigational hyperlink.
+    LINK,
     /// Static text.
     TEXT,
     /// Editable text.

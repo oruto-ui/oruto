@@ -13,6 +13,8 @@ public enum A11yRole {
     REGION,
     /// Invokable command.
     BUTTON,
+    /// Navigational hyperlink.
+    LINK,
     /// Static content.
     TEXT,
     /// Editable text.

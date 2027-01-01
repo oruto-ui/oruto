@@ -78,6 +78,7 @@ final class WasmAccessibility implements AccessibilityCapability {
     private static String role(A11yRole role) {
         return switch (role) {
             case WINDOW -> "group";
+            case LINK -> "link";
             case TEXT -> "text";
             case TEXT_FIELD -> "textbox";
             case LIVE_REGION -> "status";

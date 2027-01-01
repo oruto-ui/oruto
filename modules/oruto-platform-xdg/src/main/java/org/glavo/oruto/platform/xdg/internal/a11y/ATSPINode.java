@@ -36,6 +36,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
             case GROUP, RADIO_GROUP -> 99;
             case REGION, TAB_PANEL -> 39;
             case BUTTON -> 43;
+            case LINK -> 86;
             case TEXT -> 61;
             case TEXT_FIELD -> 79;
             case SLIDER -> 51;
@@ -158,7 +159,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     /// Number of default actions advertised on interactive controls.
     private int actions() {
         return switch (node.role()) {
-            case BUTTON, CHECKBOX, SWITCH, RADIO, TAB, MENU_ITEM, COMBO_BOX, TREE_ITEM, LIST_ITEM -> 1;
+            case BUTTON, LINK, CHECKBOX, SWITCH, RADIO, TAB, MENU_ITEM, COMBO_BOX, TREE_ITEM, LIST_ITEM -> 1;
             default -> 0;
         };
     }

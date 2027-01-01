@@ -810,7 +810,7 @@ const roles = {
     WINDOW: "application", RADIO_GROUP: "radiogroup", PROGRESS_BAR: "progressbar",
     TAB_LIST: "tablist", TAB_PANEL: "tabpanel", COMBO_BOX: "combobox", MENU_ITEM: "menuitem",
     TEXT: "paragraph", TEXT_FIELD: "textbox", LIST_ITEM: "listitem", LIVE_REGION: "status",
-    TREE_ITEM: "treeitem", GRID_CELL: "gridcell", COLUMN_HEADER: "columnheader"
+    TREE_ITEM: "treeitem", GRID_CELL: "gridcell", COLUMN_HEADER: "columnheader", LINK: "link"
 };
 
 // Preserve accessible element identities per surface across animation frames.

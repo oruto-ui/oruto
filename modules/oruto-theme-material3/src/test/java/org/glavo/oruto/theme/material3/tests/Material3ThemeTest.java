@@ -13,6 +13,8 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexDirection;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -172,5 +174,21 @@ final class Material3ThemeTest {
         var theme = Material3Theme.light();
         assertSame(AdaptivePolicy.MATERIAL_3, theme.extension(AdaptivePolicy.class));
         assertSame(AdaptivePolicy.MATERIAL_3, theme.withAppearance(ThemeAppearance.DARK).extension(AdaptivePolicy.class));
+    }
+
+    /// Renders the common HyperlinkButton, ToggleButton, and SplitButton controls under Material 3 skins.
+    @Test void rendersCommonButtonsAndSplitButton() {
+        var root = FlexWidget.create(FlexDirection.BLOCK).gap(8).children(
+                org.glavo.oruto.widgets.HyperlinkButtonWidget.of("Docs", () -> {}).underlineOnHoverOnly(false),
+                org.glavo.oruto.widgets.ToggleButtonWidget.of("Pin", true, _ -> {}),
+                org.glavo.oruto.widgets.SplitButtonWidget.of("Run", () -> {},
+                        java.util.List.of(org.glavo.oruto.widgets.MenuItem.of("Debug", () -> {}))));
+        try (var app = HeadlessTestPlatform.create(new Size(260, 180), 1f, Color.WHITE)) {
+            app.mount(root, Material3Theme.light().environment());
+            app.commit();
+            try (var pixels = app.renderPixels(SceneRenderResources.EMPTY)) {
+                assertTrue(pixels.byteSize() > 0);
+            }
+        }
     }
 }

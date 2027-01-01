@@ -45,6 +45,7 @@ class MacOSIMEAndA11yTest {
         assertEquals("",MacOSA11yMapper.value(snapshot));
         assertEquals("AXTextField",MacOSA11yMapper.role(snapshot.role()));
         assertEquals("AXButton",MacOSA11yMapper.role(A11yRole.BUTTON));
+        assertEquals("AXLink",MacOSA11yMapper.role(A11yRole.LINK));
         try (var bridge=new MacOSA11yBridge(() -> calls.add("changed"))) {
             bridge.setHandler(new AccessibilityBridgeHandler() {
                 public void onClientAttached() { calls.add("attach"); }

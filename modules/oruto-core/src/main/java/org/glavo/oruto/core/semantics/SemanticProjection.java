@@ -425,7 +425,7 @@ final class SemanticProjection {
                 case TEXT_FIELD -> {
                     if ((flags & SemanticFlag.READ_ONLY.mask()) == 0) actions.add(SemanticAction.SET_TEXT);
                 }
-                case BUTTON, CHECKBOX, RADIO, SWITCH, TAB, MENU, MENU_ITEM, COMBO_BOX, LIST_ITEM ->
+                case BUTTON, LINK, CHECKBOX, RADIO, SWITCH, TAB, MENU, MENU_ITEM, COMBO_BOX, LIST_ITEM ->
                         actions.add(SemanticAction.CLICK);
                 case SLIDER -> {
                     actions.add(SemanticAction.INCREMENT);

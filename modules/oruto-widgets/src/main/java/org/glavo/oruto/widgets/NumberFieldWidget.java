@@ -5,6 +5,7 @@ import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.spi.ime.IMEInputMode;
@@ -48,6 +49,8 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private WheelFocusPolicy wheelFocusPolicy = WheelFocusPolicy.STRONG_FOCUS;
     /// Enables decimal-decade adaptive stepping matching Qt's `AdaptiveDecimalStepType`.
     private boolean adaptiveStep;
+    /// Spin-button placement mode inside the trailing accessory area.
+    private NumberFieldSpinMode spinMode = NumberFieldSpinMode.INLINE;
     private @Nullable TextFieldWidget field;
 
     private NumberFieldWidget(double initial, @Nullable ReadableDoubleSignal external, DoubleConsumer listener) {
@@ -163,6 +166,18 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     /// Reports whether decimal-decade adaptive step sizing is enabled.
     public boolean isAdaptiveStep() {
         return adaptiveStep;
+    }
+
+    /// Configures spin-button placement mode (`INLINE`, `COMPACT`, or `HIDDEN`). Must be set before mounting.
+    public NumberFieldWidget spinMode(NumberFieldSpinMode mode) {
+        checkBeforeMount();
+        spinMode = java.util.Objects.requireNonNull(mode, "mode");
+        return this;
+    }
+
+    /// Returns the configured spin-button placement mode.
+    public NumberFieldSpinMode spinMode() {
+        return spinMode;
     }
 
     /// Computes the effective step magnitude for {@code currentValue} when stepping by {@code steps}.
@@ -282,11 +297,93 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         }
     }
 
+    private void stepFromButton(TextFieldWidget editor, int direction) {
+        commit(direction);
+        if (focusManager().currentFocus() == null) {
+            focusManager().requestFocus(
+                    new org.glavo.oruto.core.focus.FocusTarget(editor.input()),
+                    org.glavo.oruto.core.focus.FocusOrigin.POINTER);
+        }
+    }
+
     private Widget stepper(TextFieldWidget editor, int direction) {
         boolean up = direction > 0;
         return SwitchWidget.of(Signal.computed(() -> locked.get() || (up ? source.get() >= max : source.get() <= min)),
-                disabled -> editor.button(up ? StandardIcon.PLUS : StandardIcon.MINUS,
-                        up ? "Increment" : "Decrement", () -> commit(direction)).disabled(disabled));
+                disabled -> {
+                    var btn = ActionButtonWidget.of("", () -> stepFromButton(editor, direction))
+                            .controlStyle(ControlStyle.QUIET)
+                            .size(ControlSize.S)
+                            .leadingIcon(up ? StandardIcon.PLUS : StandardIcon.MINUS)
+                            .disabled(disabled);
+                    btn.semanticName(up ? "Increment" : "Decrement");
+                    btn.focusPolicy(org.glavo.oruto.core.focus.FocusPolicy.KEYBOARD_ONLY);
+                    return btn;
+                });
+    }
+
+    private Widget compactStepper(TextFieldWidget editor, int direction) {
+        boolean up = direction > 0;
+        return SwitchWidget.of(Signal.computed(() -> locked.get() || (up ? source.get() >= max : source.get() <= min)),
+                disabled -> new CompactSpinButton(
+                        up ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN,
+                        up ? "Increment" : "Decrement",
+                        () -> stepFromButton(editor, direction),
+                        disabled));
+    }
+
+    /// Compact stacked chevron stepper button matching WinUI 3 `NumberBox` compact placement.
+    @NotNullByDefault
+    private static final class CompactSpinButton extends FormControl<CompactSpinButton> {
+        /// Chevron glyph (`CHEVRON_UP` or `CHEVRON_DOWN`).
+        private final StandardIcon icon;
+        /// Step invocation callback.
+        private final Runnable action;
+
+        CompactSpinButton(StandardIcon icon, String accessibleName, Runnable action, boolean disabled) {
+            super(new SpinSkin());
+            this.icon = icon;
+            this.action = action;
+            semanticName(accessibleName);
+            focusPolicy(org.glavo.oruto.core.focus.FocusPolicy.KEYBOARD_ONLY);
+            disabled(disabled);
+        }
+
+        @Override public org.glavo.oruto.core.semantics.SemanticRole semanticRole() {
+            return org.glavo.oruto.core.semantics.SemanticRole.BUTTON;
+        }
+
+        @Override void activate(@Nullable PartId part) {
+            if (!isEffectivelyDisabled()) action.run();
+        }
+
+        @Override public boolean hasDynamicHitGeometry() { return false; }
+    }
+
+    /// Compact `22x14` chevron skin for {@link CompactSpinButton}.
+    @NotNullByDefault
+    private static final class SpinSkin implements ControlSkin<CompactSpinButton> {
+        @Override public LayoutMetrics measure(CompactSpinButton c, LayoutContext cx, BoxConstraints limits) {
+            return SkinDrawing.measureBox(c, limits, 22f, 14f);
+        }
+
+        @Override public void paint(CompactSpinButton c, org.glavo.oruto.scene.Canvas canvas,
+                                      org.glavo.oruto.base.geometry.Rect box, float scale) {
+            if (box.isEmpty()) return;
+            var p = c.theme().palette();
+            boolean disabled = c.isEffectivelyDisabled();
+            boolean pressed = !disabled && c.hasPseudoState(PseudoState.PRESSED);
+            boolean hovered = !disabled && c.hasPseudoState(PseudoState.HOVERED);
+            if (hovered || pressed) {
+                canvas.fillRoundedRect(SkinDrawing.rounded(box, 3f),
+                        org.glavo.oruto.scene.Brush.solid(pressed ? p.surfaceActive() : p.surfaceHover()));
+            }
+            var ink = disabled ? p.textDisabled() : p.textSecondary();
+            float edge = Math.min(10f, Math.min(box.width(), box.height()) - 2f);
+            var iconRect = new org.glavo.oruto.base.geometry.Rect(
+                    box.centerX() - edge * 0.5f, box.centerY() - edge * 0.5f, edge, edge);
+            org.glavo.oruto.widgets.icon.VectorIcons.paint(canvas, c.icon, iconRect, ink, 1.4f);
+            DefaultSkinDrawing.focus(c, canvas, box, box, 3f, null);
+        }
     }
 
     @Override protected Widget build(BuildContext cx) {
@@ -299,8 +396,15 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         var suffix = FormFieldWidget.caption(environment(), () -> unit);
         suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,
                 () -> Theme.from(environment()).palette().textSecondary()));
-        editor.accessory(FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(suffix, stepper(editor, -1), stepper(editor, 1)));
+        Widget accessory = switch (spinMode) {
+            case INLINE -> FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(suffix, stepper(editor, -1), stepper(editor, 1));
+            case COMPACT -> FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(suffix, ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+                            .gap(1f).children(compactStepper(editor, 1), compactStepper(editor, -1)));
+            case HIDDEN -> suffix;
+        };
+        editor.accessory(accessory);
         return editor;
     }
 }

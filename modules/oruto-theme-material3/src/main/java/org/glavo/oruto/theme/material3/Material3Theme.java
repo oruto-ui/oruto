@@ -21,6 +21,7 @@ import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.DividerWidget;
+import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
@@ -29,8 +30,10 @@ import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
+import org.glavo.oruto.widgets.SplitButtonWidget;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.TagWidget;
+import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.theme.ControlSize;
@@ -58,9 +61,12 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 21 Material Design 3 control skins.
+    /// Shared control skin registry containing all 24 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
+            .with(HyperlinkButtonWidget.class, M3HyperlinkButtonSkin::new)
+            .with(ToggleButtonWidget.class, M3ToggleButtonSkin::new)
+            .with(SplitButtonWidget.Bar.class, M3SplitButtonSkin::new)
             .with(IconButtonWidget.class, M3IconButtonSkin::new)
             .with(Button.class, M3CoreButtonSkin::new)
             .with(CheckboxWidget.class, M3CheckboxSkin::new)

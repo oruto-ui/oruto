@@ -9,6 +9,7 @@ import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.ButtonMatrixWidget;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
@@ -18,17 +19,22 @@ import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
+import org.glavo.oruto.widgets.SplitButtonWidget;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.TagWidget;
+import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Immutable registry wiring all 20 lookless Microsoft Fluent 2 control skins.
+/// Immutable registry wiring all 23 lookless Microsoft Fluent 2 control skins.
 @NotNullByDefault
 final class Fluent2Skins {
     /// Shared skin registry across all Fluent 2 theme presets.
     static final SkinRegistry REGISTRY = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, Fluent2ActionButtonSkin::new)
+            .with(HyperlinkButtonWidget.class, Fluent2HyperlinkButtonSkin::new)
+            .with(ToggleButtonWidget.class, Fluent2ToggleButtonSkin::new)
+            .with(SplitButtonWidget.Bar.class, Fluent2SplitButtonSkin::new)
             .with(IconButtonWidget.class, Fluent2IconButtonSkin::new)
             .with(Button.class, Fluent2CoreButtonSkin::new)
             .with(CheckboxWidget.class, Fluent2CheckboxSkin::new)
