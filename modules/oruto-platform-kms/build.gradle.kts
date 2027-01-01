@@ -5,7 +5,6 @@ plugins {
 dependencies {
     implementation(project(":oruto-native-abi"))
     api(project(":oruto-spi"))
-    testImplementation(project(":oruto-base"))
 }
 
 val access = "--add-exports=org.glavo.oruto.platform.kms/org.glavo.oruto.platform.kms.internal=org.glavo.oruto.platform.kms.tests"

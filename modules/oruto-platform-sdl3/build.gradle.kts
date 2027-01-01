@@ -4,7 +4,6 @@ plugins {
 
 dependencies {
     api(project(":oruto-spi"))
-    testImplementation(project(":oruto-base"))
 }
 
 val access = "--add-exports=org.glavo.oruto.platform.sdl3/org.glavo.oruto.platform.sdl3.internal=org.glavo.oruto.platform.sdl3.tests"

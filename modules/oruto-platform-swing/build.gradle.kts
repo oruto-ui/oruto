@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     api(project(":oruto-app"))
-    testImplementation(project(":oruto-test"))
+    testRuntimeOnly(project(":oruto-render-cpu"))
 }
 
 val internalAccess = "--add-exports=org.glavo.oruto.platform.swing/org.glavo.oruto.platform.swing.internal=org.glavo.oruto.platform.swing.tests"

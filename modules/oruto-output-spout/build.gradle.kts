@@ -4,9 +4,8 @@ plugins {
 
 dependencies {
     api(project(":oruto-spi"))
-    for (module in listOf("gpu-d3d11", "render-gpu", "render-cpu", "core", "scene", "base")) {
-        testImplementation(project(":oruto-$module"))
-    }
+    testImplementation(project(":oruto-gpu-d3d11"))
+    testImplementation(project(":oruto-render-gpu"))
 }
 
 val exportsForTests = listOf("output.spout", "gpu.d3d11").flatMap {

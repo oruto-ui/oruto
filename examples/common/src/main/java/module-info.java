@@ -5,7 +5,6 @@ module org.glavo.oruto.example.common {
     requires transitive org.glavo.oruto.app;
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
-    uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
 
     exports org.glavo.oruto.example.common;
 }

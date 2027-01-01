@@ -5,7 +5,6 @@ plugins {
 dependencies {
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-terminal"))
-    testImplementation(project(":oruto-test"))
 }
 
 tasks.test {
