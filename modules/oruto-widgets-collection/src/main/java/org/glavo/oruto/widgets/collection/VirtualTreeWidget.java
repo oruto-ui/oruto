@@ -63,12 +63,7 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
     /// Changes a single disclosure state and clears hidden selection entries when collapsing.
     public void setExpanded(Object key, boolean open) {
         checkMutation();
-        projection.setExpanded(key, open);
-        if (!open) {
-            var visible = new HashSet<Object>();
-            for (var row : projection.snapshot()) visible.add(row.key());
-            selection.retainExisting(visible);
-        }
+        projection.setExpanded(key, open, selection);
     }
 
     /// Backs {@link VirtualCells} with incremental {@link TreeProjection} deltas.
@@ -101,17 +96,9 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
     /// Opens, enters, collapses or climbs according to TreeView conventions.
     @Override
     int destination(PhysicalKey key, int index) {
-        var row = values.get(index);
-        if (key == PhysicalKey.RIGHT) {
-            if (row.expandable() && !row.expanded()) setExpanded(row.key(), true);
-            else if (row.expanded() && index + 1 < values.size()
-                    && values.get(index + 1).depth() > row.depth()) return index + 1;
-            return index;
-        }
-        if (key == PhysicalKey.LEFT) {
-            if (row.expanded()) setExpanded(row.key(), false);
-            else if (row.parentKey() != null) return keys.indexOf(row.parentKey());
-            return index;
+        if (key == PhysicalKey.LEFT || key == PhysicalKey.RIGHT) {
+            int next = projection.navigate(key, index, values, selection);
+            return next < 0 ? index : next;
         }
         return super.destination(key, index);
     }

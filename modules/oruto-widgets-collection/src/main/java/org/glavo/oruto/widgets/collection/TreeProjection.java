@@ -14,6 +14,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.data.ListChange;
 import org.glavo.oruto.core.data.ListDelta;
 import org.glavo.oruto.core.data.ListDeltaSource;
+import org.glavo.oruto.core.input.PhysicalKey;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -92,6 +93,42 @@ public final class TreeProjection<T> implements ListDeltaSource<TreeRow<T>> {
         if (frozen.equals(expanded.peek())) return;
         expanded.set(frozen);
         emitReset();
+    }
+
+    /// Applies a disclosure change and drops selections hidden by a collapse.
+    void setExpanded(Object key, boolean open, SelectionModel<Object> selection) {
+        setExpanded(key, open);
+        if (!open) {
+            var visible = new HashSet<Object>();
+            for (var row : snapshot()) visible.add(row.key());
+            selection.retainExisting(visible);
+        }
+    }
+
+    /// Returns the parent or first child index, the current index for a disclosure change,
+    /// or -1 if the horizontal key has no tree action.
+    int navigate(PhysicalKey key, int index, @Unmodifiable List<TreeRow<T>> visible,
+                 SelectionModel<Object> selection) {
+        var row = visible.get(index);
+        if (key == PhysicalKey.RIGHT) {
+            if (row.expandable() && !row.expanded()) {
+                setExpanded(row.key(), true, selection);
+                return index;
+            }
+            if (row.expanded() && index + 1 < visible.size()
+                    && visible.get(index + 1).depth() > row.depth()) return index + 1;
+        } else if (key == PhysicalKey.LEFT) {
+            if (row.expanded()) {
+                setExpanded(row.key(), false, selection);
+                return index;
+            }
+            if (row.parentKey() != null) {
+                for (int i = index - 1; i >= 0; i--) {
+                    if (row.parentKey().equals(visible.get(i).key())) return i;
+                }
+            }
+        }
+        return -1;
     }
 
     /// Expands or collapses a single key, emitting an incremental {@link ListChange.Inserted} or

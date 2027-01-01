@@ -2,7 +2,6 @@ package org.glavo.oruto.widgets.collection;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -200,28 +199,12 @@ public final class VirtualTreeTableWidget<T> extends Component {
         int idx = projection.indexOfKey(active);
         if (idx < 0) return;
         var rows = projection.snapshot();
-        var row = rows.get(idx);
-        if (key == PhysicalKey.RIGHT) {
-            if (row.expandable() && !row.expanded()) {
-                setExpanded(row.key(), true);
-                cx.preventDefault();
-                cx.stopPropagation();
-            } else if (row.expanded() && idx + 1 < rows.size() && rows.get(idx + 1).depth() > row.depth()) {
-                table.selection().selectSingle(rows.get(idx + 1).key());
-                cx.preventDefault();
-                cx.stopPropagation();
-            }
-        } else {
-            if (row.expanded()) {
-                setExpanded(row.key(), false);
-                cx.preventDefault();
-                cx.stopPropagation();
-            } else if (row.parentKey() != null) {
-                table.selection().selectSingle(row.parentKey());
-                cx.preventDefault();
-                cx.stopPropagation();
-            }
-        }
+        int next = projection.navigate(key, idx, rows, table.selection());
+        if (next < 0) return;
+        if (next == idx) table.markDirty(DirtyDomain.LAYOUT);
+        else table.selection().selectSingle(rows.get(next).key());
+        cx.preventDefault();
+        cx.stopPropagation();
     }
 
     @Override
@@ -249,12 +232,7 @@ public final class VirtualTreeTableWidget<T> extends Component {
     /// Expands or collapses {@code key}, pruning hidden descendants from selection when collapsing.
     public void setExpanded(Object key, boolean open) {
         checkMutation();
-        projection.setExpanded(key, open);
-        if (!open) {
-            var visible = new HashSet<Object>();
-            for (var r : projection.snapshot()) visible.add(r.key());
-            table.selection().retainExisting(visible);
-        }
+        projection.setExpanded(key, open, table.selection());
         table.markDirty(DirtyDomain.LAYOUT);
     }
 
