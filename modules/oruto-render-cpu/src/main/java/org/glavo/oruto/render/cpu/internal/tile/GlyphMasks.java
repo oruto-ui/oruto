@@ -7,6 +7,7 @@ import org.glavo.oruto.scene.FillRule;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
+import org.glavo.oruto.scene.strips.GlyphOutlineStrategy;
 import org.glavo.oruto.scene.strips.LineBuffer;
 import org.glavo.oruto.scene.strips.StripRasterizer;
 import java.util.Arrays;
@@ -20,8 +21,6 @@ final class GlyphMasks implements LineSegmentSink {
     private static final int WAYS = 4;
     /// At most 8 MiB of mask payload, allocated on demand.
     private static final int SLOTS = 2048, MAX_BYTES = 4096;
-    /// Effective coverage policies stored in the mask cache.
-    static final byte NONE = 0, AUTO = 1, NATIVE = 2, LIGHT = 3, RASTER = 4;
     /// Canonical pen location before adding fractional phase.
     static final int ORIGIN = 96;
 
@@ -41,7 +40,7 @@ final class GlyphMasks implements LineSegmentSink {
         /// Grid fitting and horizontal oversampling.
         private boolean lcd;
         /// Effective grid fitting policy.
-        private byte hintingKind;
+        private GlyphOutlineStrategy strategy = GlyphOutlineStrategy.DESIGN;
         /// Monotonic access stamp.
         private long used;
         /// Pixel offset and extent including LCD fringes.
@@ -119,7 +118,7 @@ final class GlyphMasks implements LineSegmentSink {
     /// Looks up a quantized mask without rounding the scale or subpixel phase.
     /// Returns null when the normal outline path is required.
     @Nullable Mask lookup(GlyphOutlineResolver resolver, GlyphRun run, int index, double sx, double sy,
-                          double fx, double fy, float ppem, byte hintingKind, boolean lcd) {
+                          double fx, double fy, float ppem, GlyphOutlineStrategy strategy, boolean lcd) {
         long font = run.fontId().value();
         int id = run.glyphId(index);
         int hash = 31 * Long.hashCode(font) + id;
@@ -129,7 +128,7 @@ final class GlyphMasks implements LineSegmentSink {
         hash = 31 * hash + Double.hashCode(sy);
         hash = 31 * hash + Double.hashCode(fx);
         hash = 31 * hash + Double.hashCode(fy);
-        hash = 31 * hash + hintingKind + (lcd ? 8 : 0);
+        hash = 31 * hash + strategy.ordinal() + (lcd ? 8 : 0);
         hash = (hash ^ (hash >>> 16)) * 0x9e3779b9;
         int start = ((hash ^ (hash >>> 16)) & (SLOTS / WAYS - 1)) * WAYS;
         int slot = -1;
@@ -142,7 +141,7 @@ final class GlyphMasks implements LineSegmentSink {
             }
             if (mask.font == font && mask.glyph == id && mask.size == run.fontSize()
                     && mask.sx == sx && mask.sy == sy && mask.fx == fx && mask.fy == fy
-                    && mask.hintingKind == hintingKind && mask.lcd == lcd && mask.variations.equals(run.variations())) {
+                    && mask.strategy == strategy && mask.lcd == lcd && mask.variations.equals(run.variations())) {
                 mask.used = ++clock;
                 return mask;
             }
@@ -153,26 +152,17 @@ final class GlyphMasks implements LineSegmentSink {
         }
         overflow = false;
         lines.reset(0, 0, 2 * ORIGIN, 2 * ORIGIN);
-        boolean found;
-        if (hintingKind == RASTER) {
-            flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN + fy, 0.003f, true, this);
-            found = resolver.emitUnhintedRasterOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph(false));
-        } else if (hintingKind == NATIVE || hintingKind == LIGHT) {
-            flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN, 0.003f, true, this);
-            found = hintingKind == LIGHT
-                    ? resolver.emitAutoLightOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph(lcd))
-                    : resolver.emitHintedOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph(lcd));
-        } else {
-            flat.begin(sx, 0, ORIGIN + fx, 0, sy, ORIGIN + fy, 0.003f, true, this);
-            if (hintingKind == AUTO) resolver.beginHinting(run.fontId(), ppem, (float) (ORIGIN + fy), lines);
-            found = resolver.emitOutline(run.fontId(), id, run.fontSize(), run.variations(), flat);
+        boolean physical = strategy.physical();
+        flat.begin(physical ? 1 : sx, 0, ORIGIN + fx, 0, physical ? 1 : sy, ORIGIN + fy, 0.003f, true, this);
+        if (strategy == GlyphOutlineStrategy.AUTO) {
+            resolver.beginHinting(run.fontId(), ppem, (float) (ORIGIN + fy), lines);
         }
+        boolean found = strategy.emit(resolver, run, index, ppem, flat, lcd);
         flat.finish();
         if (!found) return MISSING;
         if (overflow) return null;
         strips.reset();
-        boolean resolved = (hintingKind == NATIVE || hintingKind == LIGHT || hintingKind == RASTER)
-                && strips.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
+        boolean resolved = physical && strips.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
         if (!resolved) {
             lines.finishGlyph(lcd);
             strips.append(lines, FillRule.NON_ZERO);
@@ -207,7 +197,7 @@ final class GlyphMasks implements LineSegmentSink {
         mask.sy = sy;
         mask.fx = fx;
         mask.fy = fy;
-        mask.hintingKind = hintingKind;
+        mask.strategy = strategy;
         mask.stride = stride;
         mask.used = ++clock;
         return mask;

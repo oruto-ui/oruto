@@ -10,6 +10,7 @@ import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.render.gpu.internal.*;
 import org.glavo.oruto.scene.*;
+import org.glavo.oruto.scene.strips.GlyphOutlineStrategy;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.*;
@@ -25,9 +26,9 @@ class PagedAtlasAndLayerPoolTest {
     @Test void normalizedDesignKeys() {
         var id = new FontResourceId(1);
         var light = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)-4096),
-                SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false);
+                SubpixelLayout.NONE, GlyphOutlineStrategy.DESIGN, GlyphOrientation.HORIZONTAL_0);
         var bold = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)8192),
-                SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false);
+                SubpixelLayout.NONE, GlyphOutlineStrategy.DESIGN, GlyphOrientation.HORIZONTAL_0);
         var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true,
                 ColorSpace.SRGB);
         var tracker = new ResourceLifecycleTracker();
@@ -39,9 +40,9 @@ class PagedAtlasAndLayerPoolTest {
             assertSame(a, atlas.lookup(light));
             assertSame(b, atlas.lookup(new GlyphCacheKey(id, 3, 12, 0,
                     VariationCoordinates.ofF2Dot14((short)8192, (short)0),
-                    SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false)));
+                    SubpixelLayout.NONE, GlyphOutlineStrategy.DESIGN, GlyphOrientation.HORIZONTAL_0)));
             assertNull(atlas.lookup(new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.DEFAULT,
-                    SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false)));
+                    SubpixelLayout.NONE, GlyphOutlineStrategy.DESIGN, GlyphOrientation.HORIZONTAL_0)));
             atlas.endFrame(1);
             tracker.signalQueueFence(d.primaryQueue(), 1);
             atlas.purgeAll();
@@ -58,7 +59,7 @@ class PagedAtlasAndLayerPoolTest {
         var a = new ResourceKey(ResourceKind.IMAGE, 1);
         var b = new ResourceKey(ResourceKind.IMAGE, 2);
         var c = new GlyphCacheKey(new FontResourceId(1), 3, 12, 0, VariationCoordinates.DEFAULT,
-                SubpixelLayout.NONE, GlyphHintingMode.NONE, GlyphOrientation.HORIZONTAL_0, false);
+                SubpixelLayout.NONE, GlyphOutlineStrategy.DESIGN, GlyphOrientation.HORIZONTAL_0);
         try (var d = new RecordingGPUDevice(4); var cache = new PagedAtlasCache(d, tracker, 128)) {
             cache.beginFrame();
             var hot = cache.put(a, data);

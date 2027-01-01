@@ -6,10 +6,10 @@ import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.scene.FillRule;
-import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.geometry.PathFlattener;
+import org.glavo.oruto.scene.strips.GlyphOutlineStrategy;
 import org.glavo.oruto.scene.strips.LineBuffer;
 import org.glavo.oruto.scene.strips.StripRasterizer;
 import org.glavo.oruto.spi.gpu.GPUBlendState;
@@ -47,60 +47,49 @@ final class BatcherGlyphEmitter {
     void drawRun(SceneBatcher batcher, GlyphRun run, float x, float y, org.glavo.oruto.scene.Brush brush,
                  LineBuffer lines, PathFlattener flat, GPURenderResources resources) {
         if (batcher.isClipEmpty()) return;
+        boolean upright = run.orientation() == GlyphOrientation.HORIZONTAL_0;
+        boolean uniform = batcher.isUniformDirect();
+        boolean eligible = uniform && run.syntheticObliqueSkew() == 0;
+        float size = batcher.computeGlyphSize(run);
+        @Nullable GlyphOutlineStrategy strategy = null;
         for (int j = 0; j < run.glyphCount(); j++) {
             double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
             if (batcher.paintGlyphRunItem(run, j, brush, px, py)) continue;
-            boolean eligible = batcher.isUniformDirect() && run.syntheticObliqueSkew() == 0;
-            batcher.pushGlyphTransform(run, px, py);
-            float size = batcher.computeGlyphSize(run);
-            boolean upright = run.orientation() == GlyphOrientation.HORIZONTAL_0;
-            var effective = GlyphHintingMode.NONE;
-            if (upright && batcher.isDirect() && batcher.hinting.active(batcher.displayScale(), size)) {
-                boolean nativeFit = eligible && (batcher.hinting.prefersNative(batcher.displayScale(), size)
-                        ? resources.glyphs().supportsNativeHinting(run.fontId(), size)
-                        : resources.glyphs().supportsNativeLightHinting(run.fontId()));
-                effective = nativeFit ? GlyphHintingMode.NATIVE : GlyphHintingMode.AUTO_VERTICAL;
+            if (strategy == null) {
+                // The direct path is grayscale. Only the atlas may request LCD coverage.
+                strategy = upright && batcher.isDirect()
+                        ? GlyphOutlineStrategy.resolve(batcher.hinting, SubpixelLayout.NONE, batcher.displayScale(), size)
+                                .forFace(resources.glyphs(), run, size, uniform, uniform)
+                        : GlyphOutlineStrategy.DESIGN;
             }
-            boolean light = eligible && effective == GlyphHintingMode.AUTO_VERTICAL
-                    && resources.glyphs().supportsAutoLightHinting(run.fontId());
-            boolean raster = eligible && upright && effective == GlyphHintingMode.NONE && size > 0 && size <= 128
-                    && resources.glyphs().supportsUnhintedRasterOutlines();
+            batcher.pushGlyphTransform(run, px, py);
             if (brush instanceof SolidBrush solid && eligible && size <= 128) {
-                boolean deviceFit = light || effective == GlyphHintingMode.NATIVE;
-                float cacheSize = deviceFit ? size : Math.round(size * 4) * 0.25f;
-                boolean lcd = upright && !run.verticalLayout() && batcher.displayScale() < 1.5f
-                        && batcher.order != SubpixelLayout.NONE && cacheSize <= 32
+                float cacheSize = strategy.deviceFit() ? size : Math.round(size * 4) * 0.25f;
+                boolean lcd = upright
+                        && GlyphOutlineStrategy.supportsLCD(run, batcher.order, batcher.displayScale(), cacheSize)
                         && batcher.isOpaqueActiveTarget() && !batcher.hasPendingRoundedClip();
-                if (emitCached(batcher, run, j, solid, effective, light, raster,
-                        batcher.translateX(), batcher.translateY(), cacheSize, lcd, batcher.order,
-                        lines, flat, resources)) {
+                var layout = lcd ? batcher.order : SubpixelLayout.NONE;
+                if (emitCached(batcher, run, j, solid, strategy.forLayout(layout),
+                        batcher.translateX(), batcher.translateY(), cacheSize, layout, lines, flat, resources)) {
                     batcher.popTransform();
                     continue;
                 }
             }
             batcher.materializeClip();
-            boolean found;
-            if (raster) {
+            if (strategy.physical()) {
                 lines.reset(0, 0, batcher.frameWidth(), batcher.frameHeight());
-                flat.begin(1, 0, batcher.translateX(), 0, 1, batcher.translateY(), 0.003f, true, lines);
-                found = resources.glyphs().emitUnhintedRasterOutline(run.fontId(), run.glyphId(j), size,
-                        run.variations(), flat.hintedGlyph(false));
-            } else if (light || effective == GlyphHintingMode.NATIVE) {
-                lines.reset(0, 0, batcher.frameWidth(), batcher.frameHeight());
-                flat.begin(1, 0, batcher.translateX(), 0, 1, Math.round(batcher.translateY()), 0.003f, true, lines);
-                found = light
-                        ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false))
-                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false));
+                double baseline = strategy.deviceFit() ? Math.round(batcher.translateY()) : batcher.translateY();
+                flat.begin(1, 0, batcher.translateX(), 0, 1, baseline, 0.003f, true, lines);
             } else {
                 batcher.beginOutline(lines);
-                if (effective == GlyphHintingMode.AUTO_VERTICAL) {
+                if (strategy == GlyphOutlineStrategy.AUTO) {
                     resources.glyphs().beginHinting(run.fontId(), size, (float) batcher.translateY(), lines);
                 }
-                found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             }
+            boolean found = strategy.emit(resources.glyphs(), run, j, size, flat, false);
             batcher.popTransform();
             if (found) {
-                batcher.emitOutline(raster || light || effective == GlyphHintingMode.NATIVE, brush, size);
+                batcher.emitOutline(strategy.physical(), brush, size);
             } else {
                 flat.finish();
             }
@@ -108,50 +97,37 @@ final class BatcherGlyphEmitter {
     }
 
     /// Emits one device-aligned instance per resident monochrome or LCD glyph, returning {@code false} on fallback.
-    boolean emitCached(SceneBatcher batcher, GlyphRun run, int j, SolidBrush solid,
-                       GlyphHintingMode effective, boolean light, boolean raster,
-                       double x, double y, float size, boolean lcd, SubpixelLayout order,
-                       LineBuffer lines, PathFlattener flat, GPURenderResources resources) {
+    private boolean emitCached(SceneBatcher batcher, GlyphRun run, int j, SolidBrush solid,
+                               GlyphOutlineStrategy strategy, double x, double y, float size, SubpixelLayout layout,
+                               LineBuffer lines, PathFlattener flat, GPURenderResources resources) {
         if (size <= 0) return false;
         boolean upright = run.orientation() == GlyphOrientation.HORIZONTAL_0;
         double inline = upright ? x : y;
         int phase = Math.clamp((int) ((inline - Math.floor(inline)) * 4), 0, 3);
-        var layout = lcd ? order : SubpixelLayout.NONE;
-        boolean deviceFit = light || effective == GlyphHintingMode.NATIVE;
+        boolean lcd = layout != SubpixelLayout.NONE;
         int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
         @Nullable var key = keys[index];
         if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
-                || key.orientation() != run.orientation() || key.layout() != layout || key.hinting() != effective
-                || key.autoLight() != light || key.pixelSize() != size || key.subpixelPhase() != phase
+                || key.orientation() != run.orientation() || key.layout() != layout || key.strategy() != strategy
+                || key.pixelSize() != size || key.subpixelPhase() != phase
                 || !key.variations().equals(run.variations())) {
             keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase,
-                    run.variations(), layout, effective, run.orientation(), light);
+                    run.variations(), layout, strategy, run.orientation());
         }
         var atlas = batcher.atlas;
         @Nullable var region = atlas.lookup(key);
         if (region == null) {
             lines.reset(0, 0, 512, 512);
-            if (!light && effective == GlyphHintingMode.AUTO_VERTICAL) {
+            if (strategy == GlyphOutlineStrategy.AUTO) {
                 resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
             }
-            boolean mask = raster && !lcd;
-            float scale = deviceFit || mask ? 1 : size / run.fontSize();
+            float scale = strategy.physical() ? 1 : size / run.fontSize();
             if (upright) flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
             else flat.begin(0, -scale, 256, scale, 0, 256 + phase * 0.25f, 0.003f, true, lines);
-            boolean found = mask
-                    ? resources.glyphs().emitUnhintedRasterOutline(run.fontId(), key.glyphId(), size,
-                            run.variations(), flat.hintedGlyph(false))
-                    : light
-                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size,
-                            run.variations(), flat.hintedGlyph(lcd))
-                    : deviceFit
-                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size,
-                            run.variations(), flat.hintedGlyph(lcd))
-                    : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(),
-                            run.variations(), flat);
+            boolean found = strategy.emit(resources.glyphs(), run, j, size, flat, lcd);
             flat.finish();
             glyphs.reset();
-            boolean resolved = found && (mask || deviceFit)
+            boolean resolved = found && strategy.physical()
                     && glyphs.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
             if (found && !resolved) {
                 lines.finishGlyph(lcd);
@@ -173,7 +149,7 @@ final class BatcherGlyphEmitter {
             int w = Math.max(1, r - l + 2), h = Math.max(1, b - t + 2);
             if (lcd) {
                 if (pixels.length < w * h * 4) pixels = new byte[w * h * 4];
-                packLcd(l - 1, t - 1, w, h, resolved, order);
+                packLcd(l - 1, t - 1, w, h, resolved, layout);
             } else {
                 int needed = w * h;
                 if (coverage.length < needed) coverage = new float[needed];

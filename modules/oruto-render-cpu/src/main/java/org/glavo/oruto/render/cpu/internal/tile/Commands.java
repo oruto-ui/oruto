@@ -31,6 +31,7 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
 import org.glavo.oruto.scene.geometry.StrokeExpander;
+import org.glavo.oruto.scene.strips.GlyphOutlineStrategy;
 import org.glavo.oruto.scene.strips.LineBuffer;
 import org.glavo.oruto.scene.strips.StripRasterizer;
 import org.glavo.oruto.scene.strips.StrokeCoverageCache;
@@ -675,22 +676,15 @@ final class Commands extends CommandTable {
         float size = glyphSize(run);
         boolean upright = matrix[m] > 0 && matrix[m+4] > 0 && matrix[m+1] == 0 && matrix[m+3] == 0
                 && run.orientation() == GlyphOrientation.HORIZONTAL_0;
-        boolean subpixel = upright && !run.verticalLayout() && order != SubpixelLayout.NONE && displayScale < 1.5f
-                && size <= 32 && isolation == 0 && brush instanceof SolidBrush;
-        byte kind = GlyphMasks.NONE;
-        if (upright && hinting.active(displayScale, size)) {
-            boolean uniform = Math.abs(matrix[m] - matrix[m+4]) <= 1e-4 && run.syntheticObliqueSkew() == 0;
-            if (uniform && (hinting.prefersNative(displayScale, size)
-                    ? resources.glyphs().supportsNativeHinting(run.fontId(), size)
-                    : resources.glyphs().supportsNativeLightHinting(run.fontId()))) kind = GlyphMasks.NATIVE;
-            else if (uniform && resources.glyphs().supportsAutoLightHinting(run.fontId())) kind = GlyphMasks.LIGHT;
-            else kind = GlyphMasks.AUTO;
-        }
-        if (kind == GlyphMasks.NONE && upright && !subpixel && matrix[m] == matrix[m+4]
-                && run.syntheticObliqueSkew() == 0 && size > 0 && size <= 128
-                && resources.glyphs().supportsUnhintedRasterOutlines()) kind = GlyphMasks.RASTER;
-        boolean deviceFit = kind == GlyphMasks.NATIVE || kind == GlyphMasks.LIGHT;
-        boolean physical = deviceFit || kind == GlyphMasks.RASTER;
+        boolean subpixel = upright && isolation == 0 && brush instanceof SolidBrush
+                && GlyphOutlineStrategy.supportsLCD(run, order, displayScale, size);
+        var strategy = upright
+                ? GlyphOutlineStrategy.resolve(hinting, subpixel ? order : SubpixelLayout.NONE, displayScale, size)
+                        .forFace(resources.glyphs(), run, size,
+                                Math.abs(matrix[m] - matrix[m+4]) <= 1e-4, matrix[m] == matrix[m+4])
+                : GlyphOutlineStrategy.DESIGN;
+        boolean deviceFit = strategy.deviceFit();
+        boolean physical = strategy.physical();
         boolean local = upright && run.fontSize() * Math.max(matrix[m], matrix[m+4]) <= 64;
         @Nullable GlyphMasks cache = cacheGlyphs && local ? glyphs : null;
         int batch = -1;
@@ -705,7 +699,7 @@ final class Commands extends CommandTable {
                 if (Math.abs(tx) < Integer.MAX_VALUE / 2 && Math.abs(ty) < Integer.MAX_VALUE / 2) {
                     int ix = (int) Math.floor(tx), iy = deviceFit ? (int) Math.round(ty) : (int) Math.floor(ty);
                     @Nullable var mask = cache.lookup(resources.glyphs(), run, j, matrix[m], matrix[m+4],
-                            tx - ix, deviceFit ? 0 : ty - iy, size, kind, subpixel);
+                            tx - ix, deviceFit ? 0 : ty - iy, size, strategy, subpixel);
                     if (mask != null) {
                         int l = ix + mask.dx, a = iy + mask.dy, r = l + mask.width, b = a + mask.height;
                         if (mask.width == 0 || l >= workR || r <= workL || a >= workB || b <= workT) continue;
@@ -760,7 +754,7 @@ final class Commands extends CommandTable {
                 lines.reset(-dx, -dy, width - dx, height - dy);
                 flat.begin(physical ? 1 : matrix[m], 0, gx - dx, 0, physical ? 1 : matrix[m+4], gy - dy,
                         0.003f, true, lines);
-                if (kind == GlyphMasks.AUTO) {
+                if (strategy == GlyphOutlineStrategy.AUTO) {
                     deviceBaseline = (float) gy;
                     localBaseline = (float) (gy - dy);
                     resources.glyphs().beginHinting(run.fontId(), size, deviceBaseline, localZones);
@@ -770,15 +764,11 @@ final class Commands extends CommandTable {
                 flat.begin(1, 0, gx, 0, 1, gy, 0.003f, true, lines);
             } else {
                 start(i);
-                if (kind == GlyphMasks.AUTO) resources.glyphs().beginHinting(run.fontId(), size, (float) gy, lines);
+                if (strategy == GlyphOutlineStrategy.AUTO) {
+                    resources.glyphs().beginHinting(run.fontId(), size, (float) gy, lines);
+                }
             }
-            boolean found = kind == GlyphMasks.LIGHT
-                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(subpixel))
-                    : kind == GlyphMasks.NATIVE
-                    ? resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(subpixel))
-                    : kind == GlyphMasks.RASTER
-                    ? resources.glyphs().emitUnhintedRasterOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false))
-                    : resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
+            boolean found = strategy.emit(resources.glyphs(), run, j, size, flat, subpixel);
             popTransform();
             if (found) {
                 finish(i, FillRule.NON_ZERO, physical);
