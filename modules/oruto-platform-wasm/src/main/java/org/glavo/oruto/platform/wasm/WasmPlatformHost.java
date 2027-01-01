@@ -316,12 +316,12 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         try {
             if (window != null) window.close();
         } finally {
-            var boundClipboard = clipboard;
-            var boundPwa = pwa;
-            var boundAppearance = appearance;
-            var boundPlatformBehavior = platformBehavior;
-            var boundDisplays = displays;
-            var boundFileTransfer = fileTransfer;
+            @Nullable var boundClipboard = clipboard;
+            @Nullable var boundPWA = pwa instanceof WasmPWABinding binding ? binding : null;
+            @Nullable var boundAppearance = appearance instanceof WasmAppearanceBinding binding ? binding : null;
+            @Nullable var boundBehavior = platformBehavior instanceof WasmPlatformBehaviorBinding binding ? binding : null;
+            @Nullable var boundDisplays = displays instanceof WasmDisplayBinding binding ? binding : null;
+            @Nullable var boundFileTransfer = fileTransfer instanceof WasmFileTransferBinding binding ? binding : null;
             clipboard = null;
             pwa = null;
             appearance = null;
@@ -329,27 +329,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             displays = null;
             desktopLaunch = null;
             fileTransfer = null;
-            try {
-                if (boundClipboard != null) boundClipboard.close();
-            } finally {
-                try {
-                    if (boundPwa instanceof WasmPWABinding binding) binding.close();
-                } finally {
-                    try {
-                        if (boundAppearance instanceof WasmAppearanceBinding binding) binding.close();
-                    } finally {
-                        try {
-                            if (boundPlatformBehavior instanceof WasmPlatformBehaviorBinding binding) binding.close();
-                        } finally {
-                            try {
-                                if (boundDisplays instanceof WasmDisplayBinding binding) binding.close();
-                            } finally {
-                                if (boundFileTransfer instanceof WasmFileTransferBinding binding) binding.close();
-                            }
-                        }
-                    }
-                }
-            }
+            Closeables.closeAll(boundClipboard, boundPWA, boundAppearance, boundBehavior, boundDisplays, boundFileTransfer);
         }
     }
 
