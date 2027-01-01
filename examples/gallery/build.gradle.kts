@@ -46,9 +46,13 @@ val generateGalleryIcons = tasks.register<JavaExec>("generateGalleryIcons") {
 val mongolianFontAsset = configurations.create("mongolianFontAsset") {
     isCanBeConsumed = false
 }
+val mongolianFontLicense = configurations.create("mongolianFontLicense") {
+    isCanBeConsumed = false
+}
 
 dependencies {
     mongolianFontAsset(project(path = ":examples:common", configuration = "mongolianFontAsset"))
+    mongolianFontLicense(project(path = ":examples:common", configuration = "mongolianFontLicense"))
 }
 
 tasks.processResources {
@@ -232,9 +236,8 @@ fun CopySpec.configureGalleryWebStaticAssets(policy: String) {
         into("fonts") {
             from("src/wasm/fonts") { include("*.ttf", "*-OFL.txt") }
             from(mongolianFontAsset)
-            from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
-                include("OFL.txt")
-                rename("OFL.txt", "NotoSansMongolian-OFL.txt")
+            from(mongolianFontLicense) {
+                rename { "NotoSansMongolian-OFL.txt" }
             }
         }
     }

@@ -13,3 +13,7 @@ dependencies {
 configurations.consumable("mongolianFontAsset") {
     outgoing.artifact(layout.projectDirectory.file("src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf"))
 }
+
+configurations.consumable("mongolianFontLicense") {
+    outgoing.artifact(layout.projectDirectory.file("src/main/resources/org/glavo/oruto/example/common/fonts/OFL.txt"))
+}

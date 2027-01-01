@@ -118,6 +118,7 @@ final class GalleryPWAAssetsTest {
         assertTrue(systemSw.contains("SKIP_WAITING"));
 
         assertTrue(bundledPrecache.contains("\"./fonts/NotoSansMongolian-Regular.ttf\""));
+        assertTrue(bundledPrecache.contains("\"./fonts/NotoSansMongolian-OFL.txt\""));
         assertTrue(bundledPrecache.contains("\"./fonts/GallerySansCJK-Regular.ttf\""));
     }
 
