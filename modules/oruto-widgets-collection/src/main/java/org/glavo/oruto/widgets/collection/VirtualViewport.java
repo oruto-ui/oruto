@@ -1,16 +1,21 @@
 package org.glavo.oruto.widgets.collection;
 
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollBehavior;
 import org.glavo.oruto.core.scroll.ScrollDriver;
 import org.glavo.oruto.core.scroll.ScrollPhysics;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Shared motion policy for virtual lists, grids and tables.
 @NotNullByDefault
-abstract class VirtualViewport extends ContainerWidget implements ScrollableViewport {
+abstract class VirtualViewport extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant {
     /// Whether to limit a gesture to one adjacent stop.
     private boolean scrollOne;
 
@@ -56,4 +61,30 @@ abstract class VirtualViewport extends ContainerWidget implements ScrollableView
 
     /// Virtualized content is clipped to the viewport.
     @Override public final boolean isViewportClipBoundary() { return true; }
+
+    /// Reveals a descendant rect by scrolling this viewport along its active axes and forwarding remaining geometry.
+    @Override public void handleBringIntoView(BringIntoViewEvent event) {
+        @Nullable var geo = layoutGeometry();
+        if (geo == null) return;
+        Rect bounds = geo.logicalBounds();
+        Rect rect = event.targetRect();
+        BringIntoViewOptions options = event.options();
+        double rawDx = BringIntoViewOptions.computeAxisDelta(rect.x(), rect.width(), bounds.width(),
+                options.horizontalAlignmentRatio());
+        double rawDy = BringIntoViewOptions.computeAxisDelta(rect.y(), rect.height(), bounds.height(),
+                options.verticalAlignmentRatio());
+        if (rawDx == 0d && rawDy == 0d) return;
+        @Nullable var hx = horizontalScrollPosition();
+        @Nullable var vy = verticalScrollPosition();
+        double beforeX = hx == null ? 0d : hx.offset();
+        double beforeY = vy == null ? 0d : vy.offset();
+        scrollByClamped(rawDx, rawDy);
+        double appliedDx = hx == null ? 0d : hx.offset() - beforeX;
+        double appliedDy = vy == null ? 0d : vy.offset() - beforeY;
+        if (appliedDx != 0d || appliedDy != 0d) {
+            event.setTargetRect(new Rect(rect.x() - (float) appliedDx, rect.y() - (float) appliedDy,
+                    rect.width(), rect.height()));
+            event.markRevealed();
+        }
+    }
 }

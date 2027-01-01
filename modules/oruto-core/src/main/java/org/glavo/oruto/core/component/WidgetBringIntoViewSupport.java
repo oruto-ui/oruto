@@ -77,24 +77,25 @@ final class WidgetBringIntoViewSupport {
             }
             return;
         }
+        // LayoutGeometry bounds are absolute within the nearest isViewportClipBoundary() content space,
+        // so start from widget's own bounds and only re-base when crossing a viewport clip boundary.
+        Rect widgetBounds = PaintOrder.bounds(widget);
         Rect initial = options.targetRect() != null
-                ? options.targetRect()
-                : new Rect(0f, 0f, geo.logicalBounds().width(), geo.logicalBounds().height());
+                ? new Rect(
+                        widgetBounds.x() + options.targetRect().x(),
+                        widgetBounds.y() + options.targetRect().y(),
+                        options.targetRect().width(),
+                        options.targetRect().height())
+                : widgetBounds;
         var event = new BringIntoViewEvent(widget, initial, options);
-        Widget child = widget;
-        for (@Nullable Widget ancestor = child.parent; ancestor != null; child = ancestor, ancestor = ancestor.parent) {
-            Rect rect = event.targetRect();
-            if (child.layoutGeometry() != null) {
-                Rect cb = PaintOrder.bounds(child);
-                rect = new Rect(rect.x() + cb.x(), rect.y() + cb.y(), rect.width(), rect.height());
-            }
+        for (@Nullable Widget ancestor = widget.parent; ancestor != null; ancestor = ancestor.parent) {
             if (ancestor instanceof ScrollableViewport vp) {
-                rect = new Rect(
+                Rect rect = event.targetRect();
+                event.setTargetRect(new Rect(
                         rect.x() - (float) vp.scrollTranslationX(),
                         rect.y() - (float) vp.scrollTranslationY(),
-                        rect.width(), rect.height());
+                        rect.width(), rect.height()));
             }
-            event.setTargetRect(rect);
             @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
             if (handler != null) {
                 handler.accept(event);
@@ -103,6 +104,11 @@ final class WidgetBringIntoViewSupport {
             if (ancestor instanceof BringIntoViewParticipant participant) {
                 participant.handleBringIntoView(event);
                 if (event.isHandled()) return;
+            }
+            if (ancestor.isViewportClipBoundary() && ancestor.layoutGeometry() != null) {
+                Rect ab = PaintOrder.bounds(ancestor);
+                Rect rect = event.targetRect();
+                event.setTargetRect(new Rect(rect.x() + ab.x(), rect.y() + ab.y(), rect.width(), rect.height()));
             }
         }
     }

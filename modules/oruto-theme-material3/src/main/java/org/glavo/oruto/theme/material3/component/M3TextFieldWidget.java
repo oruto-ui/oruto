@@ -207,13 +207,45 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
         return LayoutMetrics.of(size.width(), size.height());
     }
 
-    /// Shapes a single line at the current label scale.
+    /// Cache key for shaped floating label, supporting text, error, and counter lines.
+    private record ShapeKey(String text, float size) {}
+    /// Bounded cache invalidated when fonts, revision, locale, or direction changes.
+    private final java.util.LinkedHashMap<ShapeKey, TextLayoutResult> shapeCache =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<ShapeKey, TextLayoutResult> eldest) {
+                    return size() > 32;
+                }
+            };
+    private @Nullable org.glavo.oruto.text.FontFallbackChain cachedFonts;
+    private long cachedFontRevision = -1L;
+    private @Nullable java.util.Locale cachedLocale;
+    private @Nullable TextDirection cachedDirection;
+
+    /// Shapes a single line at the current label scale, reusing cached layouts across frames.
     private @Nullable TextLayoutResult shape(String text, float size) {
         if (text.isEmpty() || !environment().containsLocal(TextWidget.FONTS)) return null;
-        var style = TextStyle.builder(environment().get(TextWidget.FONTS), size).build();
+        var env = environment();
+        var fonts = env.get(TextWidget.FONTS);
+        long rev = env.containsLocal(Environment.FONT_MANAGER) ? env.get(Environment.FONT_MANAGER).revision() : 0L;
+        var loc = env.get(Environment.LOCALE);
+        var dir = env.get(Environment.TEXT_DIRECTION);
+        if (fonts != cachedFonts || rev != cachedFontRevision
+                || !Objects.equals(loc, cachedLocale) || dir != cachedDirection) {
+            shapeCache.clear();
+            cachedFonts = fonts;
+            cachedFontRevision = rev;
+            cachedLocale = loc;
+            cachedDirection = dir;
+        }
+        var key = new ShapeKey(text, size);
+        @Nullable var cached = shapeCache.get(key);
+        if (cached != null) return cached;
+        var style = TextStyle.builder(fonts, size).build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
-                TextDirection.AUTO, TextAlign.START, 0L, 1);
-        return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+                TextDirection.AUTO, TextAlign.START, rev, 1);
+        var result = runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+        shapeCache.put(key, result);
+        return result;
     }
 
     /// Centers a shaped line vertically within its slot.

@@ -107,19 +107,27 @@ public final class DocumentPaginator {
     /// Paginates {@code document} according to {@code setup}, {@code theme}, and {@code env}.
     public static PaginatedDocument paginate(
             RichDocument document, PageSetup setup, Theme theme, Environment env) {
-        return paginate(document, setup, theme, env, null);
+        return paginate(document, setup, theme, env, null, null);
     }
 
     /// Paginates {@code document}, optionally injecting a transient IME preedit into the active leaf block.
     static PaginatedDocument paginate(
             RichDocument document, PageSetup setup, Theme theme, Environment env,
             @Nullable DocumentBlockLayouter.ActivePreedit preedit) {
+        return paginate(document, setup, theme, env, preedit, null);
+    }
+
+    /// Paginates {@code document} using an optional shared {@link org.glavo.oruto.text.TextLayoutEngine}.
+    static PaginatedDocument paginate(
+            RichDocument document, PageSetup setup, Theme theme, Environment env,
+            @Nullable DocumentBlockLayouter.ActivePreedit preedit,
+            @Nullable org.glavo.oruto.text.TextLayoutEngine engine) {
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(setup, "setup");
         Objects.requireNonNull(theme, "theme");
         Objects.requireNonNull(env, "env");
 
-        var layouter = new DocumentBlockLayouter();
+        var layouter = engine != null ? new DocumentBlockLayouter(engine) : new DocumentBlockLayouter();
         var cursor = new Cursor(setup);
         var blocks = document.blocks();
         var ordinals = computeOrdinals(blocks);

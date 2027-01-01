@@ -261,6 +261,39 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
         }
     }
 
+    /// Single-entry cache for the slider's value bubble text layout.
+    private @Nullable String cachedBubbleText;
+    private float cachedBubbleFontSize = Float.NaN;
+    private @Nullable WritingMode cachedBubbleMode;
+    private @Nullable FontFallbackChain cachedBubbleFonts;
+    private long cachedBubbleRevision = -1L;
+    private @Nullable java.util.Locale cachedBubbleLocale;
+    private @Nullable TextLayoutResult cachedBubbleLayout;
+
+    /// Returns a cached value bubble layout or shapes and caches it on change.
+    private @Nullable TextLayoutResult bubbleLabel(String text) {
+        var env = environment();
+        float fontSize = theme().fontSize(ControlSize.S);
+        var mode = env.get(Environment.WRITING_MODE);
+        @Nullable var fonts = env.containsLocal(Environment.FONTS) ? env.get(Environment.FONTS) : null;
+        long rev = env.containsLocal(Environment.FONT_MANAGER) ? env.get(Environment.FONT_MANAGER).revision() : 0L;
+        var loc = env.get(Environment.LOCALE);
+        if (text.equals(cachedBubbleText) && Float.compare(fontSize, cachedBubbleFontSize) == 0
+                && mode == cachedBubbleMode && fonts == cachedBubbleFonts
+                && rev == cachedBubbleRevision && java.util.Objects.equals(loc, cachedBubbleLocale)) {
+            return cachedBubbleLayout;
+        }
+        var shaped = SkinDrawing.label(this, text, ControlSize.S, 600);
+        cachedBubbleText = text;
+        cachedBubbleFontSize = fontSize;
+        cachedBubbleMode = mode;
+        cachedBubbleFonts = fonts;
+        cachedBubbleRevision = rev;
+        cachedBubbleLocale = loc;
+        cachedBubbleLayout = shaped;
+        return shaped;
+    }
+
     /// Slider with a hollow handle and optional tick marks and value pill.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<SliderWidget> {
@@ -323,7 +356,7 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
 
             // Under a tight block constraint only show the overlay during interaction.
             if (reserve == 0 && !c.isOverlay()) return;
-            @Nullable var text = SkinDrawing.label(c, c.formattedValue(), ControlSize.S, 600);
+            @Nullable var text = c.bubbleLabel(c.formattedValue());
             if (text == null) return;
             float inline = Math.min(SkinDrawing.length(c, bounds), SkinDrawing.advance(c, text, "") + 16);
             float block = (vertical ? text.extent().width() : text.extent().height()) + 8;

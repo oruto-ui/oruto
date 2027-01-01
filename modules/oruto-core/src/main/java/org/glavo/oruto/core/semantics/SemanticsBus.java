@@ -12,6 +12,7 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestSnapshot;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.core.widgets.VirtualListWidget;
 import java.util.ArrayList;
 import java.util.List;
@@ -260,7 +261,7 @@ public final class SemanticsBus implements AutoCloseable {
             case REALIZE_ITEM -> widget instanceof VirtualSemanticsHost list && request.argument() instanceof Integer index
                     && list.realizeItem(index);
             case SCROLL_INTO_VIEW -> {
-                widget.bringIntoView();
+                widget.bringIntoView(BringIntoViewOptions.MINIMAL_INSTANT);
                 yield true;
             }
             default -> widget instanceof Control<?, ?> control

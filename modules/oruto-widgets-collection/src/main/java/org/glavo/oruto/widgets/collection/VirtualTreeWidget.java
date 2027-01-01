@@ -120,6 +120,16 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
         private @Nullable String cachedText;
         /// Cached font size backing {@link #cachedLayout}.
         private float cachedFontSize;
+        /// Cached font chain backing {@link #cachedLayout}.
+        private @Nullable org.glavo.oruto.text.FontFallbackChain cachedFonts;
+        /// Cached font manager revision backing {@link #cachedLayout}.
+        private long cachedFontRevision = -1L;
+        /// Cached locale backing {@link #cachedLayout}.
+        private @Nullable java.util.Locale cachedLocale;
+        /// Cached writing mode backing {@link #cachedLayout}.
+        private @Nullable WritingMode cachedWritingMode;
+        /// Cached display scale backing {@link #cachedLayout}.
+        private float cachedScale = Float.NaN;
         /// Cached shaped label result.
         private @Nullable org.glavo.oruto.text.TextLayoutResult cachedLayout;
 
@@ -165,20 +175,35 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
         }
 
         /// Shapes and clips the current label at the active theme size.
-        void label(Canvas canvas, float x, float w, float h) {
-            var theme = Theme.from(environment());
+        void label(Canvas canvas, float x, float y, float w, float h, float scale) {
+            var env = environment();
+            var theme = Theme.from(env);
             String shown = value.peek().item().toString();
             float fontSize = theme.fontSize(ControlSize.M);
-            if (!shown.equals(cachedText) || fontSize != cachedFontSize) {
-                cachedLayout = shape(shown, 0, WritingMode.HORIZONTAL_TB, fontSize);
+            @Nullable var fonts = env.containsLocal(org.glavo.oruto.core.environment.Environment.FONTS)
+                    ? env.get(org.glavo.oruto.core.environment.Environment.FONTS) : null;
+            long rev = env.containsLocal(org.glavo.oruto.core.environment.Environment.FONT_MANAGER)
+                    ? env.get(org.glavo.oruto.core.environment.Environment.FONT_MANAGER).revision() : 0L;
+            var loc = env.get(org.glavo.oruto.core.environment.Environment.LOCALE);
+            var mode = env.get(org.glavo.oruto.core.environment.Environment.WRITING_MODE);
+            if (!shown.equals(cachedText) || Float.compare(fontSize, cachedFontSize) != 0
+                    || fonts != cachedFonts || rev != cachedFontRevision
+                    || !java.util.Objects.equals(loc, cachedLocale)
+                    || mode != cachedWritingMode || Float.compare(scale, cachedScale) != 0) {
+                cachedLayout = shape(shown, rev, mode, fontSize);
                 cachedText = shown;
                 cachedFontSize = fontSize;
+                cachedFonts = fonts;
+                cachedFontRevision = rev;
+                cachedLocale = loc;
+                cachedWritingMode = mode;
+                cachedScale = scale;
             }
             @Nullable var text = cachedLayout;
             if (text == null || w <= x) return;
-            var area = new Rect(x, 0, w - x, h);
+            var area = new Rect(x, y, w - x, h);
             canvas.withClip(area, clip -> clip.drawGlyphRuns(text.glyphRuns(), x,
-                    (h - text.extent().height()) / 2, Brush.solid(theme.palette().textPrimary())));
+                    y + (h - text.extent().height()) / 2, Brush.solid(theme.palette().textPrimary())));
         }
     }
 
@@ -209,7 +234,7 @@ public final class VirtualTreeWidget<T> extends VirtualCells<TreeRow<T>, Virtual
                 VectorIcons.paint(canvas, icon, new Rect(x + 4, bounds.centerY() - 8, 16, 16),
                         palette.textPrimary(), 1.5f);
             }
-            row.label(canvas, x + 24, bounds.width(), bounds.height());
+            row.label(canvas, x + 24, bounds.y(), bounds.width(), bounds.height(), scale);
         }
     }
 }

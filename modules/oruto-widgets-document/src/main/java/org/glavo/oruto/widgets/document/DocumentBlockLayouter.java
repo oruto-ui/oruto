@@ -57,8 +57,23 @@ final class DocumentBlockLayouter {
     /// Relative scale used for superscript and subscript runs.
     private static final float SCRIPT_SCALE = 0.72f;
 
-    /// Reused shaping workspace.
-    private final TextLayoutEngine engine = TextLayoutEngine.withDefaultDictionaries();
+    /// Active shaping engine (bound to {@code UIRuntime#textLayoutEngine()} when hosted).
+    private TextLayoutEngine engine;
+
+    /// Creates a layouter backed by a standalone default-dictionary engine.
+    DocumentBlockLayouter() {
+        this(TextLayoutEngine.withDefaultDictionaries());
+    }
+
+    /// Creates a layouter sharing the supplied {@link TextLayoutEngine}.
+    DocumentBlockLayouter(TextLayoutEngine engine) {
+        this.engine = engine;
+    }
+
+    /// Rebinds this layouter to the host runtime's shared {@link TextLayoutEngine}.
+    void useEngine(TextLayoutEngine engine) {
+        this.engine = engine;
+    }
 
     /// Active IME preedit injection targeting a single leaf block path.
     record ActivePreedit(int[] blockPath, int startOffset, int endOffset, String text,

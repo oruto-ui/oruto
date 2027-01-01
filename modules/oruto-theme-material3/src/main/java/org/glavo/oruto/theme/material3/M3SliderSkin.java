@@ -30,6 +30,19 @@ import static org.glavo.oruto.widgets.SliderWidget.*;
 /// Modern 2024/2025 Material Design 3 slider with `16dp` outer-rounded track, `6dp` gap, vertical pill handle, and stop dot.
 @NotNullByDefault
 final class M3SliderSkin extends M3InteractiveSkin<SliderWidget> {
+    /// Cache key for formatted value pill labels across shared slider instances.
+    private record BubbleKey(String text, float size, int weight, WritingMode mode,
+                             @Nullable org.glavo.oruto.text.FontFallbackChain fonts, long revision,
+                             java.util.Locale locale) {}
+    /// Bounded LRU cache for value bubble layouts.
+    private final java.util.LinkedHashMap<BubbleKey, org.glavo.oruto.text.TextLayoutResult> bubbleCache =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(
+                        java.util.Map.Entry<BubbleKey, org.glavo.oruto.text.TextLayoutResult> eldest) {
+                    return size() > 32;
+                }
+            };
+
     /// The value overlay never changes the resting track height.
     @Override
     public LayoutMetrics measure(SliderWidget c, LayoutContext cx, BoxConstraints limits) {
@@ -135,8 +148,21 @@ final class M3SliderSkin extends M3InteractiveSkin<SliderWidget> {
         boolean visible = c.showValueBubble() && !disabled && (pressed || focusVisible || edited);
         float pop = feedback.spring("bubble").animateTo(c, visible ? 1f : 0f, tokens.motion().fastSpatial());
         if (pop <= 0f) return;
-        @Nullable var text = label(c, c.formattedValue(), tokens.typography().labelLarge());
+        var env = c.environment();
+        var role = tokens.typography().labelLarge();
+        String formatted = c.formattedValue();
+        @Nullable var fonts = env.containsLocal(Environment.FONTS) ? env.get(Environment.FONTS) : null;
+        long rev = env.containsLocal(Environment.FONT_MANAGER) ? env.get(Environment.FONT_MANAGER).revision() : 0L;
+        var mode = env.get(Environment.WRITING_MODE);
+        var loc = env.get(Environment.LOCALE);
+        var key = new BubbleKey(formatted, role.fontSize(), role.fontWeight(), mode, fonts, rev, loc);
+        @Nullable var text = bubbleCache.get(key);
+        if (text == null) {
+            text = label(c, formatted, role);
+            if (text != null) bubbleCache.put(key, text);
+        }
         if (text == null) return;
+        var shapedBubble = text;
         float inline = Math.max(48f, Math.min(length(c, bounds), advance(c, text, "") + 24f));
         float block = 44f;
         float offset = Math.clamp(at - inline / 2f, 0f, Math.max(0f, length(c, bounds) - inline));
@@ -150,7 +176,7 @@ final class M3SliderSkin extends M3InteractiveSkin<SliderWidget> {
         var bubbleShape = c.partShape(VALUE_BUBBLE, rounded(pill, block / 2f));
         canvas.withTransform(transform, layer -> {
             layer.fillRoundedRect(bubbleShape, c.partBrush(VALUE_BUBBLE, colors.inverseSurface()));
-            layer.withClip(bubbleShape, clip -> centered(clip, pill, text,
+            layer.withClip(bubbleShape, clip -> centered(clip, pill, shapedBubble,
                     c.partInk(VALUE_BUBBLE, colors.inverseOnSurface())));
         });
     }

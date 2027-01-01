@@ -5,8 +5,10 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.TextStyle;
 import java.time.temporal.WeekFields;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -459,15 +461,56 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
         return LayoutMetrics.of(size.width(), size.height());
     }
 
-    /// Shapes a short single-line label using the active font chain when available.
+    /// Cache key for short single-line calendar labels.
+    private record ShapeKey(String text, float size, int weight) {}
+    /// Cached shaped layouts keyed on text, size, and weight for the current font chain and locale.
+    private final Map<ShapeKey, TextLayoutResult> shapeCache = new HashMap<>();
+    /// Font chain backing {@link #shapeCache}.
+    private @Nullable org.glavo.oruto.text.FontFallbackChain cachedFonts;
+    /// Font manager revision backing {@link #shapeCache}.
+    private long cachedFontRevision = -1L;
+    /// Locale backing {@link #shapeCache}.
+    private @Nullable Locale cachedLocale;
+    /// Visible month backing {@link #shapeCache} (bounds cache growth across browsing).
+    private @Nullable YearMonth cachedMonth;
+    /// Year-picker window start backing {@link #shapeCache}.
+    private int cachedYearWindow = Integer.MIN_VALUE;
+    /// Total layout engine invocations performed (exposed for regression tests).
+    private int shapeMissCount;
+
+    /// Returns the number of cache misses sent to the text layout engine.
+    int shapeMissCount() {
+        return shapeMissCount;
+    }
+
+    /// Shapes a short single-line label using the active font chain with per-month caching.
     private @Nullable TextLayoutResult shape(String text, float size, int weight) {
         if (text.isEmpty() || !environment().containsLocal(TextWidget.FONTS)) return null;
-        var style = org.glavo.oruto.text.TextStyle.builder(environment().get(TextWidget.FONTS), size)
+        var env = environment();
+        var fonts = env.get(TextWidget.FONTS);
+        long rev = env.containsLocal(Environment.FONT_MANAGER) ? env.get(Environment.FONT_MANAGER).revision() : 0L;
+        var loc = locale();
+        if (fonts != cachedFonts || rev != cachedFontRevision || !Objects.equals(loc, cachedLocale)
+                || !visibleMonth.equals(cachedMonth) || yearWindowStart != cachedYearWindow) {
+            shapeCache.clear();
+            cachedFonts = fonts;
+            cachedFontRevision = rev;
+            cachedLocale = loc;
+            cachedMonth = visibleMonth;
+            cachedYearWindow = yearWindowStart;
+        }
+        var key = new ShapeKey(text, size, weight);
+        @Nullable var cached = shapeCache.get(key);
+        if (cached != null) return cached;
+        var style = org.glavo.oruto.text.TextStyle.builder(fonts, size)
                 .variations(List.of(VariationSetting.weight(weight)))
                 .build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
-                TextDirection.LTR, TextAlign.START, 0L, 1);
-        return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+                TextDirection.LTR, TextAlign.START, rev, 1);
+        var result = runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+        shapeCache.put(key, result);
+        shapeMissCount++;
+        return result;
     }
 
     /// Draws centered text inside {@code rect}.

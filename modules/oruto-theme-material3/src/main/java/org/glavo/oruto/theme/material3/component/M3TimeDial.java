@@ -1,6 +1,9 @@
 package org.glavo.oruto.theme.material3.component;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
@@ -262,15 +265,50 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
         return LayoutMetrics.of(size.width(), size.height());
     }
 
-    /// Shapes a short numeric dial label.
+    /// Cache key for short numeric clock dial labels.
+    private record ShapeKey(String text, float size, int weight) {}
+    /// Cached shaped layouts keyed on text, size, and weight for the current font chain and locale.
+    private final Map<ShapeKey, TextLayoutResult> shapeCache = new HashMap<>();
+    /// Font chain backing {@link #shapeCache}.
+    private @Nullable org.glavo.oruto.text.FontFallbackChain cachedFonts;
+    /// Font manager revision backing {@link #shapeCache}.
+    private long cachedFontRevision = -1L;
+    /// Locale backing {@link #shapeCache}.
+    private @Nullable Locale cachedLocale;
+    /// Total layout engine invocations performed (exposed for regression tests).
+    private int shapeMissCount;
+
+    /// Returns the number of cache misses sent to the text layout engine.
+    int shapeMissCount() {
+        return shapeMissCount;
+    }
+
+    /// Shapes a short numeric dial label, reusing cached layouts across frames.
     private @Nullable TextLayoutResult shape(String text, float size, int weight) {
         if (text.isEmpty() || !environment().containsLocal(TextWidget.FONTS)) return null;
-        var style = org.glavo.oruto.text.TextStyle.builder(environment().get(TextWidget.FONTS), size)
+        var env = environment();
+        var fonts = env.get(TextWidget.FONTS);
+        long rev = env.containsLocal(org.glavo.oruto.core.environment.Environment.FONT_MANAGER)
+                ? env.get(org.glavo.oruto.core.environment.Environment.FONT_MANAGER).revision() : 0L;
+        var loc = env.get(org.glavo.oruto.core.environment.Environment.LOCALE);
+        if (fonts != cachedFonts || rev != cachedFontRevision || !Objects.equals(loc, cachedLocale)) {
+            shapeCache.clear();
+            cachedFonts = fonts;
+            cachedFontRevision = rev;
+            cachedLocale = loc;
+        }
+        var key = new ShapeKey(text, size, weight);
+        @Nullable var cached = shapeCache.get(key);
+        if (cached != null) return cached;
+        var style = org.glavo.oruto.text.TextStyle.builder(fonts, size)
                 .variations(List.of(VariationSetting.weight(weight)))
                 .build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
-                TextDirection.LTR, TextAlign.START, 0L, 1);
-        return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+                TextDirection.LTR, TextAlign.START, rev, 1);
+        var result = runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+        shapeCache.put(key, result);
+        shapeMissCount++;
+        return result;
     }
 
     /// Draws centered label text at `(cx, cy)`.

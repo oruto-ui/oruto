@@ -35,6 +35,18 @@ import static org.glavo.oruto.widgets.SkinDrawing.rounded;
 /// Modern 2024/2025 Material Design 3 range slider with dual vertical pill handles, track gaps, and stop dots.
 @NotNullByDefault
 final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements RangeSliderSkinLayout {
+    /// Cache key for formatted endpoint pill labels across shared range slider instances.
+    private record BubbleKey(String text, float size, int weight,
+                             org.glavo.oruto.text.FontFallbackChain fonts, long revision, java.util.Locale locale) {}
+    /// Bounded LRU cache for endpoint bubble layouts.
+    private final java.util.LinkedHashMap<BubbleKey, org.glavo.oruto.text.TextLayoutResult> bubbleCache =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(
+                        java.util.Map.Entry<BubbleKey, org.glavo.oruto.text.TextLayoutResult> eldest) {
+                    return size() > 32;
+                }
+            };
+
     /// Makes room for the vertical pill handles.
     @Override public Size preferredSize() {
         return new Size(200f, 44f);
@@ -194,15 +206,26 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements 
         var tokens = tokens(c);
         float pop = feedback.spring(key).animateTo(c, show ? 1f : 0f, tokens.motion().fastSpatial());
         if (pop <= 0f || !c.environment().containsLocal(TextWidget.FONTS)) return;
+        var env = c.environment();
+        var fonts = env.get(TextWidget.FONTS);
+        long rev = env.containsLocal(org.glavo.oruto.core.environment.Environment.FONT_MANAGER)
+                ? env.get(org.glavo.oruto.core.environment.Environment.FONT_MANAGER).revision() : 0L;
+        var loc = env.get(org.glavo.oruto.core.environment.Environment.LOCALE);
         var role = tokens.typography().labelLarge();
-        var style = TextStyle.builder(c.environment().get(TextWidget.FONTS), role.fontSize())
-                .lineHeightMultiplier(role.lineHeight() / role.fontSize())
-                .letterSpacing(role.letterSpacing())
-                .build().withWeight(role.fontWeight());
-        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
-                TextDirection.AUTO, TextAlign.START, 0L, 1);
         String label = BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
-        var text = c.runtime().textLayoutEngine().layout(TextParagraph.of(label, style), limits);
+        var cacheKey = new BubbleKey(label, role.fontSize(), role.fontWeight(), fonts, rev, loc);
+        @Nullable var cached = bubbleCache.get(cacheKey);
+        if (cached == null) {
+            var style = TextStyle.builder(fonts, role.fontSize())
+                    .lineHeightMultiplier(role.lineHeight() / role.fontSize())
+                    .letterSpacing(role.letterSpacing())
+                    .build().withWeight(role.fontWeight());
+            var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
+                    TextDirection.AUTO, TextAlign.START, rev, 1);
+            cached = c.runtime().textLayoutEngine().layout(TextParagraph.of(label, style), limits);
+            bubbleCache.put(cacheKey, cached);
+        }
+        var text = cached;
         float w = Math.max(48f, Math.min(area.width(), text.extent().width() + 24f));
         float h = 44f;
         float x = Math.clamp(slot.centerX() - w / 2f, area.x(), Math.max(area.x(), area.maxX() - w));

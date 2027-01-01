@@ -27,8 +27,13 @@ final class DocumentLayoutCache {
             LaidOutBlock laidOut
     ) {}
 
-    /// Shaping worker.
+    /// Shaping worker (rebound lazily to the host runtime's text layout engine).
     private final DocumentBlockLayouter layouter = new DocumentBlockLayouter();
+
+    /// Rebinds the block layouter to the host runtime's shared text layout engine.
+    void useEngine(org.glavo.oruto.text.TextLayoutEngine engine) {
+        layouter.useEngine(engine);
+    }
     /// Cached laid-out root blocks keyed by stable {@link DocumentNodeId}.
     private final Map<DocumentNodeId, CacheEntry> entries = new HashMap<>();
     /// Current ordered list of laid-out root blocks aligned with {@link #extentIndex}.

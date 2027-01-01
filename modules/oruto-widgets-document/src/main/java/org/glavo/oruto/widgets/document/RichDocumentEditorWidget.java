@@ -617,7 +617,8 @@ public final class RichDocumentEditorWidget
         if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED) {
             var setup = controller.pageSetup().peek();
             float zoom = controller.zoom().peek();
-            this.paginatedDoc = DocumentPaginator.paginate(doc, setup, theme, environment(), activePreedit);
+            this.paginatedDoc = DocumentPaginator.paginate(doc, setup, theme, environment(), activePreedit,
+                    runtime().textLayoutEngine());
             float gap = PAGE_GAP * zoom;
             int count = Math.max(1, paginatedDoc.pageCount());
             this.contentHeightPx = count * (setup.pageHeightPx() * zoom + gap) + gap;
@@ -635,6 +636,7 @@ public final class RichDocumentEditorWidget
         this.columnWidth = Math.min(innerAvailable, contentMaxWidth);
         this.columnOriginX = paddingInline + Math.max(0f, (innerAvailable - columnWidth) * 0.5f);
 
+        layoutCache.useEngine(runtime().textLayoutEngine());
         layoutCache.layoutRootBlocks(doc, columnWidth, theme, environment(), FieldResolver.PAGELESS, activePreedit);
 
         this.contentHeightPx = layoutCache.totalHeight() + paddingBlock * 2f;

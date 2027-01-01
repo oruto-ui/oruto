@@ -719,17 +719,45 @@ public final class M3TimePickerWidget extends ContainerWidget {
             M3Typography.outerFocusRing(this, canvas, bounds.outset(4f, 4f), bounds, r);
         }
 
+        /// Cached shaped layouts for `"AM"` and `"PM"` labels.
+        private @Nullable org.glavo.oruto.text.FontFallbackChain cachedFonts;
+        private long cachedFontRevision = -1L;
+        private float cachedFontSize = Float.NaN;
+        private int cachedFontWeight;
+        private @Nullable org.glavo.oruto.text.TextLayoutResult cachedAm;
+        private @Nullable org.glavo.oruto.text.TextLayoutResult cachedPm;
+
         private void drawPeriodLabel(Canvas canvas, String text, float x, float y, float w, float h,
                                      Color ink, Material3Tokens tokens) {
             if (!environment().containsLocal(TextWidget.FONTS)) return;
+            var env = environment();
+            var fonts = env.get(TextWidget.FONTS);
+            long rev = env.containsLocal(org.glavo.oruto.core.environment.Environment.FONT_MANAGER)
+                    ? env.get(org.glavo.oruto.core.environment.Environment.FONT_MANAGER).revision() : 0L;
             var role = tokens.typography().titleMedium();
-            var style = org.glavo.oruto.text.TextStyle.builder(environment().get(TextWidget.FONTS), role.fontSize())
-                    .variations(java.util.List.of(org.glavo.oruto.font.VariationSetting.weight(role.fontWeight())))
-                    .build();
-            var limits = new org.glavo.oruto.text.TextLayoutConstraints(Float.POSITIVE_INFINITY,
-                    org.glavo.oruto.text.WritingMode.HORIZONTAL_TB, org.glavo.oruto.text.TextDirection.LTR,
-                    org.glavo.oruto.text.TextAlign.START, 0L, 1);
-            var shaped = runtime().textLayoutEngine().layout(org.glavo.oruto.text.TextParagraph.of(text, style), limits);
+            if (fonts != cachedFonts || rev != cachedFontRevision
+                    || Float.compare(role.fontSize(), cachedFontSize) != 0
+                    || role.fontWeight() != cachedFontWeight) {
+                cachedFonts = fonts;
+                cachedFontRevision = rev;
+                cachedFontSize = role.fontSize();
+                cachedFontWeight = role.fontWeight();
+                cachedAm = null;
+                cachedPm = null;
+            }
+            boolean am = "AM".equals(text);
+            @Nullable var shaped = am ? cachedAm : cachedPm;
+            if (shaped == null) {
+                var style = org.glavo.oruto.text.TextStyle.builder(fonts, role.fontSize())
+                        .variations(java.util.List.of(org.glavo.oruto.font.VariationSetting.weight(role.fontWeight())))
+                        .build();
+                var limits = new org.glavo.oruto.text.TextLayoutConstraints(Float.POSITIVE_INFINITY,
+                        org.glavo.oruto.text.WritingMode.HORIZONTAL_TB, org.glavo.oruto.text.TextDirection.LTR,
+                        org.glavo.oruto.text.TextAlign.START, rev, 1);
+                shaped = runtime().textLayoutEngine().layout(org.glavo.oruto.text.TextParagraph.of(text, style), limits);
+                if (am) cachedAm = shaped;
+                else cachedPm = shaped;
+            }
             canvas.drawGlyphRuns(shaped.glyphRuns(),
                     x + (w - shaped.extent().width()) * 0.5f,
                     y + (h - shaped.extent().height()) * 0.5f,

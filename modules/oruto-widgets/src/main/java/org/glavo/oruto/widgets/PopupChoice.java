@@ -411,30 +411,31 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     private final Map<String, TextLayoutResult> labelCache = new HashMap<>();
     private float hintFontSize = Float.NaN;
     private final Map<String, TextLayoutResult> hintCache = new HashMap<>();
+    private record SizedLabelKey(String text, float fontSize) {}
+    private final Map<SizedLabelKey, TextLayoutResult> sizedLabelCache = new HashMap<>();
 
     final @Nullable TextLayoutResult label(String text, float fontSize) {
         var env = environment();
         if (env != labelEnv) {
-            labelEnv = env;
-            labelCache.clear();
-            hintCache.clear();
-            labelFontSize = Float.NaN;
-            hintFontSize = Float.NaN;
+            resetLabelCaches(env);
         }
-        return shape(text, 0, env.get(Environment.WRITING_MODE), fontSize);
+        var key = new SizedLabelKey(text, fontSize);
+        @Nullable var cached = sizedLabelCache.get(key);
+        if (cached != null) return cached;
+        @Nullable var shaped = shape(text, 0, env.get(Environment.WRITING_MODE), fontSize);
+        if (shaped != null) sizedLabelCache.put(key, shaped);
+        return shaped;
     }
 
     final @Nullable TextLayoutResult menuItemLabel(String text) {
         float size = menuFontSize();
         var env = environment();
-        if (env != labelEnv || Float.compare(labelFontSize, size) != 0) {
-            labelEnv = env;
+        if (env != labelEnv) {
+            resetLabelCaches(env);
+        }
+        if (Float.compare(labelFontSize, size) != 0) {
             labelCache.clear();
-            if (Float.compare(labelFontSize, size) != 0) labelFontSize = size;
-            else {
-                hintCache.clear();
-                hintFontSize = Float.NaN;
-            }
+            labelFontSize = size;
         }
         @Nullable var cached = labelCache.get(text);
         if (cached != null) return cached;
@@ -446,20 +447,28 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     final @Nullable TextLayoutResult hintLabel(String text) {
         float size = org.glavo.oruto.core.environment.ScaledMetric.scale(environment(), theme().fontSize(ControlSize.S));
         var env = environment();
-        if (env != labelEnv || Float.compare(hintFontSize, size) != 0) {
-            labelEnv = env;
+        if (env != labelEnv) {
+            resetLabelCaches(env);
+        }
+        if (Float.compare(hintFontSize, size) != 0) {
             hintCache.clear();
-            if (Float.compare(hintFontSize, size) != 0) hintFontSize = size;
-            else {
-                labelCache.clear();
-                labelFontSize = Float.NaN;
-            }
+            hintFontSize = size;
         }
         @Nullable var cached = hintCache.get(text);
         if (cached != null) return cached;
         @Nullable var shaped = shape(text, 0, env.get(Environment.WRITING_MODE), size);
         if (shaped != null) hintCache.put(text, shaped);
         return shaped;
+    }
+
+    /// Invalidates all shaped popup text caches when the environment changes.
+    private void resetLabelCaches(Environment env) {
+        labelEnv = env;
+        labelCache.clear();
+        hintCache.clear();
+        sizedLabelCache.clear();
+        labelFontSize = Float.NaN;
+        hintFontSize = Float.NaN;
     }
 
     /// Package-private accessors used by {@link PopupChoiceLayout}.
