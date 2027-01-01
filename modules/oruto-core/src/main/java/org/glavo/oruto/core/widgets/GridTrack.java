@@ -22,6 +22,7 @@ public sealed interface GridTrack permits
     /// Fixed logical extent.
     ///
     /// @param size non-negative finite track size in logical units
+    @NotNullByDefault
     record Fixed(float size) implements GridTrack {
         /// Validates that {@code size} is finite and non-negative.
         public Fixed {
@@ -34,6 +35,7 @@ public sealed interface GridTrack permits
     /// Fractional share of remaining free space.
     ///
     /// @param weight strictly positive finite flex weight
+    @NotNullByDefault
     record Fr(float weight) implements GridTrack {
         /// Validates that {@code weight} is finite and strictly positive.
         public Fr {
@@ -44,12 +46,14 @@ public sealed interface GridTrack permits
     }
 
     /// Content-fitted track sized from child intrinsic and measured extents.
+    @NotNullByDefault
     record Auto() implements GridTrack {}
 
     /// Track constrained between {@code minSize} and {@code maxSize} (which may be {@link Float#POSITIVE_INFINITY}).
     ///
     /// @param minSize non-negative finite lower bound
     /// @param maxSize upper bound greater than or equal to {@code minSize}; may be {@code +Infinity}
+    @NotNullByDefault
     record MinMax(float minSize, float maxSize) implements GridTrack {
         /// Validates track bounds.
         public MinMax {
@@ -63,6 +67,7 @@ public sealed interface GridTrack permits
     ///
     /// @param minSize non-negative finite floor in logical units
     /// @param maxFr   strictly positive finite flex weight when space exceeds the floor
+    @NotNullByDefault
     record MinMaxFr(float minSize, float maxFr) implements GridTrack {
         /// Validates minimum floor and fractional weight.
         public MinMaxFr {

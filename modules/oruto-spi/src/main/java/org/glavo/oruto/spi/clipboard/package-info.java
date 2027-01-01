@@ -1,3 +1,5 @@
 /// Portable clipboard snapshots and asynchronous reads.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.spi.clipboard;
+
+import org.jetbrains.annotations.NotNullByDefault;

@@ -1,3 +1,5 @@
 /// Optional desktop tray services.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.spi.tray;
+
+import org.jetbrains.annotations.NotNullByDefault;

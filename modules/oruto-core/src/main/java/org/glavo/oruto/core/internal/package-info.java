@@ -1,3 +1,5 @@
 /// Shared projection details.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.core.internal;
+
+import org.jetbrains.annotations.NotNullByDefault;

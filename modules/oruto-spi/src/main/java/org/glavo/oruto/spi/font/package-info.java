@@ -1,3 +1,5 @@
 /// Platform-independent font discovery by family and locale.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.spi.font;
+
+import org.jetbrains.annotations.NotNullByDefault;

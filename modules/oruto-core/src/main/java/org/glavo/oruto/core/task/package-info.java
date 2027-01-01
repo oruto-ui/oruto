@@ -1,3 +1,5 @@
 /// Background UI tasks with cancellation, coalescing, and frame-paced progress throttling.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.core.task;
+
+import org.jetbrains.annotations.NotNullByDefault;

@@ -1,3 +1,5 @@
 /// Font discovery, selection and resource lifetimes.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.core.font;
+
+import org.jetbrains.annotations.NotNullByDefault;

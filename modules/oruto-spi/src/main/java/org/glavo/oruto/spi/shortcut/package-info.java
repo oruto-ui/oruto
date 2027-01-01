@@ -1,3 +1,5 @@
 /// Optional desktop shortcut services.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.spi.shortcut;
+
+import org.jetbrains.annotations.NotNullByDefault;

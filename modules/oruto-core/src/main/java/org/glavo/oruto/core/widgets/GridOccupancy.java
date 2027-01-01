@@ -192,6 +192,7 @@ final class GridOccupancy {
     }
 
     /// Growable 2D boolean bitmap backed by one {@link BitSet} per row.
+    @NotNullByDefault
     private static final class OccupancyMap {
         private @Nullable BitSet[] rows = new @Nullable BitSet[8];
 

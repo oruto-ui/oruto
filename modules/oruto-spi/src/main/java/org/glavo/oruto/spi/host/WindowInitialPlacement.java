@@ -19,12 +19,14 @@ public sealed interface WindowInitialPlacement permits WindowInitialPlacement.St
     }
 
     /// Named placement value.
+    @NotNullByDefault
     record Standard(Kind kind) implements WindowInitialPlacement {
         /// Requires a non-null placement kind.
         public Standard { Objects.requireNonNull(kind); }
     }
 
     /// Explicit logical top-left screen coordinates.
+    @NotNullByDefault
     record Explicit(Point logicalOrigin) implements WindowInitialPlacement {
         /// Requires a finite logical origin.
         public Explicit {

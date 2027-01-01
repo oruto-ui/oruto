@@ -1,2 +1,4 @@
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.spi.external;
+
+import org.jetbrains.annotations.NotNullByDefault;

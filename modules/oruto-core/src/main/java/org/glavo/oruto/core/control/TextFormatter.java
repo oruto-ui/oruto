@@ -24,10 +24,13 @@ public record TextFormatter<T extends @Nullable Object>(
             ParseResult.Intermediate,
             ParseResult.Invalid {
         /// Draft validated and parsed cleanly.
+        @NotNullByDefault
         record Valid<T extends @Nullable Object>(@Nullable T value) implements ParseResult<T> {}
         /// Draft is a valid partial input awaiting completion or blur fixup.
+        @NotNullByDefault
         record Intermediate<T extends @Nullable Object>() implements ParseResult<T> {}
         /// Draft is invalid or unparseable.
+        @NotNullByDefault
         record Invalid<T extends @Nullable Object>(String reason) implements ParseResult<T> {}
     }
 

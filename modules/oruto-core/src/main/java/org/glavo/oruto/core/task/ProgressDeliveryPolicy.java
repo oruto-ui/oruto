@@ -18,14 +18,17 @@ public sealed interface ProgressDeliveryPolicy permits
     FramePaced FRAME_PACED = new FramePaced();
 
     /// Dispatches coalesced updates immediately via the UI dispatcher (at most one queued runnable).
+    @NotNullByDefault
     record CoalescedImmediate() implements ProgressDeliveryPolicy {}
 
     /// Commits coalesced updates at most once per {@code UIRuntime} frame tick with zero idle wakeups.
+    @NotNullByDefault
     record FramePaced() implements ProgressDeliveryPolicy {}
 
     /// Delivers coalesced updates at most once per {@code interval}, flushing immediately on completion.
     ///
     /// @param interval strictly positive minimum delay between non-terminal UI commits
+    @NotNullByDefault
     record MinInterval(Duration interval) implements ProgressDeliveryPolicy {
         /// Validates a non-null positive interval.
         public MinInterval {

@@ -315,6 +315,7 @@ public final class IntDamageRegion {
     }
 
     /// Reusable result container for evaluating candidate merges without per-pair allocation.
+    @NotNullByDefault
     private static final class MergeEval {
         /// Bounding box after transitive overlap absorption.
         IntRect box = IntRect.EMPTY;

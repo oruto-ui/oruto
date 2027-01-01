@@ -1,3 +1,5 @@
 /// Platform composition sessions in logical coordinates.
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package org.glavo.oruto.spi.ime;
+
+import org.jetbrains.annotations.NotNullByDefault;
