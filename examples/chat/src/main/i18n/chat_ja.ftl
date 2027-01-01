@@ -1,26 +1,15 @@
 ## Shell & Titlebar
 app-title = Oruto チャット
-status-online = オンライン
 btn-screenshot = スクリーンショット
 tooltip-toggle-theme = テーマ切替
 tooltip-language = 言語
 lang-auto = 自動（システム）
-backend-cpu = CPU
-backend-raster = ラスター
 
 ## Navigation Rail & Sidebar
 nav-all = トーク
 nav-groups = グループ
 nav-direct = 連絡先
-nav-screenshot = スクショ
-chats-title = チャット
-filter-all = すべて
-filter-groups = グループ
-filter-direct = ダイレクト
 search-chats = 検索
-flag-pin = 固定
-flag-mute = ミュート
-flag-pin-mute = 固定 · ミュート
 status-typing = 入力中…
 menu-pin-toggle = 固定 / 解除
 menu-mute-toggle = ミュート / 解除
@@ -58,12 +47,8 @@ replying-to = { $sender }: { $preview }
 ## Composer & Emoji Popover
 btn-emoji = 絵文字
 btn-image = 画像
-toggle-hide-capture = 撮影時に隠す
 menu-hide-on-capture = 撮影時にウィンドウを隠す
 menu-global-hotkey = グローバルキー (Ctrl+Alt+A)
-hotkey-on = Ctrl+Alt+A: オン
-hotkey-off = ショートカット: オフ
-composer-hint = Enter で送信
 btn-send = 送信
 tab-emoji = 絵文字
 tab-stickers = スタンプ
@@ -73,7 +58,6 @@ tooltip-remove-attachment = 削除
 ## Right Drawer & Lightbox
 section-announcement = お知らせ
 section-shared-media = メディア ({ INTEGER($count) })
-section-members = メンバー ({ INTEGER($total) } · { INTEGER($online) } 人オンライン)
 section-members-count = メンバー ({ INTEGER($total) })
 search-members = 検索
 menu-mention = メンション

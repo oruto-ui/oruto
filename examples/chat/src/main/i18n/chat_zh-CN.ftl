@@ -1,26 +1,15 @@
 ## Shell & Titlebar
 app-title = Oruto 聊天
-status-online = 在线
 btn-screenshot = 截图
 tooltip-toggle-theme = 切换主题
 tooltip-language = 语言
 lang-auto = 自动（跟随系统）
-backend-cpu = CPU
-backend-raster = 光栅化
 
 ## Navigation Rail & Sidebar
 nav-all = 消息
 nav-groups = 群聊
 nav-direct = 联系人
-nav-screenshot = 截图
-chats-title = 会话
-filter-all = 全部
-filter-groups = 群聊
-filter-direct = 私信
 search-chats = 搜索
-flag-pin = 置顶
-flag-mute = 静音
-flag-pin-mute = 置顶 · 静音
 status-typing = 正在输入…
 menu-pin-toggle = 置顶 / 取消置顶
 menu-mute-toggle = 静音 / 取消静音
@@ -58,12 +47,8 @@ replying-to = { $sender }：{ $preview }
 ## Composer & Emoji Popover
 btn-emoji = 表情
 btn-image = 图片
-toggle-hide-capture = 截图时隐藏窗口
 menu-hide-on-capture = 截图时隐藏当前窗口
 menu-global-hotkey = 全局截图热键 (Ctrl+Alt+A)
-hotkey-on = Ctrl+Alt+A：开
-hotkey-off = 热键：关
-composer-hint = Enter 发送
 btn-send = 发送
 tab-emoji = 表情
 tab-stickers = 贴纸
@@ -73,7 +58,6 @@ tooltip-remove-attachment = 移除
 ## Right Drawer & Lightbox
 section-announcement = 群公告
 section-shared-media = 媒体（{ INTEGER($count) }）
-section-members = 群成员（{ INTEGER($total) } · { INTEGER($online) } 人在线）
 section-members-count = 群成员（{ INTEGER($total) }）
 search-members = 搜索
 menu-mention = @ 提及

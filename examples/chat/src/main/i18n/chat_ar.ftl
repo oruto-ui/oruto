@@ -1,26 +1,15 @@
 ## Shell & Titlebar
 app-title = دردشة Oruto
-status-online = متصل
 btn-screenshot = لقطة شاشة
 tooltip-toggle-theme = تبديل المظهر
 tooltip-language = اللغة
 lang-auto = تلقائي (النظام)
-backend-cpu = CPU
-backend-raster = نقطي
 
 ## Navigation Rail & Sidebar
 nav-all = المحادثات
 nav-groups = المجموعات
 nav-direct = جهات الاتصال
-nav-screenshot = لقطة شاشة
-chats-title = المحادثات
-filter-all = الكل
-filter-groups = المجموعات
-filter-direct = المباشرة
 search-chats = بحث
-flag-pin = مثبّت
-flag-mute = مكتوم
-flag-pin-mute = مثبّت · مكتوم
 status-typing = يكتب…
 menu-pin-toggle = تثبيت / إلغاء التثبيت
 menu-mute-toggle = كتم / إلغاء الكتم
@@ -58,12 +47,8 @@ replying-to = { $sender }: { $preview }
 ## Composer & Emoji Popover
 btn-emoji = إيموجي
 btn-image = صورة
-toggle-hide-capture = إخفاء عند الالتقاط
 menu-hide-on-capture = إخفاء النافذة عند الالتقاط
 menu-global-hotkey = اختصار عام (Ctrl+Alt+A)
-hotkey-on = Ctrl+Alt+A: مفعّل
-hotkey-off = الاختصار: متوقف
-composer-hint = Enter للإرسال
 btn-send = إرسال
 tab-emoji = إيموجي
 tab-stickers = ملصقات
@@ -79,14 +64,6 @@ section-shared-media = { $count ->
     [few] الوسائط ({ INTEGER($count) })
     [many] الوسائط ({ INTEGER($count) })
    *[other] الوسائط ({ INTEGER($count) })
-}
-section-members = { $total ->
-    [zero] الأعضاء (لا أحد)
-    [one] عضو واحد ({ INTEGER($online) } متصل)
-    [two] عضوان ({ INTEGER($online) } متصل)
-    [few] الأعضاء ({ INTEGER($total) } · { INTEGER($online) } متصل)
-    [many] الأعضاء ({ INTEGER($total) } · { INTEGER($online) } متصل)
-   *[other] الأعضاء ({ INTEGER($total) } · { INTEGER($online) } متصل)
 }
 section-members-count = { $total ->
     [zero] الأعضاء (0)

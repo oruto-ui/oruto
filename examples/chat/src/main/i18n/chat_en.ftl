@@ -1,26 +1,15 @@
 ## Shell & Titlebar
 app-title = Oruto Chat
-status-online = Online
 btn-screenshot = Screenshot
 tooltip-toggle-theme = Toggle theme
 tooltip-language = Language
 lang-auto = Auto (System)
-backend-cpu = CPU
-backend-raster = Raster
 
 ## Navigation Rail & Sidebar
 nav-all = Messages
 nav-groups = Groups
 nav-direct = Direct
-nav-screenshot = Screenshot
-chats-title = Chats
-filter-all = All
-filter-groups = Groups
-filter-direct = Direct
 search-chats = Search
-flag-pin = PIN
-flag-mute = MUTE
-flag-pin-mute = PIN · MUTE
 status-typing = typing...
 menu-pin-toggle = Pin / Unpin
 menu-mute-toggle = Mute / Unmute
@@ -58,12 +47,8 @@ replying-to = { $sender }: { $preview }
 ## Composer & Emoji Popover
 btn-emoji = Emoji
 btn-image = Image
-toggle-hide-capture = Hide on capture
 menu-hide-on-capture = Hide window on capture
 menu-global-hotkey = Global hotkey (Ctrl+Alt+A)
-hotkey-on = Ctrl+Alt+A: On
-hotkey-off = Hotkey: Off
-composer-hint = Enter to send
 btn-send = Send
 tab-emoji = Emoji
 tab-stickers = Stickers
@@ -73,7 +58,6 @@ tooltip-remove-attachment = Remove
 ## Right Drawer & Lightbox
 section-announcement = Announcement
 section-shared-media = Media ({ INTEGER($count) })
-section-members = Members ({ INTEGER($total) } · { INTEGER($online) } online)
 section-members-count = Members ({ INTEGER($total) })
 search-members = Search
 menu-mention = @ Mention

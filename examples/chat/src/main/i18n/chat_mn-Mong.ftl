@@ -1,26 +1,15 @@
 ## Shell & Titlebar
 app-title = Oruto ᠬᠠᠷᠢᠯᠴᠠᠭ᠎ᠠ
-status-online = ᠬᠣᠯᠪᠣᠭᠳᠠᠭᠰᠠᠨ
 btn-screenshot = ᠳᠡᠯᠭᠡᠴᠡ ᠵᠢᠷᠤᠭ
 tooltip-toggle-theme = ᠥᠩᠭᠡ ᠬᠡᠪ
 tooltip-language = ᠬᠡᠯᠡ
 lang-auto = ᠠᠦ᠋ᠲ᠋ᠣ᠋ (ᠰᠢᠰᠲ᠋ᠧᠮ)
-backend-cpu = CPU
-backend-raster = ᠵᠢᠷᠤᠭ
 
 ## Navigation Rail & Sidebar
 nav-all = ᠵᠠᠬᠢᠶ᠎ᠠ
 nav-groups = ᠪᠦᠯᠦᠭ
 nav-direct = ᠬᠠᠷᠢᠯᠴᠠᠭᠴᠢ
-nav-screenshot = ᠳᠡᠯᠭᠡᠴᠡ ᠵᠢᠷᠤᠭ
-chats-title = ᠬᠠᠷᠢᠯᠴᠠᠭ᠎ᠠ
-filter-all = ᠪᠦᠬᠦ
-filter-groups = ᠪᠦᠯᠦᠭ
-filter-direct = ᠰᠢᠭᠤᠳ
 search-chats = ᠬᠠᠢᠬᠤ
-flag-pin = ᠬᠠᠳᠠᠭᠰᠠᠨ
-flag-mute = ᠳᠠᠭᠤ ᠬᠠᠭᠠᠭᠰᠠᠨ
-flag-pin-mute = ᠬᠠᠳᠠᠭᠰᠠᠨ · ᠳᠠᠭᠤ ᠬᠠᠭᠠᠭᠰᠠᠨ
 status-typing = ᠪᠢᠴᠢᠵᠦ ᠪᠠᠢᠨ᠎ᠠ…
 menu-pin-toggle = ᠬᠠᠳᠠᠬᠤ / ᠲᠠᠢᠯᠬᠤ
 menu-mute-toggle = ᠳᠠᠭᠤ ᠬᠠᠭᠠᠬᠤ / ᠨᠡᠭᠡᠭᠡᠬᠦ
@@ -58,12 +47,8 @@ replying-to = { $sender }: { $preview }
 ## Composer & Emoji Popover
 btn-emoji = ᠴᠢᠷᠠᠢ
 btn-image = ᠵᠢᠷᠤᠭ
-toggle-hide-capture = ᠠᠪᠬᠤ ᠳᠤ ᠨᠢᠭᠤᠬᠤ
 menu-hide-on-capture = ᠠᠪᠬᠤ ᠳᠤ ᠴᠣᠩᠬᠣ ᠶᠢ ᠨᠢᠭᠤᠬᠤ
 menu-global-hotkey = ᠲᠣᠪᠴᠢᠯᠠᠯ (Ctrl+Alt+A)
-hotkey-on = Ctrl+Alt+A: ᠨᠡᠭᠡᠭᠡᠯᠲᠡ
-hotkey-off = ᠲᠣᠪᠴᠢᠯᠠᠯ: ᠬᠠᠭᠠᠭᠠᠲᠠᠢ
-composer-hint = Enter ᠢᠯᠡᠭᠡᠬᠦ
 btn-send = ᠢᠯᠡᠭᠡᠬᠦ
 tab-emoji = ᠴᠢᠷᠠᠢ
 tab-stickers = ᠨᠠᠭᠠᠯᠲᠠ
@@ -73,7 +58,6 @@ tooltip-remove-attachment = ᠠᠷᠢᠯᠭᠠᠬᠤ
 ## Right Drawer & Lightbox
 section-announcement = ᠵᠠᠷᠯᠠᠯ
 section-shared-media = ᠵᠢᠷᠤᠭ ({ INTEGER($count) })
-section-members = ᠭᠡᠰᠢᠭᠦᠳ ({ INTEGER($total) } · { INTEGER($online) } ᠬᠣᠯᠪᠣᠭᠳᠠᠭᠰᠠᠨ)
 section-members-count = ᠭᠡᠰᠢᠭᠦᠳ ({ INTEGER($total) })
 search-members = ᠬᠠᠢᠬᠤ
 menu-mention = ᠳᠤᠷᠠᠳᠬᠤ
