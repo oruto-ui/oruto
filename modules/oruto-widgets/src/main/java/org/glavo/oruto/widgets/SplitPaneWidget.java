@@ -90,6 +90,11 @@ public final class SplitPaneWidget extends ContainerWidget {
         return this;
     }
 
+    /// Binds a two-pane split ratio to an unboxed primitive float signal.
+    public SplitPaneWidget controlledRatio(org.glavo.oruto.base.reactive.ReadableFloatSignal ratio, Consumer<Float> listener) {
+        return controlledRatio(SignalAdapters.box(ratio), listener);
+    }
+
     @Override protected void onMount() {
         var ratio = controlled;
         if (ratio == null) return;

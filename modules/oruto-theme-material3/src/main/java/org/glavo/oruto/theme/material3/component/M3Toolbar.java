@@ -78,6 +78,11 @@ public final class M3Toolbar extends AbstractWidgetSpec<M3Toolbar> {
                 List.of(), Collections.unmodifiableList(new ArrayList<>(actions)), List.of(), List.of(), null, null);
     }
 
+    /// Alias matching {@code CommandBar.ofActions} / {@code CommandPalette.ofActions} / {@code Menu.ofActions}.
+    public static M3Toolbar ofActions(List<@Nullable UIAction> actions) {
+        return fromActions(actions);
+    }
+
     /// Creates an MD3 toolbar spec hosting arbitrary custom widget slots.
     public static M3Toolbar ofSlots(List<? extends WidgetSpec> slots) {
         return new M3Toolbar(WidgetModifiers.EMPTY, M3ToolbarStyle.FLOATING_HORIZONTAL, M3ToolbarColor.STANDARD,

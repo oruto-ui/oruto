@@ -121,6 +121,21 @@ public final class VirtualTable<T> extends AbstractWidgetSpec<VirtualTable<T>> {
                 null, null, null, null, null, null, null);
     }
 
+    /// Creates a spec supporting multi-level nested {@link TableColumnGroup} headers.
+    public static <T> VirtualTable<T> grouped(
+            ListDeltaSource<T> source,
+            Function<? super T, ?> keyExtractor,
+            List<? extends TableColumnNode<T>> columnNodes,
+            float rowHeight,
+            SelectionModel<Object> selection
+    ) {
+        var headerLayout = new GroupedHeaderLayout<T>(columnNodes);
+        return of(source, keyExtractor, headerLayout.leaves())
+                .rowExtentPolicy(RowExtentPolicy.fixed(rowHeight))
+                .selection(selection)
+                .groupedHeader(headerLayout);
+    }
+
     /// Creates a spec backed by a snapshot {@link ReadableSignal}.
     public static <T> VirtualTable<T> of(
             ReadableSignal<List<T>> items,

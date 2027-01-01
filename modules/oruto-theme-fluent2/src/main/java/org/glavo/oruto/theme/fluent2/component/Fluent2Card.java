@@ -73,6 +73,11 @@ public final class Fluent2Card extends AbstractWidgetSpec<Fluent2Card> {
                 Objects.requireNonNull(action, "action"));
     }
 
+    /// Alias matching {@link org.glavo.oruto.widgets.Card} and {@link Fluent2SettingsCard#onClick(Runnable)}.
+    public Fluent2Card onClick(Runnable action) {
+        return interactive(action);
+    }
+
     @Override
     protected Fluent2Card withModifiers(WidgetModifiers next) {
         return new Fluent2Card(next, child, kind, paddingInline, paddingBlock, cornerRadius, onClick);

@@ -76,6 +76,11 @@ public final class Tag extends AbstractWidgetSpec<Tag> {
                 Objects.requireNonNull(onToggle, "onToggle"), onRemove);
     }
 
+    /// Returns a copy enabling selectable toggle behavior bound to an unboxed primitive boolean signal.
+    public Tag selectable(org.glavo.oruto.base.reactive.ReadableBooleanSignal selectedSignal, Consumer<Boolean> onToggle) {
+        return selectable(SignalAdapters.box(selectedSignal), onToggle);
+    }
+
     /// Returns a copy enabling uncontrolled selection state.
     public Tag selectable(boolean initialSelected, Consumer<Boolean> onToggle) {
         return new Tag(modifiers, label, tone, leadingIcon, size, null, initialSelected,

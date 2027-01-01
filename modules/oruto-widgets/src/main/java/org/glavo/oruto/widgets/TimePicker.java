@@ -124,6 +124,11 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
                 minTime, maxTime, inline, placeholder, size, Objects.requireNonNull(value, "value"));
     }
 
+    /// Returns a copy binding invalid validation chrome to an unboxed primitive boolean signal.
+    public TimePicker invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal value) {
+        return invalid(SignalAdapters.box(value));
+    }
+
     /// Returns a copy attaching an external value listener.
     public TimePicker onChange(Consumer<LocalTime> listener) {
         return new TimePicker(modifiers, initial, valueSignal, Objects.requireNonNull(listener, "listener"),

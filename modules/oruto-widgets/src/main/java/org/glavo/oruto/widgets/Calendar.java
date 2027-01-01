@@ -94,6 +94,12 @@ public final class Calendar extends AbstractWidgetSpec<Calendar> {
                 null, null, null, null);
     }
 
+    /// Creates a controlled date-range calendar synchronized with {@code value} (alias for {@link #controlledRange}).
+    public static Calendar rangeControlled(ReadableSignal<@Nullable DateRange> value,
+                                           Consumer<@Nullable DateRange> onRangeChange) {
+        return controlledRange(value, onRangeChange);
+    }
+
     @Override
     protected Calendar withModifiers(WidgetModifiers next) {
         return new Calendar(next, rangeMode, initialDate, dateValue, onChange, initialRange,

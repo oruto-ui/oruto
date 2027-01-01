@@ -89,6 +89,22 @@ public final class Fluent2Flyout extends AbstractWidgetSpec<Fluent2Flyout> {
                 null, null, null, PopoverPlacement.BOTTOM_START, 6f, 4f, 4f);
     }
 
+    /// Creates a WinUI 3 menu flyout bound to a {@link PopoverController}.
+    public static Fluent2Flyout menu(PopoverController controller, WidgetSpec trigger, List<MenuItem> items) {
+        Objects.requireNonNull(controller, "controller");
+        return new Fluent2Flyout(WidgetModifiers.EMPTY,
+                Objects.requireNonNull(trigger, "trigger"), null,
+                Objects.requireNonNull(items, "items"),
+                controller.isOpenSignal(), next -> { if (next) controller.open(); else controller.close(); },
+                controller, PopoverPlacement.BOTTOM_START, 6f, 4f, 4f);
+    }
+
+    /// Returns a copy attaching or replacing the {@link PopoverController}.
+    public Fluent2Flyout controller(@Nullable PopoverController value) {
+        return new Fluent2Flyout(modifiers, trigger, content, menuItems, openSignal, onOpenChange,
+                value, placement, offset, paddingInline, paddingBlock);
+    }
+
     @Override
     protected Fluent2Flyout withModifiers(WidgetModifiers next) {
         return new Fluent2Flyout(next, trigger, content, menuItems, openSignal, onOpenChange,

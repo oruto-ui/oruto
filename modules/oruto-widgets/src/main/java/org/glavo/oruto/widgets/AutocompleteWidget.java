@@ -160,6 +160,12 @@ public final class AutocompleteWidget<T> extends Component {
     public AutocompleteWidget<T> invalid(boolean value) { checkMutation(); field.invalid(value); return this; }
     /// Binds validation feedback.
     public AutocompleteWidget<T> invalid(ReadableSignal<Boolean> value) { checkMutation(); field.invalid(value); return this; }
+    /// Binds an unboxed primitive boolean invalid state signal.
+    public AutocompleteWidget<T> invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal value) {
+        checkMutation();
+        field.invalid(value);
+        return this;
+    }
     /// Keeps the label selectable but prevents editing.
     public AutocompleteWidget<T> readOnly(boolean value) { checkMutation(); field.readOnly(value); if (value) dismiss(); return this; }
     /// Receives filter changes for asynchronous sources.

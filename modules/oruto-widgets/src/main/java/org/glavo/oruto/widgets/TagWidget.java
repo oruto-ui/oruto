@@ -45,6 +45,11 @@ public final class TagWidget extends FormControl<TagWidget> {
         focusable(true);
         return this;
     }
+
+    /// Enables selectable toggle behavior bound to an unboxed primitive boolean signal.
+    public TagWidget selectable(org.glavo.oruto.base.reactive.ReadableBooleanSignal selected, Consumer<Boolean> onToggle) {
+        return selectable(SignalAdapters.box(selected), onToggle);
+    }
     public TagWidget selectable(boolean initialSelected, Consumer<Boolean> onToggle) {
         var local = Signal.of(initialSelected);
         return selectable(local, value -> {

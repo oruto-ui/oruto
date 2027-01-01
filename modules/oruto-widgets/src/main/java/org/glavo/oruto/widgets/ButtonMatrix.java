@@ -31,6 +31,11 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
     private final @Nullable ReadableSignal<@Nullable String> selectedSource;
     private final @Nullable Consumer<@Nullable String> onSelect;
 
+    /// Optional focus-on-press toggle.
+    private final @Nullable Boolean focusOnPress;
+    /// Optional highlighted cell ID.
+    private final @Nullable String highlightedId;
+
     private ButtonMatrix(
             WidgetModifiers modifiers,
             List<ButtonMatrixRow> rows,
@@ -46,7 +51,9 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
             @Nullable ReadableSignal<@Unmodifiable Set<String>> checkedSource,
             @Nullable Consumer<@Unmodifiable Set<String>> onCheckedChange,
             @Nullable ReadableSignal<@Nullable String> selectedSource,
-            @Nullable Consumer<@Nullable String> onSelect
+            @Nullable Consumer<@Nullable String> onSelect,
+            @Nullable Boolean focusOnPress,
+            @Nullable String highlightedId
     ) {
         super(modifiers);
         this.rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
@@ -63,6 +70,8 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
         this.onCheckedChange = onCheckedChange;
         this.selectedSource = selectedSource;
         this.onSelect = onSelect;
+        this.focusOnPress = focusOnPress;
+        this.highlightedId = highlightedId;
     }
 
     /// Creates a button matrix from varargs rows.
@@ -75,7 +84,7 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
         return new ButtonMatrix(WidgetModifiers.EMPTY, rows,
                 ButtonMatrixStyle.SEPARATED, ButtonMatrixSelectionMode.NONE, ControlSize.M,
                 ButtonMatrixWidget.DEFAULT_GAP, ButtonMatrixWidget.DEFAULT_GAP,
-                false, true, null, null, null, null, null, null);
+                false, true, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled single-selection radio matrix bound to {@code selectedId}.
@@ -89,7 +98,7 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
         return new ButtonMatrix(WidgetModifiers.EMPTY, rows,
                 ButtonMatrixStyle.SEPARATED, ButtonMatrixSelectionMode.SINGLE, ControlSize.M,
                 ButtonMatrixWidget.DEFAULT_GAP, ButtonMatrixWidget.DEFAULT_GAP,
-                false, true, null, null, null, null, selectedId, onSelect);
+                false, true, null, null, null, null, selectedId, onSelect, null, null);
     }
 
     /// Creates a controlled multi-selection toggle matrix bound to {@code checkedIds}.
@@ -103,28 +112,28 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
         return new ButtonMatrix(WidgetModifiers.EMPTY, rows,
                 ButtonMatrixStyle.SEPARATED, ButtonMatrixSelectionMode.MULTIPLE, ControlSize.M,
                 ButtonMatrixWidget.DEFAULT_GAP, ButtonMatrixWidget.DEFAULT_GAP,
-                false, true, null, null, checkedIds, onCheckedChange, null, null);
+                false, true, null, null, checkedIds, onCheckedChange, null, null, null, null);
     }
 
     /// Returns a copy with the specified visual style.
     public ButtonMatrix style(ButtonMatrixStyle value) {
         return new ButtonMatrix(modifiers, rows, value, selectionMode, size,
                 columnGap, rowGap, popoverPreview, slideSelection, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy with the specified selection mode.
     public ButtonMatrix selectionMode(ButtonMatrixSelectionMode value) {
         return new ButtonMatrix(modifiers, rows, style, value, size,
                 columnGap, rowGap, popoverPreview, slideSelection, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy with the specified control size preset.
     public ButtonMatrix size(ControlSize value) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, value,
                 columnGap, rowGap, popoverPreview, slideSelection, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy with uniform horizontal and vertical gaps.
@@ -136,35 +145,35 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
     public ButtonMatrix gaps(float colGap, float rGap) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
                 colGap, rGap, popoverPreview, slideSelection, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy enabling or disabling touch key-preview popovers.
     public ButtonMatrix popoverPreview(boolean enabled) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
                 columnGap, rowGap, enabled, slideSelection, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy enabling or disabling slide-across selection while pressed.
     public ButtonMatrix slideSelection(boolean enabled) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
                 columnGap, rowGap, popoverPreview, enabled, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy attaching an activation callback receiving the cell ID.
     public ButtonMatrix onActivate(Consumer<String> listener) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
                 columnGap, rowGap, popoverPreview, slideSelection, Objects.requireNonNull(listener),
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy specifying initial uncontrolled checked cell IDs.
     public ButtonMatrix checkedIds(Set<String> ids) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
                 columnGap, rowGap, popoverPreview, slideSelection, onActivate,
-                Set.copyOf(Objects.requireNonNull(ids)), null, onCheckedChange, null, onSelect);
+                Set.copyOf(Objects.requireNonNull(ids)), null, onCheckedChange, null, onSelect, focusOnPress, highlightedId);
     }
 
     /// Returns a copy binding a controlled checked-ID set signal and listener.
@@ -172,14 +181,30 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
                                    Consumer<@Unmodifiable Set<String>> listener) {
         return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
                 columnGap, rowGap, popoverPreview, slideSelection, onActivate,
-                null, Objects.requireNonNull(source), Objects.requireNonNull(listener), null, onSelect);
+                null, Objects.requireNonNull(source), Objects.requireNonNull(listener), null, onSelect, focusOnPress, highlightedId);
+    }
+
+    /// Returns a copy controlling whether pointer press moves focus into the matrix.
+    public ButtonMatrix focusOnPress(boolean enabled) {
+        return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
+                columnGap, rowGap, popoverPreview, slideSelection, onActivate,
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect,
+                enabled, highlightedId);
+    }
+
+    /// Returns a copy highlighting a cell by ID without changing selection state.
+    public ButtonMatrix highlightedId(@Nullable String cellId) {
+        return new ButtonMatrix(modifiers, rows, style, selectionMode, size,
+                columnGap, rowGap, popoverPreview, slideSelection, onActivate,
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect,
+                focusOnPress, cellId);
     }
 
     @Override
     protected ButtonMatrix withModifiers(WidgetModifiers next) {
         return new ButtonMatrix(next, rows, style, selectionMode, size,
                 columnGap, rowGap, popoverPreview, slideSelection, onActivate,
-                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect);
+                initialChecked, checkedSource, onCheckedChange, selectedSource, onSelect, focusOnPress, highlightedId);
     }
 
     @Override
@@ -192,6 +217,8 @@ public final class ButtonMatrix extends AbstractWidgetSpec<ButtonMatrix> {
                 .popoverPreview(popoverPreview)
                 .slideSelection(slideSelection);
         if (onActivate != null) widget.onActivate(onActivate);
+        if (focusOnPress != null) widget.focusOnPress(focusOnPress);
+        if (highlightedId != null) widget.highlightedId(highlightedId);
         if (selectedSource != null) {
             var mapped = selectedSource.map(id -> id == null ? Set.<String>of() : Set.of(id));
             widget.checkedIds(mapped, set -> {

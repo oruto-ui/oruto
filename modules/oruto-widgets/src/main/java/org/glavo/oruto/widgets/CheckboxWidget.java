@@ -91,6 +91,11 @@ public final class CheckboxWidget extends FormControl<CheckboxWidget> {
         return this;
     }
 
+    /// Binds a reactive validation error state using an unboxed primitive boolean signal.
+    public CheckboxWidget invalid(ReadableBooleanSignal value) {
+        return invalid(SignalAdapters.box(value));
+    }
+
     /// Whether this checkbox is currently marked invalid.
     public boolean isInvalid() {
         return invalid != null && invalid.peek();

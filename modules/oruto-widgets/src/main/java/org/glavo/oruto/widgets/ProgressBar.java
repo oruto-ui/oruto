@@ -55,6 +55,16 @@ public final class ProgressBar extends AbstractWidgetSpec<ProgressBar> {
         return new ProgressBar(WidgetModifiers.EMPTY, false, 0f, null, Objects.requireNonNull(signal, "signal"));
     }
 
+    /// Alias matching {@link ProgressRing#controlled(ReadableFloatSignal)} and {@link ProgressBarWidget#controlled(ReadableFloatSignal)}.
+    public static ProgressBar controlled(ReadableFloatSignal signal) {
+        return of(signal);
+    }
+
+    /// Alias for {@link #of(ReadableDoubleSignal)}.
+    public static ProgressBar controlled(ReadableDoubleSignal signal) {
+        return of(signal);
+    }
+
     /// Returns an indeterminate progress bar spec.
     public static ProgressBar indeterminate() {
         return INDETERMINATE;

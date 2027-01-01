@@ -34,6 +34,8 @@ public final class ListDetailPane extends AbstractWidgetSpec<ListDetailPane> {
     private final @Nullable Supplier<? extends WidgetSpec> emptyDetail;
     /// Optional Back-stack handling flag.
     private final @Nullable Boolean handleSystemBack;
+    /// Optional safe-area inset toggle.
+    private final @Nullable Boolean safeArea;
 
     /// Full immutable constructor.
     private ListDetailPane(
@@ -46,7 +48,8 @@ public final class ListDetailPane extends AbstractWidgetSpec<ListDetailPane> {
             @Nullable Float listRatio,
             @Nullable Boolean resizable,
             @Nullable Supplier<? extends WidgetSpec> emptyDetail,
-            @Nullable Boolean handleSystemBack
+            @Nullable Boolean handleSystemBack,
+            @Nullable Boolean safeArea
     ) {
         super(modifiers);
         this.factory = Objects.requireNonNull(factory, "factory");
@@ -58,6 +61,7 @@ public final class ListDetailPane extends AbstractWidgetSpec<ListDetailPane> {
         this.resizable = resizable;
         this.emptyDetail = emptyDetail;
         this.handleSystemBack = handleSystemBack;
+        this.safeArea = safeArea;
     }
 
     /// Creates a controlled list-detail pane.
@@ -74,7 +78,7 @@ public final class ListDetailPane extends AbstractWidgetSpec<ListDetailPane> {
         return new ListDetailPane(WidgetModifiers.EMPTY,
                 () -> ListDetailPaneWidget.controlled(showingDetail, onNavigateBack,
                         () -> listBuilder.get().materialize(), () -> detailBuilder.get().materialize()),
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a selection-driven list-detail pane where null selection shows the list or placeholder.
@@ -95,61 +99,67 @@ public final class ListDetailPane extends AbstractWidgetSpec<ListDetailPane> {
                         () -> listBuilder.get().materialize(),
                         item -> detailBuilder.apply(item).materialize(),
                         () -> emptyDetailBuilder.get().materialize()),
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected ListDetailPane withModifiers(WidgetModifiers next) {
         return new ListDetailPane(next, factory, breakpoint, listWidth, listMinWidth, listMaxWidth,
-                listRatio, resizable, emptyDetail, handleSystemBack);
+                listRatio, resizable, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy setting the width at which both panes become visible.
     public ListDetailPane breakpoint(float value) {
         return new ListDetailPane(modifiers, factory, value, listWidth, listMinWidth, listMaxWidth,
-                listRatio, resizable, emptyDetail, handleSystemBack);
+                listRatio, resizable, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy setting the fixed list pane width.
     public ListDetailPane listWidth(float value) {
         return new ListDetailPane(modifiers, factory, breakpoint, value, listMinWidth, listMaxWidth,
-                listRatio, resizable, emptyDetail, handleSystemBack);
+                listRatio, resizable, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy setting the minimum list pane width.
     public ListDetailPane listMinWidth(float value) {
         return new ListDetailPane(modifiers, factory, breakpoint, listWidth, value, listMaxWidth,
-                listRatio, resizable, emptyDetail, handleSystemBack);
+                listRatio, resizable, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy setting the maximum list pane width.
     public ListDetailPane listMaxWidth(float value) {
         return new ListDetailPane(modifiers, factory, breakpoint, listWidth, listMinWidth, value,
-                listRatio, resizable, emptyDetail, handleSystemBack);
+                listRatio, resizable, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy setting the initial resizable split ratio.
     public ListDetailPane listRatio(float value) {
         return new ListDetailPane(modifiers, factory, breakpoint, listWidth, listMinWidth, listMaxWidth,
-                value, resizable, emptyDetail, handleSystemBack);
+                value, resizable, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy toggling resizable divider splitting.
     public ListDetailPane resizable(boolean enabled) {
         return new ListDetailPane(modifiers, factory, breakpoint, listWidth, listMinWidth, listMaxWidth,
-                listRatio, enabled, emptyDetail, handleSystemBack);
+                listRatio, enabled, emptyDetail, handleSystemBack, safeArea);
     }
 
     /// Returns a copy setting the wide-mode empty detail placeholder.
     public ListDetailPane emptyDetail(Supplier<? extends WidgetSpec> builder) {
         return new ListDetailPane(modifiers, factory, breakpoint, listWidth, listMinWidth, listMaxWidth,
-                listRatio, resizable, Objects.requireNonNull(builder, "builder"), handleSystemBack);
+                listRatio, resizable, Objects.requireNonNull(builder, "builder"), handleSystemBack, safeArea);
     }
 
     /// Returns a copy toggling system Back handling for narrow detail views.
     public ListDetailPane handleSystemBack(boolean enabled) {
         return new ListDetailPane(modifiers, factory, breakpoint, listWidth, listMinWidth, listMaxWidth,
-                listRatio, resizable, emptyDetail, enabled);
+                listRatio, resizable, emptyDetail, enabled, safeArea);
+    }
+
+    /// Returns a copy toggling automatic safe-area inset handling.
+    public ListDetailPane safeArea(boolean enabled) {
+        return new ListDetailPane(modifiers, factory, breakpoint, listWidth, listMinWidth, listMaxWidth,
+                listRatio, resizable, emptyDetail, handleSystemBack, enabled);
     }
 
     @Override
@@ -163,6 +173,7 @@ public final class ListDetailPane extends AbstractWidgetSpec<ListDetailPane> {
         if (resizable != null) pane.resizable(resizable);
         if (emptyDetail != null) pane.emptyDetail(() -> emptyDetail.get().materialize());
         if (handleSystemBack != null) pane.handleSystemBack(handleSystemBack);
+        if (safeArea != null) pane.safeArea(safeArea);
         return pane;
     }
 }

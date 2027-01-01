@@ -225,6 +225,11 @@ public final class DatePickerWidget extends Component implements org.glavo.oruto
         return this;
     }
 
+    /// Binds invalid validation chrome to an unboxed primitive boolean signal.
+    public DatePickerWidget invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal signal) {
+        return invalid(SignalAdapters.box(signal));
+    }
+
     /// Invalidates trigger subscriptions when {@link #invalid} is replaced after mount.
     private final org.glavo.oruto.base.reactive.IntSignal invalidRevision = Signal.ofInt(0);
 

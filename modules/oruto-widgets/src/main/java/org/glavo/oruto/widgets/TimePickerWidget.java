@@ -193,6 +193,11 @@ public final class TimePickerWidget extends Component implements FocusEditable {
         return this;
     }
 
+    /// Binds invalid validation chrome to an unboxed primitive boolean signal.
+    public TimePickerWidget invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal value) {
+        return invalid(SignalAdapters.box(value));
+    }
+
     /// Replaces the change listener.
     public TimePickerWidget onChange(Consumer<LocalTime> value) {
         checkMutation();

@@ -135,6 +135,12 @@ public final class DatePicker extends AbstractWidgetSpec<DatePicker> {
                 placeholder, format, minDate, maxDate, disabledDates, clearable, size, invalid);
     }
 
+    /// Creates a controlled range date picker spec bound to an external signal (alias for {@link #controlledRange}).
+    public static DatePicker rangeControlled(ReadableSignal<@Nullable DateRange> value,
+                                             Consumer<@Nullable DateRange> onRangeChange) {
+        return controlledRange(value, onRangeChange);
+    }
+
     /// Returns a copy setting placeholder text.
     public DatePicker placeholder(String text) {
         return new DatePicker(modifiers, rangeMode, initialDate, dateValue, onChange, initialRange,
@@ -217,13 +223,7 @@ public final class DatePicker extends AbstractWidgetSpec<DatePicker> {
         if (disabledDates != null) picker.disabledDates(disabledDates);
         if (clearable != null) picker.clearable(clearable);
         if (size != null) picker.size(size);
-        if (invalid != null) {
-            var inv = invalid;
-            picker.invalid(new ReadableSignal<>() {
-                @Override public Boolean get() { return inv.get(); }
-                @Override public Boolean peek() { return inv.peek(); }
-            });
-        }
+        if (invalid != null) picker.invalid(invalid);
         return picker;
     }
 }
