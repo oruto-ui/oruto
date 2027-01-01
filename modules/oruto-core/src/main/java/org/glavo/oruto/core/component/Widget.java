@@ -39,6 +39,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.base.reactive.WatchCallback;
 import org.glavo.oruto.base.reactive.WatchOptions;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.MountId;
@@ -68,6 +69,7 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.layout.LayoutParticipant;
+import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
@@ -110,6 +112,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<List<Consumer<EffectScope>>> MOUNT_EFFECTS = new PropertyKey<>();
     /// Optional foreground activation callbacks invoked for each active scope lifetime.
     private static final PropertyKey<List<Consumer<EffectScope>>> ACTIVE_HOOKS = new PropertyKey<>();
+    /// Optional additive overlay painters attached by directives such as {@code WidgetDirectives.indication}.
+    private static final PropertyKey<List<OverlayPainter>> OVERLAY_PAINTERS = new PropertyKey<>();
 
     /// Single keyboard accelerator binding attached to a widget.
     @NotNullByDefault
@@ -928,6 +932,52 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return WidgetSemanticsSupport.onSlotRecycle(this, resetAction);
     }
 
+    /// Registers an additive overlay painter rendered above this widget's children without wrapper nodes.
+    public final Subscription addOverlayPainter(OverlayPainter painter) {
+        Objects.requireNonNull(painter, "painter");
+        @Nullable List<OverlayPainter> list = property(OVERLAY_PAINTERS);
+        if (list == null) {
+            list = new ArrayList<>(2);
+            store(OVERLAY_PAINTERS, list);
+        }
+        list.add(painter);
+        markOverlayPaintDirty();
+        boolean[] active = {true};
+        return () -> {
+            if (!active[0]) return;
+            active[0] = false;
+            @Nullable List<OverlayPainter> current = property(OVERLAY_PAINTERS);
+            if (current != null && current.remove(painter)) {
+                markOverlayPaintDirty();
+            }
+        };
+    }
+
+    /// Invalidates paint immediately in interactive phases, skipping redundant marks during structural commit.
+    private void markOverlayPaintDirty() {
+        if (!isMounted()) return;
+        var phase = runtime().currentPhase();
+        if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+            markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Reports whether any additive overlay painters are attached to this widget.
+    public final boolean hasOverlayPainters() {
+        @Nullable List<OverlayPainter> list = property(OVERLAY_PAINTERS);
+        return list != null && !list.isEmpty();
+    }
+
+    /// Records every additive overlay painter in registration order.
+    public final void paintOverlayPainters(org.glavo.oruto.scene.Canvas canvas, Rect localBounds) {
+        @Nullable List<OverlayPainter> list = property(OVERLAY_PAINTERS);
+        if (list == null) return;
+        for (int i = 0; i < list.size(); i++) {
+            list.get(i).paintOverlay(canvas, localBounds);
+        }
+    }
+
     /// Invokes every recycle hook registered on this node.
     final void invokeSlotRecycleHooks() {
         WidgetSemanticsSupport.invokeSlotRecycleHooks(this);
@@ -1167,11 +1217,15 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final Widget setPseudoState(PseudoState state, boolean active) {
         checkMutation();
         if (updatePseudoState(state, active)) {
+            onPseudoStateChanged(state, active);
             markDirty(DirtyDomain.STYLE);
             markDirty(DirtyDomain.PAINT);
         }
         return this;
     }
+
+    /// Subclass hook invoked when a whole-widget pseudo-state flag transitions.
+    protected void onPseudoStateChanged(PseudoState state, boolean active) {}
 
     /// Updates the shared state mask for explicit setters and mount bindings.
     private boolean updatePseudoState(PseudoState state, boolean active) {

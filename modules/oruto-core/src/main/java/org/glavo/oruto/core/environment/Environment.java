@@ -14,6 +14,7 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 
 import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.core.task.SuspenseTracker;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -98,6 +99,8 @@ public final class Environment {
     public static final EnvironmentKey<Boolean> DYNAMIC_SCROLLBARS = EnvironmentKey.of(() -> false);
     /// Optional dual-ring keyboard focus indicator rendered in the top-level unclipped overlay.
     public static final EnvironmentKey<@Nullable FocusVisualStyle> FOCUS_VISUAL_STYLE = EnvironmentKey.of(() -> null);
+    /// Default visual feedback factory used by {@code WidgetDirectives.indication(...)} when none is specified.
+    public static final EnvironmentKey<Indication> INDICATION = EnvironmentKey.of(() -> Indication.NONE);
     /// Active redaction reasons applied to descendants (placeholders and privacy masks).
     public static final EnvironmentKey<RedactionReasons> REDACTION_REASONS =
             EnvironmentKey.of(() -> RedactionReasons.NONE);

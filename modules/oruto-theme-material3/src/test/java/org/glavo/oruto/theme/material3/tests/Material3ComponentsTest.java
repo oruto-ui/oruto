@@ -804,4 +804,59 @@ final class Material3ComponentsTest {
             assertEquals(1, searchClicks.peek());
         }
     }
+
+    /// Verifies M3Indication handles pointer press, keyboard centered splash, same-frame press+release,
+    /// reduced-motion suppression, and dynamic ThemeScope switching to StateLayerIndication.
+    @Test void m3IndicationUnifiedLifecycleAndThemeSwitching() {
+        var source = org.glavo.oruto.core.interaction.MutableInteractionSource.create();
+        var target = BoxWidget.create().size(120, 48)
+                .use(org.glavo.oruto.core.spec.WidgetDirectives.clickable(source, () -> {}))
+                .use(org.glavo.oruto.core.spec.WidgetDirectives.indication(source));
+        var activeTheme = Signal.of(Material3Theme.light());
+        var root = org.glavo.oruto.theme.ThemeScope.of(activeTheme, () -> target).materialize();
+
+        try (var h = HeadlessTestPlatform.create(new Size(240, 120), 1f, Color.WHITE)) {
+            h.mount(root, env());
+            assertSame(org.glavo.oruto.theme.material3.M3Indication.INSTANCE,
+                    target.environment().get(Environment.INDICATION));
+            assertEquals(0, h.runtime().activeTickers());
+
+            // Same-frame keyboard press + release triggers active splash ticker and settles cleanly.
+            var kbdPress = new org.glavo.oruto.core.interaction.PressInteraction.Press(0f, 0f, null, true);
+            source.emit(kbdPress);
+            source.emit(new org.glavo.oruto.core.interaction.PressInteraction.Release(kbdPress));
+            assertTrue(h.runtime().activeTickers() > 0);
+            settle(h);
+            assertEquals(0, h.runtime().activeTickers());
+
+            // Pointer press + release animates origin-anchored splash and settles cleanly.
+            var ptrPress = new org.glavo.oruto.core.interaction.PressInteraction.Press(24f, 16f, null, false);
+            source.emit(ptrPress);
+            assertTrue(h.runtime().activeTickers() > 0);
+            source.emit(new org.glavo.oruto.core.interaction.PressInteraction.Release(ptrPress));
+            settle(h);
+            assertEquals(0, h.runtime().activeTickers());
+
+            // Switching ThemeScope from Material 3 to default theme swaps Environment.INDICATION with zero leaks.
+            activeTheme.set(org.glavo.oruto.theme.Themes.light());
+            h.advanceTime(Duration.ofMillis(16));
+            assertSame(org.glavo.oruto.theme.StateLayerIndication.INSTANCE,
+                    target.environment().get(Environment.INDICATION));
+            assertEquals(0, h.runtime().activeTickers());
+        }
+
+        // Reduced motion suppresses ripple animation tickers completely.
+        var reducedSource = org.glavo.oruto.core.interaction.MutableInteractionSource.create();
+        var reducedBox = BoxWidget.create().size(120, 48)
+                .use(org.glavo.oruto.core.spec.WidgetDirectives.indication(reducedSource));
+        var reducedEnv = env().with(Environment.REDUCED_MOTION, true);
+        try (var h = HeadlessTestPlatform.create(new Size(240, 120), 1f, Color.WHITE)) {
+            h.mount(reducedBox, reducedEnv);
+            var press = new org.glavo.oruto.core.interaction.PressInteraction.Press(20f, 20f);
+            reducedSource.emit(press);
+            assertEquals(0, h.runtime().activeTickers());
+            reducedSource.emit(new org.glavo.oruto.core.interaction.PressInteraction.Release(press));
+            assertEquals(0, h.runtime().activeTickers());
+        }
+    }
 }

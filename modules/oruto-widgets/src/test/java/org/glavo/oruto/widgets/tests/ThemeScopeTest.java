@@ -44,6 +44,9 @@ import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.SkinRegistry;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.core.interaction.Indication;
+import org.glavo.oruto.core.interaction.IndicationInstance;
+import org.glavo.oruto.theme.StateLayerIndication;
 import org.glavo.oruto.theme.ThemeScope;
 import org.glavo.oruto.theme.Themes;
 import org.glavo.oruto.widgets.ActionButton;
@@ -259,6 +262,26 @@ final class ThemeScopeTest {
                 assertEquals(ThemeAppearance.DARK, Theme.from(popupRoot.environment()).appearance());
                 assertEquals(innerTheme.palette().textPrimary(), Theme.from(popupRoot.environment()).palette().textPrimary());
             }
+        }
+    }
+
+    @Test void switchesDefaultIndicationDynamicallyAcrossThemesWithZeroTickers() {
+        Indication customRipple = (_, _) -> IndicationInstance.NOOP;
+        var themeA = Themes.light().withExtension(Indication.class, customRipple);
+        var themeB = Themes.dark();
+        var active = Signal.of(themeA);
+        var target = BoxWidget.create().size(64f, 32f);
+        var root = ThemeScope.of(active, () -> target).materialize();
+
+        try (var p = HeadlessTestPlatform.create(new Size(240f, 120f), 1f, themeA.palette().canvas())) {
+            p.mount(root, themeA.environment().with(TextWidget.FONTS, TestFonts.chain()));
+            assertSame(customRipple, target.environment().get(Environment.INDICATION));
+            assertEquals(0, p.runtime().activeTickers());
+
+            active.set(themeB);
+            p.advanceTime(Duration.ofMillis(16));
+            assertSame(StateLayerIndication.INSTANCE, target.environment().get(Environment.INDICATION));
+            assertEquals(0, p.runtime().activeTickers());
         }
     }
 }

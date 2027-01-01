@@ -15,6 +15,10 @@ import org.glavo.oruto.core.input.LongPressGestureRecognizer;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.SerialTapGestureRecognizer;
+import org.glavo.oruto.core.interaction.FocusInteraction;
+import org.glavo.oruto.core.interaction.HoverInteraction;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
+import org.glavo.oruto.core.interaction.PressInteraction;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticFlag;
@@ -25,8 +29,8 @@ import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Internal helper wiring unified pointer, keyboard, gamepad, semantic, and slot-recycle behavior
-/// for interactive zero-wrapper directives in {@link WidgetDirectives}.
+/// Internal helper wiring unified pointer, keyboard, gamepad, semantic, optional {@link MutableInteractionSource},
+/// and slot-recycle behavior for interactive zero-wrapper directives in {@link WidgetDirectives}.
 @NotNullByDefault
 final class InteractiveDirectiveSupport {
     /// Static helper holder.
@@ -34,6 +38,7 @@ final class InteractiveDirectiveSupport {
 
     /// Attaches unified click, optional long-click, optional double-click, and optional state flag behavior.
     static WidgetDirective attachInteractive(
+            @Nullable MutableInteractionSource source,
             @Nullable ReadableBooleanSignal enabled,
             @Nullable SemanticRole role,
             @Nullable String clickLabel,
@@ -53,7 +58,8 @@ final class InteractiveDirectiveSupport {
             if (role != null) {
                 widget.semanticRole(role);
             }
-            if (widget.semanticProperties().mergePolicy() == SemanticMergePolicy.NONE) {
+            if (widget.semanticProperties().mergePolicy() == SemanticMergePolicy.NONE
+                    && (widget.semanticName() == null || widget.semanticName().isEmpty())) {
                 widget.mergeSemantics();
             }
             if (clickLabel != null && !clickLabel.isBlank()) {
@@ -65,17 +71,70 @@ final class InteractiveDirectiveSupport {
             boolean[] pressedInside = {false};
             boolean[] longPressConsumed = {false};
             int[] downClickCount = {0};
+            @Nullable PressInteraction.Press[] activePress = new PressInteraction.Press[1];
+            @Nullable PressInteraction.Press[] activePadPress = new PressInteraction.Press[1];
+            @Nullable HoverInteraction.Enter[] activeHover = new HoverInteraction.Enter[1];
+            @Nullable FocusInteraction.Focus[] activeFocus = new FocusInteraction.Focus[1];
+
+            Runnable cancelActiveInteractions = () -> {
+                if (source == null) return;
+                if (activePress[0] != null) {
+                    var p = activePress[0];
+                    activePress[0] = null;
+                    source.emit(new PressInteraction.Cancel(p));
+                }
+                if (activePadPress[0] != null) {
+                    var p = activePadPress[0];
+                    activePadPress[0] = null;
+                    source.emit(new PressInteraction.Cancel(p));
+                }
+                if (activeHover[0] != null) {
+                    var h = activeHover[0];
+                    activeHover[0] = null;
+                    source.emit(new HoverInteraction.Exit(h));
+                }
+                if (activeFocus[0] != null) {
+                    var f = activeFocus[0];
+                    activeFocus[0] = null;
+                    source.emit(new FocusInteraction.Unfocus(f));
+                }
+            };
 
             Runnable resetTransientState = () -> {
                 activePointer[0] = -1;
                 pressedInside[0] = false;
                 longPressConsumed[0] = false;
                 downClickCount[0] = 0;
+                cancelActiveInteractions.run();
                 clearPseudoStateSafe(widget, PseudoState.PRESSED);
                 clearPseudoStateSafe(widget, PseudoState.HOVERED);
             };
 
             widget.onSlotRecycle(resetTransientState);
+
+            // Clean up open interactions whenever the widget deactivates (hibernation or unmount).
+            if (source != null) {
+                widget.whenActive(activeScope -> activeScope.onDispose(cancelActiveInteractions));
+                widget.onFocusIn(event -> {
+                    if (event.target().widget() != widget) return;
+                    if (activeFocus[0] != null) {
+                        var prev = activeFocus[0];
+                        activeFocus[0] = null;
+                        source.emit(new FocusInteraction.Unfocus(prev));
+                    }
+                    boolean visible = (widget.pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0
+                            || event.origin().showsFocusRing();
+                    var next = new FocusInteraction.Focus(event.target().partId(), visible);
+                    activeFocus[0] = next;
+                    source.emit(next);
+                });
+                widget.onFocusOut(event -> {
+                    if (event.target().widget() != widget || activeFocus[0] == null) return;
+                    var prev = activeFocus[0];
+                    activeFocus[0] = null;
+                    source.emit(new FocusInteraction.Unfocus(prev));
+                });
+            }
 
             // Dynamic enablement tracking while active.
             if (enabled != null) {
@@ -86,6 +145,7 @@ final class InteractiveDirectiveSupport {
                                 activePointer[0] = -1;
                                 pressedInside[0] = false;
                                 longPressConsumed[0] = false;
+                                cancelActiveInteractions.run();
                                 widget.setPseudoState(PseudoState.PRESSED, false);
                                 widget.setPseudoState(PseudoState.HOVERED, false);
                             }
@@ -113,15 +173,30 @@ final class InteractiveDirectiveSupport {
                     case ENTER -> {
                         if (isEnabled(widget, enabled)) {
                             widget.setPseudoState(PseudoState.HOVERED, true);
+                            if (source != null && activeHover[0] == null) {
+                                var enter = new HoverInteraction.Enter(cx.targetPartId());
+                                activeHover[0] = enter;
+                                source.emit(enter);
+                            }
                         }
                     }
                     case LEAVE -> {
                         widget.setPseudoState(PseudoState.HOVERED, false);
+                        if (source != null && activeHover[0] != null) {
+                            var enter = activeHover[0];
+                            activeHover[0] = null;
+                            source.emit(new HoverInteraction.Exit(enter));
+                        }
                         if (activePointer[0] != -1) {
                             activePointer[0] = -1;
                             pressedInside[0] = false;
                             longPressConsumed[0] = false;
                             widget.setPseudoState(PseudoState.PRESSED, false);
+                            if (source != null && activePress[0] != null) {
+                                var press = activePress[0];
+                                activePress[0] = null;
+                                source.emit(new PressInteraction.Cancel(press));
+                            }
                         }
                     }
                     case CANCEL -> {
@@ -130,6 +205,11 @@ final class InteractiveDirectiveSupport {
                             pressedInside[0] = false;
                             longPressConsumed[0] = false;
                             widget.setPseudoState(PseudoState.PRESSED, false);
+                            if (source != null && activePress[0] != null) {
+                                var press = activePress[0];
+                                activePress[0] = null;
+                                source.emit(new PressInteraction.Cancel(press));
+                            }
                         }
                     }
                     case DOWN -> {
@@ -139,6 +219,16 @@ final class InteractiveDirectiveSupport {
                         longPressConsumed[0] = false;
                         downClickCount[0] = cx.clickCount();
                         widget.setPseudoState(PseudoState.PRESSED, true);
+                        if (source != null) {
+                            if (activePress[0] != null) {
+                                var prev = activePress[0];
+                                activePress[0] = null;
+                                source.emit(new PressInteraction.Cancel(prev));
+                            }
+                            var press = new PressInteraction.Press(cx.localX(), cx.localY(), cx.targetPartId(), false);
+                            activePress[0] = press;
+                            source.emit(press);
+                        }
                         cx.stopPropagation();
                     }
                     case MOVE -> {
@@ -146,6 +236,11 @@ final class InteractiveDirectiveSupport {
                             pressedInside[0] = false;
                             activePointer[0] = -1;
                             widget.setPseudoState(PseudoState.PRESSED, false);
+                            if (source != null && activePress[0] != null) {
+                                var press = activePress[0];
+                                activePress[0] = null;
+                                source.emit(new PressInteraction.Cancel(press));
+                            }
                         }
                     }
                     case UP -> {
@@ -153,12 +248,20 @@ final class InteractiveDirectiveSupport {
                         boolean inside = pressedInside[0] && isInsideLocalBounds(widget, cx.localX(), cx.localY());
                         boolean consumed = longPressConsumed[0];
                         int taps = downClickCount[0];
+                        @Nullable var press = activePress[0];
+                        activePress[0] = null;
                         activePointer[0] = -1;
                         pressedInside[0] = false;
                         longPressConsumed[0] = false;
                         downClickCount[0] = 0;
                         widget.setPseudoState(PseudoState.PRESSED, false);
-                        if (!inside || consumed || !isEnabled(widget, enabled)) return;
+                        boolean activates = inside && !consumed && isEnabled(widget, enabled);
+                        if (source != null && press != null) {
+                            source.emit(activates
+                                    ? new PressInteraction.Release(press)
+                                    : new PressInteraction.Cancel(press));
+                        }
+                        if (!activates) return;
                         if (onDoubleClick == null || taps < 2) {
                             onClick.run();
                         }
@@ -177,6 +280,11 @@ final class InteractiveDirectiveSupport {
                             activePointer[0] = -1;
                             pressedInside[0] = false;
                             widget.setPseudoState(PseudoState.PRESSED, false);
+                            if (source != null && activePress[0] != null) {
+                                var press = activePress[0];
+                                activePress[0] = null;
+                                source.emit(new PressInteraction.Cancel(press));
+                            }
                             onLongClick.run();
                         })
                         .build());
@@ -192,7 +300,7 @@ final class InteractiveDirectiveSupport {
                         .build());
             }
 
-            // Keyboard activation matching Button.java (Enter/Space DOWN).
+            // Keyboard activation matching Button.java (Enter/Space DOWN) with paired centered press+release.
             widget.onKey(EventPhase.AT_TARGET, cx -> {
                 if (cx.isDefaultPrevented() || !isEnabled(widget, enabled)) return;
                 var event = cx.event();
@@ -200,6 +308,11 @@ final class InteractiveDirectiveSupport {
                         && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
                     cx.preventDefault();
                     cx.stopPropagation();
+                    if (source != null) {
+                        var press = new PressInteraction.Press(0f, 0f, null, true);
+                        source.emit(press);
+                        source.emit(new PressInteraction.Release(press));
+                    }
                     onClick.run();
                 }
             });
@@ -211,17 +324,32 @@ final class InteractiveDirectiveSupport {
                 if (event.action() != UINavigationAction.CONFIRM) return;
                 if (event.isPressedOrRepeat() && !event.repeat()) {
                     widget.setPseudoState(PseudoState.PRESSED, true);
+                    if (source != null) {
+                        var press = new PressInteraction.Press(0f, 0f, null, true);
+                        activePadPress[0] = press;
+                        source.emit(press);
+                    }
                     cx.preventDefault();
                     cx.stopPropagation();
                     onClick.run();
                 } else if (!event.isPressedOrRepeat()) {
                     widget.setPseudoState(PseudoState.PRESSED, false);
+                    if (source != null && activePadPress[0] != null) {
+                        var press = activePadPress[0];
+                        activePadPress[0] = null;
+                        source.emit(new PressInteraction.Release(press));
+                    }
                 }
             });
 
             // Universal semantic action registration.
             widget.onSemanticAction(SemanticAction.CLICK, (_, _) -> {
                 if (!isEnabled(widget, enabled)) return false;
+                if (source != null) {
+                    var press = new PressInteraction.Press(0f, 0f, null, true);
+                    source.emit(press);
+                    source.emit(new PressInteraction.Release(press));
+                }
                 onClick.run();
                 return true;
             });
@@ -237,6 +365,7 @@ final class InteractiveDirectiveSupport {
 
     /// Creates a toggleable directive wired to a boolean signal and change listener.
     static WidgetDirective toggleable(
+            @Nullable MutableInteractionSource source,
             ReadableBooleanSignal checked,
             @Nullable ReadableBooleanSignal enabled,
             @Nullable SemanticRole role,
@@ -249,6 +378,7 @@ final class InteractiveDirectiveSupport {
             @Override public ToggleState peek() { return checked.peek() ? ToggleState.ON : ToggleState.OFF; }
         };
         return attachInteractive(
+                source,
                 enabled,
                 role == null ? SemanticRole.CHECKBOX : role,
                 null,

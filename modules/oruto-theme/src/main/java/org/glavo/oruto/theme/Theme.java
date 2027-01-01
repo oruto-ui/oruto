@@ -7,6 +7,7 @@ import org.glavo.oruto.core.control.ControlSkinProvider;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
+import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
@@ -89,16 +90,19 @@ public final class Theme {
     }
 
     /// Overlays this theme, its owned {@link ControlSkinProvider}, default text foreground sheet,
-    /// and (when active on {@code parent}) a contrast-synced {@link Environment#FOCUS_VISUAL_STYLE}.
+    /// default {@link Environment#INDICATION}, and (when active on {@code parent}) a contrast-synced
+    /// {@link Environment#FOCUS_VISUAL_STYLE}.
     public Environment overlayOnto(Environment parent) {
         Objects.requireNonNull(parent, "parent");
+        Theme active = current();
         var text = new StyleBuilder().bind(StyleKey.FOREGROUND, () -> current().palette.textPrimary()).build();
+        @Nullable Indication themeIndication = active.extension(Indication.class);
         var next = parent.with(KEY, this)
                 .with(StyleSheet.THEME, text)
-                .with(ControlSkinProvider.KEY, skinProvider());
+                .with(ControlSkinProvider.KEY, skinProvider())
+                .with(Environment.INDICATION, themeIndication != null ? themeIndication : StateLayerIndication.INSTANCE);
         @Nullable FocusVisualStyle parentFocus = parent.get(Environment.FOCUS_VISUAL_STYLE);
         if (parentFocus != null) {
-            Theme active = current();
             var synced = new FocusVisualStyle(
                     active.palette.focusRing(),
                     active.palette.canvas(),

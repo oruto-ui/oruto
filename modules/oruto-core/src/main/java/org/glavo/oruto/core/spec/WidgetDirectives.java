@@ -3,19 +3,30 @@ package org.glavo.oruto.core.spec;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.LongPressEvent;
 import org.glavo.oruto.core.input.LongPressGestureRecognizer;
 import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.interaction.Indication;
+import org.glavo.oruto.core.interaction.IndicationInstance;
+import org.glavo.oruto.core.interaction.InteractionSource;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -144,7 +155,12 @@ public final class WidgetDirectives {
 
     /// Attaches a zero-wrapper clickable interaction with pointer, keyboard, gamepad, and semantic support.
     public static WidgetDirective clickable(Runnable onClick) {
-        return clickable(null, null, null, onClick);
+        return clickable(null, null, null, null, onClick);
+    }
+
+    /// Attaches a clickable interaction emitting paired events into {@code source}.
+    public static WidgetDirective clickable(MutableInteractionSource source, Runnable onClick) {
+        return clickable(Objects.requireNonNull(source, "source"), null, null, null, onClick);
     }
 
     /// Attaches a zero-wrapper clickable interaction with optional enablement, semantic role, and click label.
@@ -154,8 +170,20 @@ public final class WidgetDirectives {
             @Nullable String clickLabel,
             Runnable onClick
     ) {
+        return clickable(null, enabled, role, clickLabel, onClick);
+    }
+
+    /// Attaches a zero-wrapper clickable interaction with optional {@link MutableInteractionSource},
+    /// enablement, semantic role, and click label.
+    public static WidgetDirective clickable(
+            @Nullable MutableInteractionSource source,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable SemanticRole role,
+            @Nullable String clickLabel,
+            Runnable onClick
+    ) {
         return InteractiveDirectiveSupport.attachInteractive(
-                enabled, role, clickLabel, onClick, null, null, null, null);
+                source, enabled, role, clickLabel, onClick, null, null, null, null);
     }
 
     /// Attaches combined click, optional long-click, and optional double-click interactions without wrappers.
@@ -164,13 +192,32 @@ public final class WidgetDirectives {
             @Nullable Runnable onLongClick,
             @Nullable Runnable onDoubleClick
     ) {
+        return combinedClickable(null, onClick, onLongClick, onDoubleClick);
+    }
+
+    /// Attaches combined click, optional long-click, and optional double-click interactions emitting into {@code source}.
+    public static WidgetDirective combinedClickable(
+            @Nullable MutableInteractionSource source,
+            Runnable onClick,
+            @Nullable Runnable onLongClick,
+            @Nullable Runnable onDoubleClick
+    ) {
         return InteractiveDirectiveSupport.attachInteractive(
-                null, null, null, onClick, onLongClick, onDoubleClick, null, null);
+                source, null, null, null, onClick, onLongClick, onDoubleClick, null, null);
     }
 
     /// Attaches a boolean toggle interaction defaulting to {@link SemanticRole#CHECKBOX}.
     public static WidgetDirective toggleable(ReadableBooleanSignal checked, Consumer<Boolean> onCheckedChange) {
-        return InteractiveDirectiveSupport.toggleable(checked, null, null, onCheckedChange);
+        return toggleable(null, checked, null, null, onCheckedChange);
+    }
+
+    /// Attaches a boolean toggle interaction emitting paired events into {@code source}.
+    public static WidgetDirective toggleable(
+            MutableInteractionSource source,
+            ReadableBooleanSignal checked,
+            Consumer<Boolean> onCheckedChange
+    ) {
+        return toggleable(Objects.requireNonNull(source, "source"), checked, null, null, onCheckedChange);
     }
 
     /// Attaches a boolean toggle interaction with optional enablement and role override.
@@ -180,21 +227,40 @@ public final class WidgetDirectives {
             @Nullable SemanticRole role,
             Consumer<Boolean> onCheckedChange
     ) {
-        return InteractiveDirectiveSupport.toggleable(checked, enabled, role, onCheckedChange);
+        return toggleable(null, checked, enabled, role, onCheckedChange);
+    }
+
+    /// Attaches a boolean toggle interaction with optional {@link MutableInteractionSource},
+    /// enablement, and role override.
+    public static WidgetDirective toggleable(
+            @Nullable MutableInteractionSource source,
+            ReadableBooleanSignal checked,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable SemanticRole role,
+            Consumer<Boolean> onCheckedChange
+    ) {
+        return InteractiveDirectiveSupport.toggleable(source, checked, enabled, role, onCheckedChange);
     }
 
     /// Attaches a tri-state toggle interaction publishing {@code CHECKED} and {@code MIXED} semantic flags.
     public static WidgetDirective triStateToggleable(ReadableSignal<ToggleState> state, Runnable onToggle) {
         return InteractiveDirectiveSupport.attachInteractive(
-                null, SemanticRole.CHECKBOX, null, onToggle, null, null,
+                null, null, SemanticRole.CHECKBOX, null, onToggle, null, null,
                 Objects.requireNonNull(state, "state"), null);
     }
 
     /// Attaches a selectable interaction publishing {@code SemanticFlag.SELECTED}.
     public static WidgetDirective selectable(ReadableBooleanSignal selected, Runnable onSelect) {
-        return InteractiveDirectiveSupport.attachInteractive(
-                null, null, null, onSelect, null, null, null,
-                Objects.requireNonNull(selected, "selected"));
+        return selectable(null, selected, null, null, onSelect);
+    }
+
+    /// Attaches a selectable interaction emitting paired events into {@code source}.
+    public static WidgetDirective selectable(
+            MutableInteractionSource source,
+            ReadableBooleanSignal selected,
+            Runnable onSelect
+    ) {
+        return selectable(Objects.requireNonNull(source, "source"), selected, null, null, onSelect);
     }
 
     /// Attaches a selectable interaction with optional enablement and semantic role override.
@@ -204,9 +270,90 @@ public final class WidgetDirectives {
             @Nullable SemanticRole role,
             Runnable onSelect
     ) {
+        return selectable(null, selected, enabled, role, onSelect);
+    }
+
+    /// Attaches a selectable interaction with optional {@link MutableInteractionSource},
+    /// enablement, and role override.
+    public static WidgetDirective selectable(
+            @Nullable MutableInteractionSource source,
+            ReadableBooleanSignal selected,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable SemanticRole role,
+            Runnable onSelect
+    ) {
         return InteractiveDirectiveSupport.attachInteractive(
-                enabled, role, null, onSelect, null, null, null,
+                source, enabled, role, null, onSelect, null, null, null,
                 Objects.requireNonNull(selected, "selected"));
+    }
+
+    /// Attaches a dynamic {@link Environment#INDICATION} visual feedback overlay driven by {@code source}.
+    public static WidgetDirective indication(InteractionSource source) {
+        return indication(source, null, null, null);
+    }
+
+    /// Attaches visual feedback driven by {@code source}, resolving {@link Environment#INDICATION} when
+    /// {@code indication} is {@code null}.
+    public static WidgetDirective indication(InteractionSource source, @Nullable Indication indication) {
+        return indication(source, indication, null, null);
+    }
+
+    /// Attaches visual feedback driven by {@code source} with optional explicit {@link Indication},
+    /// ink color supplier, and corner radii supplier.
+    public static WidgetDirective indication(
+            InteractionSource source,
+            @Nullable Indication explicitIndication,
+            @Nullable Supplier<Color> inkSupplier,
+            @Nullable Supplier<CornerRadii> radiiSupplier
+    ) {
+        Objects.requireNonNull(source, "source");
+        return widget -> {
+            @Nullable Indication[] activeIndication = new Indication[1];
+            IndicationInstance[] activeInstance = {IndicationInstance.NOOP};
+
+            Runnable detach = () -> {
+                activeInstance[0].detach();
+                activeInstance[0] = IndicationInstance.NOOP;
+                activeIndication[0] = null;
+            };
+
+            Runnable ensureAttached = () -> {
+                Indication target = explicitIndication != null
+                        ? explicitIndication
+                        : widget.environment().get(Environment.INDICATION);
+                if (target != activeIndication[0]) {
+                    activeInstance[0].detach();
+                    activeIndication[0] = target;
+                    activeInstance[0] = target.attach(widget, source);
+                }
+            };
+
+            widget.onSlotRecycle(() -> {
+                detach.run();
+                if (widget.isSubtreeActive()) ensureAttached.run();
+            });
+
+            widget.whenActive(activeScope -> {
+                ensureAttached.run();
+                var painterSub = widget.addOverlayPainter((canvas, area) -> {
+                    if (area.isEmpty()) return;
+                    ensureAttached.run();
+                    Color ink = inkSupplier != null
+                            ? inkSupplier.get()
+                            : widget.presented(StyleKey.FOREGROUND);
+                    CornerRadii radii = radiiSupplier != null
+                            ? radiiSupplier.get()
+                            : widget instanceof BoxWidget box
+                                    ? box.resolvedCornerRadii(widget.environment().get(Environment.RENDER_SCALE))
+                                    : widget.presented(StyleKey.CORNER_RADII);
+                    activeInstance[0].paint(canvas, area, RoundedRect.of(area, radii), ink, null);
+                });
+                activeScope.onDispose(() -> {
+                    painterSub.unsubscribe();
+                    detach.run();
+                });
+            });
+        };
     }
 
     /// Compares two sizes using a {@code 1e-2} logical pixel tolerance to suppress float jitter.

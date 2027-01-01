@@ -8,6 +8,7 @@ import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.image.PixelBuffer;
@@ -205,6 +206,7 @@ public final class Material3Theme {
                         new TweenTransition(200_000_000L, Material3MotionScheme.EASING_STANDARD));
         Theme theme = new Theme(appearance, scheme.toThemePalette(isDark), density, METRICS, themeMotion, SKINS)
                 .withExtension(AdaptivePolicy.class, AdaptivePolicy.MATERIAL_3)
+                .withExtension(Indication.class, M3Indication.INSTANCE)
                 .withExtension(Material3Tokens.class, tokens);
         return theme.withAppearanceResolver(next -> buildTheme(
                 next,

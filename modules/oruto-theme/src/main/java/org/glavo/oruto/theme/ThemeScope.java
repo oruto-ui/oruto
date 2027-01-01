@@ -10,6 +10,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
+import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -107,6 +108,8 @@ public final class ThemeScope extends AbstractWidgetSpec<ThemeScope> {
         private @Nullable Color lastFocusPrimary;
         /// Last synced dual-ring secondary color observed from the active theme.
         private @Nullable Color lastFocusSecondary;
+        /// Last synced default indication observed from the active theme.
+        private @Nullable Indication lastIndication;
 
         ThemeScopeWidget(@Nullable Theme fixedTheme, @Nullable UnaryOperator<Theme> transform,
                          Widget content, boolean isolateHighContrast) {
@@ -125,6 +128,7 @@ public final class ThemeScope extends AbstractWidgetSpec<ThemeScope> {
             Theme bound = resolveBoundTheme(effectiveParent);
             cachedBoundTheme = bound;
             Environment result = bound.overlayOnto(effectiveParent);
+            lastIndication = result.get(Environment.INDICATION);
             @Nullable FocusVisualStyle syncedFocus = result.get(Environment.FOCUS_VISUAL_STYLE);
             if (syncedFocus != null) {
                 lastFocusPrimary = syncedFocus.primaryColor();
@@ -162,12 +166,18 @@ public final class ThemeScope extends AbstractWidgetSpec<ThemeScope> {
                 var env = isolateHighContrast
                         ? environment().with(Environment.HIGH_CONTRAST, false)
                         : environment();
-                @Nullable FocusVisualStyle parentFocus = env.get(Environment.FOCUS_VISUAL_STYLE);
-                if (parentFocus == null) return;
                 var active = Theme.from(env.with(Theme.KEY, bound));
+                @Nullable Indication themeIndication = active.extension(Indication.class);
+                Indication nextIndication = themeIndication != null ? themeIndication : StateLayerIndication.INSTANCE;
+                boolean indicationChanged = nextIndication != lastIndication;
+                @Nullable FocusVisualStyle parentFocus = env.get(Environment.FOCUS_VISUAL_STYLE);
+                if (parentFocus == null) {
+                    if (indicationChanged) refreshChildEnvironment();
+                    return;
+                }
                 var nextPrimary = active.palette().focusRing();
                 var nextSecondary = active.palette().canvas();
-                if (!nextPrimary.equals(lastFocusPrimary) || !nextSecondary.equals(lastFocusSecondary)) {
+                if (indicationChanged || !nextPrimary.equals(lastFocusPrimary) || !nextSecondary.equals(lastFocusSecondary)) {
                     refreshChildEnvironment();
                 }
             });

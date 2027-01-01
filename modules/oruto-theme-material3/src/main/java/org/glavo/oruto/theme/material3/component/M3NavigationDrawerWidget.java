@@ -446,24 +446,9 @@ public final class M3NavigationDrawerWidget extends Component {
             boolean active = selected.peek();
             var shape = RoundedRect.of(bounds, CornerRadii.all(bounds.height() / 2f));
             canvas.fillRoundedRect(shape, presented(StyleKey.BACKGROUND));
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             var stateTint = active ? colors.onSecondaryContainer() : colors.onSurface();
             var pressTint = colors.onSecondaryContainer();
-            var ripple = interactions.ripple;
-            boolean splashVisible = ripple.isVisible();
-            boolean splashActive = splashVisible && ripple.isPressed();
-            float target = splashActive ? 0f
-                    : M3StateLayer.alpha(interactions.hovered(), focused, interactions.pressed() && !splashVisible, false);
-            float alpha = interactions.stateAlpha.animateTo(this, target, tokens.motion().fastEffects());
-            if (splashVisible) {
-                alpha *= 1f - ripple.fadeAlpha();
-            }
-            if (alpha > 0f) {
-                canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(stateTint, alpha)));
-            }
-            if (splashVisible) {
-                ripple.paint(canvas, bounds, shape, pressTint);
-            }
+            interactions.paint(this, canvas, bounds, shape, stateTint, pressTint, tokens);
         }
 
         /// Paints only the MD3 inner focus ring above row content.

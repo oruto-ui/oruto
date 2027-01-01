@@ -6,6 +6,7 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
@@ -105,7 +106,7 @@ public final class M3Ripple implements FrameTicker {
             lastTimeNanos = Long.MIN_VALUE;
             if (widget.isMounted()) {
                 ensureRegistered(widget);
-                widget.markDirty(DirtyDomain.PAINT);
+                markPaintDirty(widget);
             }
             return;
         }
@@ -115,7 +116,7 @@ public final class M3Ripple implements FrameTicker {
         lastTimeNanos = Long.MIN_VALUE;
         ensureRegistered(widget);
         widget.runtime().notifyTickerActive();
-        widget.markDirty(DirtyDomain.PAINT);
+        markPaintDirty(widget);
     }
 
     /// Begins fading out the active ripple once the pointer releases.
@@ -126,7 +127,7 @@ public final class M3Ripple implements FrameTicker {
             fadeAlpha = 0f;
             active = false;
             if (owner != null && owner.isMounted()) {
-                owner.markDirty(DirtyDomain.PAINT);
+                markPaintDirty(owner);
             }
             detach();
             return;
@@ -135,7 +136,7 @@ public final class M3Ripple implements FrameTicker {
             if (!active) lastTimeNanos = Long.MIN_VALUE;
             active = true;
             owner.runtime().notifyTickerActive();
-            owner.markDirty(DirtyDomain.PAINT);
+            markPaintDirty(owner);
         }
     }
 
@@ -148,7 +149,7 @@ public final class M3Ripple implements FrameTicker {
         latchedInk = null;
         lastTimeNanos = Long.MIN_VALUE;
         if (owner != null && owner.isMounted()) {
-            owner.markDirty(DirtyDomain.PAINT);
+            markPaintDirty(owner);
         }
         detach();
     }
@@ -275,5 +276,19 @@ public final class M3Ripple implements FrameTicker {
             }
         });
         widget.runtime().addTicker(scope, this);
+    }
+
+    /// Invalidates paint immediately in interactive phases or defers until after commit.
+    private static void markPaintDirty(Widget widget) {
+        var phase = widget.runtime().currentPhase();
+        if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+            widget.markDirty(DirtyDomain.PAINT);
+        } else {
+            var guard = widget.mountGuard();
+            widget.runtime().scheduleAfterCommit(() -> {
+                if (guard.isAlive()) widget.markDirty(DirtyDomain.PAINT);
+            });
+        }
     }
 }

@@ -462,9 +462,12 @@ public final class SceneProjector {
             }
         }
         boolean hasOverlayOutput = false;
-        if (widget instanceof OverlayPainter painter) {
+        if (widget instanceof OverlayPainter painter || widget.hasOverlayPainters()) {
             var area = new Rect(0, 0, bounds.width(), bounds.height());
-            var overlay = recordList(canvas -> painter.paintOverlay(canvas, area));
+            var overlay = recordList(canvas -> {
+                if (widget instanceof OverlayPainter op) op.paintOverlay(canvas, area);
+                if (widget.hasOverlayPainters()) widget.paintOverlayPainters(canvas, area);
+            });
             if (!overlay.isEmpty()) {
                 hasOverlayOutput = true;
                 long overlayNodeId = taggedId(id, ROLE_OVERLAY);

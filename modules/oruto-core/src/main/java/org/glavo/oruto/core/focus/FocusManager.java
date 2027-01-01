@@ -486,6 +486,9 @@ public final class FocusManager {
             widget.setPseudoState(PseudoState.FOCUSED, active);
             widget.setPseudoState(PseudoState.FOCUS_VISIBLE, active && keyboard);
         }
+        if (widget instanceof Control<?, ?> control) {
+            control.notifyFocusInteraction(part, active, active && keyboard);
+        }
         widget.markDirty(DirtyDomain.SEMANTICS);
     }
 

@@ -13,6 +13,10 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.interaction.FocusInteraction;
+import org.glavo.oruto.core.interaction.HoverInteraction;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
+import org.glavo.oruto.core.interaction.PressInteraction;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -73,6 +77,10 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private @Nullable Map<PartId, Rect> cachedPartBounds;
     /// Optional highest-priority per-control keybinding override layer.
     private @Nullable InputMap<C> inputMapOverride;
+    /// Optional interaction event stream; null until opted in so PseudoState-only controls allocate nothing.
+    private @Nullable MutableInteractionSource interactionSource;
+    /// Tracks open interactions emitted by this control while {@link #interactionSource} is non-null.
+    private @Nullable ControlInteractionTracker interactionTracker;
 
     /// Initializes an opaque control. Composite controls can move focusability to their parts.
     @SuppressWarnings("this-escape") // The final setters only update private slots on this detached widget.
@@ -93,6 +101,42 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Current input behavior.
     public final B behavior() {
         return behavior;
+    }
+
+    /// Returns the attached {@link MutableInteractionSource}, or {@code null} when unused.
+    public final @Nullable MutableInteractionSource interactionSource() {
+        return interactionSource;
+    }
+
+    /// Lazily allocates and returns this control's {@link MutableInteractionSource}.
+    public final MutableInteractionSource getOrCreateInteractionSource() {
+        if (interactionSource == null) {
+            interactionSource(MutableInteractionSource.create());
+        }
+        return Objects.requireNonNull(interactionSource);
+    }
+
+    /// Attaches, replaces, or clears this control's optional {@link MutableInteractionSource}.
+    public final C interactionSource(@Nullable MutableInteractionSource source) {
+        checkMutation();
+        if (this.interactionSource == source) return self();
+        if (this.interactionSource != null && interactionTracker != null) {
+            interactionTracker.resetAll(this.interactionSource);
+        }
+        this.interactionSource = source;
+        if (source == null) {
+            this.interactionTracker = null;
+        } else if (this.interactionTracker == null) {
+            this.interactionTracker = new ControlInteractionTracker();
+        }
+        return self();
+    }
+
+    /// Emits a paired focus interaction when an optional {@link MutableInteractionSource} is attached.
+    public final void notifyFocusInteraction(@Nullable PartId part, boolean focused, boolean focusVisible) {
+        if (interactionSource != null && interactionTracker != null) {
+            interactionTracker.onFocus(interactionSource, part, focused, focusVisible);
+        }
     }
 
     /// Installs or clears a highest-priority {@link InputMap} override for this control instance.
@@ -412,7 +456,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         int before = partPseudoStateMask(part);
         int next = enabled ? before | state.mask() : before & ~state.mask();
         if (next == before) return;
-        if (state == PseudoState.DISABLED) markHitGeometryDirty();
+        if (state == PseudoState.DISABLED) {
+            markHitGeometryDirty();
+            if (enabled && interactionSource != null && interactionTracker != null) {
+                interactionTracker.cancelPart(interactionSource, part);
+            }
+        }
         if (next == 0) {
             if (states != null) states.remove(part);
         } else {
@@ -512,8 +561,14 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         boolean partDisabled = part != null && (isPartDisabled(part)
                 || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
         if ((!isDisabled() && !partDisabled) || cx.event().action() == PointerAction.CANCEL) {
+            if (interactionSource != null && interactionTracker != null) {
+                interactionTracker.onPointer(self(), interactionSource, cx, !isDisabled() && !partDisabled);
+            }
             skin().onPointer(self(), cx);
             behavior.pointer(self(), cx);
+        } else if (interactionSource != null && interactionTracker != null
+                && cx.event().action() == PointerAction.LEAVE) {
+            interactionTracker.onPointer(self(), interactionSource, cx, false);
         }
     }
 
@@ -542,9 +597,20 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return isMounted() && !isDisabled() && !partDisabled && behavior.perform(self(), part, action, argument);
     }
 
+    /// Cancels open interactions owned by this control when the whole control becomes disabled.
+    @Override
+    protected void onPseudoStateChanged(PseudoState state, boolean active) {
+        if (state == PseudoState.DISABLED && active && interactionSource != null && interactionTracker != null) {
+            interactionTracker.resetAll(interactionSource);
+        }
+    }
+
     /// Releases transient flags and inherited presentation when this binding retires.
     @Override
     protected void onUnmount() {
+        if (interactionSource != null && interactionTracker != null) {
+            interactionTracker.resetAll(interactionSource);
+        }
         syncActiveSkin(null);
         if (states != null) states.clear();
         if (dirtyParts != null) dirtyParts.clear();
@@ -557,4 +623,122 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Skins with moving subparts need a new input snapshot after paint invalidation.
     public boolean hasDynamicHitGeometry() { return true; }
+
+    /// Lazily allocated tracker keeping each control's emitted interactions balanced without touching
+    /// sibling controls that may share the same {@link MutableInteractionSource}.
+    @NotNullByDefault
+    private static final class ControlInteractionTracker {
+        /// Active pointer presses keyed by pointer id.
+        private @Nullable java.util.HashMap<Integer, PressInteraction.Press> presses;
+        /// Active hover enter events keyed by part identity (null key permitted in {@link IdentityHashMap}).
+        private @Nullable IdentityHashMap<@Nullable PartId, HoverInteraction.Enter> hovers;
+        /// Active focus events keyed by part identity.
+        private @Nullable IdentityHashMap<@Nullable PartId, FocusInteraction.Focus> focuses;
+
+        /// Emits pointer press and hover transitions into {@code source}.
+        void onPointer(Control<?, ?> control, MutableInteractionSource source,
+                       RoutedEventContext<PointerEvent> cx, boolean enabled) {
+            var event = cx.event();
+            @Nullable PartId part = cx.targetPartId();
+            switch (event.action()) {
+                case ENTER -> {
+                    if (!enabled) return;
+                    if (hovers == null) hovers = new IdentityHashMap<>(2);
+                    if (!hovers.containsKey(part)) {
+                        var enter = new HoverInteraction.Enter(part);
+                        hovers.put(part, enter);
+                        source.emit(enter);
+                    }
+                }
+                case LEAVE -> {
+                    if (hovers != null) {
+                        @Nullable var enter = hovers.remove(part);
+                        if (enter != null) source.emit(new HoverInteraction.Exit(enter));
+                    }
+                    if (presses != null && control.runtime().inputDispatcher().capturedTarget(event.pointerId()) == null) {
+                        @Nullable var press = presses.remove(event.pointerId());
+                        if (press != null) source.emit(new PressInteraction.Cancel(press));
+                    }
+                }
+                case DOWN -> {
+                    if (!enabled || event.button() > 1) return;
+                    if (presses == null) presses = new java.util.HashMap<>(2);
+                    @Nullable var previous = presses.remove(event.pointerId());
+                    if (previous != null) source.emit(new PressInteraction.Cancel(previous));
+                    var press = new PressInteraction.Press(cx.localX(), cx.localY(), part, false);
+                    presses.put(event.pointerId(), press);
+                    source.emit(press);
+                }
+                case UP -> {
+                    if (presses == null || event.button() > 1) return;
+                    @Nullable var press = presses.remove(event.pointerId());
+                    if (press != null) {
+                        source.emit(enabled ? new PressInteraction.Release(press) : new PressInteraction.Cancel(press));
+                    }
+                }
+                case CANCEL -> {
+                    if (presses == null) return;
+                    @Nullable var press = presses.remove(event.pointerId());
+                    if (press != null) source.emit(new PressInteraction.Cancel(press));
+                }
+                default -> {}
+            }
+        }
+
+        /// Emits paired focus and unfocus transitions into {@code source}.
+        void onFocus(MutableInteractionSource source, @Nullable PartId part, boolean focused, boolean focusVisible) {
+            if (focused) {
+                if (focuses == null) focuses = new IdentityHashMap<>(2);
+                @Nullable var prev = focuses.remove(part);
+                if (prev != null) source.emit(new FocusInteraction.Unfocus(prev));
+                var next = new FocusInteraction.Focus(part, focusVisible);
+                focuses.put(part, next);
+                source.emit(next);
+            } else if (focuses != null) {
+                @Nullable var prev = focuses.remove(part);
+                if (prev != null) source.emit(new FocusInteraction.Unfocus(prev));
+            }
+        }
+
+        /// Cancels open press, hover, and focus interactions targeting {@code part}.
+        void cancelPart(MutableInteractionSource source, @Nullable PartId part) {
+            if (presses != null && !presses.isEmpty()) {
+                var it = presses.entrySet().iterator();
+                while (it.hasNext()) {
+                    var entry = it.next();
+                    if (entry.getValue().partId() == part) {
+                        it.remove();
+                        source.emit(new PressInteraction.Cancel(entry.getValue()));
+                    }
+                }
+            }
+            if (hovers != null) {
+                @Nullable var enter = hovers.remove(part);
+                if (enter != null) source.emit(new HoverInteraction.Exit(enter));
+            }
+            if (focuses != null) {
+                @Nullable var focus = focuses.remove(part);
+                if (focus != null) source.emit(new FocusInteraction.Unfocus(focus));
+            }
+        }
+
+        /// Cancels all open interactions emitted by this control.
+        void resetAll(MutableInteractionSource source) {
+            if (presses != null && !presses.isEmpty()) {
+                var list = List.copyOf(presses.values());
+                presses.clear();
+                for (var p : list) source.emit(new PressInteraction.Cancel(p));
+            }
+            if (hovers != null && !hovers.isEmpty()) {
+                var list = List.copyOf(hovers.values());
+                hovers.clear();
+                for (var h : list) source.emit(new HoverInteraction.Exit(h));
+            }
+            if (focuses != null && !focuses.isEmpty()) {
+                var list = List.copyOf(focuses.values());
+                focuses.clear();
+                for (var f : list) source.emit(new FocusInteraction.Unfocus(f));
+            }
+        }
+    }
 }
