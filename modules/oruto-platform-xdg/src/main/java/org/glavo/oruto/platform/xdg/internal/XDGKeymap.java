@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal;
 
+import org.glavo.oruto.spi.host.XkbKeysymDecoder;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.LinuxEvdevKeymap;
@@ -77,17 +78,9 @@ public final class XDGKeymap {
         int vk = keysym(sym);
         int mask = modifiers(state);
         int hid = LinuxEvdevKeymap.hidUsage(scan);
-        int cp = (sym >>> 24) == 1 ? sym & 0xffffff : sym <= 255 ? sym : 0;
+        @Nullable String logical = sym == 0 ? fallback(scan, state & ~1) : XkbKeysymDecoder.logicalKey(sym);
         @Nullable String text = null;
-        if (down && (mask & 14) == 0) {
-            if (sym == 0) text = fallback(scan, state);
-            else if (Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
-                    && (cp < 0xd800 || cp > 0xdfff)) text = Character.toString(cp);
-        }
-        @Nullable String logical = sym == 0
-                ? fallback(scan, state & ~1)
-                : (cp > 0 && Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
-                        && (cp < 0xd800 || cp > 0xdfff)) ? Character.toString(cp) : null;
+        if (down && (mask & 14) == 0) text = sym == 0 ? fallback(scan, state) : logical;
         @Nullable String shifted = sym == 0
                 ? fallback(scan, state | 1)
                 : ((state & 1) != 0 ? logical : null);

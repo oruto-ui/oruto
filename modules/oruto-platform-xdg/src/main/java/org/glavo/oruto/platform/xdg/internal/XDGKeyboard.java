@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal;
 
+import org.glavo.oruto.spi.host.XkbKeysymDecoder;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.LinuxEvdevKeymap;
@@ -119,14 +120,9 @@ public final class XDGKeyboard implements AutoCloseable {
         @Nullable String text = null;
         if (down && (modifiers & 14) == 0) {
             int count = xkb.i("xkb_state_key_get_utf8", state, code, buffer, buffer.byteSize());
-            if (count > 0 && count < buffer.byteSize()) {
-                String value = buffer.getString(0);
-                if (!Character.isISOControl(value.codePointAt(0))) text = value;
-            }
+            text = XkbKeysymDecoder.text(buffer, count);
         }
-        int cp = (sym >>> 24) == 1 ? sym & 0xffffff : sym <= 255 ? sym : 0;
-        @Nullable String logical = Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
-                && cp > 0 && (cp < 0xd800 || cp > 0xdfff) ? Character.toString(cp) : null;
+        @Nullable String logical = XkbKeysymDecoder.logicalKey(sym);
         @Nullable String shifted = (modifiers & 1) != 0 ? logical : null;
         boolean altGraph = (rawMask & 0x80) != 0; // Mod5 / ISO_Level3_Shift
         return new HostKeyEvent(down ? HostKeyAction.DOWN : HostKeyAction.UP,

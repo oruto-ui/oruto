@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.kms.internal;
 
+import org.glavo.oruto.spi.host.XkbKeysymDecoder;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.*;
 import java.util.*;
@@ -65,18 +66,11 @@ final class KMSKeyboard implements AutoCloseable {
                 if (xkb_state_mod_name_is_active.result(state, names.get(i), 8) > 0) mods |= 1 << i;
             }
             altGraph = xkb_state_mod_name_is_active.result(state, names.get(4), 8) > 0;
-            int cp = (sym >>> 24) == 1 ? sym & 0xffffff : sym <= 255 ? sym : 0;
-            if (cp > 0 && Character.isValidCodePoint(cp) && !Character.isISOControl(cp)
-                    && (cp < 0xd800 || cp > 0xdfff)) {
-                logical = Character.toString(cp);
-                if ((mods & 1) != 0) shifted = logical;
-            }
+            logical = XkbKeysymDecoder.logicalKey(sym);
+            if ((mods & 1) != 0) shifted = logical;
             if (down && (mods & 14) == 0) {
                 int n = xkb_state_key_get_utf8.result(state, code, text, text.byteSize());
-                if (n > 0 && n < text.byteSize()) {
-                    String utf8 = text.getString(0);
-                    if (!Character.isISOControl(utf8.codePointAt(0))) value = utf8;
-                }
+                value = XkbKeysymDecoder.text(text, n);
             }
         } else {
             pressed.set(scan, down);
