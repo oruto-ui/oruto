@@ -26,7 +26,6 @@ import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollPosition;
-import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -34,12 +33,16 @@ import org.jetbrains.annotations.UnmodifiableView;
 
 /// Common fixed-pitch virtualizer. Slot identities and bindings survive reordering.
 @NotNullByDefault
-abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost {
+abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends VirtualViewport implements OverlayPainter, VirtualFocusHost {
     /// Concrete viewport returned by fluent configuration methods.
     abstract V self();
 
     /// Shared vertical gesture and motion state.
     private final ScrollDriver driver;
+
+    /// Returns this viewport's configured motion driver.
+    @Override ScrollDriver scrollDriver() { return driver; }
+
     /// Contact awaiting a tap, or -1 when idle.
     private int touchPointer = -1;
     /// Initial contact in viewport coordinates.
@@ -76,9 +79,6 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
             ScrollAxis.VERTICAL, () -> this.offset, () -> 0, this::limit,
             () -> this.viewport, this::contentExtent, this::scrollTo);
 
-    /// Input, boundary and chaining policy for this viewport.
-    public final ScrollBehavior behavior() { return driver.behavior(); }
-
     /// Replaces the input and physics policy.
     public final V behavior(ScrollBehavior value) {
         checkMutation();
@@ -86,53 +86,24 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
         return self();
     }
 
-    /// Current boundary and coasting response.
-    public final ScrollPhysics physics() { return behavior().physics(); }
-
     /// Changes boundary response independently of snapping.
     public final V physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
 
-    /// A disabled viewport leaves all chained travel for its ancestors.
-    @Override public final boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
-        return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta);
-    }
-
-    /// Accepts only the bounded part of a descendant's remaining drag.
-    @Override public final double consumeChainedScroll(ScrollAxis axis, double delta) {
-        return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta;
-    }
-
-    /// Whether each gesture is limited to a single adjacent stop.
-    private boolean scrollOne;
-
-    /// Whether gestures are limited to one stop.
-    public final boolean scrollOne() { return scrollOne; }
-
     /// Limits snapped gestures to the nearest neighboring stop.
     public final V scrollOne(boolean value) {
-        checkMutation();
-        scrollOne = value;
+        setScrollOne(value);
         return self();
     }
-
-    /// Whether unused travel may reach enclosing viewports.
-    @Override public final boolean scrollChaining() { return behavior().scrollChaining(); }
 
     /// Sets whether unused travel may reach enclosing viewports.
     public final V scrollChaining(boolean value) {
         return behavior(behavior().withScrollChaining(value));
     }
 
-    /// Whether touch drags may scroll.
-    public final boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
-
     /// Sets whether touch drags may scroll.
     public final V touchDragEnabled(boolean value) {
         return behavior(behavior().withTouchDragEnabled(value));
     }
-
-    /// Whether mouse and pen drags may scroll.
-    public final boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
 
     /// Sets whether mouse and pen drags may scroll.
     public final V pointerDragEnabled(boolean value) {
@@ -151,9 +122,6 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
         snapPolicy = value;
         return self();
     }
-
-    /// Signed vertical stretch beyond the logical boundary.
-    public final double overscrollY() { return driver.overscrollY(); }
 
     /// Current vertical document position.
     @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
@@ -477,10 +445,6 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
         slots.clear();
         clearGenerated();
     }
-
-    /// This viewport clips all slot drawings.
-    @Override
-    public final boolean isViewportClipBoundary() { return true; }
 
     /// A viewport does not expose content baselines.
     @Override

@@ -45,7 +45,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// drag-reorder, double-click auto-fit, multi-column sorting, inline cell editing with automatic
 /// {@link OrderLock}, and interactive dual-axis overlay scrollbars.
 @NotNullByDefault
-public final class VirtualTableWidget<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost, VisualOrderFreezeable {
+public final class VirtualTableWidget<T> extends VirtualViewport implements OverlayPainter, VirtualFocusHost, VisualOrderFreezeable {
     /// Height of the total header area (tierHeight * headerDepth).
     private float height;
     /// Per-tier header height (equals {@link #height} for flat tables).
@@ -75,6 +75,10 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
     /// Shared motion for the center columns and data rows.
     private final ScrollDriver driver;
 
+    /// Returns this viewport's configured motion driver.
+    @Override ScrollDriver scrollDriver() { return driver; }
+
+
     /// Logical horizontal travel.
     private final AxisScrollPosition horizontalPosition = new AxisScrollPosition(
             ScrollAxis.HORIZONTAL, () -> this.x, () -> 0, this::maxScrollX,
@@ -102,8 +106,6 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
     private int first;
     /// Exclusive upper bound inside center columns.
     private int limit;
-    /// Whether each gesture is limited to a single adjacent stop.
-    private boolean scrollOne;
     /// Optional horizontal stop policy.
     private @Nullable ScrollSnapPolicy snapPolicyX;
     /// Optional vertical stop policy.
@@ -194,32 +196,16 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
     @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
     /// Binds an optional vertical controller for this viewport's lifetime.
     public VirtualTableWidget<T> verticalController(@Nullable ScrollController controller) { checkMutation(); verticalPosition.controller(controller); return this; }
-    /// Input, boundary and chaining policy for this viewport.
-    public final ScrollBehavior behavior() { return driver.behavior(); }
     /// Replaces the input and physics policy.
     public final VirtualTableWidget<T> behavior(ScrollBehavior value) { checkMutation(); driver.behavior(value); return this; }
-    /// Current boundary and coasting response.
-    public final ScrollPhysics physics() { return behavior().physics(); }
     /// Changes boundary response independently of snapping.
     public final VirtualTableWidget<T> physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
-    /// A disabled viewport leaves all chained travel for its ancestors.
-    @Override public final boolean canAcceptChainedScroll(ScrollAxis axis, double delta) { return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta); }
-    /// Accepts only the bounded part of a descendant's remaining drag.
-    @Override public final double consumeChainedScroll(ScrollAxis axis, double delta) { return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta; }
-    /// Whether gestures are limited to one stop.
-    public final boolean scrollOne() { return scrollOne; }
     /// Limits snapped gestures to the nearest neighboring stop.
-    public final VirtualTableWidget<T> scrollOne(boolean value) { checkMutation(); scrollOne = value; return this; }
-    /// Whether unused travel may reach enclosing viewports.
-    @Override public final boolean scrollChaining() { return behavior().scrollChaining(); }
+    public final VirtualTableWidget<T> scrollOne(boolean value) { setScrollOne(value); return this; }
     /// Sets whether unused travel may reach enclosing viewports.
     public final VirtualTableWidget<T> scrollChaining(boolean value) { return behavior(behavior().withScrollChaining(value)); }
-    /// Whether touch drags may scroll.
-    public final boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
     /// Sets whether touch drags may scroll.
     public final VirtualTableWidget<T> touchDragEnabled(boolean value) { return behavior(behavior().withTouchDragEnabled(value)); }
-    /// Whether mouse and pen drags may scroll.
-    public final boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
     /// Sets whether mouse and pen drags may scroll.
     public final VirtualTableWidget<T> pointerDragEnabled(boolean value) { return behavior(behavior().withPointerDragEnabled(value)); }
     /// Explicit horizontal stops, or null for continuous travel.
@@ -232,15 +218,10 @@ public final class VirtualTableWidget<T> extends ContainerWidget implements Scro
     public final @Nullable ScrollSnapPolicy snapPolicyY() { return snapPolicyY; }
     /// Sets or clears vertical stops.
     public final VirtualTableWidget<T> snapPolicyY(@Nullable ScrollSnapPolicy value) { checkMutation(); snapPolicyY = value; return this; }
-    /// Signed vertical stretch beyond the logical boundary.
-    public final double overscrollY() { return driver.overscrollY(); }
-
     /// Columns and the item source exclusively determine the child slots.
     @Override public VirtualTableWidget<T> children(WidgetSource... children) { throw new UnsupportedOperationException("Table slots are virtualized"); }
     /// Provides the table landmark.
     @Override public SemanticRole semanticRole() { return SemanticRole.TABLE; }
-    /// All cell geometry is relative to the clipped viewport.
-    @Override public boolean isViewportClipBoundary() { return true; }
     /// Horizontal position for input versioning.
     @Override public double viewportOffsetX() { return x; }
     /// Vertical position for input versioning.
