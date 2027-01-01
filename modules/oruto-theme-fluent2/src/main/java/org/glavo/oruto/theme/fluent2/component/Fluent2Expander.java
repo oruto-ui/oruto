@@ -111,9 +111,7 @@ public final class Fluent2Expander extends AbstractWidgetSpec<Fluent2Expander> {
 
         var headerItems = new ArrayList<Widget>();
         if (icon != null) {
-            var glyph = new Fluent2SettingsCard.IconGlyph(icon, 20f, false);
-            glyph.hitTestPolicy(HitTestPolicy.PASSTHROUGH);
-            headerItems.add(glyph);
+            headerItems.add(org.glavo.oruto.widgets.icon.IconWidget.of(icon).size(20f));
         }
         var copyItems = new ArrayList<Widget>();
         var titleWidget = Fluent2Text.of(title, Fluent2TypeScale.BODY).wrap(true).materialize();

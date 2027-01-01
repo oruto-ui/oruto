@@ -6,10 +6,10 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.EffectScope;
-import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.theme.ThemePaintSupport;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.scene.Brush;
@@ -278,17 +278,8 @@ public final class M3Ripple implements FrameTicker {
         widget.runtime().addTicker(scope, this);
     }
 
-    /// Invalidates paint immediately in interactive phases or defers until after commit.
+    /// Invalidates paint via {@link ThemePaintSupport}.
     private static void markPaintDirty(Widget widget) {
-        var phase = widget.runtime().currentPhase();
-        if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
-                || phase == CommitPhase.POST_COMMIT_EFFECTS) {
-            widget.markDirty(DirtyDomain.PAINT);
-        } else {
-            var guard = widget.mountGuard();
-            widget.runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive()) widget.markDirty(DirtyDomain.PAINT);
-            });
-        }
+        ThemePaintSupport.markPaintDirty(widget);
     }
 }

@@ -168,7 +168,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     /// Resolves primary headline ink color considering selection and disabled state.
     private Color primaryForeground() {
         var colors = Material3Tokens.from(environment()).colors();
-        if (M3Typography.isEffectivelyDisabled(this)) {
+        if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
             return M3StateLayer.overlayColor(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA);
         }
         return selected.get().get() ? colors.onSecondaryContainer() : colors.onSurface();
@@ -177,7 +177,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     /// Resolves secondary text and icon ink color considering selection and disabled state.
     private Color secondaryForeground() {
         var colors = Material3Tokens.from(environment()).colors();
-        if (M3Typography.isEffectivelyDisabled(this)) {
+        if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
             return M3StateLayer.overlayColor(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA);
         }
         return selected.get().get() ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
@@ -255,7 +255,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
         var tokens = Material3Tokens.from(environment());
         var colors = tokens.colors();
         canvas.fillRect(bounds, presented(StyleKey.BACKGROUND));
-        if (interactions.interactive() && !M3Typography.isEffectivelyDisabled(this)) {
+        if (interactions.interactive() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
             var shape = RoundedRect.of(bounds, CornerRadii.ZERO);
             Color ink = selected.peek().peek() ? colors.onSecondaryContainer() : colors.onSurface();
             interactions.paint(this, canvas, bounds, shape, ink, tokens);
@@ -266,7 +266,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty()) return;
-        if (interactions.interactive() && !M3Typography.isEffectivelyDisabled(this)) {
+        if (interactions.interactive() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
             M3Typography.innerFocusRing(this, canvas, bounds, CornerRadii.ZERO);
         }
         if (showDivider) {

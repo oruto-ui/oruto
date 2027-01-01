@@ -65,7 +65,7 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 28 Material Design 3 control skins.
+    /// Shared control skin registry containing all 29 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
             .with(HyperlinkButtonWidget.class, M3HyperlinkButtonSkin::new)

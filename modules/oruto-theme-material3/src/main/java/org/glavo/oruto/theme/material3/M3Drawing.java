@@ -128,9 +128,4 @@ final class M3Drawing {
     static void drawChevronUp(Canvas canvas, Rect box, Color color, float strokeWidth) {
         VectorIcons.paint(canvas, StandardIcon.CHEVRON_UP, box, color, strokeWidth);
     }
-
-    /// Draws a right-pointing chevron inside {@code box} using {@link VectorIcons}.
-    static void drawChevronRight(Canvas canvas, Rect box, Color color, float strokeWidth) {
-        VectorIcons.paint(canvas, StandardIcon.CHEVRON_RIGHT, box, color, strokeWidth);
-    }
 }

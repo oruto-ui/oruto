@@ -188,7 +188,7 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
 
     /// Reports whether animation should run right now.
     private boolean shouldAnimate() {
-        if (!isMounted() || !active.peek() || M3Typography.isEffectivelyDisabled(this)) return false;
+        if (!isMounted() || !active.peek() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return false;
         if (!animationsEnabled()) return false;
         var env = environment();
         if (Theme.from(env).motion() == ThemeMotion.REDUCED) return false;
@@ -235,7 +235,7 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
         if (box.isEmpty()) return;
         var tokens = Material3Tokens.from(environment());
         var colors = tokens.colors();
-        boolean disabled = M3Typography.isEffectivelyDisabled(this);
+        boolean disabled = org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
         float dim = Math.min(box.width(), box.height());
         float cx = box.centerX();
         float cy = box.centerY();

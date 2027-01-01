@@ -168,6 +168,16 @@ public final class SkinDrawing {
         }
     }
 
+    /// Clamps each corner radius to half the shorter dimension of {@code bounds}.
+    public static CornerRadii clampRadii(Rect bounds, CornerRadii raw) {
+        float maxR = Math.min(bounds.width(), bounds.height()) * 0.5f;
+        return new CornerRadii(
+                Math.min(maxR, Math.max(0f, raw.topLeft())),
+                Math.min(maxR, Math.max(0f, raw.topRight())),
+                Math.min(maxR, Math.max(0f, raw.bottomRight())),
+                Math.min(maxR, Math.max(0f, raw.bottomLeft())));
+    }
+
     /// Maps semantic widget tone onto {@link ThemePalette} colors.
     public static Color tone(Tone tone, ThemePalette palette) {
         return switch (tone) {

@@ -145,12 +145,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
 
     /// Clamps each corner radius to half the shorter dimension of [bounds].
     static CornerRadii clampRadii(Rect bounds, CornerRadii raw) {
-        float maxR = Math.min(bounds.width(), bounds.height()) / 2f;
-        return new CornerRadii(
-                Math.min(maxR, Math.max(0f, raw.topLeft())),
-                Math.min(maxR, Math.max(0f, raw.topRight())),
-                Math.min(maxR, Math.max(0f, raw.bottomRight())),
-                Math.min(maxR, Math.max(0f, raw.bottomLeft())));
+        return org.glavo.oruto.widgets.SkinDrawing.clampRadii(bounds, raw);
     }
 
     /// Paints MD3 two-layer elevation shadows matching [mode], dropping back to rest level while pressed.
@@ -190,7 +185,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     public void paintUnderlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty()) return;
         var tokens = Material3Tokens.from(environment());
-        boolean disabled = M3Typography.isEffectivelyDisabled(this);
+        boolean disabled = org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
         var radii = clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         var shape = RoundedRect.of(bounds, radii);
         paintElevation(this, lift, elevationMode, interactions.hovered() && !disabled, interactions.pressed(),
@@ -212,7 +207,7 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
     /// Paints the MD3 outer keyboard focus ring above the icon.
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty() || M3Typography.isEffectivelyDisabled(this)) return;
+        if (bounds.isEmpty() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
         var radii = clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, radii);
     }

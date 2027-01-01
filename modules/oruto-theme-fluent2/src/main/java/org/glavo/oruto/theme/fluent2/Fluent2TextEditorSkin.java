@@ -34,10 +34,8 @@ final class Fluent2TextEditorSkin implements ControlSkin<Control<?, ?>> {
     }
 
     private static boolean isDisabled(Control<?, ?> c) {
-        for (@Nullable Widget node = c; node != null; node = node.parent()) {
-            if (node.isDisabled()) return true;
-        }
-        return (c.pseudoStateMask() & PseudoState.DISABLED.mask()) != 0;
+        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c)
+                || (c.pseudoStateMask() & PseudoState.DISABLED.mask()) != 0;
     }
 
     @Override

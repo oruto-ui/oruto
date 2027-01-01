@@ -52,13 +52,13 @@ final class Fluent2ThemeTest {
         assertSame(AdaptivePolicy.FLUENT_2, light.extension(AdaptivePolicy.class));
         assertSame(AdaptivePolicy.FLUENT_2, dark.extension(AdaptivePolicy.class));
 
-        assertTrue(Fluent2Tokens.contrastRatio(light.palette().accent(), light.palette().onAccent()) >= 4.5f);
-        assertTrue(Fluent2Tokens.contrastRatio(dark.palette().accent(), dark.palette().onAccent()) >= 4.5f);
+        assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(light.palette().accent(), light.palette().onAccent()) >= 4.5f);
+        assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(dark.palette().accent(), dark.palette().onAccent()) >= 4.5f);
 
         var custom = Fluent2Theme.fromAccent(Color.srgb(0.8f, 0.2f, 0.4f), false);
-        assertTrue(Fluent2Tokens.contrastRatio(custom.palette().accent(), custom.palette().onAccent()) >= 4.5f);
+        assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(custom.palette().accent(), custom.palette().onAccent()) >= 4.5f);
         var customDark = Fluent2Theme.fromAccent(Color.srgb(0.8f, 0.2f, 0.4f), true);
-        assertTrue(Fluent2Tokens.contrastRatio(customDark.palette().accent(), customDark.palette().onAccent()) >= 4.5f);
+        assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(customDark.palette().accent(), customDark.palette().onAccent()) >= 4.5f);
 
         for (var theme : new Theme[]{light, dark, custom, customDark}) {
             var p = theme.palette();
@@ -66,10 +66,10 @@ final class Fluent2ThemeTest {
             assertEquals(1.0f, p.textSecondary().alpha(), 1e-5f);
             assertEquals(1.0f, p.textDisabled().alpha(), 1e-5f);
             assertEquals(1.0f, p.focusRing().alpha(), 1e-5f);
-            assertTrue(Fluent2Tokens.contrastRatio(p.textPrimary(), p.surface()) >= 12.0f);
-            assertTrue(Fluent2Tokens.contrastRatio(p.textPrimary(), p.canvas()) >= 12.0f);
-            assertTrue(Fluent2Tokens.contrastRatio(p.textSecondary(), p.surface()) >= 5.0f);
-            assertTrue(Fluent2Tokens.contrastRatio(p.textSecondary(), p.canvas()) >= 5.0f);
+            assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(p.textPrimary(), p.surface()) >= 12.0f);
+            assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(p.textPrimary(), p.canvas()) >= 12.0f);
+            assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(p.textSecondary(), p.surface()) >= 5.0f);
+            assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(p.textSecondary(), p.canvas()) >= 5.0f);
         }
 
         assertSame(hc, Fluent2Theme.resolve(new SystemAppearance(ColorScheme.DARK, true, false, null, 1.0f, true, false)));

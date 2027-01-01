@@ -188,6 +188,6 @@ final class Fluent2SkinCompletenessTest {
         assertEquals(ThemeAppearance.DARK, theme.appearance());
         assertEquals(Density.COMPACT, theme.density());
         assertTrue(theme.height(ControlSize.M) <= Fluent2Theme.dark().height(ControlSize.M));
-        assertTrue(Fluent2Tokens.contrastRatio(theme.palette().accent(), theme.palette().onAccent()) >= 4.5f);
+        assertTrue(org.glavo.oruto.theme.ThemeContrast.contrastRatio(theme.palette().accent(), theme.palette().onAccent()) >= 4.5f);
     }
 }

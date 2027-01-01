@@ -56,7 +56,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(resolveRadius()))
                 .bind(StyleKey.BACKGROUND, () -> {
                     var colors = Material3Tokens.from(environment()).colors();
-                    boolean disabled = M3Typography.isEffectivelyDisabled(this);
+                    boolean disabled = org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
                     return Brush.solid(switch (this.variant) {
                         case ELEVATED -> disabled
                                 ? M3StateLayer.overlayColor(colors.surface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
@@ -72,7 +72,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
                 .bind(StyleKey.BORDER_COLOR, () -> {
                     if (this.variant != M3CardVariant.OUTLINED) return Color.TRANSPARENT;
                     var colors = Material3Tokens.from(environment()).colors();
-                    if (M3Typography.isEffectivelyDisabled(this)) {
+                    if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
                         return M3StateLayer.overlayColor(colors.outline(), M3StateLayer.DISABLED_CONTAINER_ALPHA);
                     }
                     if (interactions.interactive() && (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
@@ -147,7 +147,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
         if (bounds.isEmpty()) return;
         var tokens = Material3Tokens.from(environment());
         var colors = tokens.colors();
-        boolean disabled = M3Typography.isEffectivelyDisabled(this);
+        boolean disabled = org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         var shape = RoundedRect.of(bounds, radii);
         if (variant == M3CardVariant.ELEVATED) {
@@ -199,7 +199,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     /// Paints the MD3 outer keyboard focus ring above children when interactive and focus-visible.
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty() || !interactions.interactive() || M3Typography.isEffectivelyDisabled(this)) return;
+        if (bounds.isEmpty() || !interactions.interactive() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, radii);
     }

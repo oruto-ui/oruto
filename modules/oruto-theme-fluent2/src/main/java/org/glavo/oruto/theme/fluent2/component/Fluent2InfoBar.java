@@ -27,8 +27,8 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeContrast;
 import org.glavo.oruto.theme.ThemePalette;
-import org.glavo.oruto.theme.fluent2.Fluent2Tokens;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
@@ -190,7 +190,7 @@ public final class Fluent2InfoBar extends AbstractWidgetSpec<Fluent2InfoBar> {
                 if (box.isEmpty()) return;
                 var p = Theme.from(c.environment()).palette();
                 Color fill = accentColor(severity, p);
-                Color ink = Fluent2Tokens.relativeLuminance(fill) > 0.35f ? Color.BLACK : Color.WHITE;
+                Color ink = ThemeContrast.pickOnColor(fill);
                 float r = Math.min(box.width(), box.height()) * 0.5f;
                 canvas.fillCircle(box.centerX(), box.centerY(), r, Brush.solid(fill));
                 StandardIcon glyph = switch (severity) {

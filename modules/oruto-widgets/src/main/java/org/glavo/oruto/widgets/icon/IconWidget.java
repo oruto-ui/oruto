@@ -7,6 +7,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -14,7 +15,9 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.widgets.SkinDrawing;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -32,6 +35,8 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
     private float edge = 16;
     /// Optional foreground override.
     private @Nullable Color color;
+    /// Whether directional glyphs mirror automatically in RTL layouts.
+    private boolean mirrorRtl;
 
     /// Makes a pointer-transparent glyph.
     private IconWidget(StandardIcon icon) {
@@ -59,6 +64,14 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
     public IconWidget color(@Nullable Color value) {
         checkMutation();
         color = value;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Enables or disables automatic horizontal mirroring for directional icons in RTL layouts.
+    public IconWidget mirrorRtl(boolean value) {
+        checkMutation();
+        mirrorRtl = value;
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -100,13 +113,7 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
         @Override
         public void paint(IconWidget icon, Canvas canvas, Rect box, float scale) {
             var palette = Theme.from(icon.environment()).palette();
-            boolean disabled = false;
-            for (@Nullable org.glavo.oruto.core.component.Widget w = icon; w != null; w = w.parent()) {
-                if (w.isDisabled()) {
-                    disabled = true;
-                    break;
-                }
-            }
+            boolean disabled = SkinDrawing.isEffectivelyDisabled(icon);
             boolean hasFgOverride = false;
             for (@Nullable org.glavo.oruto.core.component.Widget w = icon; w != null; w = w.parent()) {
                 if (w.overridesStyle(StyleKey.FOREGROUND)) {
@@ -118,8 +125,16 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
                     : icon.color != null ? icon.color
                     : hasFgOverride ? icon.presented(StyleKey.FOREGROUND)
                     : palette.textPrimary();
+            StandardIcon resolved = icon.icon;
+            if (icon.mirrorRtl && icon.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL) {
+                resolved = switch (resolved) {
+                    case CHEVRON_RIGHT -> StandardIcon.CHEVRON_LEFT;
+                    case CHEVRON_LEFT -> StandardIcon.CHEVRON_RIGHT;
+                    default -> resolved;
+                };
+            }
             float stroke = Math.clamp(Math.min(box.width(), box.height()) * (1.5f / 16f), 1.0f, 2.5f);
-            VectorIcons.paint(canvas, icon.icon, box, ink, stroke);
+            VectorIcons.paint(canvas, resolved, box, ink, stroke);
         }
     }
 }

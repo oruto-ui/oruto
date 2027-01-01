@@ -2,18 +2,14 @@ package org.glavo.oruto.theme.spectrum2;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.theme.ThemePalette;
+import org.glavo.oruto.theme.Themes;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Spectrum 2 sRGB swatches. Semantic status colors stay independent of the accent.
 @NotNullByDefault
 final class Spectrum2Palettes {
-    /// Fixed forced colors take priority over the user's accent.
-    private static final ThemePalette CONTRAST = new ThemePalette(
-            Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK, rgb(0x222222), rgb(0x393939),
-            Color.argb8(0xcc000000), Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE,
-            rgb(0xB1B1B1), rgb(0x5CE1FF), Color.WHITE, rgb(0x41C9E9), Color.BLACK,
-            rgb(0x5CE1FF), rgb(0x64FFB0), rgb(0xFFD400), rgb(0xFF9088), Color.WHITE, Color.BLACK,
-            rgb(0xFFD400), rgb(0x003746));
+    /// Fixed forced colors shared with {@link Themes#highContrast()}.
+    private static final ThemePalette CONTRAST = Themes.highContrast().palette();
 
     /// Static swatches only.
     private Spectrum2Palettes() {}

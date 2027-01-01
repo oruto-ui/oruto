@@ -140,7 +140,10 @@ public final class M3SearchBarWidget extends ContainerWidget implements Underlay
 
     /// Rebuilds the horizontal pill row content.
     private void rebuild() {
-        Widget lead = leadingWidget != null ? leadingWidget : new SearchGlyph();
+        Widget lead = leadingWidget != null ? leadingWidget
+                : org.glavo.oruto.widgets.icon.IconWidget.of(StandardIcon.SEARCH).size(20f)
+                        .style(s -> s.bind(StyleKey.FOREGROUND,
+                                () -> Material3Tokens.from(environment()).colors().onSurface()));
         var items = new java.util.ArrayList<Widget>(4);
         items.add(lead);
         if (editable) {
@@ -208,7 +211,7 @@ public final class M3SearchBarWidget extends ContainerWidget implements Underlay
             Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_3, 1f);
         }
         canvas.fillRoundedRect(shape, Brush.solid(colors.surfaceContainerHigh()));
-        if (!editable && !M3Typography.isEffectivelyDisabled(this)) {
+        if (!editable && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
             interactions.paint(this, canvas, bounds, shape, colors.onSurface(), tokens);
         }
     }
@@ -230,27 +233,5 @@ public final class M3SearchBarWidget extends ContainerWidget implements Underlay
         var total = limits.constrain(new Size(maxW, h));
         cx.place(children().getFirst(), px, (total.height() - m.height()) * 0.5f);
         return LayoutMetrics.of(total.width(), total.height());
-    }
-
-    /// Vector magnifier glyph colored with `onSurface`.
-    @NotNullByDefault
-    private static final class SearchGlyph extends Widget implements OverlayPainter {
-        SearchGlyph() {
-            focusable(false);
-        }
-
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var size = limits.constrain(new Size(24f, 24f));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-
-        @Override
-        public void paintOverlay(Canvas canvas, Rect bounds) {
-            if (!bounds.isEmpty()) {
-                var ink = Material3Tokens.from(environment()).colors().onSurface();
-                VectorIcons.paint(canvas, StandardIcon.SEARCH, bounds.inset(2f, 2f), ink, 1.8f);
-            }
-        }
     }
 }

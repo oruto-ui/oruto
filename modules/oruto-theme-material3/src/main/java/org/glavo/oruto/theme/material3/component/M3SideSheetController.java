@@ -29,7 +29,8 @@ public final class M3SideSheetController extends OpenStateController<M3SideSheet
         return attachHandle(owner, handle);
     }
 
-    /// Alias for {@link #isOpenSignal()}.
+    /// Deprecated alias for {@link #isOpenSignal()}.
+    @Deprecated(forRemoval = true)
     public ReadableBooleanSignal openSignal() {
         return isOpenSignal();
     }

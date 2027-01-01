@@ -34,11 +34,6 @@ final class M3Typography {
                         Material3Tokens.from(text.environment()).typography()).fontWeight()));
     }
 
-    /// Returns whether `widget` or any ancestor widget is disabled.
-    static boolean isEffectivelyDisabled(Widget widget) {
-        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(widget);
-    }
-
     /// Draws a `3dp` MD3 outer focus indicator ring with `2dp` offset on `FOCUS_VISIBLE` when enabled.
     static void outerFocusRing(Widget owner, Canvas canvas, Rect clip, Rect box, float radius) {
         outerFocusRing(owner, canvas, clip, box, CornerRadii.all(radius));

@@ -406,7 +406,8 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
             } else {
                 var keyText = TextWidget.of(resolvedShortcut);
                 M3Typography.apply(keyText, t -> t.bodySmall());
-                keyText.style(s -> s.bind(StyleKey.FOREGROUND, () -> M3DrawingProxy.inverseMuted(environment())));
+                keyText.style(s -> s.bind(StyleKey.FOREGROUND, () -> org.glavo.oruto.theme.ThemeContrast.withAlpha(
+                        Material3Tokens.from(environment()).colors().inverseOnSurface(), 0.72f)));
                 content = FlexWidget.create(FlexDirection.INLINE)
                         .gap(8f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER)
@@ -501,19 +502,6 @@ public final class M3TooltipWidget extends ContainerWidget implements HoverBound
                 cx.writingMode(), rtl, gap, 4f);
         cx.place(overlay, pos.x(), pos.y());
         return anchorMetrics;
-    }
-
-    /// Helper computing muted text color over `inverseSurface` without exposing package-private `M3Drawing`.
-    @NotNullByDefault
-    private static final class M3DrawingProxy {
-        /// Static helper only.
-        private M3DrawingProxy() {}
-
-        /// Returns `inverseOnSurface` softened to 72% opacity for shortcut hints.
-        static org.glavo.oruto.base.color.Color inverseMuted(Environment env) {
-            var base = Material3Tokens.from(env).colors().inverseOnSurface();
-            return org.glavo.oruto.theme.ThemeContrast.withAlpha(base, 0.72f);
-        }
     }
 
     /// Elevated hover-bridged container for MD3 Rich tooltips (`surfaceContainer`, Level 2, `12dp` radius).

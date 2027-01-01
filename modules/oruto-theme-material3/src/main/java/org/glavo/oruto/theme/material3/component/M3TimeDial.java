@@ -83,9 +83,6 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
     private float targetAngleDeg;
     /// Whether the pointer is actively dragging the clock hand.
     private boolean dragging;
-    /// Local text shaper for dial numerals.
-    private final TextLayoutEngine textEngine = new TextLayoutEngine();
-
     /// Constructs the radial clock dial.
     M3TimeDial(M3TimeFormat format, M3TimeUnit unit, int minuteStep, int hour24, int minute,
                Consumer<Integer> onHourChange, Consumer<Integer> onMinuteChange, Runnable onHourDragComplete) {
@@ -105,7 +102,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
         focusable(true);
         semanticName("Clock dial");
         onPointer(EventPhase.AT_TARGET, cx -> {
-            if (M3Typography.isEffectivelyDisabled(this)) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             switch (e.action()) {
                 case DOWN -> {
@@ -142,7 +139,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
             }
         });
         onKey(EventPhase.AT_TARGET, cx -> {
-            if (M3Typography.isEffectivelyDisabled(this)) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             if (e.action() != KeyAction.DOWN) return;
             int step = switch (e.physicalKey()) {
@@ -272,7 +269,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
                 .build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                 TextDirection.LTR, TextAlign.START, 0L, 1);
-        return textEngine.layout(TextParagraph.of(text, style), limits);
+        return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
     }
 
     /// Draws centered label text at `(cx, cy)`.

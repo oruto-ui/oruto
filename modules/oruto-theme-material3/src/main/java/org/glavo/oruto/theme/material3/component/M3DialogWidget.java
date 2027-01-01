@@ -132,7 +132,8 @@ public final class M3DialogWidget extends Component {
             iconWidget.style(s -> s.bind(StyleKey.FOREGROUND,
                     () -> Material3Tokens.from(environment()).colors().secondary()));
             content = ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(new M3Slot(iconWidget), new M3Slot(content));
+                    .children(new org.glavo.oruto.widgets.ContentSlotWidget(iconWidget),
+                            new org.glavo.oruto.widgets.ContentSlotWidget(content));
         }
         var dialog = DialogWidget.controlled(open, next -> {
             if (!next) onDismiss.run();

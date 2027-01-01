@@ -78,7 +78,7 @@ public final class Fluent2Tokens {
         Color accent = ensureReadableAccent(seedAccent, dark);
         Color accentHover = dark ? accent.lerpOklab(Color.WHITE, 0.10f) : accent.lerpOklab(Color.BLACK, 0.10f);
         Color accentActive = dark ? accent.lerpOklab(Color.BLACK, 0.12f) : accent.lerpOklab(Color.BLACK, 0.22f);
-        Color onAccent = pickOnColor(accent);
+        Color onAccent = org.glavo.oruto.theme.ThemeContrast.pickOnColor(accent);
         Color selection = Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), dark ? 0.30f : 0.20f);
         if (dark) {
             return new ThemePalette(
@@ -130,30 +130,18 @@ public final class Fluent2Tokens {
                 selection);
     }
 
-    /// Computes WCAG 2.1 relative luminance for {@code color}.
-    public static float relativeLuminance(Color color) {
-        return org.glavo.oruto.theme.ThemeContrast.relativeLuminance(color);
-    }
-
-    /// Computes WCAG 2.1 contrast ratio between two opaque colors (`[1, 21]`).
-    public static float contrastRatio(Color a, Color b) {
-        return org.glavo.oruto.theme.ThemeContrast.contrastRatio(a, b);
-    }
-
-    /// Selects pure white or pure black foreground maximizing WCAG contrast on {@code background}.
-    static Color pickOnColor(Color background) {
-        return org.glavo.oruto.theme.ThemeContrast.pickOnColor(background);
-    }
-
     /// Adjusts an arbitrary OS accent slightly when needed so button text always achieves >= 4.5:1 contrast.
     private static Color ensureReadableAccent(Color seed, boolean dark) {
-        Color on = pickOnColor(seed);
-        if (contrastRatio(seed, on) >= 4.5f) return seed;
+        Color on = org.glavo.oruto.theme.ThemeContrast.pickOnColor(seed);
+        if (org.glavo.oruto.theme.ThemeContrast.contrastRatio(seed, on) >= 4.5f) return seed;
         Color target = dark ? Color.WHITE : Color.BLACK;
         Color adjusted = seed;
         for (int i = 1; i <= 10; i++) {
             adjusted = seed.lerpOklab(target, i * 0.08f);
-            if (contrastRatio(adjusted, pickOnColor(adjusted)) >= 4.5f) return adjusted;
+            if (org.glavo.oruto.theme.ThemeContrast.contrastRatio(
+                    adjusted, org.glavo.oruto.theme.ThemeContrast.pickOnColor(adjusted)) >= 4.5f) {
+                return adjusted;
+            }
         }
         return adjusted;
     }

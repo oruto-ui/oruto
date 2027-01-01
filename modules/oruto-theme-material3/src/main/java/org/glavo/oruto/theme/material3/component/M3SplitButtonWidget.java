@@ -203,7 +203,7 @@ public final class M3SplitButtonWidget extends ContainerWidget {
 
     /// Opens the dropdown menu.
     public void openMenu() {
-        if (!isMenuOpen() && !M3Typography.isEffectivelyDisabled(this)) {
+        if (!isMenuOpen() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
             onExpandedChange.accept(true);
             bar.markDirty(DirtyDomain.PAINT);
             bar.markDirty(DirtyDomain.SEMANTICS);
@@ -366,7 +366,7 @@ public final class M3SplitButtonWidget extends ContainerWidget {
     private static final class SegmentBehavior implements ControlBehavior<SegmentBar> {
         @Override
         public void pointer(SegmentBar c, RoutedEventContext<PointerEvent> cx) {
-            if (M3Typography.isEffectivelyDisabled(c)) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c)) return;
             var e = cx.event();
             @Nullable PartId part = cx.targetPartId();
             switch (e.action()) {
@@ -412,7 +412,7 @@ public final class M3SplitButtonWidget extends ContainerWidget {
 
         @Override
         public void key(SegmentBar c, RoutedEventContext<KeyEvent> cx) {
-            if (M3Typography.isEffectivelyDisabled(c) || cx.event().action() != KeyAction.DOWN) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c) || cx.event().action() != KeyAction.DOWN) return;
             @Nullable PartId part = cx.targetPartId();
             var key = cx.event().physicalKey();
             if (key == PhysicalKey.ENTER || key == PhysicalKey.SPACE) {
@@ -432,7 +432,7 @@ public final class M3SplitButtonWidget extends ContainerWidget {
 
         @Override
         public boolean perform(SegmentBar c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
-            if (action != SemanticAction.CLICK || M3Typography.isEffectivelyDisabled(c)) return false;
+            if (action != SemanticAction.CLICK || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c)) return false;
             if (part == PRIMARY_PART) {
                 c.owner.onPrimaryAction.run();
                 return true;
@@ -476,7 +476,7 @@ public final class M3SplitButtonWidget extends ContainerWidget {
 
         @Override
         public void onPointer(SegmentBar c, RoutedEventContext<PointerEvent> cx) {
-            if (M3Typography.isEffectivelyDisabled(c)) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c)) return;
             if (cx.targetPartId() == PRIMARY_PART) primaryRipple.handlePointer(c, cx);
             else if (cx.targetPartId() == MENU_PART) menuRipple.handlePointer(c, cx);
         }
@@ -565,7 +565,7 @@ public final class M3SplitButtonWidget extends ContainerWidget {
             var owner = c.owner;
             var tokens = Material3Tokens.from(c.environment());
             var colors = tokens.colors();
-            boolean disabled = M3Typography.isEffectivelyDisabled(c);
+            boolean disabled = org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(c);
             boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             boolean expressive = tokens.motion().expressive();
             boolean menuOpen = owner.isMenuOpen();

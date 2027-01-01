@@ -28,8 +28,30 @@ public final class InlineAlertWidget extends Component {
         this.tone = tone;
         this.title = title;
         this.message = message;
-        icon = ToneColors.defaultIcon(tone);
+        icon = defaultIcon(tone);
         semanticName(title);
+    }
+
+    private static @Nullable StandardIcon defaultIcon(Tone tone) {
+        return switch (tone) {
+            case INFORMATIVE -> StandardIcon.INFO;
+            case POSITIVE -> StandardIcon.SUCCESS;
+            case WARNING -> StandardIcon.WARNING;
+            case NEGATIVE -> StandardIcon.ERROR;
+            default -> null;
+        };
+    }
+
+    private static org.glavo.oruto.base.color.Color softFill(Tone tone, Theme theme) {
+        var p = theme.palette();
+        return theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? p.surface()
+                : p.surface().lerpOklab(SkinDrawing.tone(tone, p), 0.12f);
+    }
+
+    private static org.glavo.oruto.base.color.Color softBorder(Tone tone, Theme theme) {
+        var p = theme.palette();
+        return theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? SkinDrawing.tone(tone, p)
+                : p.borderSubtle().lerpOklab(SkinDrawing.tone(tone, p), 0.32f);
     }
 
     public static InlineAlertWidget of(Tone tone, String title) { return of(tone, title, ""); }
@@ -51,7 +73,7 @@ public final class InlineAlertWidget extends Component {
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>();
         if (icon != null) items.add(IconWidget.of(icon).size(16).style(s -> s.bind(StyleKey.FOREGROUND,
-                () -> ToneColors.accentColor(tone, theme().palette()))));
+                () -> SkinDrawing.tone(tone, theme().palette()))));
         var heading = FormFieldWidget.caption(environment(), () -> title);
         heading.style(s -> s.fontSize(13).fontWeight(600).bind(StyleKey.FOREGROUND, () -> theme().palette().textPrimary()));
         var copy = FlexWidget.create(FlexDirection.BLOCK).gap(3);
@@ -70,10 +92,10 @@ public final class InlineAlertWidget extends Component {
         var card = BoxWidget.create().child(row).style(s -> s.paddingInline(12).paddingBlock(10).borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusMd()))
                 .bind(StyleKey.SHADOW, () -> theme().metrics().alertShadow())
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(ToneColors.softFill(tone, theme())))
-                .bind(StyleKey.BORDER_COLOR, () -> ToneColors.softBorder(tone, theme())));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(softFill(tone, theme())))
+                .bind(StyleKey.BORDER_COLOR, () -> softBorder(tone, theme())));
         var bar = BoxWidget.create().style(s -> s.rounded(1.5f).bind(StyleKey.BACKGROUND,
-                () -> Brush.solid(ToneColors.accentColor(tone, theme().palette()))));
+                () -> Brush.solid(SkinDrawing.tone(tone, theme().palette()))));
         return new Banner(card, bar);
     }
 

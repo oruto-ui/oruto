@@ -109,8 +109,6 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
     private Rect rippleBounds = Rect.EMPTY;
     /// Hover fade spring for cells.
     private final SpringDriver hoverAlpha = Material3MotionScheme.springDriver();
-    /// Local text shaper.
-    private final TextLayoutEngine textEngine = new TextLayoutEngine();
     /// Reference "today" date (overridable for tests if needed).
     private LocalDate today = LocalDate.now();
 
@@ -130,7 +128,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
         focusable(true);
         semanticName("Calendar");
         onPointer(EventPhase.AT_TARGET, cx -> {
-            if (M3Typography.isEffectivelyDisabled(this)) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             switch (e.action()) {
                 case MOVE, ENTER -> updateHover(cx.localX(), cx.localY());
@@ -158,7 +156,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
             }
         });
         onKey(EventPhase.AT_TARGET, cx -> {
-            if (M3Typography.isEffectivelyDisabled(this)) return;
+            if (org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
             var e = cx.event();
             if (e.action() != KeyAction.DOWN) return;
             if (handleKey(e.physicalKey())) {
@@ -447,7 +445,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
                 .build();
         var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                 TextDirection.LTR, TextAlign.START, 0L, 1);
-        return textEngine.layout(TextParagraph.of(text, style), limits);
+        return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
     }
 
     /// Draws centered text inside {@code rect}.

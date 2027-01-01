@@ -132,7 +132,7 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     public void paintUnderlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty()) return;
         var tokens = Material3Tokens.from(environment());
-        boolean disabled = M3Typography.isEffectivelyDisabled(this);
+        boolean disabled = org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         var shape = RoundedRect.of(bounds, radii);
         M3FabWidget.paintElevation(this, lift, elevationMode, interactions.hovered() && !disabled, interactions.pressed(),
@@ -173,7 +173,7 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     /// Paints the MD3 outer keyboard focus ring above children.
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty() || M3Typography.isEffectivelyDisabled(this)) return;
+        if (bounds.isEmpty() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) return;
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, radii);
     }

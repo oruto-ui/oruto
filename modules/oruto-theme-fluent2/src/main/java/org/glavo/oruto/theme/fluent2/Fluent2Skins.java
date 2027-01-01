@@ -31,7 +31,7 @@ import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Immutable registry wiring all 27 lookless Microsoft Fluent 2 control skins.
+/// Immutable registry wiring all 28 lookless Microsoft Fluent 2 control skins.
 @NotNullByDefault
 final class Fluent2Skins {
     /// Shared skin registry across all Fluent 2 theme presets.

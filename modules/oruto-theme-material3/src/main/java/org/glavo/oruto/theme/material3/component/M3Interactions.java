@@ -4,9 +4,8 @@ import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.theme.ThemePaintSupport;
 import org.glavo.oruto.core.interaction.HoverInteraction;
 import org.glavo.oruto.core.interaction.MutableInteractionSource;
 import org.glavo.oruto.core.interaction.PressInteraction;
@@ -79,13 +78,13 @@ final class M3Interactions implements WidgetDirective {
                 directiveAttached = true;
                 widget.use(WidgetDirectives.clickable(source, null, null, null, () -> {
                     @Nullable var action = activate;
-                    if (action == null || M3Typography.isEffectivelyDisabled(widget)) return;
+                    if (action == null || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(widget)) return;
                     action.accept(lastPressKeyboard);
                 }));
             } else {
                 widget.onSemanticAction(SemanticAction.CLICK, (_, _) -> {
                     @Nullable var action = activate;
-                    if (action == null || M3Typography.isEffectivelyDisabled(widget)) return false;
+                    if (action == null || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(widget)) return false;
                     var press = new PressInteraction.Press(0f, 0f, null, true);
                     source.emit(press);
                     source.emit(new PressInteraction.Release(press));
@@ -122,7 +121,7 @@ final class M3Interactions implements WidgetDirective {
 
     /// Updates subtree hover feedback across nested content without colliding with pointer-target hovers.
     void hover(Widget widget, boolean inside) {
-        boolean next = inside && interactive() && !M3Typography.isEffectivelyDisabled(widget);
+        boolean next = inside && interactive() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(widget);
         if (next) {
             if (withinHover == null) {
                 withinHover = new HoverInteraction.Enter(null);
@@ -186,18 +185,8 @@ final class M3Interactions implements WidgetDirective {
                 hovered(), focused, pressed(), false, null, tokens);
     }
 
-    /// Invalidates paint safely inside or outside commit phases.
+    /// Invalidates paint via {@link ThemePaintSupport}.
     private static void markPaintDirty(Widget widget) {
-        if (!widget.isMounted()) return;
-        var phase = widget.runtime().currentPhase();
-        if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
-                || phase == CommitPhase.POST_COMMIT_EFFECTS) {
-            widget.markDirty(DirtyDomain.PAINT);
-        } else {
-            var guard = widget.mountGuard();
-            widget.runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive()) widget.markDirty(DirtyDomain.PAINT);
-            });
-        }
+        ThemePaintSupport.markPaintDirty(widget);
     }
 }

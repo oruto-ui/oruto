@@ -280,7 +280,7 @@ public final class M3NavigationDrawerWidget extends Component {
         var entries = new ArrayList<Widget>();
         var col = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (header != null) {
-            entries.add(new M3Slot(header));
+            entries.add(new org.glavo.oruto.widgets.ContentSlotWidget(header));
         }
         for (int i = 0; i < items.size(); i++) {
             if (dividers.contains(i)) {

@@ -72,7 +72,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
     public static M3SideSheet modal(M3SideSheetController controller, String title, WidgetSpec content) {
         Objects.requireNonNull(controller, "controller");
         return new M3SideSheet(WidgetModifiers.EMPTY, controller, M3SideSheetWidget.Mode.MODAL,
-                title, controller.openSignal(), controller::setOpen, null, content,
+                title, controller.isOpenSignal(), controller::setOpen, null, content,
                 null, null, null, true, null, null, null);
     }
 
@@ -97,7 +97,7 @@ public final class M3SideSheet extends AbstractWidgetSpec<M3SideSheet> {
     public static M3SideSheet standard(M3SideSheetController controller, String title, WidgetSpec sheetContent) {
         Objects.requireNonNull(controller, "controller");
         return new M3SideSheet(WidgetModifiers.EMPTY, controller, M3SideSheetWidget.Mode.STANDARD,
-                title, controller.openSignal(), controller::setOpen, null, sheetContent,
+                title, controller.isOpenSignal(), controller::setOpen, null, sheetContent,
                 null, null, null, true, null, null, null);
     }
 

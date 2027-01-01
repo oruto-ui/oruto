@@ -5,8 +5,6 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.Subscription;
-import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.interaction.DragInteraction;
@@ -112,41 +110,22 @@ public final class StateLayerIndication implements Indication {
         }
     }
 
-    /// Adjusts a sparse part counter map, allocating only when positive.
+    /// Adjusts a sparse part counter map via {@link ThemePaintSupport}.
     private static @Nullable IdentityHashMap<@Nullable PartId, Integer> adjust(
             @Nullable IdentityHashMap<@Nullable PartId, Integer> map,
             @Nullable PartId part,
             int delta
     ) {
-        if (delta > 0) {
-            if (map == null) map = new IdentityHashMap<>(2);
-            map.put(part, map.getOrDefault(part, 0) + delta);
-            return map;
-        }
-        if (map == null) return null;
-        int next = map.getOrDefault(part, 0) + delta;
-        if (next <= 0) map.remove(part);
-        else map.put(part, next);
-        return map;
+        return ThemePaintSupport.adjustPartCount(map, part, delta);
     }
 
-    /// Reads a sparse part counter map safely.
+    /// Reads a sparse part counter map via {@link ThemePaintSupport}.
     private static int count(@Nullable IdentityHashMap<@Nullable PartId, Integer> map, @Nullable PartId part) {
-        return map == null ? 0 : map.getOrDefault(part, 0);
+        return ThemePaintSupport.partCount(map, part);
     }
 
-    /// Invalidates paint immediately in interactive phases or defers until after commit.
+    /// Invalidates paint via {@link ThemePaintSupport}.
     private static void markPaintDirty(Widget owner) {
-        if (!owner.isMounted()) return;
-        var phase = owner.runtime().currentPhase();
-        if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
-                || phase == CommitPhase.POST_COMMIT_EFFECTS) {
-            owner.markDirty(DirtyDomain.PAINT);
-        } else {
-            var guard = owner.mountGuard();
-            owner.runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive()) owner.markDirty(DirtyDomain.PAINT);
-            });
-        }
+        ThemePaintSupport.markPaintDirty(owner);
     }
 }

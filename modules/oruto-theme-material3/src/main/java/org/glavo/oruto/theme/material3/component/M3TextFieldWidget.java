@@ -146,7 +146,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
 
     /// Returns whether the field wrapper or inner editor is effectively disabled.
     private boolean isFieldDisabled() {
-        return M3Typography.isEffectivelyDisabled(this) || M3Typography.isEffectivelyDisabled(input);
+        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this) || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(input);
     }
 
     /// Tracks pointer hover across the field container and its children.
