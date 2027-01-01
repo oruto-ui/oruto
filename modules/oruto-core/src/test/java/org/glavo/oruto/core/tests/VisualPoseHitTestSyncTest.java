@@ -80,9 +80,9 @@ final class VisualPoseHitTestSyncTest {
         var button = button(new AtomicInteger());
         var bounds = new Rect(0, 0, 80, 40);
         button.animateTransform(move(20, 0));
-        assertNotNull(button.projectedComposition(bounds, 0));
+        assertNotNull(org.glavo.oruto.core.internal.CoreInternalAccess.projectedComposition(button, bounds, 0));
         button.animateTransform(null);
-        assertNull(button.projectedComposition(bounds, 0));
+        assertNull(org.glavo.oruto.core.internal.CoreInternalAccess.projectedComposition(button, bounds, 0));
     }
 
     /// Clearing one channel leaves other application tracks intact.
@@ -98,16 +98,16 @@ final class VisualPoseHitTestSyncTest {
         target.animateOpacity(opacity);
         target.animateTransform(move(10, 0));
         target.animateTransform(null);
-        var remaining = Objects.requireNonNull(target.projectedComposition(bounds, 0));
+        var remaining = Objects.requireNonNull(org.glavo.oruto.core.internal.CoreInternalAccess.projectedComposition(target, bounds, 0));
         assertSame(opacity, remaining.opacityTrack());
         assertSame(clip, remaining.clipTrack());
         target.animateClip(null);
-        assertSame(opacity, Objects.requireNonNull(target.projectedComposition(bounds, 0)).opacityTrack());
+        assertSame(opacity, Objects.requireNonNull(org.glavo.oruto.core.internal.CoreInternalAccess.projectedComposition(target, bounds, 0)).opacityTrack());
         target.animateOpacity(null);
-        assertNull(target.projectedComposition(bounds, 0));
+        assertNull(org.glavo.oruto.core.internal.CoreInternalAccess.projectedComposition(target, bounds, 0));
         target.animateClip(clip);
         target.animateClip(null);
-        assertNull(target.projectedComposition(bounds, 0));
+        assertNull(org.glavo.oruto.core.internal.CoreInternalAccess.projectedComposition(target, bounds, 0));
     }
 
     /// A frame at the same commit version can move the entire clickable area.

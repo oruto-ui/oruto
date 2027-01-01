@@ -523,7 +523,7 @@ final class PointerRouteCoordinator {
             pointer.begin(event, target, part);
         }
         try {
-            boolean anyObservers = dispatcher.traverse(pointer, Widget::deliverPointer);
+            boolean anyObservers = dispatcher.traverse(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointer);
             if (dragClaim != null) {
                 var receiver = dragClaim;
                 dragClaim = null;
@@ -533,7 +533,7 @@ final class PointerRouteCoordinator {
                     if (previous != null && previous.target.widget() != receiver) abort(previous);
                     dispatcher.setPointerCapture(event.pointerId(), receiver, null);
                     lastPointerDefaultPrevented = true;
-                    if (anyObservers) dispatcher.observe(pointer, Widget::deliverPointerObserved);
+                    if (anyObservers) dispatcher.observe(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved);
                     return true;
                 }
             }
@@ -542,7 +542,7 @@ final class PointerRouteCoordinator {
                 for (@Nullable Widget w = target; w != null; w = w.parent()) {
                     if (w.isDisabled()) {
                         if (event.action() == PointerAction.DOWN) {
-                            if (anyObservers) dispatcher.observe(pointer, Widget::deliverPointerObserved);
+                            if (anyObservers) dispatcher.observe(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved);
                             return true;
                         }
                         pointer.preventDefault();
@@ -594,7 +594,7 @@ final class PointerRouteCoordinator {
                 }
             }
             lastPointerDefaultPrevented = pointer.isDefaultPrevented();
-            if (anyObservers) dispatcher.observe(pointer, Widget::deliverPointerObserved);
+            if (anyObservers) dispatcher.observe(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved);
             return stopped || pointer.isPropagationStopped();
         } finally {
             dragClaim = null;

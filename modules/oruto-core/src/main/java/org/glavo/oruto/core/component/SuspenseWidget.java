@@ -300,7 +300,7 @@ public final class SuspenseWidget extends Widget {
             if (contentActivity == null) {
                 contentActivity = ActivityWidget.of(ActivityMode.VISIBLE, child);
             } else {
-                ((ActivityModeHost) contentActivity).setActivityVisible(true);
+                org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(contentActivity, true);
             }
             contentActivity.restoreFocus(restoreFocus);
             initialChild = contentActivity;
@@ -350,7 +350,7 @@ public final class SuspenseWidget extends Widget {
         } else {
             var activity = Objects.requireNonNull(contentActivity);
             if (displayFallback) {
-                ((ActivityModeHost) activity).setActivityVisible(false);
+                org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(activity, false);
                 if (fallbackWidget == null) {
                     var supplier = fallbackSupplier;
                     fallbackWidget = host().initialize(() -> supplier.get().materialize());
@@ -363,7 +363,7 @@ public final class SuspenseWidget extends Widget {
                     host().replace(this, List.of(activity));
                     fallbackWidget = null;
                 }
-                ((ActivityModeHost) activity).setActivityVisible(displayContent);
+                org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(activity, displayContent);
             }
             if (visibilityChanged) {
                 host().markHitGeometryDirty();

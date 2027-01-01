@@ -5,11 +5,11 @@ import java.util.Objects;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.MountGuard;
-import org.glavo.oruto.core.component.ActivityModeHost;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -22,11 +22,13 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Retains a mounted subtree while hibernating layout, painting, hit-testing, focus, effects,
 /// tickers, and {@link #activeScope()} whenever switched to {@link ActivityMode#HIDDEN}.
 @NotNullByDefault
-public final class ActivityWidget extends ContainerWidget implements ActivityModeHost {
-    /// Transitions this activity boundary between visible and hibernated modes.
-    @Override
-    public void setActivityVisible(boolean visible) {
-        applyMode(visible ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+public final class ActivityWidget extends ContainerWidget {
+    static {
+        CoreInternalAccess.registerActivityVisibility((widget, visible) -> {
+            if (widget instanceof ActivityWidget activity) {
+                activity.applyMode(visible ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+            }
+        });
     }
 
     /// Guarded snapshot of the last descendant holding focus before hibernation.

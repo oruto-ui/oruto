@@ -135,7 +135,7 @@ final class AnimationTransactionAndFlipTest {
             rig.session.commit();
             var fade = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().tracks().getFirst());
             assertEquals(1, rig.tracks().size());
-            assertEquals(a.styleOpacitySlot(), fade.slotId());
+            assertEquals(org.glavo.oruto.core.internal.CoreInternalAccess.styleOpacitySlot(a), fade.slotId());
             assertInstanceOf(ScalarMotion.Spring.class, fade.opacity());
             assertEquals(.25f, fade.opacity().endpointValue());
             assertEquals(.5f, b.presented(StyleKey.OPACITY));
@@ -165,7 +165,7 @@ final class AnimationTransactionAndFlipTest {
             rig.session.commit();
             var fade = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().tracks().getFirst());
             assertEquals(1, rig.tracks().size());
-            assertEquals(card.styleOpacitySlot(), fade.slotId());
+            assertEquals(org.glavo.oruto.core.internal.CoreInternalAccess.styleOpacitySlot(card), fade.slotId());
             assertEquals(1f, fade.opacity().sample(START));
             assertEquals(.5f, fade.opacity().endpointValue());
             assertEquals(.3f, added.presented(StyleKey.OPACITY));
@@ -202,9 +202,9 @@ final class AnimationTransactionAndFlipTest {
             });
             rig.session.commit();
             assertEquals(2, rig.tracks().size());
-            var inner = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().find(model.styleOpacitySlot()));
+            var inner = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().find(org.glavo.oruto.core.internal.CoreInternalAccess.styleOpacitySlot(model)));
             assertEquals(250_000_000L, assertInstanceOf(ScalarMotion.Tween.class, inner.opacity()).durationNanos());
-            var explicit = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().find(local.styleOpacitySlot()));
+            var explicit = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().find(org.glavo.oruto.core.internal.CoreInternalAccess.styleOpacitySlot(local)));
             assertEquals(1_000_000_000L, assertInstanceOf(ScalarMotion.Tween.class, explicit.opacity()).durationNanos());
             assertEquals(.25f, local.presented(StyleKey.TRANSLATE_X));
             assertEquals(.25f, suppressed.presented(StyleKey.OPACITY));

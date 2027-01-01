@@ -566,9 +566,48 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return null;
     }
 
-    /// Resolves application overrides, scroll-driven expressions, and skin motion for projection.
-    public final @Nullable CompositionBinding projectedComposition(Rect bounds, long nowNanos) {
-        return WidgetAnimationSupport.projectedComposition(this, bounds, nowNanos);
+    static {
+        org.glavo.oruto.core.internal.CoreInternalAccess.registerWidgetInternals(
+                new org.glavo.oruto.core.internal.CoreInternalAccess.WidgetInternals() {
+                    @Override
+                    public @Nullable CompositionBinding projectedComposition(Widget widget, Rect bounds, long nowNanos) {
+                        return WidgetAnimationSupport.projectedComposition(widget, bounds, nowNanos);
+                    }
+
+                    @Override
+                    public long styleOpacitySlot(Widget widget) {
+                        return WidgetStyleSupport.styleSlot(widget, WidgetStyleSupport.STYLE_OPACITY);
+                    }
+
+                    @Override
+                    public void paintOverlayPainters(Widget widget, org.glavo.oruto.scene.Canvas canvas, Rect localBounds) {
+                        @Nullable List<OverlayPainter> list = widget.property(OVERLAY_PAINTERS);
+                        if (list == null) return;
+                        for (int i = 0; i < list.size(); i++) {
+                            list.get(i).paintOverlay(canvas, localBounds);
+                        }
+                    }
+
+                    @Override
+                    public void deliverPointer(Widget widget, RoutedEventContext<PointerEvent> context) {
+                        WidgetInputSupport.deliver(widget, WidgetInputSupport.POINTER, context);
+                    }
+
+                    @Override
+                    public void deliverKey(Widget widget, RoutedEventContext<KeyEvent> context) {
+                        WidgetInputSupport.deliver(widget, WidgetInputSupport.KEYBOARD, context);
+                    }
+
+                    @Override
+                    public void deliverPointerObserved(Widget widget, RoutedEventContext<PointerEvent> context) {
+                        WidgetInputSupport.deliverObserved(widget, WidgetInputSupport.POINTER_OBSERVED, context);
+                    }
+
+                    @Override
+                    public void deliverKeyObserved(Widget widget, RoutedEventContext<KeyEvent> context) {
+                        WidgetInputSupport.deliverObserved(widget, WidgetInputSupport.KEYBOARD_OBSERVED, context);
+                    }
+                });
     }
 
     /// Inherited snapshot. Mounted bindings observe changes to the root environment.
@@ -729,9 +768,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Stable identity of the mounted widget's style transform.
     public final long styleTransformSlot() { return WidgetStyleSupport.styleSlot(this, WidgetStyleSupport.STYLE_TRANSFORM); }
-
-    /// Stable identity of the mounted widget's style opacity.
-    public final long styleOpacitySlot() { return WidgetStyleSupport.styleSlot(this, WidgetStyleSupport.STYLE_OPACITY); }
 
     /// Whether the current style has any visual transform declarations.
     public final boolean hasTransformStyle() {
@@ -1039,15 +1075,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return list != null && !list.isEmpty();
     }
 
-    /// Records every additive overlay painter in registration order.
-    public final void paintOverlayPainters(org.glavo.oruto.scene.Canvas canvas, Rect localBounds) {
-        @Nullable List<OverlayPainter> list = property(OVERLAY_PAINTERS);
-        if (list == null) return;
-        for (int i = 0; i < list.size(); i++) {
-            list.get(i).paintOverlay(canvas, localBounds);
-        }
-    }
-
     /// Invokes every recycle hook registered on this node.
     final void invokeSlotRecycleHooks() {
         WidgetSemanticsSupport.invokeSlotRecycleHooks(this);
@@ -1254,16 +1281,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return WidgetInputSupport.listen(this, WidgetInputSupport.KEYBOARD, phase, listener);
     }
 
-    /// Delivers a live pointer cursor at this node.
-    public final void deliverPointer(RoutedEventContext<PointerEvent> context) {
-        WidgetInputSupport.deliver(this, WidgetInputSupport.POINTER, context);
-    }
-
-    /// Delivers a live key cursor at this node.
-    public final void deliverKey(RoutedEventContext<KeyEvent> context) {
-        WidgetInputSupport.deliver(this, WidgetInputSupport.KEYBOARD, context);
-    }
-
     /// Returns whether this widget has any read-only post-route event observers registered.
     public final boolean hasObservedListeners() {
         return hasObservedListeners;
@@ -1282,16 +1299,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Registers a read-only post-route navigation observer invoked even when propagation was stopped.
     public final Widget onNavigationObserved(Consumer<RoutedEventContext<UINavigationEvent>> listener) {
         return WidgetInputSupport.listenObserved(this, WidgetInputSupport.NAVIGATION_OBSERVED, listener);
-    }
-
-    /// Delivers a read-only post-route pointer cursor at this node.
-    public final void deliverPointerObserved(RoutedEventContext<PointerEvent> context) {
-        WidgetInputSupport.deliverObserved(this, WidgetInputSupport.POINTER_OBSERVED, context);
-    }
-
-    /// Delivers a read-only post-route key cursor at this node.
-    public final void deliverKeyObserved(RoutedEventContext<KeyEvent> context) {
-        WidgetInputSupport.deliverObserved(this, WidgetInputSupport.KEYBOARD_OBSERVED, context);
     }
 
     /// Delivers a read-only post-route navigation cursor at this node.

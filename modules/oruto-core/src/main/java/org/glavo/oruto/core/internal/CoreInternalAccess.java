@@ -75,6 +75,34 @@ public final class CoreInternalAccess {
                                @Nullable Map<Widget, ProjectedComposition> transforms, long nowNanos);
     }
 
+    /// Hook exposing internal {@link Widget} dispatch, painting, and composition hooks.
+    @NotNullByDefault
+    public interface WidgetInternals {
+        /// Resolves application overrides, scroll-driven expressions, and skin motion for projection.
+        @Nullable org.glavo.oruto.core.component.CompositionBinding projectedComposition(
+                Widget widget, org.glavo.oruto.base.geometry.Rect bounds, long nowNanos);
+        /// Returns the stable identity of the mounted widget's style opacity slot.
+        long styleOpacitySlot(Widget widget);
+        /// Records every additive overlay painter in registration order.
+        void paintOverlayPainters(Widget widget, Canvas canvas, org.glavo.oruto.base.geometry.Rect localBounds);
+        /// Delivers a live pointer cursor at {@code widget}.
+        void deliverPointer(Widget widget, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> context);
+        /// Delivers a live key cursor at {@code widget}.
+        void deliverKey(Widget widget, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> context);
+        /// Delivers a read-only post-route pointer cursor at {@code widget}.
+        void deliverPointerObserved(Widget widget, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> context);
+        /// Delivers a read-only post-route key cursor at {@code widget}.
+        void deliverKeyObserved(Widget widget, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> context);
+    }
+
+    /// Hook toggling visibility on retained activity boundaries.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface ActivityVisibilitySetter {
+        /// Transitions {@code activity} between visible and hibernated modes.
+        void setVisible(Widget activity, boolean visible);
+    }
+
     /// Registered {@link WidgetHost} hook.
     private static volatile @Nullable WidgetHostAccess widgetHost;
     /// Registered reactive-prop applier.
@@ -87,6 +115,10 @@ public final class CoreInternalAccess {
     private static volatile @Nullable SceneStageAccess sceneStage;
     /// Registered {@link HitTestSnapshot} factory.
     private static volatile @Nullable HitTestSnapshotFactory hitTestFactory;
+    /// Registered {@link Widget} internal dispatch hooks.
+    private static volatile @Nullable WidgetInternals widgetInternals;
+    /// Registered activity visibility hook.
+    private static volatile @Nullable ActivityVisibilitySetter activityVisibility;
 
     /// Utility holder only.
     private CoreInternalAccess() {}
@@ -123,6 +155,69 @@ public final class CoreInternalAccess {
     /// Registers {@link HitTestSnapshot}'s internal factory hook.
     public static void registerHitTestSnapshot(HitTestSnapshotFactory factory) {
         hitTestFactory = Objects.requireNonNull(factory);
+    }
+
+    /// Registers internal dispatch, painting, and composition hooks for {@link Widget}.
+    public static void registerWidgetInternals(WidgetInternals internals) {
+        widgetInternals = Objects.requireNonNull(internals);
+    }
+
+    /// Registers the retained activity visibility toggle hook.
+    public static void registerActivityVisibility(ActivityVisibilitySetter setter) {
+        activityVisibility = Objects.requireNonNull(setter);
+    }
+
+    /// Resolves {@code widget}'s projected composition binding for scene projection and hit-testing.
+    public static @Nullable org.glavo.oruto.core.component.CompositionBinding projectedComposition(
+            Widget widget, org.glavo.oruto.base.geometry.Rect bounds, long nowNanos) {
+        return Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .projectedComposition(widget, bounds, nowNanos);
+    }
+
+    /// Returns the stable identity of {@code widget}'s style opacity slot.
+    public static long styleOpacitySlot(Widget widget) {
+        return Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .styleOpacitySlot(widget);
+    }
+
+    /// Records every additive overlay painter registered on {@code widget}.
+    public static void paintOverlayPainters(Widget widget, Canvas canvas, org.glavo.oruto.base.geometry.Rect localBounds) {
+        Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .paintOverlayPainters(widget, canvas, localBounds);
+    }
+
+    /// Delivers a live pointer cursor at {@code widget}.
+    public static void deliverPointer(Widget widget,
+                                      org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> context) {
+        Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .deliverPointer(widget, context);
+    }
+
+    /// Delivers a live key cursor at {@code widget}.
+    public static void deliverKey(Widget widget,
+                                  org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> context) {
+        Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .deliverKey(widget, context);
+    }
+
+    /// Delivers a read-only post-route pointer cursor at {@code widget}.
+    public static void deliverPointerObserved(Widget widget,
+                                              org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> context) {
+        Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .deliverPointerObserved(widget, context);
+    }
+
+    /// Delivers a read-only post-route key cursor at {@code widget}.
+    public static void deliverKeyObserved(Widget widget,
+                                          org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> context) {
+        Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .deliverKeyObserved(widget, context);
+    }
+
+    /// Transitions a retained activity boundary widget between visible and hibernated modes.
+    public static void setActivityVisible(Widget activity, boolean visible) {
+        Objects.requireNonNull(activityVisibility, "Activity visibility hook not initialized")
+                .setVisible(activity, visible);
     }
 
     /// Builds the ranked paint order for {@code host}.

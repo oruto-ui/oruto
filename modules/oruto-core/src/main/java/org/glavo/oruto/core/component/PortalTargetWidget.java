@@ -178,7 +178,7 @@ public final class PortalTargetWidget extends ContainerWidget {
     /// Updates the fallback activity strictly based on {@link #hasVisibleProjected()}.
     private void syncFallback() {
         if (fallbackActivity != null && fallbackActivity.isMounted()) {
-            ((ActivityModeHost) fallbackActivity).setActivityVisible(!hasVisibleProjected());
+            org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(fallbackActivity, !hasVisibleProjected());
         }
     }
 

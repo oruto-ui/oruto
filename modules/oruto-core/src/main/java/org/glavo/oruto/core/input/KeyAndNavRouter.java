@@ -157,9 +157,9 @@ final class KeyAndNavRouter {
                     }
                 }
             }
-            boolean anyObservers = dispatcher.traverse(keyboard, Widget::deliverKey);
+            boolean anyObservers = dispatcher.traverse(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKey);
             if (frame.isBlocked(target, focus.partId(), pose)) {
-                if (anyObservers) dispatcher.observe(keyboard, Widget::deliverKeyObserved);
+                if (anyObservers) dispatcher.observe(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
                 return true;
             }
             if (!keyboard.isDefaultPrevented() && target instanceof Control<?, ?> control) {
@@ -169,11 +169,11 @@ final class KeyAndNavRouter {
             if (!keyboard.isDefaultPrevented() && event.action() == KeyAction.DOWN
                     && runtime.tryDispatchAccelerator(event, focus, frame)) {
                 keyboard.preventDefault();
-                if (anyObservers) dispatcher.observe(keyboard, Widget::deliverKeyObserved);
+                if (anyObservers) dispatcher.observe(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
                 return true;
             }
             if (!keyboard.isDefaultPrevented()) navigate(event);
-            if (anyObservers) dispatcher.observe(keyboard, Widget::deliverKeyObserved);
+            if (anyObservers) dispatcher.observe(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
             return !requireConsumption || keyboard.isDefaultPrevented();
         } finally {
             keyboard.end();
@@ -388,12 +388,12 @@ final class KeyAndNavRouter {
         var ctx = new RoutedEventContext<KeyEvent>();
         ctx.begin(keyEvent, focus.widget(), focus.partId());
         try {
-            boolean anyObservers = dispatcher.traverse(ctx, Widget::deliverKey);
+            boolean anyObservers = dispatcher.traverse(ctx, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKey);
             if (!ctx.isDefaultPrevented() && focus.widget() instanceof Control<?, ?> control) {
                 ctx.visit(focus.widget(), EventPhase.AT_TARGET);
                 control.handleKey(ctx);
             }
-            if (anyObservers) dispatcher.observe(ctx, Widget::deliverKeyObserved);
+            if (anyObservers) dispatcher.observe(ctx, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
             return ctx.isDefaultPrevented();
         } finally {
             ctx.end();

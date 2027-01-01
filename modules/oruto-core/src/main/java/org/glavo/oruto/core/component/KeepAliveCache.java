@@ -182,10 +182,10 @@ final class KeepAliveCache<K> implements KeepAliveController.Target<K> {
     /// Keeps layout, semantics and hibernation aligned with the new selection.
     private void activate(@Nullable K next, @Nullable Widget branch) {
         if (active instanceof ActivityWidget previous && previous != branch && previous.isMounted()) {
-            ((ActivityModeHost) previous).setActivityVisible(false);
+            org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(previous, false);
         }
         if (branch instanceof ActivityWidget target && branch != uncached) {
-            ((ActivityModeHost) target).setActivityVisible(true);
+            org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(target, true);
         }
         key = next;
         active = branch;

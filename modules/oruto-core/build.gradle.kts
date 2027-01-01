@@ -15,3 +15,7 @@ dependencies {
     testImplementation(project(":oruto-test"))
     testRuntimeOnly(project(":oruto-image-png"))
 }
+
+exportInternalsToTests(
+    "org.glavo.oruto.core/org.glavo.oruto.core.internal=org.glavo.oruto.core.tests"
+)

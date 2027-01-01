@@ -479,7 +479,7 @@ public final class SceneProjector {
             var area = new Rect(0, 0, bounds.width(), bounds.height());
             var overlay = recordList(canvas -> {
                 if (widget instanceof OverlayPainter op) op.paintOverlay(canvas, area);
-                if (widget.hasOverlayPainters()) widget.paintOverlayPainters(canvas, area);
+                if (widget.hasOverlayPainters()) CoreInternalAccess.paintOverlayPainters(widget, canvas, area);
             });
             if (!overlay.isEmpty()) {
                 hasOverlayOutput = true;
@@ -520,7 +520,7 @@ public final class SceneProjector {
         float alpha = opacity == null ? widget.presented(OPACITY) : opacity.endpointValue();
         boolean hasOpacityLayer = activeOpacity || alpha != 1f;
         @Nullable var style = ProjectedComposition.styleTrack(widget, bounds, nowNanos);
-        @Nullable var binding = widget.projectedComposition(bounds, nowNanos);
+        @Nullable var binding = CoreInternalAccess.projectedComposition(widget, bounds, nowNanos);
         @Nullable var projected = ProjectedComposition.resolve(bounds, binding, style, reduced);
         boolean hasTransformOrClip = projected != null
                 || (flip != null && (flip.transform() != null || flip.clip() != null))
@@ -553,7 +553,7 @@ public final class SceneProjector {
         }
 
         if (activeOpacity) {
-            long slot = widget.styleOpacitySlot();
+            long slot = CoreInternalAccess.styleOpacitySlot(widget);
             tracks.add(new MotionOpacityTrack(slot, Objects.requireNonNull(opacity)));
             result = new LayerNode(taggedId(id, ROLE_STYLE_OPACITY), LayerSpec.opacity(1).withCachePolicy(cachePolicy), result, slot);
         } else if (alpha != 1f) {

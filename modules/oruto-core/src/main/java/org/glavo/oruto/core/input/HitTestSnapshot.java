@@ -391,7 +391,7 @@ public final class HitTestSnapshot {
 
     /// Standalone snapshots have no staged scene from which to borrow resolved decorators.
     private static @Nullable ProjectedComposition standaloneTransform(Widget widget, Rect box) {
-        @Nullable var binding = widget.projectedComposition(box, 0);
+        @Nullable var binding = CoreInternalAccess.projectedComposition(widget, box, 0);
         return ProjectedComposition.resolve(box, binding, ProjectedComposition.styleTrack(widget, box, 0),
                 !widget.animationsEnabled());
     }

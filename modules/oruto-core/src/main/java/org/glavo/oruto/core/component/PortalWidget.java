@@ -129,7 +129,7 @@ public final class PortalWidget extends ContainerWidget {
         boolean projected = currentTarget != null && carrier != null && carrier.parent == currentTarget;
         boolean show = portalActive && (projected || wantsInline() || missingPolicy == PortalMissingTargetPolicy.INLINE);
         ActivityMode before = contentActivity.mode();
-        ((ActivityModeHost) contentActivity).setActivityVisible(show);
+        org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(contentActivity, show);
         if (currentTarget != null && before != contentActivity.mode()) {
             currentTarget.onProjectedChanged();
         }

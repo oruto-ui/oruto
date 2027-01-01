@@ -122,8 +122,8 @@ public final class AdornerHostWidget extends ContainerWidget implements AdornerH
             boolean changed = false;
             if (this.visible != nextVisible) {
                 this.visible = nextVisible;
-                if (activity instanceof org.glavo.oruto.core.component.ActivityModeHost modeHost) {
-                    modeHost.setActivityVisible(nextVisible);
+                if (activity != null) {
+                    org.glavo.oruto.core.internal.CoreInternalAccess.setActivityVisible(activity, nextVisible);
                 }
                 changed = true;
             }

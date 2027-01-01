@@ -110,7 +110,7 @@ final class StyleTransitionOffloadingTest {
         try (var rig = new Rig(false)) {
             rig.hover(true);
             assertEquals(2, rig.tracks().size());
-            var opacity = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().find(rig.box.styleOpacitySlot()));
+            var opacity = assertInstanceOf(MotionOpacityTrack.class, rig.tracks().find(org.glavo.oruto.core.internal.CoreInternalAccess.styleOpacitySlot(rig.box)));
             var tween = assertInstanceOf(ScalarMotion.Tween.class, opacity.opacity());
             assertEquals(CompositionCurve.CubicBezier.EASE_OUT, tween.curve());
             assertEquals(START, tween.startTimeNanos());
