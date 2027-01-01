@@ -1,42 +1,29 @@
 package org.glavo.oruto.platform.web.internal.net;
 
-import org.glavo.oruto.platform.web.WebMirrorRole;
 import org.glavo.oruto.platform.web.WebMirrorConfig;
-import org.glavo.oruto.platform.web.WebPWAConfig;
+import org.glavo.oruto.platform.web.WebMirrorRole;
 import org.glavo.oruto.platform.web.WebServerConfig;
-import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
 import java.io.*;
 import java.net.*;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
+
 import static java.nio.charset.StandardCharsets.*;
 
 /// One HTTP request per connection, optionally upgraded to a full-duplex WebSocket.
 @NotNullByDefault
 public final class WebServer implements AutoCloseable {
-    /// Optional public ICO asset shared by the browser shell and its tabs.
-    private volatile byte @Nullable @Unmodifiable [] favicon;
-
-    /// Copies the icon before publishing it to HTTP readers.
-    public void setFavicon(byte[] ico) {
-        if (ico.length == 0) throw new IllegalArgumentException("Empty favicon");
-        favicon = ico.clone();
-    }
-
     /// Credentials and limits.
     private final WebServerConfig config;
     /// Listener owned by this endpoint.
@@ -62,25 +49,22 @@ public final class WebServer implements AutoCloseable {
     private final Set<ByteTransport> peers = ConcurrentHashMap.newKeySet();
     /// Inline documents with independent sandbox policies, keyed by navigation.
     private final Map<String, String> frameDocuments = new ConcurrentHashMap<>();
-    /// Authenticated, short-lived media resources.
-    private final Map<String, Media> media = new ConcurrentHashMap<>();
+    /// Media routes are revoked as a group at shutdown.
+    private final WebMediaHandler media = new WebMediaHandler();
     /// Bounds concurrent connections to guard against slow-client resource exhaustion.
     private final Semaphore permits;
     /// Prevents acceptance during teardown.
     private volatile boolean stopping;
 
-    /// Additional role policy for native mirroring.
-    private final @Nullable WebMirrorConfig mirror;
-    /// Separate from navigation tokens, unique to this server lifetime.
-    private final @Nullable String observerSession, controllerSession;
-    /// Pre-serialized Web App Manifest payload, or null when PWA support is disabled.
-    private final byte @Nullable @Unmodifiable [] manifestJson;
-    /// Precomputed public PNG icons keyed by request path.
-    private final @Unmodifiable Map<String, byte @Unmodifiable []> pwaIcons;
-    /// Whether `/sw.js` is served for the installable shell.
-    private final boolean pwaServiceWorkerEnabled;
-    /// Pre-escaped metadata tags injected into `/index.html` when PWA support is enabled.
-    private final @Nullable String pwaHeadTags;
+    /// Listener-scoped session and mirror policy.
+    private final WebAuth auth;
+    /// Shared public shell assets.
+    private final WebPWAAssets assets;
+
+    /// Copies the icon before publishing it to HTTP readers.
+    public void setFavicon(byte[] ico) {
+        assets.setFavicon(ico);
+    }
 
     /// Publishes a document until the slot navigates or closes.
     public String publishFrame(String html) {
@@ -94,128 +78,17 @@ public final class WebServer implements AutoCloseable {
 
     /// Publishes an independent payload until the video slot changes source.
     public String publishMediaBytes(byte[] data, String mimeType) {
-        return publishMedia(new Media(data.clone(), null, data.length, mimeType));
+        return media.publishMediaBytes(data, mimeType);
     }
 
     /// Pins the opened file so path replacement cannot change a published resource.
     public String publishMediaFile(Path file, String mimeType) {
-        if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
-            throw new IllegalArgumentException("Unreadable media file");
-        }
-        try {
-            var channel = FileChannel.open(file);
-            try {
-                return publishMedia(new Media(null, channel, channel.size(), mimeType));
-            } catch (IOException | RuntimeException failure) {
-                channel.close();
-                throw failure;
-            }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
-    /// Publishes a unique session-local address.
-    private String publishMedia(Media resource) {
-        String route = "/media/" + UUID.randomUUID();
-        synchronized (peers) {
-            if (stopping) throw new IllegalStateException("Web server closed");
-            media.put(route, resource);
-        }
-        return route;
+        return media.publishMediaFile(file, mimeType);
     }
 
     /// Revokes the route and releases any pinned file.
     public void removeMedia(String route) {
-        @Nullable var resource = media.remove(route);
-        if (resource != null) resource.close();
-    }
-
-    /// A memory snapshot or an open file shared by independent range readers.
-    @NotNullByDefault
-    private record Media(byte @Nullable @Unmodifiable [] bytes, @Nullable FileChannel file,
-                         long length, String mimeType) implements AutoCloseable {
-        /// Restricts MIME hints to printable header values.
-        Media {
-            if (!mimeType.matches("[ -~]+")) throw new IllegalArgumentException("Invalid media type");
-        }
-
-        /// Streams exactly the requested slice with bounded working storage.
-        void write(ByteTransport peer, long start, long count) throws IOException {
-            if (bytes != null) {
-                peer.write(bytes, (int) start, (int) count);
-                return;
-            }
-            var buffer = ByteBuffer.allocate((int) Math.min(count, 65536));
-            while (count > 0) {
-                buffer.clear().limit((int) Math.min(count, buffer.capacity()));
-                int n = Objects.requireNonNull(file).read(buffer, start);
-                if (n < 0) throw new EOFException("Media file truncated");
-                peer.write(buffer.array(), 0, n);
-                start += n;
-                count -= n;
-            }
-        }
-
-        /// Releases the file even when a reader is still connected.
-        @Override public void close() {
-            if (file != null) {
-                try {
-                    file.close();
-                } catch (IOException ignored) {
-                    // The route is already revoked.
-                }
-            }
-        }
-    }
-
-    /// Resolves a single inclusive byte range, including open ends and suffixes.
-    @NotNullByDefault
-    private record Range(long start, long end) {
-        /// Returns null for malformed, multiple or unsatisfiable ranges.
-        static @Nullable Range parse(String header, long length) {
-            if (length == 0 || !header.matches("(?i)bytes=[0-9]*-[0-9]*")) return null;
-            int dash = header.indexOf('-');
-            try {
-                if (dash == 6) {
-                    long suffix = Long.parseLong(header.substring(dash + 1));
-                    return suffix == 0 ? null : new Range(Math.max(0, length - suffix), length - 1);
-                }
-                long start = Long.parseLong(header.substring(6, dash));
-                long end = dash == header.length() - 1 ? length - 1
-                        : Math.min(length - 1, Long.parseLong(header.substring(dash + 1)));
-                return start <= end ? new Range(start, end) : null;
-            } catch (NumberFormatException invalid) {
-                return null;
-            }
-        }
-    }
-
-    /// Serves full or partial media with identical GET and HEAD headers.
-    private void serveMedia(ByteTransport peer, String route, boolean head, Map<String, String> headers)
-            throws IOException {
-        if (!authenticated("", headers)) { error(peer, "401 Unauthorized"); return; }
-        @Nullable var resource = media.get(route);
-        if (resource == null) { error(peer, "404 Not Found"); return; }
-        long total = resource.length();
-        @Nullable String header = headers.get("range");
-        @Nullable var range = header == null ? new Range(0, total - 1) : Range.parse(header, total);
-        long count = range == null ? 0 : range.end - range.start + 1;
-        String status = range == null ? "416 Range Not Satisfiable" : header == null ? "200 OK" : "206 Partial Content";
-        String contentRange = header == null ? "" : "Content-Range: bytes "
-                + (range == null ? "*" : range.start + "-" + range.end) + "/" + total + "\r\n";
-        send(peer, "HTTP/1.1 " + status + "\r\nContent-Type: " + resource.mimeType()
-                + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-                + "Content-Security-Policy: sandbox; default-src 'none'\r\n" + contentRange
-                + "Content-Length: " + count + "\r\nConnection: close\r\n\r\n");
-        if (!head && range != null && count > 0) resource.write(peer, range.start, count);
-    }
-
-    /// Creates a session credential independent of other listeners on the same host.
-    private static String sessionSecret() {
-        byte[] bytes = new byte[32];
-        new java.security.SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        media.removeMedia(route);
     }
 
     /// Binds before returning so callers can discover the actual endpoint.
@@ -228,9 +101,7 @@ public final class WebServer implements AutoCloseable {
     public WebServer(WebServerConfig config, Consumer<Connection> opened,
                      BiConsumer<Connection, String> message, Consumer<Connection> closed,
                      @Nullable WebMirrorConfig mirror) {
-        this.mirror = mirror;
-        observerSession = mirror == null ? null : sessionSecret();
-        controllerSession = mirror == null || !mirror.allowInteractive() ? null : sessionSecret();
+        auth = new WebAuth(this, config, mirror);
         this.config = config;
         this.opened = opened;
         this.message = message;
@@ -239,49 +110,7 @@ public final class WebServer implements AutoCloseable {
         permits = new Semaphore(config.isolatedSessions()
                 ? (int) Math.min(Integer.MAX_VALUE, (long) MAX_CONNECTIONS + config.maxConcurrentSessions())
                 : MAX_CONNECTIONS);
-        @Nullable WebPWAConfig pwa = config.pwa();
-        if (pwa == null) {
-            manifestJson = null;
-            pwaIcons = Map.of();
-            pwaServiceWorkerEnabled = false;
-            pwaHeadTags = null;
-        } else {
-            var iconMap = new LinkedHashMap<String, byte @Unmodifiable []>();
-            var manifestIcons = new ArrayList<Map<String, String>>(pwa.icons().size());
-            for (var icon : pwa.icons()) {
-                String iconPath = (icon.maskable() ? "/pwa-icon-maskable-" : "/pwa-icon-") + icon.size() + ".png";
-                iconMap.put(iconPath, icon.pngBytes());
-                var entry = new LinkedHashMap<String, String>();
-                entry.put("src", iconPath);
-                entry.put("sizes", icon.size() + "x" + icon.size());
-                entry.put("type", "image/png");
-                entry.put("purpose", icon.maskable() ? "maskable" : "any");
-                manifestIcons.add(entry);
-            }
-            pwaIcons = Collections.unmodifiableMap(iconMap);
-            var manifest = new LinkedHashMap<String, Object>();
-            manifest.put("id", "/");
-            manifest.put("name", pwa.name());
-            manifest.put("short_name", pwa.shortName());
-            if (pwa.description() != null) manifest.put("description", pwa.description());
-            manifest.put("start_url", "/");
-            manifest.put("scope", "/");
-            manifest.put("display", pwa.display());
-            manifest.put("theme_color", pwa.themeColor());
-            manifest.put("background_color", pwa.backgroundColor());
-            manifest.put("icons", manifestIcons);
-            manifestJson = JSONCodec.stringify(manifest).getBytes(UTF_8);
-            pwaServiceWorkerEnabled = pwa.serviceWorkerEnabled();
-            var head = new StringBuilder();
-            head.append("<link rel='manifest' href='/manifest.webmanifest'>");
-            head.append("<meta name='theme-color' content='").append(escapeHTMLAttr(pwa.themeColor())).append("'>");
-            if (pwaIcons.containsKey("/pwa-icon-180.png")) {
-                head.append("<link rel='apple-touch-icon' href='/pwa-icon-180.png'>");
-            } else if (pwaIcons.containsKey("/pwa-icon-192.png")) {
-                head.append("<link rel='apple-touch-icon' href='/pwa-icon-192.png'>");
-            }
-            pwaHeadTags = head.toString();
-        }
+        assets = new WebPWAAssets(config.pwa());
         try {
             var bound = new ChannelTransportListener(config.listenAddress());
             listener = bound;
@@ -344,8 +173,7 @@ public final class WebServer implements AutoCloseable {
             if (stopping) return;
             stopping = true;
             frameDocuments.clear();
-            media.values().forEach(Media::close);
-            media.clear();
+            media.close();
         }
         try {
             listener.close();
@@ -429,7 +257,6 @@ public final class WebServer implements AutoCloseable {
         int mark = request[1].indexOf('?');
         String route = mark < 0 ? request[1] : request[1].substring(0, mark);
         String query = mark < 0 ? "" : request[1].substring(mark + 1);
-        @Nullable WebMirrorRole role = mirror == null ? WebMirrorRole.INTERACTIVE : authenticateMirror(query, headers);
         if (route.equals("/ws")) {
             String key = headers.getOrDefault("sec-websocket-key", "");
             if (!"websocket".equalsIgnoreCase(headers.get("upgrade"))
@@ -438,11 +265,12 @@ public final class WebServer implements AutoCloseable {
                 error(peer, "400 Bad Request");
                 return;
             }
-            if (!allowed(headers.get("host"), headers.getOrDefault("origin", ""))) {
+            if (!auth.allowed(headers.get("host"), headers.getOrDefault("origin", ""))) {
                 error(peer, "403 Forbidden");
                 return;
             }
-            if (role == null || mirror == null && !authenticated(query, headers)) { error(peer, "401 Unauthorized"); return; }
+            @Nullable WebMirrorRole role = auth.authenticate(query, headers);
+            if (role == null) { error(peer, "401 Unauthorized"); return; }
             send(peer, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n");
             var connection = new WebSocketPeer(peer, config.maxWebSocketPayloadBytes(), role);
@@ -456,12 +284,13 @@ public final class WebServer implements AutoCloseable {
             }
             return;
         }
-        if (route.startsWith("/media/") && mirror == null) {
-            serveMedia(peer, route, request[0].equals("HEAD"), headers);
+        if (route.startsWith("/media/") && !auth.mirroring()) {
+            if (!auth.sessionAuthenticated("", headers)) { error(peer, "401 Unauthorized"); return; }
+            media.serveMedia(peer, route, request[0].equals("HEAD"), headers);
             return;
         }
-        if (route.startsWith("/frames/") && mirror == null) {
-            if (!authenticated("", headers)) { error(peer, "401 Unauthorized"); return; }
+        if (route.startsWith("/frames/") && !auth.mirroring()) {
+            if (!auth.sessionAuthenticated("", headers)) { error(peer, "401 Unauthorized"); return; }
             @Nullable var html = frameDocuments.get(route);
             if (html == null) { error(peer, "404 Not Found"); return; }
             // Keep an opaque origin even outside the iframe, without relaxing the shell's policy.
@@ -474,55 +303,15 @@ public final class WebServer implements AutoCloseable {
             peer.write(body, 0, body.length);
             return;
         }
-        if (route.equals("/favicon.ico")) {
-            byte @Nullable @Unmodifiable [] icon = favicon;
-            if (icon == null) { error(peer, "404 Not Found"); return; }
-            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + icon.length + "\r\nContent-Type: image/x-icon\r\n"
-                    + "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
-            peer.write(icon, 0, icon.length);
-            return;
-        }
-        if (route.equals("/manifest.webmanifest")) {
-            if (manifestJson == null) { error(peer, "404 Not Found"); return; }
-            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + manifestJson.length
-                    + "\r\nContent-Type: application/manifest+json; charset=utf-8\r\n"
-                    + "Cache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
-            peer.write(manifestJson, 0, manifestJson.length);
-            return;
-        }
-        if (route.startsWith("/pwa-icon-") && route.endsWith(".png")) {
-            byte @Nullable @Unmodifiable [] icon = pwaIcons.get(route);
-            if (icon == null) { error(peer, "404 Not Found"); return; }
-            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + icon.length + "\r\nContent-Type: image/png\r\n"
-                    + "Cache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
-            peer.write(icon, 0, icon.length);
-            return;
-        }
-        if (route.equals("/sw.js")) {
-            if (!pwaServiceWorkerEnabled) { error(peer, "404 Not Found"); return; }
-            try (var resource = WebServer.class.getResourceAsStream("/org/glavo/oruto/platform/web/client/sw.js")) {
-                if (resource == null) { error(peer, "404 Not Found"); return; }
-                var body = resource.readAllBytes();
-                send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + body.length
-                        + "\r\nContent-Type: text/javascript; charset=utf-8\r\n"
-                        + "Cache-Control: no-cache\r\nService-Worker-Allowed: /\r\n"
-                        + "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
-                peer.write(body, 0, body.length);
-            }
-            return;
-        }
+        if (assets.serve(peer, route)) return;
+        @Nullable WebMirrorRole role = null;
         String cookie = "";
         String type;
         switch (route) {
             case "/", "/index.html" -> {
-                if (role == null || mirror == null && !authenticated(query, headers)) { error(peer, "401 Unauthorized"); return; }
-                if (mirror != null) {
-                    boolean control = role == WebMirrorRole.INTERACTIVE;
-                    cookie = "Set-Cookie: " + cookiePrefix(control) + (control ? controllerSession : observerSession)
-                            + "; HttpOnly; SameSite=Strict; Path=/\r\n";
-                } else if (config.requireAuthToken()) {
-                    cookie = "Set-Cookie: oruto_session=" + config.authToken() + "; HttpOnly; SameSite=Strict; Path=/\r\n";
-                }
+                role = auth.authenticate(query, headers);
+                if (role == null) { error(peer, "401 Unauthorized"); return; }
+                cookie = auth.sessionCookie(role);
                 route = "/index.html";
                 type = "text/html";
             }
@@ -533,17 +322,8 @@ public final class WebServer implements AutoCloseable {
         try (var resource = WebServer.class.getResourceAsStream("/org/glavo/oruto/platform/web/client" + route)) {
             if (resource == null) { error(peer, "404 Not Found"); return; }
             var body = resource.readAllBytes();
-            if (route.equals("/index.html") && (mirror != null || favicon != null || pwaHeadTags != null)) {
-                String page = new String(body, UTF_8);
-                if (mirror != null) {
-                    String mode = role == WebMirrorRole.INTERACTIVE ? "control" : "observe";
-                    page = page.replace("<body>", "<body data-role='" + mode + "'>");
-                }
-                var head = new StringBuilder();
-                if (favicon != null) head.append("<link rel='icon' type='image/x-icon' href='/favicon.ico'>");
-                if (pwaHeadTags != null) head.append(pwaHeadTags);
-                if (!head.isEmpty()) page = page.replace("</head>", head + "</head>");
-                body = page.getBytes(UTF_8);
+            if (route.equals("/index.html")) {
+                body = assets.decorateIndex(body, auth.mirroring() ? role : null);
             }
             send(peer, "HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nContent-Type: " + type
                     + "; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
@@ -556,107 +336,9 @@ public final class WebServer implements AutoCloseable {
         }
     }
 
-    /// Escapes HTML attribute characters in injected head metadata.
-    private static String escapeHTMLAttr(String value) {
-        var out = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '&' -> out.append("&amp;");
-                case '\'' -> out.append("&#39;");
-                case '"' -> out.append("&quot;");
-                case '<' -> out.append("&lt;");
-                case '>' -> out.append("&gt;");
-                default -> out.append(c);
-            }
-        }
-        return out.toString();
-    }
-
     /// Accepts an exact Upgrade token among connection options.
     private static boolean containsUpgrade(String value) {
         for (String token : value.split(",")) if (token.trim().equalsIgnoreCase("upgrade")) return true;
-        return false;
-    }
-
-    /// Only HTTP(S) origins on the listener or an explicit allowlist are trusted.
-    private boolean allowed(String host, String origin) {
-        if (!origin.startsWith("http://") && !origin.startsWith("https://")) return false;
-        if (config.allowedOrigins().contains(origin)) return true;
-        if (baseUri == null) return config.allowedOrigins().isEmpty()
-                && (origin.equalsIgnoreCase("http://" + host) || origin.equalsIgnoreCase("https://" + host));
-        if (origin.equalsIgnoreCase("http://" + baseUri.getRawAuthority())) return true;
-        if (config.listenAddress() instanceof org.glavo.oruto.platform.web.WebListenAddress.Tcp tcp) {
-            if (tcp.bindAddress().isLoopbackAddress()) {
-                return origin.equalsIgnoreCase("http://localhost:" + port())
-                        || origin.equalsIgnoreCase("http://127.0.0.1:" + port())
-                        || origin.equalsIgnoreCase("http://[::1]:" + port());
-            }
-            if (tcp.bindAddress().isAnyLocalAddress()) {
-                return config.allowedOrigins().isEmpty()
-                        && (origin.equalsIgnoreCase("http://" + host) || origin.equalsIgnoreCase("https://" + host));
-            }
-        }
-        return false;
-    }
-
-    /// Cookies are shared across TCP ports by the browser.
-    private String cookiePrefix(boolean control) {
-        return "oruto_" + (control ? "control_" : "observe_") + Math.max(0, port()) + "=";
-    }
-
-    /// Explicit credentials take precedence over cookies from other tabs.
-    private @Nullable WebMirrorRole authenticateMirror(String query, Map<String, String> headers) {
-        var settings = Objects.requireNonNull(mirror);
-        byte[] observe = settings.observeToken().getBytes(UTF_8);
-        byte[] control = Objects.requireNonNullElse(settings.controlToken(), "").getBytes(UTF_8);
-        boolean read = false, write = false;
-        for (String part : query.split("&")) {
-            if (part.startsWith("token=")) {
-                byte[] token = part.substring(6).getBytes(UTF_8);
-                boolean viewer = MessageDigest.isEqual(observe, token);
-                boolean operator = MessageDigest.isEqual(control, token);
-                if (viewer) return WebMirrorRole.OBSERVE_ONLY;
-                return operator && settings.allowInteractive() ? WebMirrorRole.INTERACTIVE : null;
-            }
-        }
-        String observer = cookiePrefix(false), controller = cookiePrefix(true);
-        for (String pair : headers.getOrDefault("cookie", "").split(";")) {
-            String cookie = pair.trim();
-            if (cookie.startsWith(observer))
-                read |= MessageDigest.isEqual(Objects.requireNonNull(observerSession).getBytes(UTF_8),
-                        cookie.substring(observer.length()).getBytes(UTF_8));
-            if (controllerSession != null && cookie.startsWith(controller))
-                write |= MessageDigest.isEqual(controllerSession.getBytes(UTF_8),
-                        cookie.substring(controller.length()).getBytes(UTF_8));
-        }
-        if (read && !hasQueryParam(query, "role=control")) return WebMirrorRole.OBSERVE_ONLY;
-        return write && settings.allowInteractive() && !hasQueryParam(query, "role=observe") ? WebMirrorRole.INTERACTIVE : null;
-    }
-
-    /// Matches an exact key=value token in a raw query string.
-    private static boolean hasQueryParam(String query, String expected) {
-        for (String part : query.split("&")) {
-            if (part.equals(expected)) return true;
-        }
-        return false;
-    }
-
-    /// Query and cookie credentials are compared without prefix-dependent timing.
-    private boolean authenticated(String query, Map<String, String> headers) {
-        if (!config.requireAuthToken()) return true;
-        byte[] expected = Objects.requireNonNull(config.authToken()).getBytes(UTF_8);
-        for (String param : query.split("&")) {
-            if (param.startsWith("token=") && MessageDigest.isEqual(expected, param.substring(6).getBytes(UTF_8))) {
-                return true;
-            }
-        }
-        String prefix = "oruto_session=";
-        for (String cookie : headers.getOrDefault("cookie", "").split(";")) {
-            cookie = cookie.trim();
-            if (cookie.startsWith(prefix)
-                    && MessageDigest.isEqual(expected, cookie.substring(prefix.length()).getBytes(UTF_8))) return true;
-        }
         return false;
     }
 
@@ -677,12 +359,12 @@ public final class WebServer implements AutoCloseable {
     }
 
     /// Finishes an unsuccessful request without retaining sensitive response state.
-    private static void error(ByteTransport peer, String status) throws IOException {
+    static void error(ByteTransport peer, String status) throws IOException {
         send(peer, "HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
     }
 
     /// Sends complete ASCII response headers.
-    private static void send(ByteTransport peer, String message) throws IOException {
+    static void send(ByteTransport peer, String message) throws IOException {
         byte[] bytes = message.getBytes(US_ASCII);
         peer.write(bytes, 0, bytes.length);
     }
