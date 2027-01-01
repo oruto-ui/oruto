@@ -15,6 +15,7 @@ import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -126,8 +127,10 @@ public final class Fluent2NavItem extends AbstractWidgetSpec<Fluent2NavItem> {
             focusable(onClick != null);
             semanticName(label);
             if (onClick != null) {
+                var source = MutableInteractionSource.create();
                 style(s -> s.cursor(CursorShape.POINTER));
-                WidgetDirectives.clickable(null, SemanticRole.TAB, null, onClick).attach(this);
+                WidgetDirectives.clickable(source, Signal.ofBoolean(true), SemanticRole.TAB, null, onClick).attach(this);
+                WidgetDirectives.indication(source, null, null, () -> CornerRadii.all(4f)).attach(this);
             }
             whenActive(scope -> watchSemantics(scope, selected::get));
         }

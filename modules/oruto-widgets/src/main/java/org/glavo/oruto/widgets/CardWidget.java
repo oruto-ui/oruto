@@ -27,7 +27,6 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -38,10 +37,8 @@ import org.jetbrains.annotations.Nullable;
 /// keyboard Enter/Space activation, and {@link SemanticRole#BUTTON}.
 @NotNullByDefault
 public final class CardWidget extends ContainerWidget {
-    /// Shared transparent shadow sentinel.
-    private static final Shadow NO_SHADOW = Shadow.outer(0f, 0f, 0f, Color.TRANSPARENT);
     /// Default inner padding when none is specified explicitly.
-    private static final Insets DEFAULT_PADDING = Insets.all(16f);
+    private static final Insets DEFAULT_PADDING = CardSkin.DEFAULT_PADDING;
 
     /// Rounded clipping surface box painting background, border, and elevation.
     private final BoxWidget surface;
@@ -193,49 +190,27 @@ public final class CardWidget extends ContainerWidget {
 
     private Brush resolveBackground() {
         var theme = activeTheme();
-        var p = theme.palette();
-        boolean sel = selected.get();
-        Color fill = switch (variant.get()) {
-            case ELEVATED -> sel ? p.surfaceElevated().lerpOklab(p.accent(), 0.08f) : p.surfaceElevated();
-            case FILLED -> sel ? p.selectionFill() : p.surfaceSubtle();
-            case OUTLINED -> sel ? p.surface().lerpOklab(p.accent(), 0.06f) : p.surface();
-        };
-        return Brush.solid(fill);
+        return Brush.solid(CardSkin.resolve(theme).background(theme, variant.get(), selected.get()));
     }
 
     private Color resolveBorderColor() {
         var theme = activeTheme();
-        var p = theme.palette();
-        boolean sel = selected.get();
-        boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
-        if (sel) return p.accent();
-        return switch (variant.get()) {
-            case ELEVATED, FILLED -> hc ? p.border() : Color.TRANSPARENT;
-            case OUTLINED -> p.border();
-        };
+        return CardSkin.resolve(theme).borderColor(theme, variant.get(), selected.get());
     }
 
     private float resolveBorderWidth() {
         var theme = activeTheme();
-        var m = theme.metrics();
-        boolean sel = selected.get();
-        boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
-        if (sel) return m.stroke().toLogical(1f);
-        return switch (variant.get()) {
-            case ELEVATED, FILLED -> hc ? m.hairline().toLogical(1f) : 0f;
-            case OUTLINED -> m.hairline().toLogical(1f);
-        };
+        return CardSkin.resolve(theme).borderWidth(theme, variant.get(), selected.get());
     }
 
     private CornerRadii resolveCornerRadii() {
-        float r = Float.isNaN(cornerRadius) ? activeTheme().metrics().radiusMd() : cornerRadius;
-        return CornerRadii.all(r);
+        var theme = activeTheme();
+        return CardSkin.resolve(theme).cornerRadii(theme, cornerRadius);
     }
 
     private Shadow resolveShadow() {
         var theme = activeTheme();
-        if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) return NO_SHADOW;
-        return variant.get() == CardVariant.ELEVATED ? theme.metrics().elevationSm() : NO_SHADOW;
+        return CardSkin.resolve(theme).shadow(theme, variant.get());
     }
 
     @Override

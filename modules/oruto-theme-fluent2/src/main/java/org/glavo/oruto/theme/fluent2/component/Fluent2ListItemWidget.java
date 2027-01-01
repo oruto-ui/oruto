@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.fluent2.component;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.widgets.SkinDrawing;
@@ -24,6 +25,7 @@ import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticMergePolicy;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -53,6 +55,8 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
     private int depth;
     /// Optional custom row content widget.
     private @Nullable Widget customContent;
+    /// Tracks whether {@code WidgetDirectives.indication} has been attached for interactive rows.
+    private boolean indicationAttached;
 
     /// Creates a Fluent 2 list row with {@code label}.
     public Fluent2ListItemWidget(String label) {
@@ -103,6 +107,11 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
     public Fluent2ListItemWidget onClick(@Nullable Runnable action) {
         checkMutation();
         onClick = action;
+        if (action != null && !indicationAttached) {
+            indicationAttached = true;
+            WidgetDirectives.indication(getOrCreateInteractionSource(), null, null, () -> CornerRadii.all(4f))
+                    .attach(this);
+        }
         return this;
     }
 

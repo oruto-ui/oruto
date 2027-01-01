@@ -21,8 +21,6 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.theme.material3.M3Indication;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3ColorScheme;
 import org.glavo.oruto.theme.material3.Material3Elevation;
@@ -159,15 +157,6 @@ public final class M3FabWidget extends Component implements OverlayPainter, Unde
         float targetDp = hovered && !pressed ? maxDp : Material3Elevation.dp(restLevel);
         float depth = lift.animateTo(owner, targetDp, tokens.motion().fastEffects());
         Material3Elevation.drawElevation(canvas, shape, tokens.colors(), hoverLevel, depth / maxDp);
-    }
-
-    /// Paints a single-layer MD3 state overlay cross-faded with any active ripple splash.
-    static void paintStateAndRipple(Widget owner, Canvas canvas, Rect bounds, RoundedRect shape,
-                                    Color ink, boolean hovered, boolean focused, boolean pressed,
-                                    SpringDriver stateAlpha, M3Ripple ripple, Material3Tokens tokens) {
-        M3Indication.paintStateLayer(owner, canvas, bounds, shape, ink, ink,
-                hovered, focused, pressed, false, ripple.isVisible(), false,
-                stateAlpha, ripple, tokens);
     }
 
     /// Tracks pointer hover across the FAB and its icon for MD3 elevation and state layers.

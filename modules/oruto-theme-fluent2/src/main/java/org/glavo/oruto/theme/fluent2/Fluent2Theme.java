@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.fluent2;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.theme.AdaptivePolicy;
@@ -11,6 +12,8 @@ import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.ThemeMetrics;
 import org.glavo.oruto.theme.ThemePalette;
+import org.glavo.oruto.widgets.CardSkin;
+import org.glavo.oruto.widgets.ListItemSkin;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -108,6 +111,9 @@ public final class Fluent2Theme {
                                @Nullable Color customAccent, Density density) {
         return new Theme(mode, palette, density, Fluent2Tokens.METRICS, Fluent2Tokens.MOTION, Fluent2Skins.REGISTRY)
                 .withExtension(AdaptivePolicy.class, AdaptivePolicy.FLUENT_2)
+                .withExtension(Indication.class, Fluent2Indication.INSTANCE)
+                .withExtension(CardSkin.class, Fluent2CardSkin.INSTANCE)
+                .withExtension(ListItemSkin.class, Fluent2ListItemSkin.INSTANCE)
                 .withPaletteResolver(next -> switch (next) {
                     case HIGH_CONTRAST -> Fluent2Tokens.HIGH_CONTRAST;
                     case DARK -> customAccent == null ? Fluent2Tokens.DARK

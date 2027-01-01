@@ -22,6 +22,8 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
+import org.glavo.oruto.core.interaction.PressInteraction;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -39,7 +41,7 @@ import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.theme.material3.M3Ripple;
+import org.glavo.oruto.theme.material3.M3Indication;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
@@ -103,8 +105,12 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
     private int hoveredCell = -1;
     /// Hovered nav button (`0` = month/year toggle, `1` = prev, `2` = next, `-1` = none).
     private int hoveredNav = -1;
-    /// Active ripple feedback on the latest pressed day cell.
-    private final M3Ripple ripple = new M3Ripple();
+    /// Interaction source driving the pressed day cell's {@link M3Indication} ripple.
+    private final MutableInteractionSource interactionSource = MutableInteractionSource.create();
+    /// Active {@link M3Indication} instance attached while mounted.
+    private @Nullable M3Indication.Instance indication;
+    /// Active press interaction paired with release/cancel.
+    private @Nullable PressInteraction.Press activePress;
     /// Ripple bounds for the pressed cell.
     private Rect rippleBounds = Rect.EMPTY;
     /// Hover fade spring for cells.
@@ -135,7 +141,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
                 case LEAVE -> {
                     hoveredCell = -1;
                     hoveredNav = -1;
-                    ripple.cancel();
+                    cancelPress();
                     markDirty(DirtyDomain.PAINT);
                 }
                 case DOWN -> {
@@ -145,11 +151,11 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
                     }
                 }
                 case UP -> {
-                    ripple.release();
+                    releasePress();
                     markDirty(DirtyDomain.PAINT);
                 }
                 case CANCEL -> {
-                    ripple.cancel();
+                    cancelPress();
                     markDirty(DirtyDomain.PAINT);
                 }
                 default -> {}
@@ -319,11 +325,40 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
             if (!isDateEnabled(picked)) return;
             var rect = cellCircleRect(cell);
             rippleBounds = rect;
-            ripple.trigger(this, x - rect.x(), y - rect.y());
+            activePress = new PressInteraction.Press(x - rect.x(), y - rect.y());
+            interactionSource.emit(activePress);
             focusedDate = picked;
             visibleMonth = YearMonth.from(picked);
             commitPick(picked);
         }
+    }
+
+    @Override
+    protected void onMount() {
+        super.onMount();
+        indication = M3Indication.INSTANCE.attach(this, interactionSource);
+    }
+
+    @Override
+    protected void onUnmount() {
+        if (indication != null) {
+            indication.detach();
+            indication = null;
+        }
+        activePress = null;
+        super.onUnmount();
+    }
+
+    private void releasePress() {
+        var press = activePress;
+        activePress = null;
+        if (press != null) interactionSource.emit(new PressInteraction.Release(press));
+    }
+
+    private void cancelPress() {
+        var press = activePress;
+        activePress = null;
+        if (press != null) interactionSource.emit(new PressInteraction.Cancel(press));
     }
 
     /// Commits a single date or advances range start/end selection.
@@ -557,9 +592,10 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
                 Color ink = isSelected ? colors.onPrimary() : colors.onSurface();
                 canvas.fillRoundedRect(circleShape, Brush.solid(M3StateLayer.overlayColor(ink, hoverA)));
             }
-            if (ripple.isVisible() && circle.equals(rippleBounds)) {
+            if (indication != null && circle.equals(rippleBounds)) {
                 Color ink = isSelected ? colors.onPrimary() : colors.primary();
-                ripple.paint(canvas, circle, circleShape, ink);
+                indication.paintLayer(canvas, circle, circleShape, ink, ink,
+                        false, false, false, false, null, tokens);
             }
             if (hasFocusRing && date.equals(focusedDate)) {
                 canvas.strokeRoundedRect(

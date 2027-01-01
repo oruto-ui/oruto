@@ -1,17 +1,16 @@
 package org.glavo.oruto.theme.fluent2.component;
 
 import java.util.Objects;
+import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetDirectives;
 import org.glavo.oruto.core.spec.WidgetModifiers;
-import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,13 +89,10 @@ public final class Fluent2Card extends AbstractWidgetSpec<Fluent2Card> {
                 .cornerRadius(cornerRadius)
                 .materialize();
         if (onClick != null) {
-            surface.style(s -> s
-                    .cursor(CursorShape.POINTER)
-                    .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BACKGROUND,
-                            () -> Brush.solid(Theme.from(surface.environment()).palette().surfaceHover())))
-                    .pseudo(PseudoState.PRESSED, pr -> pr.bind(StyleKey.BACKGROUND,
-                            () -> Brush.solid(Theme.from(surface.environment()).palette().surfaceActive()))));
-            WidgetDirectives.clickable(null, SemanticRole.BUTTON, null, onClick).attach(surface);
+            var source = MutableInteractionSource.create();
+            surface.style(s -> s.cursor(CursorShape.POINTER));
+            WidgetDirectives.clickable(source, Signal.ofBoolean(true), SemanticRole.BUTTON, null, onClick).attach(surface);
+            WidgetDirectives.indication(source, null, null, () -> CornerRadii.all(cornerRadius)).attach(surface);
         }
         return surface;
     }

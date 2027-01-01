@@ -97,7 +97,7 @@ public final class ListItemWidget extends ContainerWidget {
         this.surface = BoxWidget.create().clipContent(true);
         this.surface.style(s -> s
                 .bind(StyleKey.BACKGROUND, this::resolveBackground)
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(activeTheme().metrics().radiusSm())));
+                .bind(StyleKey.CORNER_RADII, this::resolveCornerRadii));
 
         var children = new ArrayList<Widget>(6);
         children.add(this.surface);
@@ -112,8 +112,7 @@ public final class ListItemWidget extends ContainerWidget {
         if (mode != Mode.PASSIVE) {
             this.interactionSource = MutableInteractionSource.create();
             semanticMergePolicy(SemanticMergePolicy.MERGE_DESCENDANTS);
-            WidgetDirectives.indication(this.interactionSource, null, null,
-                    () -> CornerRadii.all(activeTheme().metrics().radiusSm()))
+            WidgetDirectives.indication(this.interactionSource, null, null, this::resolveCornerRadii)
                     .attach(this.surface);
             switch (mode) {
                 case CLICKABLE -> WidgetDirectives.clickable(
@@ -224,10 +223,15 @@ public final class ListItemWidget extends ContainerWidget {
     }
 
     private Brush resolveBackground() {
-        var p = activeTheme().palette();
+        var theme = activeTheme();
         boolean sel = (mode == Mode.SELECTABLE || mode == Mode.CLICKABLE || mode == Mode.PASSIVE)
                 && activeState.get();
-        return Brush.solid(sel ? p.selectionFill() : Color.TRANSPARENT);
+        return Brush.solid(ListItemSkin.resolve(theme).background(theme, sel));
+    }
+
+    private CornerRadii resolveCornerRadii() {
+        var theme = activeTheme();
+        return ListItemSkin.resolve(theme).cornerRadii(theme);
     }
 
     @Override
@@ -250,15 +254,12 @@ public final class ListItemWidget extends ContainerWidget {
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+        var skin = ListItemSkin.resolve(activeTheme());
         int lineCount = 1 + (overlineWidget != null ? 1 : 0) + (supportingWidget != null ? 1 : 0);
-        float minHeight = switch (lineCount) {
-            case 1 -> dense ? 40f : 56f;
-            case 2 -> dense ? 56f : 72f;
-            default -> dense ? 72f : 88f;
-        };
-        float padX = dense ? 12f : 16f;
-        float padY = dense ? 6f : 8f;
-        float gap = dense ? 10f : 14f;
+        float minHeight = skin.minHeight(lineCount, dense);
+        float padX = skin.horizontalPadding(dense);
+        float padY = skin.verticalPadding(dense);
+        float gap = skin.gap(dense);
 
         float availW = Float.isFinite(limits.maxWidth()) ? Math.max(0f, limits.maxWidth() - 2f * padX) : Float.POSITIVE_INFINITY;
         float leadW = 0f, leadH = 0f;
@@ -386,8 +387,9 @@ public final class ListItemWidget extends ContainerWidget {
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
             if (!selected.peek() || area.isEmpty()) return;
-            Color accent = Theme.from(environment()).palette().accent();
-            VectorIcons.paint(canvas, StandardIcon.CHECK, area.inset(1f, 1f), accent, 1.8f);
+            var theme = Theme.from(environment());
+            Color marker = ListItemSkin.resolve(theme).selectionMarkerColor(theme);
+            VectorIcons.paint(canvas, StandardIcon.CHECK, area.inset(1f, 1f), marker, 1.8f);
         }
     }
 }

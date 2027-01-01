@@ -18,11 +18,13 @@ import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.BadgeWidget;
+import org.glavo.oruto.widgets.CardSkin;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.ListItemSkin;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
@@ -222,6 +224,8 @@ public final class Material3Theme {
         Theme theme = new Theme(appearance, scheme.toThemePalette(isDark), density, METRICS, themeMotion, SKINS)
                 .withExtension(AdaptivePolicy.class, AdaptivePolicy.MATERIAL_3)
                 .withExtension(Indication.class, M3Indication.INSTANCE)
+                .withExtension(CardSkin.class, M3CardSkin.INSTANCE)
+                .withExtension(ListItemSkin.class, M3ListItemSkin.INSTANCE)
                 .withExtension(Material3Tokens.class, tokens);
         return theme.withAppearanceResolver(next -> buildTheme(
                 next,

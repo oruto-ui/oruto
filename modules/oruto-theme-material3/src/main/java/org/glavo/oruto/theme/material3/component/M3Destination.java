@@ -21,6 +21,8 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HoverBoundary;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.interaction.MutableInteractionSource;
+import org.glavo.oruto.core.interaction.PressInteraction;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -37,7 +39,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.theme.material3.M3Ripple;
+import org.glavo.oruto.theme.material3.M3Indication;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.core.animation.SpringDriver;
@@ -62,8 +64,10 @@ final class M3Destination extends Component implements HoverBoundary {
     private final Runnable activate;
     /// Arrow-key focus shift handler.
     private final Consumer<Integer> moveFocus;
-    /// Bounded ripple on the pill indicator.
-    private final M3Ripple ripple = new M3Ripple();
+    /// Interaction source driving the pill's {@link M3Indication} state layer and ripple.
+    private final MutableInteractionSource interactionSource = MutableInteractionSource.create();
+    /// Latest active press interaction paired with release/cancel.
+    private @Nullable PressInteraction.Press activePress;
     /// Reactive hover flag updated via [HoverBoundary].
     private final BooleanSignal hovered = Signal.ofBoolean(false);
     /// Reactive press flag driving icon/label tints and pill state layer.
@@ -87,7 +91,7 @@ final class M3Destination extends Component implements HoverBoundary {
                 case LEAVE -> {
                     hovered.set(false);
                     pressed.set(false);
-                    ripple.cancel();
+                    cancelPress();
                     pill.markDirty(DirtyDomain.PAINT);
                 }
                 case DOWN -> {
@@ -95,7 +99,9 @@ final class M3Destination extends Component implements HoverBoundary {
                         pressed.set(true);
                         var tab = Objects.requireNonNull(layoutGeometry()).snappedLogicalBounds();
                         var slot = Objects.requireNonNull(pill.layoutGeometry()).snappedLogicalBounds();
-                        ripple.trigger(pill, cx.localX() + tab.x() - slot.x(), cx.localY() + tab.y() - slot.y());
+                        activePress = new PressInteraction.Press(
+                                cx.localX() + tab.x() - slot.x(), cx.localY() + tab.y() - slot.y());
+                        interactionSource.emit(activePress);
                         pill.markDirty(DirtyDomain.PAINT);
                         cx.stopPropagation();
                     }
@@ -103,7 +109,7 @@ final class M3Destination extends Component implements HoverBoundary {
                 case UP -> {
                     if (pressed.peek() && e.button() <= 1) {
                         pressed.set(false);
-                        ripple.release();
+                        releasePress();
                         pill.markDirty(DirtyDomain.PAINT);
                         activate.run();
                         cx.stopPropagation();
@@ -111,7 +117,7 @@ final class M3Destination extends Component implements HoverBoundary {
                 }
                 case CANCEL -> {
                     pressed.set(false);
-                    ripple.cancel();
+                    cancelPress();
                     pill.markDirty(DirtyDomain.PAINT);
                 }
                 default -> {}
@@ -140,6 +146,18 @@ final class M3Destination extends Component implements HoverBoundary {
             hovered.set(inside);
             pill.markDirty(DirtyDomain.PAINT);
         }
+    }
+
+    private void releasePress() {
+        var press = activePress;
+        activePress = null;
+        if (press != null) interactionSource.emit(new PressInteraction.Release(press));
+    }
+
+    private void cancelPress() {
+        var press = activePress;
+        activePress = null;
+        if (press != null) interactionSource.emit(new PressInteraction.Cancel(press));
     }
 
     /// Exposes `TAB` semantic role.
@@ -260,13 +278,22 @@ final class M3Destination extends Component implements HoverBoundary {
     private final class PillHost extends ContainerWidget implements UnderlayPainter {
         /// Center-out selection transition.
         private final SpringDriver indicator = Material3MotionScheme.springDriver();
-        /// Hover and keyboard state opacity.
-        private final SpringDriver layer = Material3MotionScheme.springDriver();
+        /// Attached Material 3 indication instance driving state layer and ripple.
+        private @Nullable M3Indication.Instance indication;
 
-        /// Observes selection even when no icon or text changes.
+        /// Observes selection and attaches {@link M3Indication} to the pill host.
         @Override protected void onMount() {
             super.onMount();
+            indication = M3Indication.INSTANCE.attach(this, interactionSource);
             watchPaint(selected::get);
+        }
+
+        @Override protected void onUnmount() {
+            if (indication != null) {
+                indication.detach();
+                indication = null;
+            }
+            super.onUnmount();
         }
 
         /// Centers the icon first, then offsets the badge from the same center (RTL mirrored).
@@ -308,8 +335,10 @@ final class M3Destination extends Component implements HoverBoundary {
             int mask = M3Destination.this.pseudoStateMask();
             boolean focused = (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             var ink = tokens.motion().expressive() ? colors.onSecondaryContainer() : colors.onSurface();
-            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, ink,
-                    hovered.peek(), focused, pressed.peek(), layer, ripple, tokens);
+            if (indication != null) {
+                indication.paintLayer(canvas, bounds, shape, ink, ink,
+                        hovered.peek(), focused, pressed.peek(), false, null, tokens);
+            }
             M3Typography.innerFocusRing(M3Destination.this, canvas, bounds, CornerRadii.all(r));
         }
     }
