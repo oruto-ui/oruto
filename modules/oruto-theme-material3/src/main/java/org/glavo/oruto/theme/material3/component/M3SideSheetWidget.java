@@ -9,7 +9,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
-import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.Edge;
 import org.glavo.oruto.core.animation.PresenceTransition;
@@ -20,7 +19,6 @@ import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
@@ -54,6 +52,7 @@ import org.glavo.oruto.theme.ThemeContrast;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.DrawerSide;
+import org.glavo.oruto.widgets.OverlayFocusRestorer;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -96,14 +95,8 @@ public final class M3SideSheetWidget extends Component {
     private @Nullable Widget footer;
     /// Optional close veto predicate.
     private @Nullable BooleanSupplier onCloseRequest;
-    /// Focus target captured before a modal sheet opened.
-    private @Nullable FocusTarget previousFocus;
-    /// Mount guard verifying prior focus target is still mounted.
-    private @Nullable MountGuard previousGuard;
-    /// Whether focus indicator ring was visible before opening.
-    private boolean previousFocusVisible;
-    /// Origin of prior focus before opening.
-    private FocusOrigin previousOrigin = FocusOrigin.PROGRAMMATIC;
+    /// Focus held before the overlay opened.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
     /// Fallback modal stage focus target when sheet body lacks tab stops.
     private @Nullable ModalStage activeStage;
 
@@ -234,8 +227,7 @@ public final class M3SideSheetWidget extends Component {
     @Override
     protected void onUnmount() {
         activeStage = null;
-        previousFocus = null;
-        previousGuard = null;
+        focusRestorer.clear();
     }
 
     /// Builds either the modal overlay stack or the co-planar standard layout.
@@ -247,10 +239,7 @@ public final class M3SideSheetWidget extends Component {
             var focus = ui.focusManager();
             cx.scope().effect(() -> {
                 if (open.get()) {
-                    previousFocus = focus.currentFocus();
-                    previousGuard = previousFocus == null ? null : previousFocus.widget().mountGuard();
-                    previousFocusVisible = focus.isFocusVisible();
-                    previousOrigin = Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
+                    focusRestorer.capture(this);
                     ui.scheduleAfterCommit(() -> {
                         if (isMounted() && isOpen()) {
                             var overlayOrigin = focus.initialOverlayFocusOrigin();
@@ -261,19 +250,7 @@ public final class M3SideSheetWidget extends Component {
                     });
                 } else {
                     activeStage = null;
-                    if (previousFocus == null) return;
-                    var target = previousFocus;
-                    @Nullable var guard = previousGuard;
-                    boolean showRing = previousFocusVisible;
-                    var cause = previousOrigin;
-                    previousFocus = null;
-                    previousGuard = null;
-                    previousFocusVisible = false;
-                    ui.scheduleAfterCommit(() -> {
-                        if (!isOpen() && guard != null && guard.isAlive()) {
-                            focus.requestFocus(target, cause, showRing);
-                        }
-                    });
+                    focusRestorer.restoreAfterCommit(this, () -> !isOpen());
                 }
             });
             return ShowWidget.when(open, this::buildModalStage);

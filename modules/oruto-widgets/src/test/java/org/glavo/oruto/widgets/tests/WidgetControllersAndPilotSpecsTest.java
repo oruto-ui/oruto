@@ -9,7 +9,11 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
@@ -23,6 +27,7 @@ import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.DialogController;
 import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.OverlayFocusRestorer;
 import org.glavo.oruto.widgets.Popover;
 import org.glavo.oruto.widgets.PopoverController;
 import org.glavo.oruto.widgets.PresentationDetent;
@@ -36,6 +41,40 @@ import org.junit.jupiter.api.Test;
 final class WidgetControllersAndPilotSpecsTest {
     private static Environment env() {
         return Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
+    }
+
+    /// A guarded restoration must not steal a new target or focus a later mount of the old widget.
+    @Test
+    void guardedFocusRestoreChecksOwnershipAndGeneration() {
+        var first = BoxWidget.create().size(20, 20).focusable(true);
+        var second = BoxWidget.create().size(20, 20).focusable(true);
+        var root = RowWidget.create().children(first, second);
+        var restore = new OverlayFocusRestorer();
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(100, 40), 1f, Color.WHITE);
+            ui.mount(root);
+            ui.commitFrame(0);
+            var focus = ui.focusManager();
+            assertTrue(focus.requestFocus(new FocusTarget(first), FocusOrigin.KEYBOARD, false));
+            restore.capture(root);
+            assertTrue(focus.requestFocus(new FocusTarget(second), FocusOrigin.POINTER));
+            assertFalse(restore.restore(root, true));
+            assertEquals(new FocusTarget(second), focus.currentFocus());
+
+            assertTrue(focus.requestFocus(new FocusTarget(first), FocusOrigin.KEYBOARD, false));
+            restore.capture(root);
+            focus.clearFocus();
+            assertTrue(restore.restore(root, true));
+            assertEquals(FocusOrigin.KEYBOARD, focus.currentFocusOrigin());
+            assertFalse(focus.isFocusVisible());
+
+            restore.capture(root);
+            ui.unmount();
+            ui.commitFrame(1);
+            ui.mount(root);
+            ui.commitFrame(2);
+            assertFalse(restore.restore(root, false));
+        }
     }
 
     @Test

@@ -6,12 +6,10 @@ import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.Edge;
 import org.glavo.oruto.core.animation.PresenceTransition;
 import org.glavo.oruto.core.animation.SpringSpec;
-import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ShowWidget;
@@ -69,14 +67,8 @@ public final class ModalWidget extends Component {
     private BooleanSupplier allowClose = () -> true;
     /// Keyboard fallback for content without tab stops.
     private @Nullable Stage active;
-    /// Previously focused control.
-    private @Nullable FocusTarget previous;
-    /// Prior mount generation.
-    private @Nullable MountGuard guard;
-    /// Prior focus indication.
-    private boolean previousVisible;
-    /// Prior focus modality.
-    private FocusOrigin previousOrigin = FocusOrigin.PROGRAMMATIC;
+    /// Focus held before the overlay opened.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
 
     /// Associates one visibility source with its request handler.
     private ModalWidget(ReadableBooleanSignal visible, Consumer<Boolean> change, Supplier<Widget> content) {
@@ -171,10 +163,7 @@ public final class ModalWidget extends Component {
         cx.scope().effect(() -> {
             if (visible.get()) {
                 if (!blocking) return;
-                previous = focus.currentFocus();
-                guard = previous == null ? null : previous.widget().mountGuard();
-                previousVisible = focus.isFocusVisible();
-                previousOrigin = java.util.Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
+                focusRestorer.capture(this);
                 ui.scheduleAfterCommit(() -> {
                     if (isMounted() && isOpen()) {
                         var overlayOrigin = focus.initialOverlayFocusOrigin();
@@ -185,17 +174,7 @@ public final class ModalWidget extends Component {
                 });
             } else {
                 active = null;
-                if (previous == null) return;
-                FocusTarget target = previous;
-                @Nullable MountGuard mount = guard;
-                boolean showRing = previousVisible;
-                var cause = previousOrigin;
-                previous = null;
-                guard = null;
-                previousVisible = false;
-                ui.scheduleAfterCommit(() -> {
-                    if (!isOpen() && mount != null && mount.isAlive()) focus.requestFocus(target, cause, showRing);
-                });
+                focusRestorer.restoreAfterCommit(this, () -> !isOpen());
             }
         });
         return ShowWidget.when(visible, this::panel);
@@ -204,8 +183,7 @@ public final class ModalWidget extends Component {
     /// Releases the fallback target if the host goes away while open.
     @Override protected void onUnmount() {
         active = null;
-        previous = null;
-        guard = null;
+        focusRestorer.clear();
     }
 
     /// Keeps the content hit area separate from the backdrop.

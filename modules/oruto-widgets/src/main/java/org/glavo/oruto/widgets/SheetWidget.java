@@ -20,9 +20,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
-import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
 import org.glavo.oruto.core.input.EventPhase;
@@ -88,14 +86,8 @@ public final class SheetWidget extends ContainerWidget {
     private boolean dragging;
     /// Optional top corner radius override, or negative to use {@code theme.metrics().radiusLg()}.
     private float surfaceCornerRadius = -1f;
-    /// Previously focused control saved when a modal sheet opens.
-    private @Nullable FocusTarget previousFocus;
-    /// Mount guard preventing focus restoration to a recycled widget.
-    private @Nullable MountGuard previousGuard;
-    /// Whether the previously focused control had a visible focus ring.
-    private boolean previousFocusVisible;
-    /// Cause retained across sheet presentation.
-    private FocusOrigin previousFocusOrigin = FocusOrigin.PROGRAMMATIC;
+    /// Focus held before the overlay opened.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
     /// Last observed open state for edge-triggered focus save/restore.
     private boolean wasOpen;
     /// Removal handle for the active LIFO Back handler registration.
@@ -373,16 +365,7 @@ public final class SheetWidget extends ContainerWidget {
             float targetH = resolveHeight(target);
             boolean targetUndimmed = largestUndimmed != null
                     && targetH <= largestUndimmed.resolveHeight(viewportHeight, contentHeight) + 0.5f;
-            if (!targetUndimmed) {
-                var focus = focusManager();
-                @Nullable var cur = focus.currentFocus();
-                if (cur != null) {
-                    previousFocus = cur;
-                    previousGuard = cur.widget().mountGuard();
-                    previousFocusVisible = focus.isFocusVisible();
-                    previousFocusOrigin = Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
-                }
-            }
+            if (!targetUndimmed) focusRestorer.capture(this);
         }
         onDetentChange.accept(target);
         updateBarrierPolicy();
@@ -467,12 +450,7 @@ public final class SheetWidget extends ContainerWidget {
         if (open && !wasOpen) {
             wasOpen = true;
             if (!isUndimmed()) {
-                if (previousFocus == null) {
-                    previousFocus = focus.currentFocus();
-                    previousGuard = previousFocus == null ? null : previousFocus.widget().mountGuard();
-                    previousFocusVisible = focus.isFocusVisible();
-                    previousFocusOrigin = Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
-                }
+                if (focusRestorer.snapshot() == null) focusRestorer.capture(this);
                 Runnable moveFocus = () -> {
                     if (sheetGuard.isAlive() && isOpen() && !isUndimmed()) {
                         focus.focusInitial(panel, focus.initialOverlayFocusOrigin());
@@ -484,16 +462,7 @@ public final class SheetWidget extends ContainerWidget {
             }
         } else if (!open && wasOpen) {
             wasOpen = false;
-            @Nullable FocusTarget saved = previousFocus;
-            @Nullable MountGuard savedGuard = previousGuard;
-            boolean showRing = previousFocusVisible;
-            FocusOrigin cause = previousFocusOrigin;
-            previousFocus = null;
-            previousGuard = null;
-            previousFocusVisible = false;
-            if (saved != null && savedGuard != null && savedGuard.isAlive()) {
-                focus.requestFocus(saved, cause, showRing);
-            }
+            focusRestorer.restore(this, false);
         }
     }
 
@@ -504,21 +473,8 @@ public final class SheetWidget extends ContainerWidget {
             unregisterBack.run();
             unregisterBack = null;
         }
-        if (wasOpen && previousFocus != null && previousGuard != null && previousGuard.isAlive()) {
-            FocusTarget saved = previousFocus;
-            MountGuard savedGuard = previousGuard;
-            boolean showRing = previousFocusVisible;
-            FocusOrigin cause = previousFocusOrigin;
-            var focus = focusManager();
-            runtime().scheduleAfterCommit(() -> {
-                if (savedGuard.isAlive()) {
-                    focus.requestFocus(saved, cause, showRing);
-                }
-            });
-        }
-        previousFocus = null;
-        previousGuard = null;
-        previousFocusVisible = false;
+        if (wasOpen) focusRestorer.restoreAfterCommit(this, () -> !isMounted());
+        else focusRestorer.clear();
         wasOpen = false;
         heightSpring.detach();
         super.onUnmount();

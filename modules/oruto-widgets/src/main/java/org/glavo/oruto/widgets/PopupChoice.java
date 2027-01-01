@@ -49,10 +49,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     private long typedAt;
     /// Optional logical popup origin relative to this trigger.
     private @Nullable Point anchor;
-    /// Target to restore when invoked from a context region.
-    private @Nullable FocusTarget previous;
+    /// Focus held before the overlay opened.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
     /// Preserves the prior target across an outside press immediately followed by reopening in the same dispatch.
-    private @Nullable FocusTarget lastDismissedPrevious;
+    private OverlayFocusRestorer.@Nullable SavedFocus lastDismissedPrevious;
 
     /// Stores immutable item descriptors and creates per-instance presentation state.
     PopupChoice(List<String> labels, boolean combo) {
@@ -178,16 +178,15 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         if (active < 0) return;
         var focus = runtime().focusManager();
         if (origin == null) {
-            previous = null;
-            lastDismissedPrevious = null;
-        } else if (previous == null) {
+            focusRestorer.clear();
+        } else if (focusRestorer.snapshot() == null) {
             @Nullable var current = focus.currentFocus();
-            if (current != null && current.widget() != this) previous = current;
-            else if (current != null && current.widget() == this) previous = lastDismissedPrevious;
-            lastDismissedPrevious = null;
+            if (current != null && current.widget() == this) focusRestorer.resume(lastDismissedPrevious);
+            else focusRestorer.capture(this);
         }
+        lastDismissedPrevious = null;
         if (!focus.requestFocus(new FocusTarget(this), keyboard)) {
-            if (origin == null) previous = null;
+            focusRestorer.clear();
             return;
         }
         anchor = origin;
@@ -208,14 +207,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
 
     /// Restores document order before tabbing beyond the transient top layer.
     final void leave(boolean reverse) {
-        @Nullable FocusTarget originTarget = anchor != null ? previous : null;
+        @Nullable var originTarget = anchor != null ? focusRestorer.snapshot() : null;
         dismiss(false);
         runtime().scheduleAfterCommit(() -> {
             if (!isMounted() || expanded) return;
             var focus = runtime().focusManager();
             @Nullable var target = focus.currentFocus();
             if (target == null || target.widget() != this) return;
-            if (originTarget != null) focus.requestFocus(originTarget, true);
+            if (originTarget != null && originTarget.guard().isAlive()) focus.requestFocus(originTarget.target(), true);
             if (reverse) focus.moveFocusPrevious();
             else focus.moveFocusNext();
         });
@@ -235,13 +234,13 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         if (restore && isMounted()) {
             lastDismissedPrevious = null;
             var focus = runtime().focusManager();
-            if (previous == null || !focus.requestFocus(previous, openedByKeyboard)) {
+            if (!focusRestorer.restore(this, false)) {
                 if (contextual) focus.clearFocus();
                 else focus.requestFocus(new FocusTarget(this), openedByKeyboard);
             }
         } else {
-            lastDismissedPrevious = previous;
-            var kept = previous;
+            @Nullable var kept = focusRestorer.snapshot();
+            lastDismissedPrevious = kept;
             if (kept != null && isMounted() && !runtime().isClosed()) {
                 var guard = mountGuard();
                 runtime().scheduleAfterCommit(() -> {
@@ -249,7 +248,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 });
             }
         }
-        previous = null;
+        focusRestorer.clear();
         markDirty(DirtyDomain.PAINT);
         markDirty(DirtyDomain.SEMANTICS);
     }
@@ -258,7 +257,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     @Override protected void onUnmount() {
         expanded = false;
         onDismiss();
-        previous = null;
+        focusRestorer.clear();
         lastDismissedPrevious = null;
         anchor = null;
         active = -1;
@@ -298,9 +297,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     final void reshowAt(Point origin) {
         checkMutation();
         if (!isMounted() || isDisabled()) return;
-        @Nullable var kept = previous;
+        @Nullable var kept = focusRestorer.snapshot();
         if (expanded) dismiss(false);
-        previous = kept;
+        focusRestorer.resume(kept);
         open(false, false, origin);
     }
 

@@ -6,7 +6,7 @@ import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.*;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.StyleKey;
@@ -15,7 +15,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.theme.*;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.*;
 import org.jetbrains.annotations.*;
@@ -33,10 +32,9 @@ public final class PopoverWidget extends ContainerWidget {
     private float maxWidth = Float.POSITIVE_INFINITY, maxHeight = Float.POSITIVE_INFINITY;
     private boolean outside = true, escape = true, autoFocus = true, restore = true;
     private @Nullable OpticalGlassSpec glass;
-    private @Nullable FocusTarget previous;
-    private @Nullable MountGuard guard;
-    private FocusOrigin origin = FocusOrigin.PROGRAMMATIC;
-    private boolean ring, shown, outsideDismiss, firstPlacement;
+    /// Focus held before the overlay opened.
+    private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
+    private boolean shown, outsideDismiss, firstPlacement;
 
     private PopoverWidget(Widget anchor, Supplier<Widget> content) {
         this.anchor = anchor;
@@ -118,12 +116,8 @@ public final class PopoverWidget extends ContainerWidget {
         mountScope().effect(() -> {
             if (visible.get() == shown) return;
             shown = visible.peek();
-            var focus = focusManager();
             if (shown) {
-                previous = focus.currentFocus();
-                guard = previous == null ? null : previous.widget().mountGuard();
-                origin = Objects.requireNonNullElse(focus.currentFocusOrigin(), FocusOrigin.PROGRAMMATIC);
-                ring = focus.isFocusVisible();
+                focusRestorer.capture(this);
                 runtime().scheduleAfterCommit(() -> {
                     if (!mount.isAlive() || !isOpen()) return;
                     if (firstPlacement) {
@@ -134,16 +128,12 @@ public final class PopoverWidget extends ContainerWidget {
                     } else focusPanel(mount);
                 });
             } else {
-                var saved = previous;
-                var alive = guard;
-                var cause = origin;
-                boolean showRing = ring;
-                if (restore && !outsideDismiss && saved != null && alive != null) runtime().scheduleAfterCommit(() -> {
-                    if (mount.isAlive() && !isOpen() && alive.isAlive()) focus.requestFocus(saved, cause, showRing);
-                });
+                if (restore && !outsideDismiss) {
+                    focusRestorer.restoreAfterCommit(this, () -> mount.isAlive() && !isOpen());
+                } else {
+                    focusRestorer.clear();
+                }
                 outsideDismiss = false;
-                previous = null;
-                guard = null;
             }
         });
     }
@@ -158,8 +148,7 @@ public final class PopoverWidget extends ContainerWidget {
 
     @Override protected void onUnmount() {
         shown = outsideDismiss = false;
-        previous = null;
-        guard = null;
+        focusRestorer.clear();
     }
 
     @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
