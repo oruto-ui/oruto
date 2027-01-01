@@ -65,14 +65,14 @@ Modality uses two layers:
 
 - **Linux KMS (`oruto-platform-kms`)**: Reuses `/dev/input` `inotify` hotplug and non-blocking `poll` (no background threads or idle wakeups) via `evdev` and `LinuxEvdevGamepadMapper` for gamepads, `REL_DIAL` rotary encoders, and remote keys (`KEY_OK`, `KEY_BACK`, `KEY_MENU`, channel keys).
 - **Android (`oruto-platform-android`)**: Maps `SOURCE_ROTARY_ENCODER` + `AXIS_SCROLL` (Wear OS crowns, Automotive dials) to `ControllerKind.ROTARY` and Android TV remote keys to `ControllerKind.REMOTE`.
-- **Windows (`oruto-platform-win32`)**: Maps consumer remote `WM_APPCOMMAND` events and resolves dynamic `GameControllerDb` mappings (including Bluetooth-to-USB fallback). Surface Dial requires WinRT interop and is intentionally left to optional `ControllerProvider` plugins.
+- **Windows (`oruto-platform-win32`)**: Maps consumer remote `WM_APPCOMMAND` events and resolves dynamic `GameControllerDB` mappings (including Bluetooth-to-USB fallback). Surface Dial requires WinRT interop and is intentionally left to optional `ControllerProvider` plugins.
 - **Multi-Provider Coexistence (`ControllerSelectionPolicy`)**: `automatic()` resolves providers by device kind so an exclusive gamepad provider (such as SDL3) suppresses only native gamepads while keeping native rotary dials and remotes active. `CompositeControllerCapability` assigns session-unique device IDs and rolls back atomically on failure; `connectedControllersSignal()` exposes live hotplug and battery state declaratively.
 - **Console Ergonomics**: `ConfirmButtonPolicy.AUTO_BY_GLYPH` picks east confirm on Nintendo layouts and south confirm on Xbox/PlayStation/Steam Deck. `WindowHostSession` hides the mouse cursor in `InputModality.GAMEPAD` (restored on mouse motion ≥ 4 dp or click; opt out via `setHideCursorInGamepadMode(false)`). `OSKHost` triggers on confirm by default, and `ControllerGlyph` / `GamepadPromptBar` render contextual prompts from `FocusedValues.GAMEPAD_HINTS`.
 
 ## System Audio and Media Tooling (`oruto-audio`, `oruto-audio-system`, `oruto-media-ffmpeg`)
 
 - **`oruto-audio` (`Linker`-free)**: Pure-Java audio output contracts, lock-free ring buffer, WAV decoder, mixer, and `NullAudioBackendProvider`. Stays outside the `core`, `theme`, `widgets`, and `media` closures.
-- **`oruto-audio-system` (optional FFM)**: Zero-bundle OS audio backends for **WASAPI** (Windows), **CoreAudio** (macOS), **PulseAudio/ALSA** (desktop Linux/FreeBSD), and **AAudio** (Android API 26+). Browser-local Wasm uses `WebAudioBackendProvider` from `oruto-platform-wasm`.
+- **`oruto-audio-system` (optional FFM)**: Zero-bundle OS audio backends for **WASAPI** (Windows), **CoreAudio** (macOS), **PulseAudio/ALSA** (desktop Linux/FreeBSD), and **AAudio** (Android API 26+). Browser-local Wasm uses optional `WebAudioBackendProvider` from `oruto-audio-wasm`.
 - **`oruto-media-ffmpeg` (`Linker`-free)**: Pure-Java `MediaToolProvider` wrapping user-installed `ffmpeg` and `ffprobe` executables for offline probing and transcoding.
 
 ## System Image Format Matrix (`oruto-image-system`)

@@ -110,7 +110,8 @@ Core & Linker-Free (48 published modules)
   tui-widgets         ──► tui, widgets                   (TUI themes & widget skins)
   gpu-web             ──► spi
   platform-web        ──► spi, image, shader, gpu-web (+ impl image-png)
-  platform-wasm       ──► spi, gpu-web, audio            (compile-only Web Image API; WebAudioBackendProvider)
+  platform-wasm       ──► spi, gpu-web                   (compile-only Web Image API)
+  audio-wasm          ──► audio                            (optional Web Audio API backend; WebAudioBackendProvider)
 
 Optional Desktop Bridge (1 published module)
   platform-swing      ──► app, java.desktop
@@ -119,26 +120,26 @@ Native FFM Backends (18 published modules)
   platform-win32      ──► spi, win32-abi, native-abi, font, image (+ impl image-png)
   platform-macos      ──► spi, macos-objc, native-abi
   platform-xdg        ──► spi, native-abi, image (+ impl image-png)
-  platform-sdl3       ──► spi
+  platform-sdl3       ──► spi, native-abi
   platform-kms        ──► spi, native-abi
   platform-android    ──► spi, native-abi
-  gpu-d3d11           ──► spi, shader, native-abi
-  gpu-vulkan          ──► spi, shader, native-abi
+  gpu-d3d11           ──► spi, shader, native-abi, win32-abi
+  gpu-vulkan          ──► spi, shader, native-abi, win32-abi
   gpu-metal           ──► spi, shader, macos-objc, native-abi
-  gpu-gl              ──► spi, shader, win32-abi
-  tui-native          ──► tui, win32-abi                 (JPMS: org.glavo.oruto.tui.nativeio)
-  output-spout        ──► spi
-  webview-system      ──► webview
-  media-mpv           ──► media, native-abi
-  media-system        ──► media, macos-objc
-  audio-system        ──► audio                          (WASAPI / CoreAudio / PulseAudio-ALSA / AAudio)
-  terminal-pty        ──► terminal, win32-abi
-  image-system        ──► image                          (WIC / ImageIO / AImageDecoder / Linux fallback)
+  gpu-gl              ──► spi, shader, native-abi, win32-abi
+  tui-native          ──► tui, native-abi, win32-abi     (JPMS: org.glavo.oruto.tui.nativeio)
+  output-spout        ──► spi, native-abi, win32-abi
+  webview-system      ──► webview, native-abi, win32-abi, macos-objc
+  media-mpv           ──► media, native-abi, win32-abi
+  media-system        ──► media, native-abi, win32-abi, macos-objc
+  audio-system        ──► audio, native-abi, win32-abi     (WASAPI / CoreAudio / PulseAudio-ALSA / AAudio)
+  terminal-pty        ──► terminal, native-abi, win32-abi
+  image-system        ──► image, native-abi, win32-abi     (WIC / ImageIO / AImageDecoder / Linux fallback)
 
-Native ABI Helpers (3 published modules)
-  win32-abi           (Windows x86 stdcall calling convention)
-  native-abi          (foreign call adapters & Native Image metadata serialization)
-  macos-objc          (Objective-C runtime shared by AppKit, Metal & AVFoundation)
+Native ABI Helpers (3 published modules — zero restricted calls; caller-supplied binders)
+  win32-abi           (Windows x86 stdcall calling convention & COM vtable helpers)
+  native-abi          (foreign call adapters, binder helpers & Native Image metadata serialization)
+  macos-objc          (Objective-C runtime helpers shared by AppKit, Metal & AVFoundation)
 
 Supporting & Internal Projects
   bom                 (Gradle platform BOM)
@@ -291,13 +292,13 @@ See [Software Rasterizer Performance](software-rasterizer-performance.md) for JM
 ### 7.2 Direct Console and Terminal Hosts (`platform-kms`, `oruto-tui`, `oruto-tui-native`)
 
 - **Direct Console (`platform-kms`)**: Drives a full-screen DRM/KMS output on little-endian 64-bit Linux and FreeBSD (`--platform=kms`, configurable via `ORUTO_KMS_DEVICE`, `ORUTO_KMS_CONNECTOR`, `ORUTO_KMS_SCALE`) using `libdrm`, `libinput`, optional `xkbcommon`, and `libseat`, presenting `XRGB8888` dumb buffers or GBM/EGL surfaces and restoring the saved CRTC on exit.
-- **Terminal UI (`oruto-tui`, `oruto-tui-native`)**: Renders scenes to terminal cell grids via ANSI/VT diffing (`TUISceneRenderer`, `VtInputParser`), backed by native POSIX termios and Win32 VT transports that restore console state on exit.
+- **Terminal UI (`oruto-tui`, `oruto-tui-native`)**: Renders scenes to terminal cell grids via ANSI/VT diffing (`TUISceneRenderer`, `VTInputParser`), backed by native POSIX termios and Win32 VT transports that restore console state on exit.
 
 ### 7.3 Embedded Browsers (`oruto-webview`, `oruto-webview-system`)
 
-`oruto-webview` defines a `Linker`-free contract (`WebView`, `WebViewController`, `oruto://` `WebResourceHandler`, `evaluateJs`/`postMessage`) supporting two integration modes:
+`oruto-webview` defines a `Linker`-free contract (`WebView`, `WebViewController`, `oruto://` `WebResourceHandler`, `evaluateJS`/`postMessage`) supporting two integration modes:
 
-1. **Native Child View (`NativeViewHostCapability`)**: `:oruto-webview-system` binds Evergreen Edge **WebView2** (without bundling `WebView2Loader.dll`), macOS **`WKWebView`**, and Linux X11 **`WebKitGTK`**. Browser hosts use a sandboxed `web-iframe` engine (`postMessage` supported; `evaluateJs` rejected).
+1. **Native Child View (`NativeViewHostCapability`)**: `:oruto-webview-system` binds Evergreen Edge **WebView2** (without bundling `WebView2Loader.dll`), macOS **`WKWebView`**, and Linux X11 **`WebKitGTK`**. Browser hosts use a sandboxed `web-iframe` engine (`postMessage` supported; `evaluateJS` rejected).
 2. **Scene-Composited OSR (`ExternalSurfaceChannel`)**: Renders web frames directly into the Oruto scene without airspace limits (supporting rounded clips, glass effects, modals, Web Mirroring, and Spout2). On Windows, selecting `preferredEngineId("webview2-osr")` captures WebView2 via Windows Graphics Capture into pooled DXGI shared textures for zero-copy D3D11 sampling, falling back to cached BGRA snapshots on software or incompatible adapters.
 
 ### 7.4 Browser Presentation, Wasm, Accessibility, and Tooling
@@ -308,7 +309,7 @@ See [Software Rasterizer Performance](software-rasterizer-performance.md) for JM
 
 ### 7.5 Audio Output and Media Playback (`oruto-audio`, `oruto-media`)
 
-- **Audio (`oruto-audio`, `oruto-audio-system`)**: `oruto-audio` provides `Linker`-free audio contracts, a lock-free ring buffer, WAV decoding, mixing, and `NullAudioBackendProvider`. `oruto-audio-system` adds zero-bundle FFM backends for WASAPI, CoreAudio, PulseAudio/ALSA, and Android AAudio; `oruto-platform-wasm` registers `WebAudioBackendProvider`.
+- **Audio (`oruto-audio`, `oruto-audio-system`, `oruto-audio-wasm`)**: `oruto-audio` provides `Linker`-free audio contracts, a lock-free ring buffer, WAV decoding, mixing, and `NullAudioBackendProvider`. `oruto-audio-system` adds zero-bundle FFM backends for WASAPI, CoreAudio, PulseAudio/ALSA, and Android AAudio; `oruto-audio-wasm` registers `WebAudioBackendProvider` optionally for browser-local Wasm builds.
 - **Media (`oruto-media`, `oruto-media-mpv`, `oruto-media-system`, `oruto-media-ffmpeg`)**: `MediaPlayer`, `Video`, `MediaControls`, and `MediaPlayerView` support ordered backend selection and live `switchBackend` preserving playback position:
   - **`web-video`**: Browser HTML `<video>` native view slot (plus deterministic synthetic preview in Gallery/Wasm).
   - **`oruto-media-mpv`** *(priority `200`)*: Probes system or user-supplied `libmpv` for software RGBA frames.
@@ -317,7 +318,7 @@ See [Software Rasterizer Performance](software-rasterizer-performance.md) for JM
 
 ### 7.6 Embedded Terminals (`oruto-terminal`, `oruto-terminal-pty`)
 
-`Terminal` embeds a VT emulator backed by `TerminalSession` (primary/alternate screens, bounded scrollback, compositor-driven cursor blink, coalesced reader updates). Transports include `AnsiLogTransport` (appendable logs), `InMemoryTerminalPipe` (in-process guests such as `oruto-tui`), `DemoTerminalShell`, and opt-in `TerminalPTYProvider` (`oruto-terminal-pty`, using Windows ConPTY or POSIX PTY with `posix_spawn`).
+`Terminal` embeds a VT emulator backed by `TerminalSession` (primary/alternate screens, bounded scrollback, compositor-driven cursor blink, coalesced reader updates). Transports include `ANSILogTransport` (appendable logs), `InMemoryTerminalPipe` (in-process guests such as `oruto-tui`), `DemoTerminalShell`, and opt-in `TerminalPTYProvider` (`oruto-terminal-pty`, using Windows ConPTY or POSIX PTY with `posix_spawn`).
 
 ### 7.7 Android Native Host (`platform-android`, `android-entry`, `android/oruto-android-runtime`)
 
