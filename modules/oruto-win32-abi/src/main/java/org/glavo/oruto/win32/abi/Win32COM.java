@@ -78,9 +78,9 @@ public final class Win32COM {
     /// Thread-safe, reference-counted {@code IUnknown} callback host keeping the Java object
     /// reachable until native callers balance every outstanding reference with {@code Release}.
     @NotNullByDefault
-    public static final class ComCallbackHost implements AutoCloseable {
+    public static final class COMCallbackHost implements AutoCloseable {
         /// Global registry keeping live callback hosts strongly reachable across native calls.
-        private static final ConcurrentHashMap<Long, ComCallbackHost> LIVE = new ConcurrentHashMap<>();
+        private static final ConcurrentHashMap<Long, COMCallbackHost> LIVE = new ConcurrentHashMap<>();
 
         /// Native COM object pointer containing the vtable pointer at offset {@code 0}.
         private final MemorySegment object;
@@ -92,7 +92,7 @@ public final class Win32COM {
         private final Object target;
 
         /// Allocates and registers a new COM callback host pointing to {@code vtable}.
-        public ComCallbackHost(MemorySegment vtable, MemorySegment iid, Object target) {
+        public COMCallbackHost(MemorySegment vtable, MemorySegment iid, Object target) {
             Objects.requireNonNull(vtable, "vtable");
             this.iid = Objects.requireNonNull(iid, "iid");
             this.target = Objects.requireNonNull(target, "target");
@@ -100,8 +100,8 @@ public final class Win32COM {
             LIVE.put(this.object.address(), this);
         }
 
-        /// Looks up the live {@link ComCallbackHost} registered for {@code self}, or {@code null} if retired.
-        public static @Nullable ComCallbackHost find(MemorySegment self) {
+        /// Looks up the live {@link COMCallbackHost} registered for {@code self}, or {@code null} if retired.
+        public static @Nullable COMCallbackHost find(MemorySegment self) {
             return LIVE.get(self.address());
         }
 

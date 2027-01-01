@@ -9,7 +9,7 @@ import java.lang.invoke.MethodHandles;
 
 import static java.lang.foreign.ValueLayout.*;
 
-/// Process-lifetime COM vtable backed by {@link Win32COM.ComCallbackHost}.
+/// Process-lifetime COM vtable backed by {@link Win32COM.COMCallbackHost}.
 /// Each object stays reachable until the engine releases its final reference.
 @NotNullByDefault
 @SuppressWarnings("restricted")
@@ -26,7 +26,7 @@ final class MfNotify {
     /// Stable stubs independent of individual session lifetimes.
     private static final MemorySegment TABLE = table();
     /// Managed COM callback host keeping this instance alive until refcount hits zero.
-    private final Win32COM.ComCallbackHost host;
+    private final Win32COM.COMCallbackHost host;
     /// Owning native pointer.
     final MemorySegment object;
     /// Per-source recipient.
@@ -35,7 +35,7 @@ final class MfNotify {
     /// Registers the object before publishing its address.
     MfNotify(Listener listener) {
         this.listener = listener;
-        this.host = new Win32COM.ComCallbackHost(TABLE, NOTIFY, this);
+        this.host = new Win32COM.COMCallbackHost(TABLE, NOTIFY, this);
         this.object = this.host.object();
     }
 
@@ -65,17 +65,17 @@ final class MfNotify {
 
     /// Supports only IUnknown and the notification interface.
     private static int query(MemorySegment self, MemorySegment id, MemorySegment result) {
-        return Win32COM.ComCallbackHost.queryInterface(self, id, result);
+        return Win32COM.COMCallbackHost.queryInterface(self, id, result);
     }
 
     /// Retains one native reference.
     private static int add(MemorySegment self) {
-        return Win32COM.ComCallbackHost.addRef(self);
+        return Win32COM.COMCallbackHost.addRef(self);
     }
 
     /// Retires the native identity on the last release.
     private static int drop(MemorySegment self) {
-        return Win32COM.ComCallbackHost.release(self);
+        return Win32COM.COMCallbackHost.release(self);
     }
 
     /// Balances an owned reference.
@@ -86,7 +86,7 @@ final class MfNotify {
     /// Returns immediately without making any media or graphics calls.
     private static int notify(MemorySegment self, int event, long param, int detail) {
         try {
-            var entry = Win32COM.ComCallbackHost.find(self);
+            var entry = Win32COM.COMCallbackHost.find(self);
             if (entry != null) ((MfNotify) entry.target()).listener.event(event, param);
             return Win32COM.S_OK;
         } catch (Throwable ignored) { return Win32COM.E_FAIL; }

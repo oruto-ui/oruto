@@ -8,14 +8,14 @@ import java.lang.invoke.MethodHandles;
 import java.util.function.BiConsumer;
 import static org.glavo.oruto.webview.system.internal.WebViewSystemMetadata.*;
 
-/// Reference-counted COM callbacks backed by {@link Win32COM.ComCallbackHost}.
+/// Reference-counted COM callbacks backed by {@link Win32COM.COMCallbackHost}.
 @NotNullByDefault
 @SuppressWarnings("restricted")
 final class WebView2COM implements AutoCloseable {
     /// Shared vtables for the two Invoke signatures.
     private static final MemorySegment EVENT = table(false), COMPLETION = table(true);
     /// Managed COM callback host keeping this instance reachable until native Release reaches zero.
-    private final Win32COM.ComCallbackHost host;
+    private final Win32COM.COMCallbackHost host;
     /// Callback object pointer passed to native APIs.
     final MemorySegment self;
     /// Handler body.
@@ -24,7 +24,7 @@ final class WebView2COM implements AutoCloseable {
     /// Allocates a callback with a single supported interface.
     WebView2COM(String id, boolean completion, BiConsumer<MemorySegment, MemorySegment> action) {
         this.invoke = action;
-        this.host = new Win32COM.ComCallbackHost(completion ? COMPLETION : EVENT, Win32GUID.encode(id), this);
+        this.host = new Win32COM.COMCallbackHost(completion ? COMPLETION : EVENT, Win32GUID.encode(id), this);
         this.self = this.host.object();
     }
 
@@ -47,15 +47,15 @@ final class WebView2COM implements AutoCloseable {
 
     /// Only acknowledges IUnknown and the exact callback IID.
     private static int query(MemorySegment ptr, MemorySegment id, MemorySegment out) {
-        return Win32COM.ComCallbackHost.queryInterface(ptr, id, out);
+        return Win32COM.COMCallbackHost.queryInterface(ptr, id, out);
     }
     /// Acquires a native reference.
     private static int retain(MemorySegment ptr) {
-        return Win32COM.ComCallbackHost.addRef(ptr);
+        return Win32COM.COMCallbackHost.addRef(ptr);
     }
     /// Retires the Java object on final release.
     private static int release(MemorySegment ptr) {
-        return Win32COM.ComCallbackHost.release(ptr);
+        return Win32COM.COMCallbackHost.release(ptr);
     }
     /// Preserves the signed HRESULT as the first argument.
     private static int complete(MemorySegment ptr, int status, MemorySegment result) {
@@ -65,7 +65,7 @@ final class WebView2COM implements AutoCloseable {
     /// No exceptions may escape a native callback.
     private static int event(MemorySegment ptr, MemorySegment sender, MemorySegment args) {
         try {
-            var entry = Win32COM.ComCallbackHost.find(ptr);
+            var entry = Win32COM.COMCallbackHost.find(ptr);
             if (entry != null) ((WebView2COM) entry.target()).invoke.accept(sender, args);
             return Win32COM.S_OK;
         } catch (Throwable failure) {
