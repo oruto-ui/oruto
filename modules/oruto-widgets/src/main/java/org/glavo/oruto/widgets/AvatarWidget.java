@@ -42,13 +42,13 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
     /// Optional explicit initials override.
     private @Nullable ReadableSignal<String> initialsOverride;
     /// Optional image resource id rendered instead of monogram initials.
-    private @Nullable ImageResourceId imageId;
+    private final @Nullable ImageResourceId imageId;
     /// Reactive start gradient (or solid fill) color.
     private final @Nullable ReadableSignal<Color> startSource;
     /// Reactive end gradient color (null when derived or solid).
     private final @Nullable ReadableSignal<Color> endSource;
-    /// True when explicitly constructed with a solid single color.
-    private final boolean solidFill;
+    /// Explicit fill behind an image or monogram.
+    private final @Nullable Color background;
     /// Reactive presence badge status.
     private ReadableSignal<AvatarStatus> statusSource = Signal.of(AvatarStatus.NONE);
     /// Logical edge length in dp.
@@ -63,15 +63,15 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
     private @Nullable Supplier<Color> ringColor;
 
     /// Initializes shared avatar state.
-    private AvatarWidget(ReadableSignal<String> nameSource, @Nullable ImageResourceId imageId,
+    AvatarWidget(ReadableSignal<String> nameSource, @Nullable ImageResourceId imageId,
                    @Nullable ReadableSignal<Color> startSource, @Nullable ReadableSignal<Color> endSource,
-                   boolean solidFill) {
+                   @Nullable Color background) {
         super(new Passive(), new Skin());
         this.nameSource = Objects.requireNonNull(nameSource);
         this.imageId = imageId;
         this.startSource = startSource;
         this.endSource = endSource;
-        this.solidFill = solidFill;
+        this.background = background;
         focusable(false);
         touchSlopEnabled(false);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
@@ -81,14 +81,14 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
     /// Creates an avatar with auto-extracted initials and a deterministic OKLCH two-stop gradient derived from `name`.
     public static AvatarWidget of(String name) {
         Objects.requireNonNull(name);
-        return new AvatarWidget(Signal.of(name), null, null, null, false);
+        return new AvatarWidget(Signal.of(name), null, null, null, null);
     }
 
     /// Creates an avatar with auto-extracted initials and an explicit solid fill color.
     public static AvatarWidget of(String name, Color background) {
         Objects.requireNonNull(name);
         Objects.requireNonNull(background);
-        return new AvatarWidget(Signal.of(name), null, Signal.of(background), null, true);
+        return new AvatarWidget(Signal.of(name), null, null, null, background);
     }
 
     /// Creates an avatar with auto-extracted initials and an explicit diagonal two-stop gradient.
@@ -96,20 +96,20 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
         Objects.requireNonNull(name);
         Objects.requireNonNull(start);
         Objects.requireNonNull(end);
-        return new AvatarWidget(Signal.of(name), null, Signal.of(start), Signal.of(end), false);
+        return new AvatarWidget(Signal.of(name), null, Signal.of(start), Signal.of(end), null);
     }
 
     /// Creates an image avatar falling back cleanly to monogram initials when `image` is null.
     public static AvatarWidget image(@Nullable ImageResourceId image, String fallbackName) {
         Objects.requireNonNull(fallbackName);
-        return new AvatarWidget(Signal.of(fallbackName), image, null, null, false);
+        return new AvatarWidget(Signal.of(fallbackName), image, null, null, null);
     }
 
     /// Creates a reactive avatar bound directly to live name and gradient signals for recycled list cells and headers.
     public static AvatarWidget reactive(ReadableSignal<String> name, @Nullable ReadableSignal<Color> start,
                                   @Nullable ReadableSignal<Color> end) {
         Objects.requireNonNull(name);
-        return new AvatarWidget(name, null, start, end, start != null && end == null);
+        return new AvatarWidget(name, null, start, end, null);
     }
 
     /// Overrides automatically extracted monogram initials with explicit text.
@@ -365,25 +365,24 @@ public final class AvatarWidget extends ThemedControl<AvatarWidget> {
             float innerD = Math.max(1f, d - inset * 2f);
             RoundedRect clipShape = outline(box, innerD, c.shape);
 
-            // Background fill (solid, explicit gradient, or deterministic OKLCH gradient).
-            Brush fill;
-            if (c.solidFill && c.startSource != null) {
-                fill = Brush.solid(c.startSource.peek());
-            } else if (c.startSource != null && c.endSource != null) {
+            if (c.background != null) {
+                canvas.fillRoundedRect(clipShape, Brush.solid(c.background));
+            } else if (c.imageId == null) {
                 var b = clipShape.bounds();
-                fill = Gradient.linear(b.x(), b.y(), b.maxX(), b.maxY(),
-                        c.startSource.peek(), c.endSource.peek());
-            } else {
-                Color[] pair = derivedGradient(c.nameSource.peek());
-                var b = clipShape.bounds();
-                fill = Gradient.linear(b.x(), b.y(), b.maxX(), b.maxY(), pair[0], pair[1]);
+                if (c.startSource != null) {
+                    var start = c.startSource.peek();
+                    canvas.fillRoundedRect(clipShape, c.endSource == null ? Brush.solid(start)
+                            : Gradient.linear(b.x(), b.y(), b.maxX(), b.maxY(), start, c.endSource.peek()));
+                } else {
+                    Color[] pair = derivedGradient(c.nameSource.peek());
+                    canvas.fillRoundedRect(clipShape, Gradient.linear(b.x(), b.y(), b.maxX(), b.maxY(), pair[0], pair[1]));
+                }
             }
 
             if (c.imageId != null) {
                 ImageResourceId id = c.imageId;
                 canvas.withClip(clipShape, clip -> clip.drawImage(id, clipShape.bounds(), null, ImageSampling.LINEAR, 1f));
             } else {
-                canvas.fillRoundedRect(clipShape, fill);
                 String text = c.monogram();
                 float fontSize = Math.max(8f, innerD * 0.36f);
                 if (!text.equals(cachedText) || fontSize != cachedSize) {

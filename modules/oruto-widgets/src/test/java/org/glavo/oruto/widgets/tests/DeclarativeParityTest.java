@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets.tests;
 
+import java.lang.foreign.ValueLayout;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -7,9 +8,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Text;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.widgets.ActionButton;
@@ -77,6 +79,27 @@ final class DeclarativeParityTest {
             assertEquals(44f, Objects.requireNonNull(reactive.layoutGeometry()).logicalBounds().width(), 0.5f);
             assertEquals("GH", gradient.initials());
             assertEquals(36f, Objects.requireNonNull(gradient.layoutGeometry()).logicalBounds().width(), 0.5f);
+        }
+    }
+
+    /// Both image and reactive avatars paint the explicit background beneath their content.
+    @Test void avatarBackgroundSurvivesMaterialization() {
+        var id = new ImageResourceId(1);
+        var name = Signal.of("Ada");
+        var image = (AvatarWidget) Avatar.image(id, "Grace").background(Color.BLACK).materialize();
+        var reactive = (AvatarWidget) Avatar.reactive(name, Signal.of(Color.WHITE), null)
+                .background(Color.BLACK).materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(36, 36), 1f, Color.WHITE)) {
+            for (var avatar : List.of(image, reactive)) {
+                h.mount(avatar);
+                assertEquals(avatar == image, Objects.requireNonNull(h.runtime().lastScene()).imageDependencies().contains(id));
+                // Sample inside the circle above the initials with the image still unavailable.
+                try (var pixels = h.renderPixels(SceneRenderResources.EMPTY)) {
+                    assertEquals(0, pixels.segment().get(ValueLayout.JAVA_BYTE, pixels.rowOffset(5) + 18 * 4L));
+                }
+            }
+            name.set("Alice");
+            assertEquals("Alice", reactive.displayName());
         }
     }
 

@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
@@ -102,8 +103,8 @@ public final class Avatar extends AbstractWidgetSpec<Avatar> {
     /// Creates an avatar spec with an explicit diagonal two-stop gradient.
     public static Avatar gradient(String name, Color start, Color end) {
         return new Avatar(WidgetModifiers.EMPTY, name, null, null, null,
-                org.glavo.oruto.base.reactive.Signal.of(Objects.requireNonNull(start, "start")),
-                org.glavo.oruto.base.reactive.Signal.of(Objects.requireNonNull(end, "end")),
+                Signal.of(Objects.requireNonNull(start, "start")),
+                Signal.of(Objects.requireNonNull(end, "end")),
                 null, null, null, null, null, null, null, null, null, null);
     }
 
@@ -214,18 +215,8 @@ public final class Avatar extends AbstractWidgetSpec<Avatar> {
 
     @Override
     protected Widget createWidget() {
-        AvatarWidget avatar;
-        if (nameSignal != null) {
-            avatar = AvatarWidget.reactive(nameSignal, startColor, endColor);
-        } else if (imageId != null) {
-            avatar = AvatarWidget.image(imageId, name);
-        } else if (startColor != null && endColor != null) {
-            avatar = AvatarWidget.gradient(name, startColor.peek(), endColor.peek());
-        } else if (background != null) {
-            avatar = AvatarWidget.of(name, background);
-        } else {
-            avatar = AvatarWidget.of(name);
-        }
+        var avatar = new AvatarWidget(nameSignal != null ? nameSignal : Signal.of(name),
+                imageId, startColor, endColor, background);
         if (initialsSignal != null) avatar.initials(initialsSignal);
         else if (initials != null) avatar.initials(initials);
         if (pixelSize != null) avatar.size(pixelSize);
