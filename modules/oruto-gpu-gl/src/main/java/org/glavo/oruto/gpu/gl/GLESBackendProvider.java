@@ -36,8 +36,8 @@ public final class GLESBackendProvider implements GPUBackendProvider {
 
         /// Disabled on Windows/macOS unless `-Doruto.gles.allowDesktop=true` is set.
         private static boolean probe() {
-            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            boolean supportedHost = HostEnvironmentInfo.isAndroidEnvironment() || os.contains("linux") || os.contains("bsd")
+            String os = System.getProperty("os.name", "");
+            boolean supportedHost = HostEnvironmentInfo.isAndroidRuntime() || HostEnvironmentInfo.isDesktopUnix(os)
                     || Boolean.getBoolean("oruto.gles.allowDesktop");
             if (!supportedHost) return false;
             try {

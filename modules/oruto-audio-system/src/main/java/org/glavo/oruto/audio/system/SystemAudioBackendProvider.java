@@ -24,18 +24,14 @@ public final class SystemAudioBackendProvider implements AudioBackendProvider {
     /// Priority above the pure-Java null fallback.
     public static final int PRIORITY = 100;
 
-    /// Normalized OS name for platform selection.
-    private static final String OS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
     /// True on Windows hosts.
-    private static final boolean WINDOWS = OS.startsWith("windows");
+    private static final boolean WINDOWS = org.glavo.oruto.spi.host.HostEnvironmentInfo.isWindows();
     /// True on macOS / Darwin hosts.
-    private static final boolean MACOS = OS.startsWith("mac") || OS.startsWith("darwin");
+    private static final boolean MACOS = org.glavo.oruto.spi.host.HostEnvironmentInfo.isMacOS();
     /// True on Android runtimes.
-    private static final boolean ANDROID = System.getProperty("java.vendor", "").toLowerCase(Locale.ROOT).contains("android")
-            || System.getProperty("java.runtime.name", "").toLowerCase(Locale.ROOT).contains("android")
-            || System.getProperty("java.vm.name", "").toLowerCase(Locale.ROOT).contains("dalvik");
-    /// True on desktop/embedded Linux or FreeBSD hosts.
-    private static final boolean LINUX = !ANDROID && (OS.startsWith("linux") || OS.startsWith("freebsd"));
+    private static final boolean ANDROID = org.glavo.oruto.spi.host.HostEnvironmentInfo.isAndroidRuntime();
+    /// True on desktop/embedded Linux or BSD hosts.
+    private static final boolean LINUX = org.glavo.oruto.spi.host.HostEnvironmentInfo.isDesktopUnix();
 
     /// Creates a lazy service provider.
     public SystemAudioBackendProvider() {}

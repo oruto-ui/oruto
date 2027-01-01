@@ -22,17 +22,16 @@ public final class XDGPlatformHostProvider implements PlatformHostProvider {
     @Override public int priority() { return 100; }
 
     /// Checks the advertised environment without connecting to a display.
+    /// Supports 64-bit Linux and BSD variants (including DragonFlyBSD); AIX/Solaris X11 are excluded pending ABI verification.
     public static boolean isAvailable(String osName, long pointerBytes, @Nullable String wayland, @Nullable String x11) {
-        String os = osName.toLowerCase(Locale.ROOT);
-        return pointerBytes == 8 && !os.contains("android")
-                && (os.contains("linux") || os.contains("freebsd") || os.contains("openbsd") || os.contains("netbsd"))
+        return pointerBytes == 8 && HostEnvironmentInfo.isDesktopUnix(osName)
                 && (wayland != null && !wayland.isBlank() || x11 != null && !x11.isBlank());
     }
 
     /// Checks this process's graphical session.
     @Override public boolean isAvailable() {
-        return !HostEnvironmentInfo.isAndroidEnvironment() && !"Dalvik".equals(System.getProperty("java.vm.name"))
-                && isAvailable(System.getProperty("os.name"), ValueLayout.ADDRESS.byteSize(),
+        return !HostEnvironmentInfo.isAndroidRuntime()
+                && isAvailable(System.getProperty("os.name", ""), ValueLayout.ADDRESS.byteSize(),
                 System.getenv("WAYLAND_DISPLAY"), System.getenv("DISPLAY"));
     }
 

@@ -21,6 +21,58 @@ public record HostEnvironmentInfo(String osName, String osVersion, String arch, 
                 System.getenv("ANDROID_ROOT"), System.getenv("ANDROID_DATA"));
     }
 
+    /// Checks both session hints and Android/Dalvik JVM vendor/runtime/VM properties.
+    public static boolean isAndroidRuntime() {
+        if (isAndroidEnvironment()) return true;
+        return System.getProperty("java.vendor", "").toLowerCase(Locale.ROOT).contains("android")
+                || System.getProperty("java.runtime.name", "").toLowerCase(Locale.ROOT).contains("android")
+                || System.getProperty("java.vm.name", "").toLowerCase(Locale.ROOT).contains("dalvik");
+    }
+
+    /// Returns whether {@code osName} identifies Windows.
+    public static boolean isWindows(String osName) {
+        return osName.toLowerCase(Locale.ROOT).startsWith("windows");
+    }
+
+    /// Returns whether the active JVM runs on Windows.
+    public static boolean isWindows() {
+        return isWindows(System.getProperty("os.name", ""));
+    }
+
+    /// Returns whether {@code osName} identifies macOS or Darwin.
+    public static boolean isMacOS(String osName) {
+        String os = osName.toLowerCase(Locale.ROOT);
+        return os.startsWith("mac") || os.startsWith("darwin") || os.contains("mac os");
+    }
+
+    /// Returns whether the active JVM runs on macOS or Darwin.
+    public static boolean isMacOS() {
+        return isMacOS(System.getProperty("os.name", ""));
+    }
+
+    /// Returns whether {@code osName} identifies Linux (excluding Android runtime checks).
+    public static boolean isLinux(String osName) {
+        return osName.toLowerCase(Locale.ROOT).contains("linux");
+    }
+
+    /// Returns whether {@code osName} identifies a BSD variant (FreeBSD, OpenBSD, NetBSD, DragonFlyBSD).
+    public static boolean isBSD(String osName) {
+        String os = osName.toLowerCase(Locale.ROOT);
+        return os.contains("freebsd") || os.contains("openbsd") || os.contains("netbsd")
+                || os.contains("dragonfly") || os.contains("bsd");
+    }
+
+    /// Returns whether {@code osName} identifies a non-Android Linux or BSD desktop/embedded Unix host.
+    public static boolean isDesktopUnix(String osName) {
+        String os = osName.toLowerCase(Locale.ROOT);
+        return !os.contains("android") && (isLinux(os) || isBSD(os));
+    }
+
+    /// Returns whether the active JVM runs on a non-Android Linux or BSD host.
+    public static boolean isDesktopUnix() {
+        return !isAndroidRuntime() && isDesktopUnix(System.getProperty("os.name", ""));
+    }
+
     /// Samples JVM properties and session hints without opening a display or loading native drivers.
     public static HostEnvironmentInfo current() {
         var runtime = Runtime.getRuntime();

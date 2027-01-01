@@ -1,19 +1,17 @@
 package org.glavo.oruto.gpu.gl.internal;
 
 import org.glavo.oruto.gpu.gl.GLProfile;
+import org.glavo.oruto.spi.gpu.PipelineDiskCache;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.zip.CRC32;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -38,7 +36,9 @@ public final class ProgramBinaryCache {
     /// Creates a cache scoped to the current API, renderer, and GL version strings.
     public ProgramBinaryCache(GLProfile api, String renderer, String version, boolean supported) {
         this.driverKey = computeDriverKey(api, renderer, version);
-        this.directory = supported && enabled() ? resolveDirectory() : null;
+        this.directory = supported
+                ? PipelineDiskCache.resolveDirectory("oruto.gl.pipelineCache", "oruto.gl.pipelineCacheDir", "gl-programs")
+                : null;
     }
 
     /// Computes a deterministic SHA-256 identity key for the driver and GL profile.
@@ -72,10 +72,11 @@ public final class ProgramBinaryCache {
             byte[] crcBytes = in.readNBytes(4);
             if (crcBytes.length != 4 || in.read() != -1) return null;
             int storedCrc = ByteBuffer.wrap(crcBytes).getInt();
-            var crc = new CRC32();
-            crc.update(formatBytes(format, len));
-            crc.update(bytes);
-            if ((int) crc.getValue() != storedCrc) return null;
+            byte[] header = formatBytes(format, len);
+            byte[] combined = new byte[header.length + bytes.length];
+            System.arraycopy(header, 0, combined, 0, header.length);
+            System.arraycopy(bytes, 0, combined, header.length, bytes.length);
+            if (PipelineDiskCache.crc32(combined, 0, combined.length) != storedCrc) return null;
             return new Entry(format, bytes);
         } catch (IOException ignored) {
             return null;
@@ -86,29 +87,19 @@ public final class ProgramBinaryCache {
     public void save(String key, int format, byte[] bytes) {
         if (directory == null || bytes.length == 0 || bytes.length > MAX_BYTES) return;
         try {
-            Files.createDirectories(directory);
-            var target = directory.resolve(key);
-            var temp = Files.createTempFile(directory, "gl-program-", ".tmp");
-            try {
-                var crc = new CRC32();
-                byte[] header = formatBytes(format, bytes.length);
-                crc.update(header);
-                crc.update(bytes);
+            byte[] header = formatBytes(format, bytes.length);
+            byte[] combined = new byte[header.length + bytes.length];
+            System.arraycopy(header, 0, combined, 0, header.length);
+            System.arraycopy(bytes, 0, combined, header.length, bytes.length);
+            int crc = PipelineDiskCache.crc32(combined, 0, combined.length);
+            PipelineDiskCache.writeAtomically(directory.resolve(key), "gl-program-", temp -> {
                 try (var out = new DataOutputStream(Files.newOutputStream(temp))) {
                     out.writeInt(MAGIC);
                     out.writeInt(VERSION);
-                    out.write(header);
-                    out.write(bytes);
-                    out.writeInt((int) crc.getValue());
+                    out.write(combined);
+                    out.writeInt(crc);
                 }
-                try {
-                    Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException unsupported) {
-                    Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-            } finally {
-                Files.deleteIfExists(temp);
-            }
+            });
         } catch (IOException ignored) {
             // Cache failures never abort rendering.
         }
@@ -117,20 +108,6 @@ public final class ProgramBinaryCache {
     /// Serializes format and payload length for CRC32 hashing.
     private static byte[] formatBytes(int format, int length) {
         return ByteBuffer.allocate(8).putInt(format).putInt(length).array();
-    }
-
-    /// Checks whether program binary caching is enabled via system property.
-    private static boolean enabled() {
-        return !"false".equalsIgnoreCase(System.getProperty("oruto.gl.pipelineCache", "true"));
-    }
-
-    /// Resolves the cache directory from `-Doruto.gl.pipelineCacheDir` or user cache location.
-    private static @Nullable Path resolveDirectory() {
-        @Nullable String explicit = System.getProperty("oruto.gl.pipelineCacheDir");
-        if (explicit != null && !explicit.isBlank()) return Path.of(explicit);
-        @Nullable String home = System.getProperty("user.home");
-        if (home == null || home.isBlank()) return null;
-        return Path.of(home, ".cache", "oruto", "gl-programs");
     }
 
     /// Lowercase SHA-256 hex digest of UTF-8 input.

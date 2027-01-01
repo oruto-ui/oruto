@@ -21,13 +21,13 @@ public final class OpenGLBackendProvider implements GPUBackendProvider {
 
     /// Ranks below D3D11/Vulkan on Windows and below Vulkan/GLES 3.0 on Linux/BSD.
     @Override public int priority() {
-        if (HostEnvironmentInfo.isAndroidEnvironment()) return 0;
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        return os.startsWith("windows") ? 60 : os.contains("linux") || os.contains("bsd") ? 55 : 0;
+        if (HostEnvironmentInfo.isAndroidRuntime()) return 0;
+        String os = System.getProperty("os.name", "");
+        return HostEnvironmentInfo.isWindows(os) ? 60 : HostEnvironmentInfo.isDesktopUnix(os) ? 55 : 0;
     }
 
     /// Probes OpenGL 3.3 Core availability lazily; always false on macOS.
-    @Override public boolean isAvailable() { return !HostEnvironmentInfo.isAndroidEnvironment() && Probe.AVAILABLE; }
+    @Override public boolean isAvailable() { return !HostEnvironmentInfo.isAndroidRuntime() && Probe.AVAILABLE; }
 
     /// Creates a lazy OpenGL 3.3 Core factory.
     @Override public GPUBackend create() { return new OpenGLBackend(GLProfile.OPENGL_3_3); }
@@ -40,8 +40,8 @@ public final class OpenGLBackendProvider implements GPUBackendProvider {
 
         /// Skips macOS where Metal is the sole native graphics API.
         private static boolean probe() {
-            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            if (!os.startsWith("windows") && !os.contains("linux") && !os.contains("bsd")) {
+            String os = System.getProperty("os.name", "");
+            if (!HostEnvironmentInfo.isWindows(os) && !HostEnvironmentInfo.isDesktopUnix(os)) {
                 return false;
             }
             try {

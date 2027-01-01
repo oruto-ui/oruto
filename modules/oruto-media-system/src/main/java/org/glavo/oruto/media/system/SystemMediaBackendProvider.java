@@ -17,18 +17,12 @@ import java.util.Set;
 /// Desktop playback using only system-installed frameworks and codecs.
 @NotNullByDefault
 public final class SystemMediaBackendProvider implements MediaBackendProvider {
-    /// Platform selection never initializes a foreign framework on another OS.
-    private static final String OS = System.getProperty("os.name").toLowerCase(Locale.ROOT);
     /// Media Foundation uses a native device and CPU-readable staging textures.
-    private static final boolean WINDOWS = OS.startsWith("windows");
+    private static final boolean WINDOWS = org.glavo.oruto.spi.host.HostEnvironmentInfo.isWindows();
     /// AVFoundation supports shared IOSurfaces.
-    private static final boolean MAC = OS.startsWith("mac") || OS.startsWith("darwin");
-    /// True on Android runtimes where desktop GStreamer is not supported.
-    private static final boolean ANDROID = System.getProperty("java.vendor", "").toLowerCase(Locale.ROOT).contains("android")
-            || System.getProperty("java.runtime.name", "").toLowerCase(Locale.ROOT).contains("android")
-            || System.getProperty("java.vm.name", "").toLowerCase(Locale.ROOT).contains("dalvik");
-    /// GStreamer platforms.
-    private static final boolean GST = !ANDROID && (OS.startsWith("linux") || OS.startsWith("freebsd"));
+    private static final boolean MAC = org.glavo.oruto.spi.host.HostEnvironmentInfo.isMacOS();
+    /// GStreamer platforms (non-Android Linux and BSD variants).
+    private static final boolean GST = org.glavo.oruto.spi.host.HostEnvironmentInfo.isDesktopUnix();
 
     /// Creates a lazy service provider.
     public SystemMediaBackendProvider() {}

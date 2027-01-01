@@ -1,30 +1,20 @@
 package org.glavo.oruto.platform.web.internal.protocol;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.glavo.oruto.base.JSONValueParser;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Strict JSON for bounded browser messages. Integers use signed long precision.
 @NotNullByDefault
 public final class JSONCodec {
-    /// Text being decoded.
-    private final String source;
-    /// Next unread code unit.
-    private int index;
+    /// Static codec only.
+    private JSONCodec() {}
 
-    /// Starts at offset zero.
-    private JSONCodec(String source) { this.source = source; }
-
-    /// Parses one complete JSON document.
+    /// Parses one complete JSON document, rejecting duplicate keys and overflowing integers.
     public static @Nullable Object parse(String text) {
-        var parser = new JSONCodec(text);
-        @Nullable Object result = parser.value(0);
-        parser.space();
-        if (parser.index != text.length()) throw parser.error();
-        return result;
+        return JSONValueParser.parse(text, JSONValueParser.DEFAULT_MAX_DEPTH, true, false);
     }
 
     /// Encodes string-keyed maps, lists, strings, finite numbers, booleans and null.
@@ -36,7 +26,7 @@ public final class JSONCodec {
 
     /// Bounds recursion even for accidental cyclic input.
     private static void write(StringBuilder out, @Nullable Object value, int depth) {
-        if (depth > 64) throw new IllegalArgumentException("JSON depth limit");
+        if (depth > JSONValueParser.DEFAULT_MAX_DEPTH) throw new IllegalArgumentException("JSON depth limit");
         switch (value) {
             case null -> out.append("null");
             case String s -> quote(out, s);
@@ -84,131 +74,5 @@ public final class JSONCodec {
             } else out.append(c);
         }
         out.append('"');
-    }
-
-    /// Avoids including potentially sensitive text in diagnostics.
-    private IllegalArgumentException error() {
-        return new IllegalArgumentException("Invalid JSON at offset " + index);
-    }
-
-    /// Advances through JSON whitespace only.
-    private void space() {
-        while (index < source.length() && " \r\n\t".indexOf(source.charAt(index)) >= 0) index++;
-    }
-
-    /// Tries to consume one delimiter.
-    private boolean take(char c) {
-        if (index >= source.length() || source.charAt(index) != c) return false;
-        index++;
-        return true;
-    }
-
-    /// Consumes one required token.
-    private char next() {
-        if (index >= source.length()) throw error();
-        return source.charAt(index++);
-    }
-
-    /// Decodes a string after its opening quote.
-    private String string() {
-        var out = new StringBuilder();
-        while (true) {
-            char c = next();
-            if (c == '"') return out.toString();
-            if (c < 32) throw error();
-            if (c == '\\') {
-                char escaped = next();
-                c = switch (escaped) {
-                    case '"', '\\', '/' -> escaped;
-                    case 'b' -> '\b';
-                    case 'f' -> '\f';
-                    case 'r' -> '\r';
-                    case 'n' -> '\n';
-                    case 't' -> '\t';
-                    case 'u' -> {
-                        int n = 0;
-                        for (int i = 0; i < 4; i++) {
-                            char digit = next();
-                            int d = Character.digit(digit, 16);
-                            if (digit > 127 || d < 0) throw error();
-                            n = n * 16 + d;
-                        }
-                        yield (char) n;
-                    }
-                    default -> throw error();
-                };
-            }
-            out.append(c);
-        }
-    }
-
-    /// Requires a nonempty run of decimal digits.
-    private void digits() {
-        int start = index;
-        while (index < source.length() && source.charAt(index) >= '0' && source.charAt(index) <= '9') index++;
-        if (start == index) throw error();
-    }
-
-    /// Preserves integer identifiers without converting through double.
-    private Number number() {
-        int start = index;
-        take('-');
-        if (!take('0')) digits();
-        boolean decimal = take('.');
-        if (decimal) digits();
-        if (take('e') || take('E')) {
-            decimal = true;
-            if (!take('+')) take('-');
-            digits();
-        }
-        String text = source.substring(start, index);
-        try {
-            if (!decimal) return Long.valueOf(text);
-            double n = Double.parseDouble(text);
-            if (!Double.isFinite(n)) throw error();
-            return n;
-        } catch (NumberFormatException bad) {
-            throw error();
-        }
-    }
-
-    /// Parses nested values, rejecting duplicate keys and trailing separators.
-    private @Nullable Object value(int depth) {
-        space();
-        if (depth > 64) throw error();
-        if (take('"')) return string();
-        if (take('[')) {
-            var result = new ArrayList<@Nullable Object>();
-            space();
-            if (!take(']')) {
-                do {
-                    result.add(value(depth + 1));
-                    space();
-                } while (take(','));
-                if (!take(']')) throw error();
-            }
-            return result;
-        }
-        if (take('{')) {
-            var result = new LinkedHashMap<String, @Nullable Object>();
-            space();
-            if (!take('}')) {
-                do {
-                    space();
-                    if (!take('"')) throw error();
-                    String key = string();
-                    space();
-                    if (result.containsKey(key) || !take(':')) throw error();
-                    result.put(key, value(depth + 1));
-                    space();
-                } while (take(','));
-                if (!take('}')) throw error();
-            }
-            return result;
-        }
-        if (source.startsWith("null", index)) { index += 4; return null; }
-        if (source.startsWith("true", index)) { index += 4; return true; }
-        if (source.startsWith("false", index)) { index += 5; return false; }
-        return number();
     }
 }
