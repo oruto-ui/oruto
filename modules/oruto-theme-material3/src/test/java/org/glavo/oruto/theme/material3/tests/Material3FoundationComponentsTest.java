@@ -260,6 +260,36 @@ final class Material3FoundationComponentsTest {
             p.mount(docked, env(Material3Theme.light()));
             assertTrue(((M3ToolbarWidget) docked).overflowedPrimaryCount() > 0, "Expected narrow toolbar to overflow items");
         }
+
+        // Toolbar clicks preserve editor focus while Tab treats the toolbar as a single stop.
+        try (var p = HeadlessTestPlatform.create(new Size(640f, 200f), 1f, Color.WHITE)) {
+            var clicks = new AtomicInteger();
+            var toolbar = M3Toolbar.docked(List.of(
+                    CommandBarItem.of("Add", StandardIcon.PLUS, clicks::incrementAndGet),
+                    CommandBarItem.of("Done", StandardIcon.CHECK, () -> {}))).materialize();
+            var inputA = org.glavo.oruto.core.control.TextInput.create();
+            var inputB = org.glavo.oruto.core.control.TextInput.create();
+            p.mount(FlexWidget.create(org.glavo.oruto.core.widgets.FlexDirection.COLUMN)
+                    .gap(8f).children(inputA, toolbar, inputB), env(Material3Theme.light()));
+            var fm = p.runtime().focusManager();
+            assertTrue(fm.requestFocus(new FocusTarget(inputA), FocusOrigin.KEYBOARD));
+            var addBtn = p.findByRoleAndName(SemanticRole.BUTTON, "Add");
+            assertNotNull(addBtn);
+            p.click(addBtn);
+            p.commit();
+            assertEquals(1, clicks.get());
+            assertEquals(new FocusTarget(inputA), fm.currentFocus());
+
+            p.pressKey(PhysicalKey.TAB, 0, null);
+            assertTrue(fm.isAncestorOrSelfFocused(toolbar));
+            p.pressKey(PhysicalKey.TAB, 0, null);
+            assertEquals(new FocusTarget(inputB), fm.currentFocus());
+
+            p.pressKey(PhysicalKey.TAB, org.glavo.oruto.core.input.KeyEvent.SHIFT, null);
+            assertTrue(fm.isAncestorOrSelfFocused(toolbar));
+            p.pressKey(PhysicalKey.ESCAPE, 0, null);
+            assertEquals(new FocusTarget(inputB), fm.currentFocus());
+        }
     }
 
     /// Verifies Modal side sheet focus trap, close veto, Escape/backdrop dismissal, and Standard co-planar interactivity.

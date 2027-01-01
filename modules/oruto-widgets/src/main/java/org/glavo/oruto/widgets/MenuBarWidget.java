@@ -24,7 +24,10 @@ public final class MenuBarWidget extends Component {
     private boolean useNative = true;
 
     /// Captures the command groups in display order.
-    private MenuBarWidget(List<MenuBarMenu> menus) { this.menus = List.copyOf(menus); }
+    private MenuBarWidget(List<MenuBarMenu> menus) {
+        this.menus = List.copyOf(menus);
+        focusScope(FocusScopeConfig.toolbar());
+    }
     /// Creates an application menu bar.
     public static MenuBarWidget of(List<MenuBarMenu> menus) { return new MenuBarWidget(menus); }
     /// Selects the preferred presentation before mounting.
@@ -64,6 +67,15 @@ public final class MenuBarWidget extends Component {
                 }
                 nav.preventDefault();
                 nav.stopPropagation();
+            });
+            button.onKey(org.glavo.oruto.core.input.EventPhase.AT_TARGET, keyCx -> {
+                if (!button.isExpanded() && !keyCx.isDefaultPrevented()
+                        && keyCx.event().action() == org.glavo.oruto.core.input.KeyAction.DOWN
+                        && keyCx.event().physicalKey() == org.glavo.oruto.core.input.PhysicalKey.ESCAPE
+                        && focusManager().restorePrimaryFocus(FocusOrigin.KEYBOARD)) {
+                    keyCx.preventDefault();
+                    keyCx.stopPropagation();
+                }
             });
         }
         return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)

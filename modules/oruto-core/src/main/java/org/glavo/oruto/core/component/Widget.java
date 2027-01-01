@@ -819,6 +819,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return focusScope().navigationGroup();
     }
 
+    /// Sets the inheritable {@link FocusPolicy} on this widget's {@link FocusScopeConfig}.
+    public final Widget focusPolicy(FocusPolicy policy) {
+        return focusScope(focusScope().withFocusPolicy(policy));
+    }
+
+    /// Returns the local {@link FocusPolicy} assigned directly to this widget.
+    public final FocusPolicy focusPolicy() {
+        return focusScope().focusPolicy();
+    }
+
     /// Supplies an automation identifier independent of the accessible name.
     public final Widget testTag(String tag) {
         return setProperty(TAG, Objects.requireNonNull(tag));

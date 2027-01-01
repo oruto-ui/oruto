@@ -18,6 +18,7 @@ import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HitTestPolicy;
@@ -82,6 +83,7 @@ public final class M3ToolbarWidget extends ContainerWidget {
     /// Constructs a toolbar with the specified layout mode.
     public M3ToolbarWidget(M3ToolbarStyle toolbarStyle) {
         this.toolbarStyle = Objects.requireNonNull(toolbarStyle, "toolbarStyle");
+        focusScope(FocusScopeConfig.toolbar());
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         onKey(EventPhase.BUBBLING, this::handleArrowNavigation);
         rebuild();
@@ -347,9 +349,17 @@ public final class M3ToolbarWidget extends ContainerWidget {
         return colorStyle == M3ToolbarColor.VIBRANT ? colors.onPrimaryContainer() : colors.onSurfaceVariant();
     }
 
-    /// Handles Left/Right (horizontal) or Up/Down (vertical) roving keyboard navigation across toolbar items.
+    /// Handles Left/Right (horizontal) or Up/Down (vertical) roving navigation and Escape restoration.
     private void handleArrowNavigation(org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> cx) {
         if (cx.isDefaultPrevented() || cx.event().action() != KeyAction.DOWN) return;
+        if (cx.event().physicalKey() == org.glavo.oruto.core.input.PhysicalKey.ESCAPE) {
+            if (focusManager().isAncestorOrSelfFocused(this)
+                    && focusManager().restorePrimaryFocus(FocusOrigin.KEYBOARD)) {
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+            return;
+        }
         boolean vertical = toolbarStyle == M3ToolbarStyle.FLOATING_VERTICAL;
         boolean rtl = !vertical && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         int step = switch (cx.event().physicalKey()) {

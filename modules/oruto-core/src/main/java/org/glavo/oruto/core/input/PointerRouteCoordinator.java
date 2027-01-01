@@ -436,6 +436,9 @@ final class PointerRouteCoordinator {
             boolean passThrough = entry.policy() == HitTestPolicy.TRANSLUCENT;
             if (event.action() == PointerAction.DOWN) {
                 arena.enrollBranch(event, entry.widget(), entry.partId());
+                if (FocusManager.preservesFocusOnPointerDown(entry.widget())) {
+                    pointerFocusHandled = true;
+                }
             }
             boolean stopped = routePointer(event, entry.widget(), entry.partId(), true, !passThrough);
             downPrevented |= lastPointerDefaultPrevented;
@@ -574,7 +577,7 @@ final class PointerRouteCoordinator {
                     if (focusable != null) {
                         pointerFocusHandled = true;
                         runtime.focusManager().requestFocus(new FocusTarget(focusable, focusPart), false);
-                    } else if (isInsideFocusTrap(target)) {
+                    } else if (isInsideFocusTrap(target) || FocusManager.preservesFocusOnPointerDown(target)) {
                         pointerFocusHandled = true;
                     } else if (allowClearFocus) {
                         pointerFocusHandled = true;

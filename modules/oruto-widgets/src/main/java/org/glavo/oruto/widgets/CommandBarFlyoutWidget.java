@@ -9,6 +9,8 @@ import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyAction;
@@ -40,7 +42,9 @@ public final class CommandBarFlyoutWidget extends ContainerWidget {
 
     /// Creates a hidden selection flyout.
     public CommandBarFlyoutWidget() {
+        bar.escapeRestoresPrimary = false;
         surface = BoxWidget.create().child(bar);
+        surface.focusScope(FocusScopeConfig.toolbar());
         surface.hitTestPolicy(HitTestPolicy.OPAQUE);
         surface.style(s -> s.paddingInline(6).paddingBlock(4).borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().popoverRadius()))
@@ -51,7 +55,9 @@ public final class CommandBarFlyoutWidget extends ContainerWidget {
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         onKey(EventPhase.BUBBLING, cx -> {
             if (isOpen() && cx.event().action() == KeyAction.DOWN && cx.event().physicalKey() == PhysicalKey.ESCAPE) {
+                boolean hadFocus = focusManager().isAncestorOrSelfFocused(this);
                 hide();
+                if (hadFocus) focusManager().restorePrimaryFocus(FocusOrigin.KEYBOARD);
                 cx.preventDefault();
                 cx.stopPropagation();
             }

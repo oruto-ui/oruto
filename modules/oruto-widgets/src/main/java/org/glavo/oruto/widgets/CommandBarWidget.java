@@ -7,6 +7,11 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.KeyAction;
+import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -43,14 +48,26 @@ public final class CommandBarWidget extends ContainerWidget {
     private @Unmodifiable List<CommandBarItem> lastOverflowItems = List.of();
     /// Overflowed primary actions paired with {@link #secondaryActionsList} from the latest layout pass.
     private @Unmodifiable List<@Nullable UIAction> lastOverflowActions = List.of();
+    /// Whether Escape inside this bar restores {@link org.glavo.oruto.core.focus.FocusManager#lastPrimaryFocus()}.
+    boolean escapeRestoresPrimary = true;
 
     /// Returns the live overflow {@link UIAction}s from the latest layout pass when configured with actions.
     public @Unmodifiable List<@Nullable UIAction> overflowActions() {
         return lastOverflowActions;
     }
 
-    /// Creates an empty command bar.
+    /// Creates an empty non-focus-stealing auxiliary command bar occupying a single tab stop.
     public CommandBarWidget() {
+        focusScope(FocusScopeConfig.toolbar());
+        onKey(EventPhase.BUBBLING, cx -> {
+            if (escapeRestoresPrimary && !cx.isDefaultPrevented() && cx.event().action() == KeyAction.DOWN
+                    && cx.event().physicalKey() == PhysicalKey.ESCAPE
+                    && focusManager().isAncestorOrSelfFocused(this)
+                    && focusManager().restorePrimaryFocus(FocusOrigin.KEYBOARD)) {
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+        });
         rebuildChildren();
     }
 

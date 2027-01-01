@@ -4,6 +4,10 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusManager;
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusPolicy;
+import org.glavo.oruto.core.focus.FocusScopeRole;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
@@ -177,6 +181,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         active = index >= 0 ? index : next(last ? 0 : -1, last ? -1 : 1);
         if (active < 0) return;
         var focus = runtime().focusManager();
+        boolean preserveOnPointer = !keyboard
+                && FocusManager.effectiveFocusPolicy(this) == FocusPolicy.KEYBOARD_ONLY;
         if (origin == null) {
             focusRestorer.clear();
         } else if (focusRestorer.snapshot() == null) {
@@ -185,7 +191,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             else focusRestorer.capture(this);
         }
         lastDismissedPrevious = null;
-        if (!focus.requestFocus(new FocusTarget(this), keyboard)) {
+        // Menus inside KEYBOARD_ONLY auxiliary bars still open on mouse click without flashing a focus ring
+        // or clearing lastPrimaryFocus; dismissal restores focus back to the primary workspace.
+        boolean focused = preserveOnPointer
+                ? focus.requestFocus(new FocusTarget(this), FocusOrigin.PROGRAMMATIC, false)
+                : focus.requestFocus(new FocusTarget(this), keyboard);
+        if (!focused) {
             focusRestorer.clear();
             return;
         }
@@ -235,8 +246,15 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             lastDismissedPrevious = null;
             var focus = runtime().focusManager();
             if (!focusRestorer.restore(this, false)) {
-                if (contextual) focus.clearFocus();
-                else focus.requestFocus(new FocusTarget(this), openedByKeyboard);
+                if (contextual) {
+                    focus.clearFocus();
+                } else if (FocusManager.effectiveScopeRole(this) == FocusScopeRole.AUXILIARY) {
+                    if (!focus.restorePrimaryFocus(openedByKeyboard ? FocusOrigin.KEYBOARD : FocusOrigin.PROGRAMMATIC)) {
+                        focus.requestFocus(new FocusTarget(this), openedByKeyboard);
+                    }
+                } else {
+                    focus.requestFocus(new FocusTarget(this), openedByKeyboard);
+                }
             }
         } else {
             @Nullable var kept = focusRestorer.snapshot();
