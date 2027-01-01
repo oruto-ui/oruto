@@ -28,7 +28,6 @@ import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.component.M3Divider;
-import org.glavo.oruto.theme.material3.component.M3DividerWidget;
 import org.glavo.oruto.theme.material3.component.M3Fab;
 import org.glavo.oruto.theme.material3.component.M3SideSheet;
 import org.glavo.oruto.theme.material3.component.M3SideSheetController;
@@ -75,7 +74,7 @@ final class Material3FoundationComponentsTest {
 
         try (var p = HeadlessTestPlatform.create(new Size(320f, 120f), 1f, tokens.colors().surface())) {
             var generic = DividerWidget.horizontal();
-            var inset = (M3DividerWidget) M3Divider.inset(72f, 0f).materialize();
+            var inset = (DividerWidget) M3Divider.inset(72f, 0f).materialize();
             var sub = M3Divider.middleInset().subheader("Section").materialize();
             var root = FlexWidget.create(org.glavo.oruto.core.widgets.FlexDirection.COLUMN)
                     .gap(16f)
@@ -99,13 +98,15 @@ final class Material3FoundationComponentsTest {
             }
 
             // Remount in RTL and verify the 72dp start inset moves to the physical right edge.
-            var rtlInset = (M3DividerWidget) M3Divider.inset(72f, 0f).materialize();
-            p.mount(rtlInset, env(theme).with(Environment.TEXT_DIRECTION, TextDirection.RTL));
+            var rtlInset = (DividerWidget) M3Divider.inset(72f, 0f).materialize();
+            p.mount(FlexWidget.create(org.glavo.oruto.core.widgets.FlexDirection.COLUMN).children(rtlInset),
+                    env(theme).with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             try (var px = p.renderPixels(SceneRenderResources.EMPTY)) {
                 var seg = px.segment();
                 int stride = px.strideBytes();
-                assertEquals(expectedRule, rgb(seg, stride, 20, 0));
-                assertNotEquals(expectedRule, rgb(seg, stride, 300, 0));
+                int rtlY = Math.round(rtlInset.layoutGeometry().logicalBounds().y());
+                assertEquals(expectedRule, rgb(seg, stride, 20, rtlY));
+                assertNotEquals(expectedRule, rgb(seg, stride, 300, rtlY));
             }
         }
     }

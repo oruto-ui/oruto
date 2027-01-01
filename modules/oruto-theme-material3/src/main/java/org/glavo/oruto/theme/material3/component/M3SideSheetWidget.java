@@ -318,7 +318,7 @@ public final class M3SideSheetWidget extends Component {
                 .style(s -> s.paddingInline(24f).paddingBlock(8f));
         rows.add(FlexLayoutData.grow(1f).applyTo(ScrollViewWidget.of(bodyBox).fitWidth(true)));
         if (footer != null) {
-            rows.add(M3DividerWidget.horizontal());
+            rows.add(org.glavo.oruto.widgets.DividerWidget.horizontal());
             rows.add(BoxWidget.create().child(footer)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f)));
         }
