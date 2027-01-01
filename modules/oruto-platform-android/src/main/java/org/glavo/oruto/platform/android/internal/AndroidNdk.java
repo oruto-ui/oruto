@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.android.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -13,7 +14,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -314,34 +314,15 @@ public final class AndroidNdk {
                 CHOREOGRAPHER_GET,
                 CHOREOGRAPHER_POST,
                 LOG_WRITE)) {
-            down.add(entry(descriptor));
+            down.add(ForeignMetadataJSON.formatDowncall(descriptor));
         }
         for (var descriptor : NativeBridgeCallbacks.downcallDescriptors()) {
-            down.add(entry(descriptor));
+            down.add(ForeignMetadataJSON.formatDowncall(descriptor));
         }
         var up = List.of(CHOREOGRAPHER_CALLBACK_64, CHOREOGRAPHER_CALLBACK_32).stream()
-                .map(AndroidNdk::entry)
+                .map(ForeignMetadataJSON::formatUpcall)
                 .toList();
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", down)
-                + "\n    ],\n    \"upcalls\": [\n" + String.join(",\n", up) + "\n    ]\n  }\n}\n";
-    }
-
-    /// Formats a descriptor entry using canonical GraalVM 25 C ABI names.
-    private static String entry(FunctionDescriptor descriptor) {
-        var params = descriptor.argumentLayouts().stream()
-                .map(AndroidNdk::abiType)
-                .map(t -> "\"" + t + "\"")
-                .collect(Collectors.joining(", "));
-        String ret = descriptor.returnLayout().map(AndroidNdk::abiType).orElse("void");
-        return "      {\"returnType\": \"" + ret + "\", \"parameterTypes\": [" + params + "]}";
-    }
-
-    /// Maps FFM value layouts to canonical GraalVM ABI token names.
-    private static String abiType(MemoryLayout layout) {
-        if (layout.equals(ADDRESS)) return "void*";
-        if (layout.equals(JAVA_INT)) return "int";
-        if (layout.equals(JAVA_LONG)) return "long long";
-        throw new AssertionError("Unsupported layout: " + layout);
+        return ForeignMetadataJSON.document(down, up);
     }
 
     /// Upcall receiver isolating exceptions from native frames.

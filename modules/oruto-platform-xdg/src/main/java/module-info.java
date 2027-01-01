@@ -1,6 +1,7 @@
 /// Native XDG desktop services.
 module org.glavo.oruto.platform.xdg {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.nativeabi;
     requires transitive org.glavo.oruto.spi;
     requires org.glavo.oruto.image;
     requires org.glavo.oruto.image.png;

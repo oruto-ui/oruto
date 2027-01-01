@@ -2,6 +2,7 @@
 @SuppressWarnings("module")
 module org.glavo.oruto.gpu.d3d11 {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.nativeabi;
     requires org.glavo.oruto.shader;
     requires transitive org.glavo.oruto.spi;
 

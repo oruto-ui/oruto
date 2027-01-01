@@ -1,6 +1,7 @@
 /// Vulkan 1.1 device provider using the host loader.
 module org.glavo.oruto.gpu.vulkan {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.nativeabi;
     requires org.glavo.oruto.shader;
     requires transitive org.glavo.oruto.spi;
 

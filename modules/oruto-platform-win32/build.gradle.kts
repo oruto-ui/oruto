@@ -18,6 +18,7 @@ val smokeDeps = listOf(
 )
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-font"))

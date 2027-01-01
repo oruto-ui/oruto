@@ -7,6 +7,7 @@ val mongolianFont = configurations.create("mongolianFont") {
 }
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-shader"))
     mongolianFont(project(path = ":examples:common", configuration = "mongolianFontAsset"))

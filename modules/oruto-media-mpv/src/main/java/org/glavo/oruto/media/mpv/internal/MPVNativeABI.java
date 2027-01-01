@@ -1,9 +1,9 @@
 package org.glavo.oruto.media.mpv.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import org.jetbrains.annotations.NotNullByDefault;
 import java.lang.foreign.*;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 import static java.lang.foreign.ValueLayout.*;
 
@@ -102,30 +102,17 @@ public enum MPVNativeABI {
         };
     }
 
-    /// Canonical reachability metadata type.
-    private static String type(MemoryLayout value) {
-        if (value.equals(ADDRESS)) return "void*";
-        if (value.equals(JAVA_INT)) return "int";
-        if (value.equals(JAVA_LONG)) return "long long";
-        if (value.equals(JAVA_DOUBLE)) return "double";
-        throw new IllegalArgumentException(value.toString());
-    }
-
     /// Generates both client-version widths for a portable module.
     public static String metadata() {
         var down = new TreeSet<String>();
         var up = new TreeSet<String>();
         for (var api : values()) {
-            var args = api.descriptor.argumentLayouts().stream().map(MPVNativeABI::type)
-                    .map(name -> "\"" + name + "\"").collect(Collectors.joining(", "));
-            var result = api.descriptor.returnLayout().map(MPVNativeABI::type).orElse("void");
-            var suffix = api == LoadLibraryExW ? ", \"options\": {\"captureCallState\": true}" : "";
-            (api.callback ? up : down).add("      {\"returnType\": \"" + result
-                    + "\", \"parameterTypes\": [" + args + "]" + suffix + "}");
+            if (api.callback) up.add(ForeignMetadataJSON.formatUpcall(api.descriptor));
+            else down.add(ForeignMetadataJSON.formatDowncall(api.descriptor, api == LoadLibraryExW
+                    ? ForeignMetadataJSON.Options.CAPTURE_CALL_STATE : ForeignMetadataJSON.Options.NONE));
         }
-        down.add("      {\"returnType\": \"int\", \"parameterTypes\": []}");
-        down.add("      {\"returnType\": \"long long\", \"parameterTypes\": []}");
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", down)
-                + "\n    ],\n    \"upcalls\": [\n" + String.join(",\n", up) + "\n    ]\n  }\n}\n";
+        down.add(ForeignMetadataJSON.formatDowncall(FunctionDescriptor.of(JAVA_INT)));
+        down.add(ForeignMetadataJSON.formatDowncall(FunctionDescriptor.of(JAVA_LONG)));
+        return ForeignMetadataJSON.document(down, up);
     }
 }

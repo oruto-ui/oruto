@@ -1,5 +1,6 @@
 package org.glavo.oruto.gpu.vulkan.internal;
 
+import org.glavo.oruto.nativeabi.ForeignCalls;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
@@ -32,7 +33,7 @@ final class VKLoader implements AutoCloseable {
     VKLoader() {
         try {
             if (ADDRESS.byteSize() != 8) throw new UnsupportedOperationException("64-bit Vulkan required");
-            handles.put(INSTANCE_PROC, adapt(Linker.nativeLinker().downcallHandle(
+            handles.put(INSTANCE_PROC, ForeignCalls.adapt(Linker.nativeLinker().downcallHandle(
                     library().find(INSTANCE_PROC.symbol).orElseThrow(), INSTANCE_PROC.signature)));
             var available = extensions(0);
             for (String name : List.of("VK_KHR_surface", "VK_KHR_win32_surface", "VK_KHR_wayland_surface",
@@ -103,7 +104,7 @@ final class VKLoader implements AutoCloseable {
     long call(VKCall fn, Object... args) {
         @Nullable MethodHandle handle = handles.get(fn);
         if (handle == null) {
-            handle = adapt(resolve(fn));
+            handle = ForeignCalls.adapt(resolve(fn));
             handles.put(fn, handle);
         }
         var types = fn.signature.argumentLayouts();
@@ -226,12 +227,6 @@ final class VKLoader implements AutoCloseable {
                 if (instance != 0) call(DESTROY_INSTANCE, instance, 0L);
             }
         }
-    }
-
-    /// Adapts heterogeneous ABI signatures once during symbol resolution.
-    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
-        return handle.asSpreader(Object[].class, handle.type().parameterCount())
-                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
     }
 
     /// Hot command pointers keep their exact native types.

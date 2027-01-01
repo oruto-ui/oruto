@@ -1,11 +1,12 @@
 package org.glavo.oruto.platform.macos.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
+import org.glavo.oruto.nativeabi.ForeignCalls;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
 import java.lang.invoke.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import static java.lang.foreign.ValueLayout.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static org.glavo.oruto.platform.macos.internal.MacOSStructs.*;
@@ -73,33 +74,15 @@ public final class MacOSObjc {
         var args = code.substring(1).chars().mapToObj(c -> layout((char)c)).toArray(MemoryLayout[]::new);
         return code.startsWith("v") ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(layout(code.charAt(0)), args);
     }
-    /// Native Image layout notation.
-    private static String type(char c) {
-        return switch (c) {
-            case 'v' -> "void"; case 'p' -> "void*"; case 'l' -> "long long"; case 'b' -> "char";
-            case 's' -> "short"; case 'i' -> "int"; case 'd' -> "double"; case 'f' -> "float";
-            case 'K' -> "struct(int, int)";
-            case 'P' -> "struct(double, double)";
-            case 'N' -> "struct(long long, long long)";
-            case 'V' -> "struct(long long, long long, long long)";
-            case 'R' -> "struct(" + type('P') + ", " + type('P') + ")";
-            default -> throw new IllegalArgumentException();
-        };
-    }
-    /// Canonically sorted signature table.
-    private static String entries(Collection<String> codes) {
-        return codes.stream().distinct().sorted().map(code -> {
-            var args = code.substring(1).chars().mapToObj(c -> "\"" + type((char)c) + "\"")
-                    .collect(Collectors.joining(", "));
-            return "      {\"returnType\": \"" + type(code.charAt(0)) + "\", \"parameterTypes\": [" + args + "]}";
-        }).collect(Collectors.joining(",\n"));
-    }
     /// All ABI descriptors used by the module.
     public static String metadata() {
         var down = new ArrayList<>(FUNCTIONS.values());
         MESSAGES.forEach(code -> down.add(full(code)));
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + entries(down)
-                + "\n    ],\n    \"upcalls\": [\n" + entries(CALLBACKS) + "\n    ]\n  }\n}\n";
+        var calls = down.stream().distinct().sorted().map(MacOSObjc::descriptor)
+                .map(ForeignMetadataJSON::formatDowncall).toList();
+        var callbacks = CALLBACKS.stream().distinct().sorted().map(MacOSObjc::descriptor)
+                .map(ForeignMetadataJSON::formatUpcall).toList();
+        return ForeignMetadataJSON.document(calls, callbacks);
     }
     /// Checks the process main thread before loading any AppKit framework.
     public static boolean mainThread() {
@@ -147,7 +130,7 @@ public final class MacOSObjc {
                 HANDLES.put(code, linker.downcallHandle(address, fd));
             }
             EXACT.putAll(HANDLES);
-            HANDLES.replaceAll((key, handle) -> adapt(handle));
+            HANDLES.replaceAll((key, handle) -> ForeignCalls.adapt(handle));
         }
     }
     /// Tests for an optional native entry point.
@@ -238,12 +221,6 @@ public final class MacOSObjc {
     /// Single-precision Objective-C property.
     public static float floatVal(MemorySegment receiver, String selector) {
         return (float) msg("f", receiver, selector);
-    }
-
-    /// Adapts heterogeneous ABI signatures once during symbol resolution.
-    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
-        return handle.asSpreader(Object[].class, handle.type().parameterCount())
-                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
     }
 
     /// Direct Objective-C message with ABI p.

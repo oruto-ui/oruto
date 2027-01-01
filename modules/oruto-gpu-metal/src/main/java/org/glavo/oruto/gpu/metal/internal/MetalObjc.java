@@ -1,11 +1,12 @@
 package org.glavo.oruto.gpu.metal.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
+import org.glavo.oruto.nativeabi.ForeignCalls;
 import org.glavo.oruto.gpu.metal.MetalGPUBackendProvider;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.*;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -65,31 +66,12 @@ public final class MetalObjc {
                 : FunctionDescriptor.of(layout(code.charAt(0)), args);
     }
 
-    /// GraalVM layout syntax including nested aggregate members.
-    private static String type(MemoryLayout layout) {
-        if (layout instanceof StructLayout group) return group.memberLayouts().stream()
-                .map(MetalObjc::type).collect(Collectors.joining(", ", "struct(", ")"));
-        if (layout instanceof AddressLayout) return "void*";
-        if (layout instanceof ValueLayout.OfDouble) return "double";
-        if (layout instanceof ValueLayout.OfLong) return "long long";
-        if (layout instanceof ValueLayout.OfInt) return "int";
-        if (layout instanceof ValueLayout.OfByte) return "char";
-        throw new IllegalArgumentException(layout.toString());
-    }
-
     /// Produces the published metadata without initializing a linker.
     public static String metadata() {
         var entries = new TreeSet<String>();
-        var signatures = new ArrayList<FunctionDescriptor>();
-        FUNCTIONS.values().forEach(code -> signatures.add(descriptor(code, false)));
-        MESSAGES.forEach(code -> signatures.add(descriptor(code, true)));
-        for (var fd : signatures) {
-            var args = fd.argumentLayouts().stream().map(MetalObjc::type)
-                    .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
-            entries.add("      {\"returnType\": \"" + fd.returnLayout().map(MetalObjc::type).orElse("void")
-                    + "\", \"parameterTypes\": [" + args + "]}");
-        }
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", entries) + "\n    ]\n  }\n}\n";
+        FUNCTIONS.values().forEach(code -> entries.add(ForeignMetadataJSON.formatDowncall(descriptor(code, false))));
+        MESSAGES.forEach(code -> entries.add(ForeignMetadataJSON.formatDowncall(descriptor(code, true))));
+        return ForeignMetadataJSON.document(entries);
     }
 
     /// Probes the default adapter once, leaving unsupported hosts free to use software presentation.
@@ -152,7 +134,7 @@ public final class MetalObjc {
                 CALLS.put(code, linker.downcallHandle(address, fd));
             }
             EXACT.putAll(CALLS);
-            CALLS.replaceAll((key, handle) -> adapt(handle));
+            CALLS.replaceAll((key, handle) -> ForeignCalls.adapt(handle));
         }
     }
 
@@ -354,12 +336,6 @@ public final class MetalObjc {
 
     /// Returns an owned IOSurface reference.
     static MemorySegment ioSurfaceLookup(int id) { return (MemorySegment) call("IOSurfaceLookup", id); }
-
-    /// Adapts heterogeneous ABI signatures once during symbol resolution.
-    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
-        return handle.asSpreader(Object[].class, handle.type().parameterCount())
-                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
-    }
 
     /// Direct Objective-C message with ABI p.
     static MemorySegment ptr(MemorySegment receiver, String name) {

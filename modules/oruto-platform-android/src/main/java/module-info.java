@@ -2,6 +2,7 @@
 @SuppressWarnings("module")
 module org.glavo.oruto.platform.android {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.nativeabi;
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.platform.android;

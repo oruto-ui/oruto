@@ -1,12 +1,13 @@
 package org.glavo.oruto.platform.xdg.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
+import org.glavo.oruto.nativeabi.ForeignCalls;
 import org.glavo.oruto.platform.xdg.internal.wayland.WaylandHost;
 import org.glavo.oruto.platform.xdg.internal.xcb.XCBHost;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -114,7 +115,7 @@ public final class XDGCall {
 
     /// Resolves an exported function with a declared signature.
     private MethodHandle bind(String symbol) {
-        return adapt(link(symbol));
+        return ForeignCalls.adapt(link(symbol));
     }
 
     /// Binds a native function without a generic call adapter.
@@ -164,27 +165,10 @@ public final class XDGCall {
     /// Calls a void function.
     public void v(String symbol, Object... args) { invoke(symbol, args); }
 
-    /// Stable distinct native-image entries independent of map iteration order.
-    private static String entries(Collection<String> signatures, String options) {
-        return signatures.stream().distinct().sorted().map(s -> {
-            descriptor(s);
-            return "      {\"returnType\": " + type(s.charAt(0)) + ", \"parameterTypes\": ["
-                    + s.chars().skip(1).mapToObj(XDGCall::type).collect(Collectors.joining(", ")) + "]" + options + "}";
-        }).collect(Collectors.joining(",\n"));
-    }
-
-    /// Canonical native-image names.
-    private static String type(int code) {
-        String name = switch (code) {
-            case 'v' -> "void";
-            case 'p' -> "void*";
-            case 'i' -> "int";
-            case 's' -> "short";
-            case 'b' -> "char";
-            case 'l' -> "long long";
-            default -> throw new IllegalArgumentException();
-        };
-        return "\"" + name + "\"";
+    /// Keeps each group ordered by signature code, independent of map iteration order.
+    private static void append(List<String> entries, Collection<String> signatures, ForeignMetadataJSON.Options options) {
+        signatures.stream().distinct().sorted().map(XDGCall::descriptor)
+                .forEach(fd -> entries.add(ForeignMetadataJSON.formatDowncall(fd, options)));
     }
 
     /// Generates metadata without linking any shared object.
@@ -194,16 +178,13 @@ public final class XDGCall {
         down.addAll(XDGKeyboard.signatures().values());
         down.addAll(WaylandHost.signatures().values());
         down.addAll(XCBHost.signatures().values());
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + entries(down, "")
-                + ",\n" + entries(List.of("ipli", "ipii", "lipl", "ip"), ", \"options\": {\"captureCallState\": true}")
-                + ",\n" + entries(List.of("iiii", "iilp", "ipi"), ", \"options\": {\"firstVariadicArg\": 2}")
-                + "\n    ],\n    \"upcalls\": [\n" + entries(WaylandHost.upcalls(), "") + "\n    ]\n  }\n}\n";
-    }
-
-    /// Adapts heterogeneous ABI signatures once during symbol resolution.
-    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
-        return handle.asSpreader(Object[].class, handle.type().parameterCount())
-                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+        var entries = new ArrayList<String>();
+        append(entries, down, ForeignMetadataJSON.Options.NONE);
+        append(entries, List.of("ipli", "ipii", "lipl", "ip"), ForeignMetadataJSON.Options.CAPTURE_CALL_STATE);
+        append(entries, List.of("iiii", "iilp", "ipi"), ForeignMetadataJSON.Options.VARIADIC_AFTER_TWO);
+        var up = WaylandHost.upcalls().stream().distinct().sorted().map(XDGCall::descriptor)
+                .map(ForeignMetadataJSON::formatUpcall).toList();
+        return ForeignMetadataJSON.document(entries, up);
     }
 
     /// Poll and wake pipe functions stay monomorphic after the first event-loop turn.

@@ -2,6 +2,7 @@
 @SuppressWarnings("module")
 module org.glavo.oruto.platform.win32 {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.nativeabi;
     requires org.glavo.oruto.win32.abi;
     requires transitive org.glavo.oruto.spi;
     requires org.glavo.oruto.font;

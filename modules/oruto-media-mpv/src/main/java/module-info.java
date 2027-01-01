@@ -1,6 +1,7 @@
 /// Desktop playback using an externally installed libmpv.
 module org.glavo.oruto.media.mpv {
     requires static org.jetbrains.annotations;
+    requires org.glavo.oruto.nativeabi;
     requires transitive org.glavo.oruto.media;
 
     exports org.glavo.oruto.media.mpv;

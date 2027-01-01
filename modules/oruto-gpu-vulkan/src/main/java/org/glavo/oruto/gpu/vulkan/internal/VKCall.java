@@ -1,8 +1,8 @@
 package org.glavo.oruto.gpu.vulkan.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import java.lang.foreign.*;
 import java.util.LinkedHashSet;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -253,20 +253,7 @@ public enum VKCall {
     /// Canonical metadata generated from the actual argument layouts.
     public static String metadata() {
         var signatures = new LinkedHashSet<String>();
-        for (var call : values()) {
-            var type = call.signature.returnLayout().map(VKCall::type).orElse("void");
-            var args = call.signature.argumentLayouts().stream().map(VKCall::type)
-                    .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
-            signatures.add("      {\"returnType\": \"" + type + "\", \"parameterTypes\": [" + args + "]}");
-        }
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", signatures) + "\n    ]\n  }\n}\n";
-    }
-
-    /// Canonical C type for this ABI.
-    private static String type(MemoryLayout layout) {
-        if (layout.equals(ADDRESS)) return "void*";
-        if (layout.equals(JAVA_INT)) return "int";
-        if (layout.equals(JAVA_LONG)) return "long long";
-        throw new IllegalArgumentException(layout.toString());
+        for (var call : values()) signatures.add(ForeignMetadataJSON.formatDowncall(call.signature));
+        return ForeignMetadataJSON.document(signatures);
     }
 }

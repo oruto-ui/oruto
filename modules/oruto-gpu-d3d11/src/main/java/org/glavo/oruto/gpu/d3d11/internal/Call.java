@@ -1,11 +1,11 @@
 package org.glavo.oruto.gpu.d3d11.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -624,23 +624,8 @@ public enum Call {
     /// Canonical metadata generated from the actual argument layouts.
     public static String metadata() {
         var signatures = new LinkedHashSet<String>();
-        for (var call : values()) {
-            var type = call.signature.returnLayout().map(Call::type).orElse("void");
-            var args = call.signature.argumentLayouts().stream().map(Call::type)
-                    .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
-            signatures.add("      {\"returnType\": \"" + type + "\", \"parameterTypes\": [" + args + "]}");
-        }
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", signatures) + "\n    ]\n  },\n"
+        for (var call : values()) signatures.add(ForeignMetadataJSON.formatDowncall(call.signature));
+        return "{\n" + ForeignMetadataJSON.foreign(signatures, java.util.List.of()) + ",\n"
                 + "  \"resources\": [\n    {\"glob\": \"org/glavo/oruto/gpu/d3d11/shaders/**\"}\n  ]\n}\n";
-    }
-
-    /// Canonical C type for this ABI.
-    private static String type(MemoryLayout layout) {
-        if (layout.equals(ADDRESS)) return "void*";
-        if (layout.equals(JAVA_INT)) return "int";
-        if (layout.equals(JAVA_LONG)) return "long long";
-        if (layout.equals(JAVA_FLOAT)) return "float";
-        if (layout.equals(JAVA_BYTE)) return "char";
-        throw new IllegalArgumentException(layout.toString());
     }
 }

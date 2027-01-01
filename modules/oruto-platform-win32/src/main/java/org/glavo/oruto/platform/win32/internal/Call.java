@@ -1,5 +1,7 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
+import org.glavo.oruto.nativeabi.ForeignCalls;
 import org.glavo.oruto.win32.abi.WindowsABI;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -11,7 +13,6 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import static org.glavo.oruto.platform.win32.internal.Win32ABI.*;
 import java.util.LinkedHashSet;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -391,7 +392,7 @@ enum Call {
         private static final @Nullable MethodHandle @Unmodifiable [] EXACT = load();
         /// Pre-adapted fallback for uncommon signatures.
         private static final @Nullable MethodHandle @Unmodifiable [] HANDLES =
-                java.util.Arrays.stream(EXACT).map(h -> h == null ? null : adapt(h)).toArray(MethodHandle[]::new);
+                java.util.Arrays.stream(EXACT).map(h -> h == null ? null : ForeignCalls.adapt(h)).toArray(MethodHandle[]::new);
 
         /// Binds all functions before any window or callback is created.
         @SuppressWarnings("restricted")
@@ -503,62 +504,33 @@ enum Call {
 
     /// Both data models share one architecture-independent Native Image manifest.
     private static void add(java.util.Set<String> entries, FunctionDescriptor shape) {
-        entries.add(entry(signature(shape, JAVA_LONG)));
-        entries.add(entry(signature(shape, JAVA_INT)));
+        entries.add(ForeignMetadataJSON.formatDowncall(signature(shape, JAVA_LONG)));
+        entries.add(ForeignMetadataJSON.formatDowncall(signature(shape, JAVA_INT)));
     }
 
     /// Produces the canonical GraalVM metadata from the actual FFM contracts.
     static String metadata() {
         var downcalls = new LinkedHashSet<String>();
         for (var call : values()) add(downcalls, call.descriptor);
-        downcalls.add(entry(Win32XInput.STATE));
-        downcalls.add(entry(Win32XInput.BATTERY));
-        for (var method : DialogMethod.values()) downcalls.add(entry(method.signature));
+        downcalls.add(ForeignMetadataJSON.formatDowncall(Win32XInput.STATE));
+        downcalls.add(ForeignMetadataJSON.formatDowncall(Win32XInput.BATTERY));
+        for (var method : DialogMethod.values()) downcalls.add(ForeignMetadataJSON.formatDowncall(method.signature));
         var upcalls = new LinkedHashSet<String>();
         add(upcalls, PROCEDURE);
         add(upcalls, MONITOR);
         for (var method : UIAMethod.values()) {
             if (method == UIAMethod.FIND) {
                 for (int width : new int[]{8, 4}) {
-                    var find = entry(UIAMethod.findSignature(width));
+                    var find = ForeignMetadataJSON.formatUpcall(UIAMethod.findSignature(width));
                     upcalls.add(find);
                     downcalls.add(find);
                 }
                 continue;
             }
-            upcalls.add(entry(method.signature));
-            downcalls.add(entry(method.signature));
+            upcalls.add(ForeignMetadataJSON.formatUpcall(method.signature));
+            downcalls.add(ForeignMetadataJSON.formatDowncall(method.signature));
         }
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", downcalls)
-                + "\n    ],\n    \"upcalls\": [\n" + String.join(",\n", upcalls) + "\n    ]\n  }\n}\n";
-    }
-
-    /// A single distinct C signature.
-    private static String entry(FunctionDescriptor signature) {
-        var result = signature.returnLayout().map(Call::type).orElse("\"void\"");
-        return "      {\"returnType\": " + result + ", \"parameterTypes\": ["
-                + signature.argumentLayouts().stream().map(Call::type).collect(Collectors.joining(", ")) + "]}";
-    }
-
-    /// Maps exact Java layouts to canonical C names on Windows.
-    private static String type(MemoryLayout layout) {
-        if (layout instanceof java.lang.foreign.StructLayout group) {
-            return group.memberLayouts().stream().map(Call::type).map(t -> t.substring(1, t.length() - 1))
-                    .collect(Collectors.joining(", ", "\"struct(", ")\""));
-        }
-        if (layout instanceof java.lang.foreign.ValueLayout.OfInt) return "\"int\"";
-        if (layout.equals(ADDRESS)) return "\"void*\"";
-        if (layout.equals(JAVA_BYTE)) return "\"char\"";
-        if (layout.equals(JAVA_LONG)) return "\"long long\"";
-        if (layout.equals(JAVA_SHORT)) return "\"short\"";
-        if (layout.equals(JAVA_DOUBLE)) return "\"double\"";
-        throw new IllegalArgumentException(layout.toString());
-    }
-
-    /// Adapts heterogeneous ABI signatures once during symbol resolution.
-    private static java.lang.invoke.MethodHandle adapt(java.lang.invoke.MethodHandle handle) {
-        return handle.asSpreader(Object[].class, handle.type().parameterCount())
-                .asType(java.lang.invoke.MethodType.methodType(Object.class, Object[].class));
+        return ForeignMetadataJSON.document(downcalls, upcalls);
     }
 
     /// Fixed signature for `MonitorFromPoint(POINT, DWORD)`.

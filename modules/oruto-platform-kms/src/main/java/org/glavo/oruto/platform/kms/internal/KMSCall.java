@@ -1,10 +1,10 @@
 package org.glavo.oruto.platform.kms.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.*;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -614,33 +614,12 @@ public enum KMSCall {
     public static String metadata() {
         var down = new LinkedHashSet<String>();
         for (var call : values()) {
-            String options = call.variadic() ? "\"firstVariadicArg\": 2"
-                    : call == poll ? "\"captureCallState\": true" : "";
-            down.add(entry(call.descriptor, options));
-            if (call == poll) down.add(entry(BSD_POLL, options));
+            var options = call.variadic() ? ForeignMetadataJSON.Options.VARIADIC_AFTER_TWO
+                    : call == poll ? ForeignMetadataJSON.Options.CAPTURE_CALL_STATE : ForeignMetadataJSON.Options.NONE;
+            down.add(ForeignMetadataJSON.formatDowncall(call.descriptor, options));
+            if (call == poll) down.add(ForeignMetadataJSON.formatDowncall(BSD_POLL, options));
         }
-        var up = List.of(FLIP, SEAT_EVENT, OPEN, CLOSE).stream().map(d -> entry(d, "")).toList();
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", down)
-                + "\n    ],\n    \"upcalls\": [\n" + String.join(",\n", up) + "\n    ]\n  }\n}\n";
-    }
-
-    /// Renders a registered foreign signature.
-    private static String entry(FunctionDescriptor descriptor, String options) {
-        var parameters = descriptor.argumentLayouts().stream().map(KMSCall::type)
-                .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
-        return "      {\"returnType\": \"" + descriptor.returnLayout().map(KMSCall::type).orElse("void")
-                + "\", \"parameterTypes\": [" + parameters + "]"
-                + (options.isEmpty() ? "" : ", \"options\": {" + options + "}") + "}";
-    }
-
-    /// GraalVM ABI spelling of each supported layout.
-    private static String type(MemoryLayout layout) {
-        if (layout.equals(ADDRESS)) return "void*";
-        if (layout.equals(JAVA_INT)) return "int";
-        if (layout.equals(JAVA_BYTE)) return "char";
-        if (layout.equals(JAVA_LONG)) return "long long";
-        if (layout.equals(JAVA_DOUBLE)) return "double";
-        if (layout.equals(MemoryLayout.structLayout(JAVA_LONG))) return "struct(long long)";
-        throw new AssertionError(layout);
+        var up = List.of(FLIP, SEAT_EVENT, OPEN, CLOSE).stream().map(ForeignMetadataJSON::formatUpcall).toList();
+        return ForeignMetadataJSON.document(down, up);
     }
 }
