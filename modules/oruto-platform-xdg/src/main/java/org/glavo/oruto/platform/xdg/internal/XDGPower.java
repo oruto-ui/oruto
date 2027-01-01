@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.s;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.s;
 
 /// Event-driven system bus subscription. The session bus is reserved for desktop portals.
 @NotNullByDefault
@@ -21,7 +21,7 @@ public final class XDGPower implements SystemPowerCapability {
     /// Platform dispatch.
     private final Executor ui;
     /// Native subscription lifetime.
-    private @Nullable DbusConnection bus;
+    private @Nullable DBusConnection bus;
     /// Current recipient.
     private volatile @Nullable Consumer<SystemPowerState> listener;
     /// Last known snapshot.
@@ -60,7 +60,7 @@ public final class XDGPower implements SystemPowerCapability {
     private void connect(long id) {
         @Nullable String address = System.getenv("DBUS_SYSTEM_BUS_ADDRESS");
         try {
-            var connection = DbusConnection.connect(address == null ? "unix:path=/run/dbus/system_bus_socket" : address);
+            var connection = DBusConnection.connect(address == null ? "unix:path=/run/dbus/system_bus_socket" : address);
             synchronized (this) {
                 if (id != generation) { connection.close(); return; }
                 bus = connection;
@@ -79,7 +79,7 @@ public final class XDGPower implements SystemPowerCapability {
     }
 
     /// Obtains power-saver status independently of UPower device notifications.
-    private void readProfile(DbusConnection connection, long id) {
+    private void readProfile(DBusConnection connection, long id) {
         connection.call(PROFILES, "/net/hadess/PowerProfiles", PROPERTIES, "Get", s(PROFILES), s("ActiveProfile"))
                 .thenAccept(reply -> {
                     if (reply.type() == 2 && reply.body().size() == 1) update(id, reply.body().getFirst().unwrap().text());

@@ -294,7 +294,7 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, Shar
     /// The new Metal texture retains its backing IOSurface.
     @Override public ImportedTexture importSharedTexture(SharedTextureDescriptor source) {
         validateImport(source);
-        var layout = MetalIoSurfaceSpec.of(source.width(), source.format());
+        var layout = MetalIOSurfaceSpec.of(source.width(), source.format());
         if (source.handleValue() <= 0 || source.handleValue() > 0xffffffffL
                 || source.nativeFormatCode() != layout.pixelFormatFourCC()
                 || source.width() > 16384 || source.height() > 16384)

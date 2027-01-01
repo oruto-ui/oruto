@@ -39,21 +39,21 @@ class ControllerSPITest {
 
     /// Later platform-specific rows do not overwrite generic rows.
     @Test void mappings() {
-        var id = GameControllerDb.sdlGuid(3, 0x045e, 0x028e, 0x114);
+        var id = GameControllerDB.sdlGuid(3, 0x045e, 0x028e, 0x114);
         assertEquals("030000005e0400008e02000014010000", id);
-        var builtins = GameControllerDb.withBuiltins();
+        var builtins = GameControllerDB.withBuiltins();
         for (int[] pair : new int[][]{{0x045e,0x028e},{0x054c,0x0ce6},{0x057e,0x2009},{0x28de,0x1205}})
-            assertNotNull(builtins.find(GameControllerDb.sdlGuid(3, pair[0], pair[1], 0), "Linux"));
+            assertNotNull(builtins.find(GameControllerDB.sdlGuid(3, pair[0], pair[1], 0), "Linux"));
         var db = builtins.load("# comment\n" + id + ",Default,a:b0,leftx:a0,lefty:a1~,rightx:-a1,lefttrigger:+a5,"
                 + "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,ignored:b4,\n" + id + ",Local,platform:Windows,x:b2,");
         assertEquals("Local", db.find(id, "Windows").name());
         assertEquals("Default", db.find(id, "Mac OS X").name());
         var map = db.find(id, "Linux");
-        assertEquals(new GameControllerDb.ButtonBinding(0), map.buttons().get(GamepadButton.SOUTH));
-        assertEquals(new GameControllerDb.HatBinding(0, 8), map.buttons().get(GamepadButton.DPAD_LEFT));
-        assertEquals(new GameControllerDb.AxisBinding(1, 0, true), map.axes().get(GamepadAxis.LEFT_Y));
-        assertEquals(new GameControllerDb.AxisBinding(1, -1, false), map.axes().get(GamepadAxis.RIGHT_X));
-        assertEquals(new GameControllerDb.AxisBinding(5, 1, false), map.axes().get(GamepadAxis.LEFT_TRIGGER));
+        assertEquals(new GameControllerDB.ButtonBinding(0), map.buttons().get(GamepadButton.SOUTH));
+        assertEquals(new GameControllerDB.HatBinding(0, 8), map.buttons().get(GamepadButton.DPAD_LEFT));
+        assertEquals(new GameControllerDB.AxisBinding(1, 0, true), map.axes().get(GamepadAxis.LEFT_Y));
+        assertEquals(new GameControllerDB.AxisBinding(1, -1, false), map.axes().get(GamepadAxis.RIGHT_X));
+        assertEquals(new GameControllerDB.AxisBinding(5, 1, false), map.axes().get(GamepadAxis.LEFT_TRIGGER));
         assertEquals("Xbox 360", builtins.find(id, "Windows").name());
     }
 
@@ -73,7 +73,7 @@ class ControllerSPITest {
 
     /// Firmware fallback, half axes, hat diagonals and absent inputs.
     @Test void evaluate() {
-        var db = GameControllerDb.withBuiltins();
+        var db = GameControllerDB.withBuiltins();
         var pad = db.findByIds(3, 0x57e, 0x2009, 0x9999, "Linux");
         var keys = new boolean[8];
         keys[6] = true;
@@ -84,7 +84,7 @@ class ControllerSPITest {
         assertTrue(pad.evaluateButton(GamepadButton.DPAD_UP, keys, values, hats));
         assertTrue(pad.evaluateButton(GamepadButton.DPAD_LEFT, keys, values, hats));
         assertFalse(pad.evaluateButton(GamepadButton.DPAD_RIGHT, keys, values, hats));
-        var id = GameControllerDb.sdlGuid(3, 1, 2, 3);
+        var id = GameControllerDB.sdlGuid(3, 1, 2, 3);
         var custom = db.load(id + ",Custom,a:-a0,b:+a1~,x:a1,y:b6,lefttrigger:a0,righttrigger:-a1~,"
                 + "leftx:a1~,lefty:h0.8,rightx:b6,righty:a9").findByIds(3, 1, 2, 3, "Windows");
         assertTrue(custom.evaluateButton(GamepadButton.SOUTH, keys, values, hats));
@@ -123,13 +123,13 @@ class ControllerSPITest {
 
     /// Bluetooth bus-type fallback and custom copy-on-write mapping registration.
     @Test void bluetoothFallbackAndCustomRegistration() {
-        var btRow = GameControllerDb.withBuiltins().findByIds(5, 0x054c, 0x0ce6, 0x100, "Linux");
+        var btRow = GameControllerDB.withBuiltins().findByIds(5, 0x054c, 0x0ce6, 0x100, "Linux");
         assertNotNull(btRow, "Bluetooth DualSense must fall back to USB mapping");
         int vid = 0x12ab;
         int pid = 0x34cd;
-        String guid = GameControllerDb.sdlGuid(5, vid, pid, 0x0100);
-        GameControllerDb.registerMapping(guid + ",Custom BT Pad,platform:Linux,a:b0,b:b1,leftx:a0,lefty:a1");
-        var custom = GameControllerDb.withBuiltins().findByIds(5, vid, pid, 0x0100, "Linux");
+        String guid = GameControllerDB.sdlGuid(5, vid, pid, 0x0100);
+        GameControllerDB.registerMapping(guid + ",Custom BT Pad,platform:Linux,a:b0,b:b1,leftx:a0,lefty:a1");
+        var custom = GameControllerDB.withBuiltins().findByIds(5, vid, pid, 0x0100, "Linux");
         assertNotNull(custom);
         assertEquals("Custom BT Pad", custom.name());
     }

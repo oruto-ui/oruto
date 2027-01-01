@@ -6,7 +6,7 @@ import java.util.ArrayDeque;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.terminal.AnsiLogTransport;
+import org.glavo.oruto.terminal.ANSILogTransport;
 import org.glavo.oruto.terminal.TerminalSession;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.example.launcher.LauncherModels.*;
@@ -17,7 +17,7 @@ final class GameLog implements AutoCloseable {
     /// Shared instance and runtime settings.
     private final LauncherStore store;
     /// Push-only transport, with no shell or subprocess.
-    private final AnsiLogTransport transport = new AnsiLogTransport();
+    private final ANSILogTransport transport = new ANSILogTransport();
     /// Borrowed by the terminal widget.
     final TerminalSession session = new TerminalSession(transport);
     /// Active crash signature.

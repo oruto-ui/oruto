@@ -67,7 +67,7 @@ public final class AndroidNativeSessionManager {
             try {
                 entryPoint.launch(host, List.of(frozenArgs).toArray(String[]::new));
             } catch (Throwable failure) {
-                AndroidNdk.logWrite(AndroidNdk.ANDROID_LOG_ERROR, "OrutoAndroid",
+                AndroidNDK.logWrite(AndroidNDK.ANDROID_LOG_ERROR, "OrutoAndroid",
                         "AndroidAppEntryPoint failed: " + failure);
             } finally {
                 host.close();

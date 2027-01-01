@@ -136,9 +136,9 @@ final class AndroidSoftwarePresenter {
                 boolean initialFrame = !buffersConfigured;
                 if (initialFrame) {
                     int rc = ops.nativeWindowSetBuffersGeometry(
-                            windowPtr, width, height, AndroidNdk.WINDOW_FORMAT_RGBA_8888);
+                            windowPtr, width, height, AndroidNDK.WINDOW_FORMAT_RGBA_8888);
                     if (rc != 0) {
-                        ops.log(AndroidNdk.ANDROID_LOG_WARN, "OrutoAndroid",
+                        ops.log(AndroidNDK.ANDROID_LOG_WARN, "OrutoAndroid",
                                 "ANativeWindow_setBuffersGeometry failed: " + rc);
                         syncedBytes = 0L;
                         return;

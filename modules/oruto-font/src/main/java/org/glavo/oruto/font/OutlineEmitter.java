@@ -111,8 +111,8 @@ final class OutlineEmitter {
             profile = cache.get(script);
             if (profile == null) {
                 profile = switch (AutoHintScript.script(script)) {
-                    case CJK -> CjkMetrics.measure(data, face, true);
-                    case INDIC -> CjkMetrics.measure(data, face, false);
+                    case CJK -> CJKMetrics.measure(data, face, true);
+                    case INDIC -> CJKMetrics.measure(data, face, false);
                     default -> LatinMetrics.measure(data, face, script);
                 };
                 cache.set(script, profile);

@@ -67,7 +67,7 @@ public final class TUIPlatformHost implements PlatformHost {
     /// Guards double close.
     private final AtomicBoolean closed = new AtomicBoolean();
     /// Streaming VT input decoder dispatching events to the primary surface.
-    private final VtInputParser parser;
+    private final VTInputParser parser;
     /// Time at which an unfinished escape sequence becomes a standalone Escape key.
     private long escapeDeadline;
     /// Read buffer reused across event-loop iterations.
@@ -85,7 +85,7 @@ public final class TUIPlatformHost implements PlatformHost {
     public TUIPlatformHost(TerminalTransport transport) {
         this.transport = Objects.requireNonNull(transport, "transport");
         this.loopThread = Thread.currentThread();
-        this.parser = new VtInputParser(new InputDispatch());
+        this.parser = new VTInputParser(new InputDispatch());
         this.restoreHook = Thread.ofPlatform().unstarted(this::restoreTerminalBestEffort);
         this.transport.onResize(next -> {
             pendingResize.set(next);
@@ -352,13 +352,13 @@ public final class TUIPlatformHost implements PlatformHost {
 
     /// Routes parsed VT input events to the active primary surface listener.
     @NotNullByDefault
-    private final class InputDispatch implements VtInputParser.Listener {
+    private final class InputDispatch implements VTInputParser.Listener {
         @Override
         public void onKey(HostKeyEvent event) {
             @Nullable TUISurface surface = primarySurface;
             @Nullable SurfaceEventListener listener = surface == null ? null : surface.listener;
             // Ctrl+C triggers graceful close unless consumed by application close handler.
-            if (event.virtualKeyCode() == 'C' && (event.modifiersMask() & VtInputParser.MOD_CTRL) != 0) {
+            if (event.virtualKeyCode() == 'C' && (event.modifiersMask() & VTInputParser.MOD_CTRL) != 0) {
                 if (listener != null) {
                     listener.onCloseRequested();
                 } else {

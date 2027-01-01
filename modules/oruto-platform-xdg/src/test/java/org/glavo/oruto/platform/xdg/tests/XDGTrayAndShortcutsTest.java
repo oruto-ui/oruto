@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Status notifier and shortcut portal over an isolated Unix socket.
@@ -62,7 +62,7 @@ class XDGTrayAndShortcutsTest {
     }
 
     /// Completes an asynchronous portal request.
-    private static void respond(MockBus bus,DbusMessage call,int status,DbusValue result) {
+    private static void respond(MockBus bus,DBusMessage call,int status,DBusValue result) {
         var token=call.body().getLast().items().getFirst().items().getLast().unwrap().text();
         String path="/org/freedesktop/portal/desktop/request/1_42/"+token;
         bus.reply(call,o(path));

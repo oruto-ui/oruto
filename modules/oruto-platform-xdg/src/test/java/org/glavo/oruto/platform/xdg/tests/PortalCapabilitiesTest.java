@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.xdg.tests;
 
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusMessage;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalAppearance;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog;
 import org.glavo.oruto.spi.dialog.FileDialogMode;
@@ -18,7 +18,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Portal clients exercised through a real, isolated Unix socket.
@@ -30,13 +30,13 @@ final class PortalCapabilitiesTest {
     private static final String REQUEST = "org.freedesktop.portal.Request";
 
     /// Reads a FileChooser option by key.
-    private static DbusValue option(DbusMessage call, String key) {
+    private static DBusValue option(DBusMessage call, String key) {
         return call.body().getLast().items().stream().filter(item -> key.equals(item.items().getFirst().text()))
                 .findFirst().orElseThrow().items().getLast().unwrap();
     }
 
     /// Derives the public request handle from the client token.
-    private static String handle(DbusMessage call) {
+    private static String handle(DBusMessage call) {
         return DESKTOP + "/request/1_42/" + option(call, "handle_token").text();
     }
 

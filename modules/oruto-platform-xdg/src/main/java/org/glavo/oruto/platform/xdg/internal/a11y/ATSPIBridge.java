@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.platform.xdg.internal.a11y.ATSPINode.*;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 
 /// Per-surface AT-SPI2 application. Registration never projects the semantic tree.
 @NotNullByDefault
@@ -18,7 +18,7 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
     /// The platform writer owns all semantic state.
     private final Executor writer;
     /// Dedicated AT-SPI bus, independent of portal traffic.
-    private volatile @Nullable DbusConnection bus;
+    private volatile @Nullable DBusConnection bus;
     /// Source of snapshots while the surface is mounted.
     private volatile @Nullable AccessibilityBridgeHandler handler;
     /// Unique names of consumers observing the current projection.
@@ -38,7 +38,7 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
     }
 
     /// Takes ownership of an already authenticated accessibility bus connection.
-    public ATSPIBridge(Executor writer, DbusConnection connection) {
+    public ATSPIBridge(Executor writer, DBusConnection connection) {
         this(writer);
         register(connection);
     }
@@ -69,14 +69,14 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
             if (address == null || address.isBlank()) {
                 @Nullable String session = System.getenv("DBUS_SESSION_BUS_ADDRESS");
                 if (session == null || session.isBlank()) return;
-                try (var temporary = DbusConnection.connect(session)) {
+                try (var temporary = DBusConnection.connect(session)) {
                     var reply = temporary.call("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress")
                             .get(5, TimeUnit.SECONDS);
                     if (reply.type() != 2 || reply.body().isEmpty()) return;
                     address = reply.body().getFirst().text();
                 }
             }
-            if (!address.isBlank()) register(DbusConnection.connect(address));
+            if (!address.isBlank()) register(DBusConnection.connect(address));
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
         } catch (IOException | ExecutionException | TimeoutException | RuntimeException unavailable) {
@@ -87,7 +87,7 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
     }
 
     /// Publishes the application root before calling Socket.Embed.
-    private void register(DbusConnection connection) {
+    private void register(DBusConnection connection) {
         synchronized (this) {
             if (closed) {
                 connection.close();
@@ -121,7 +121,7 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
     }
 
     /// Registry housekeeping (including Application.Id assignment) needs no tree.
-    private @Unmodifiable List<DbusValue> application(DbusMessage call) {
+    private @Unmodifiable List<DBusValue> application(DBusMessage call) {
         var args = call.body();
         if (call.member().equals("Set") && args.get(1).text().equals("Id")) {
             applicationId = args.get(2).unwrap().number().intValue();
@@ -138,7 +138,7 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
     }
 
     /// Attaches once, then resolves each object against the latest committed tree.
-    private @Unmodifiable List<DbusValue> dispatch(DbusConnection connection, DbusMessage call) {
+    private @Unmodifiable List<DBusValue> dispatch(DBusConnection connection, DBusMessage call) {
         @Nullable AccessibilityBridgeHandler activeHandler;
         synchronized (this) {
             if (connection != bus || handler == null) throw new IllegalStateException("Surface unavailable");
@@ -173,7 +173,7 @@ public final class ATSPIBridge implements AccessibilityCapability, AutoCloseable
     }
 
     /// Publishes focus acquisition and loss using the standard event tuple.
-    private static void focused(DbusConnection connection, long root, long id, boolean value) {
+    private static void focused(DBusConnection connection, long root, long id, boolean value) {
         connection.signal(path(id, root), PREFIX + "Event.Object", "StateChanged",
                 s("focused"), i(value ? 1 : 0), i(0), v(i(0)), array("{sv}", List.of()));
     }

@@ -12,7 +12,7 @@ import org.glavo.oruto.audio.spi.AudioRenderCallback;
 import org.glavo.oruto.audio.system.internal.android.AAudioBackend;
 import org.glavo.oruto.audio.system.internal.linux.LinuxAudioBackend;
 import org.glavo.oruto.audio.system.internal.macos.CoreAudioBackend;
-import org.glavo.oruto.audio.system.internal.wasapi.WasapiAudioBackend;
+import org.glavo.oruto.audio.system.internal.wasapi.WASAPIAudioBackend;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -60,7 +60,7 @@ public final class SystemAudioBackendProvider implements AudioBackendProvider {
         }
         try {
             if (WINDOWS) {
-                return WasapiAudioBackend.isAvailable();
+                return WASAPIAudioBackend.isAvailable();
             }
             if (MACOS) {
                 return CoreAudioBackend.isAvailable();
@@ -82,7 +82,7 @@ public final class SystemAudioBackendProvider implements AudioBackendProvider {
         }
         try {
             if (WINDOWS) {
-                return WasapiAudioBackend.enumerateOutputDevices();
+                return WASAPIAudioBackend.enumerateOutputDevices();
             }
             if (MACOS) {
                 return CoreAudioBackend.enumerateOutputDevices();
@@ -103,7 +103,7 @@ public final class SystemAudioBackendProvider implements AudioBackendProvider {
             throw new IOException("System audio backend is unavailable on this platform");
         }
         if (WINDOWS) {
-            return WasapiAudioBackend.openOutput(config, callback);
+            return WASAPIAudioBackend.openOutput(config, callback);
         }
         if (MACOS) {
             return CoreAudioBackend.openOutput(config, callback);

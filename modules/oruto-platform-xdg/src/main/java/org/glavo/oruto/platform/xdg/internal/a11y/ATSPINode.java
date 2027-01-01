@@ -1,14 +1,14 @@
 package org.glavo.oruto.platform.xdg.internal.a11y;
 
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusMessage;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.spi.a11y.*;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 import static org.glavo.oruto.spi.a11y.A11yFlag.*;
 
 /// View of one published node for the duration of an AT-SPI method call.
@@ -21,7 +21,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     /// Each connection exports exactly one application root.
     static final String ROOT = PATH + "root";
     /// Standard sentinel for missing or defunct elements.
-    private static final DbusValue NONE = struct(s(""), o("/org/a11y/atspi/null"));
+    private static final DBusValue NONE = struct(s(""), o("/org/a11y/atspi/null"));
 
     /// Queries a published state bit.
     private boolean has(A11yFlag flag) {
@@ -69,7 +69,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// AT-SPI StateSet uses two unsigned words, low bits first.
-    private DbusValue state() {
+    private DBusValue state() {
         long bits = (1L << 25) | (1L << 30);
         if (has(ENABLED)) bits |= (1L << 8) | (1L << 24);
         if (has(CHECKED)) bits |= 1L << 4;
@@ -118,12 +118,12 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// Returns the canonical object reference for this connection.
-    private DbusValue reference(long id) {
+    private DBusValue reference(long id) {
         return struct(s(bus), o(path(id, root)));
     }
 
     /// Null pointers are represented by the AT-SPI null object.
-    private DbusValue reference(@Nullable A11yNodeSnapshot snapshot) {
+    private DBusValue reference(@Nullable A11yNodeSnapshot snapshot) {
         return snapshot == null ? NONE : reference(snapshot.id());
     }
 
@@ -133,7 +133,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// Requests a virtual slot before looking up the new snapshot.
-    private DbusValue child(int index) {
+    private DBusValue child(int index) {
         if (index < 0) return NONE;
         if (node.role() == A11yRole.LIST) {
             @Nullable var item = handler.virtualItem(node.id(), index);
@@ -144,8 +144,8 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// Enumerates the capabilities applicable to this role.
-    private DbusValue interfaces() {
-        var names = new ArrayList<DbusValue>();
+    private DBusValue interfaces() {
+        var names = new ArrayList<DBusValue>();
         names.add(s(PREFIX + "Accessible"));
         names.add(s(PREFIX + "Component"));
         if (node.id() == root) names.add(s(PREFIX + "Application"));
@@ -165,7 +165,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// Returns a typed value for Properties.Get and Properties.GetAll.
-    private @Unmodifiable Map<String, DbusValue> properties(String iface) {
+    private @Unmodifiable Map<String, DBusValue> properties(String iface) {
         return switch (iface) {
             case PREFIX + "Accessible" -> Map.of(
                     "Name", s(node.name()), "Description", s(""), "Parent", reference(parent()),
@@ -185,17 +185,17 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// Enforces action permissions again through the semantic handler.
-    private boolean setValue(DbusValue value) {
+    private boolean setValue(DBusValue value) {
         return !has(READ_ONLY) && node.valueNow() != null && handler.setNumericValue(node.id(), value.number().doubleValue());
     }
 
     /// Gets an argument using the signed integer representation.
-    private static int arg(DbusMessage call, int index) {
+    private static int arg(DBusMessage call, int index) {
         return call.body().get(index).number().intValue();
     }
 
     /// Handles the requested interface on the UI thread.
-    @Unmodifiable List<DbusValue> reply(DbusMessage call) {
+    @Unmodifiable List<DBusValue> reply(DBusMessage call) {
         var args = call.body();
         String member = call.member();
         if (call.iface().equals("org.freedesktop.DBus.Properties")) {
@@ -244,7 +244,7 @@ record ATSPINode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
     }
 
     /// Wraps property values in D-Bus variants.
-    static DbusValue dictionary(Map<String, DbusValue> map) {
+    static DBusValue dictionary(Map<String, DBusValue> map) {
         return array("{sv}", map.entrySet().stream().map(e -> entry(s(e.getKey()), v(e.getValue()))).toList());
     }
 }

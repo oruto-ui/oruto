@@ -10,7 +10,7 @@ import static java.lang.foreign.ValueLayout.*;
 @NotNullByDefault
 public final class Win32HIDMapper {
     /// Standard DirectInput axis order, indexed by Generic Desktop usage minus X.
-    private static final GameControllerDb.Mapping GENERIC = Objects.requireNonNull(new GameControllerDb()
+    private static final GameControllerDB.Mapping GENERIC = Objects.requireNonNull(new GameControllerDB()
             .load("00000000000000000000000000000000,HID Gamepad,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,"
                     + "rightshoulder:b5,back:b6,start:b7,leftstick:b8,rightstick:b9,guide:b10,misc1:b11,"
                     + "paddle1:b12,paddle2:b13,leftx:a0,lefty:a1,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5,"
@@ -22,8 +22,8 @@ public final class Win32HIDMapper {
     /// Filtered HID identity.
     @NotNullByDefault public record Device(int vendor, int product, int version) {
         /// Selects positional control bindings.
-        public GameControllerDb.Mapping mapping() {
-            @Nullable var row = GameControllerDb.withBuiltins().findByIds(3, vendor, product, version, "Windows");
+        public GameControllerDB.Mapping mapping() {
+            @Nullable var row = GameControllerDB.withBuiltins().findByIds(3, vendor, product, version, "Windows");
             return row == null ? GENERIC : row;
         }
     }

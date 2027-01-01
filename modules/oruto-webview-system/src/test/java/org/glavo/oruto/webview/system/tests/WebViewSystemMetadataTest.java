@@ -3,7 +3,7 @@ package org.glavo.oruto.webview.system.tests;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.webview.spi.WebViewEngineProvider;
 import org.glavo.oruto.webview.system.internal.WebViewSystemMetadata;
-import org.glavo.oruto.webview.system.internal.WkWebViewEngine;
+import org.glavo.oruto.webview.system.internal.WKWebViewEngine;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
@@ -31,9 +31,9 @@ class WebViewSystemMetadataTest {
     /// Optional WebKit discovery must not register Objective-C callbacks on unsupported hosts.
     @Test void webKitProbe() {
         if (System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("mac")) return;
-        assertFalse(WkWebViewEngine.isAvailable());
-        assertFalse(WkWebViewEngine.supportsPrivateBrowsing());
-        assertFalse(WkWebViewEngine.supportsCustomSchemes());
-        assertFalse(WkWebViewEngine.isAvailable());
+        assertFalse(WKWebViewEngine.isAvailable());
+        assertFalse(WKWebViewEngine.supportsPrivateBrowsing());
+        assertFalse(WKWebViewEngine.supportsCustomSchemes());
+        assertFalse(WKWebViewEngine.isAvailable());
     }
 }

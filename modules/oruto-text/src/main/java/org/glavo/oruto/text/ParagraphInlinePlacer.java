@@ -83,17 +83,17 @@ final class ParagraphInlinePlacer {
         if (trim != TextSpacingTrim.NONE && w > 0f) {
             int cp = layout.text.codePointAt(p);
             float reduction = 0f;
-            if (trim == TextSpacingTrim.TRIM_START && p == rowStart && CjkTypography.isFullwidthOpen(cp)) {
+            if (trim == TextSpacingTrim.TRIM_START && p == rowStart && CJKTypography.isFullwidthOpen(cp)) {
                 reduction += 0.5f * w;
             } else if (p > rowStart) {
                 int prev = layout.previous(p);
-                if (prev >= rowStart && CjkTypography.shouldTrimLeadingAfter(layout.text.codePointAt(prev), cp)) {
+                if (prev >= rowStart && CJKTypography.shouldTrimLeadingAfter(layout.text.codePointAt(prev), cp)) {
                     reduction += 0.5f * w;
                 }
             }
             int nextPos = layout.next(p);
             if (nextPos < rowEnd && (layout.flags[nextPos] & ParagraphLayout.HARD) == 0
-                    && CjkTypography.shouldTrimTrailing(cp, layout.text.codePointAt(nextPos))) {
+                    && CJKTypography.shouldTrimTrailing(cp, layout.text.codePointAt(nextPos))) {
                 reduction += 0.5f * w;
             }
             return Math.max(0f, w - reduction) + extraPad;

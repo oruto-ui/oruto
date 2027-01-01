@@ -2,9 +2,9 @@ package org.glavo.oruto.media.system;
 
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.*;
-import org.glavo.oruto.media.system.internal.gst.GstMediaEngine;
+import org.glavo.oruto.media.system.internal.gst.GSTMediaEngine;
 import org.glavo.oruto.media.system.internal.macos.AVFMediaEngine;
-import org.glavo.oruto.media.system.internal.win32.MfMediaEngine;
+import org.glavo.oruto.media.system.internal.win32.MFMediaEngine;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -50,7 +50,7 @@ public final class SystemMediaBackendProvider implements MediaBackendProvider {
             return false;
         }
         try {
-            return WINDOWS ? MfMediaEngine.available() : MAC ? AVFMediaEngine.available() : GST && GstMediaEngine.available();
+            return WINDOWS ? MFMediaEngine.available() : MAC ? AVFMediaEngine.available() : GST && GSTMediaEngine.available();
         } catch (LinkageError | RuntimeException unavailable) {
             return false;
         }
@@ -71,8 +71,8 @@ public final class SystemMediaBackendProvider implements MediaBackendProvider {
                                         MediaEngineCallbacks callbacks, @Nullable PlatformHost host) {
         if (!isAvailable(host)) throw new IllegalStateException("System media playback is unavailable");
         var caps = capabilities();
-        if (WINDOWS) return new MfMediaEngine(config, channel, callbacks, caps).start();
+        if (WINDOWS) return new MFMediaEngine(config, channel, callbacks, caps).start();
         if (MAC) return new AVFMediaEngine(config, channel, callbacks, caps).start();
-        return new GstMediaEngine(config, channel, callbacks, caps).start();
+        return new GSTMediaEngine(config, channel, callbacks, caps).start();
     }
 }

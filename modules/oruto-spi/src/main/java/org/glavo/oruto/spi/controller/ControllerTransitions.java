@@ -35,7 +35,7 @@ public final class ControllerTransitions {
     }
 
     /// Delivers a complete report in positional order.
-    public void report(GameControllerDb.Mapping mapping, boolean[] buttons, float[] axes, int[] hats,
+    public void report(GameControllerDB.Mapping mapping, boolean[] buttons, float[] axes, int[] hats,
                        long time, ControllerListener listener) {
         for (var b : BUTTONS) button(b, mapping.evaluateButton(b, buttons, axes, hats), time, listener);
         for (var a : AXES) axis(a, mapping.evaluateAxis(a, buttons, axes, hats), time, listener);

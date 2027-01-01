@@ -3,15 +3,15 @@ package org.glavo.oruto.platform.xdg.internal.portal;
 import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusConnection;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusMessage;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.spi.host.InteractionHints;
 import org.glavo.oruto.spi.host.InteractionHintsCapability;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.s;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.s;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog.DESKTOP;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog.SERVICE;
 
@@ -55,7 +55,7 @@ public final class PortalInteractionHints implements InteractionHintsCapability 
     private volatile @Nullable String sender;
 
     /// Subscribes to portal `SettingChanged` signals and reads initial interaction settings without polling.
-    public PortalInteractionHints(@Nullable DbusConnection bus, Executor executor) {
+    public PortalInteractionHints(@Nullable DBusConnection bus, Executor executor) {
         this.executor = executor;
         if (bus == null) return;
         String ownerRule = "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
@@ -79,7 +79,7 @@ public final class PortalInteractionHints implements InteractionHintsCapability 
     }
 
     /// Updates cached portal owner when the desktop portal restarts.
-    private void ownerChanged(DbusMessage signal) {
+    private void ownerChanged(DBusMessage signal) {
         var body = signal.body();
         if (signal.sender().equals("org.freedesktop.DBus") && signal.member().equals("NameOwnerChanged")
                 && body.size() == 3 && SERVICE.equals(body.get(0).text()) && body.get(2).signature().equals("s")) {
@@ -89,7 +89,7 @@ public final class PortalInteractionHints implements InteractionHintsCapability 
     }
 
     /// Queries a portal setting using `ReadOne`, falling back to legacy `Read`.
-    private void read(DbusConnection bus, String group, String key, String method) {
+    private void read(DBusConnection bus, String group, String key, String method) {
         bus.call(SERVICE, DESKTOP, SETTINGS, method, s(group), s(key)).thenAccept(reply -> {
             if (method.equals("ReadOne") && reply.errorName().equals("org.freedesktop.DBus.Error.UnknownMethod")) {
                 read(bus, group, key, "Read");
@@ -101,7 +101,7 @@ public final class PortalInteractionHints implements InteractionHintsCapability 
     }
 
     /// Handles `SettingChanged` signals emitted by the active portal owner.
-    private void changed(DbusMessage signal) {
+    private void changed(DBusMessage signal) {
         var body = signal.body();
         if (signal.sender().equals(sender) && signal.path().equals(DESKTOP)
                 && signal.iface().equals(SETTINGS) && signal.member().equals("SettingChanged")
@@ -133,7 +133,7 @@ public final class PortalInteractionHints implements InteractionHintsCapability 
 
     /// Pure-Java parser applying one XDG portal setting value onto {@code base} and {@code blink}.
     public static UpdateResult applySetting(InteractionHints base, BlinkState blink,
-                                            String group, String key, DbusValue value) {
+                                            String group, String key, DBusValue value) {
         String sig = value.signature();
         if (MOUSE_GROUP.equals(group) && (sig.equals("i") || sig.equals("u"))) {
             int n = value.number().intValue();
@@ -166,7 +166,7 @@ public final class PortalInteractionHints implements InteractionHintsCapability 
     }
 
     /// Dispatches a decoded portal setting change onto the owning event loop.
-    private void update(String group, String key, DbusValue value) {
+    private void update(String group, String key, DBusValue value) {
         executor.execute(() -> {
             var updated = applySetting(current, blink, group, key, value);
             blink = updated.blink();

@@ -35,7 +35,7 @@ public final class TerminalSession implements AutoCloseable {
     /// Lock for parsing and copying a single viewport.
     private final TerminalBuffer buffer;
     /// Streaming decoder, serialized by the grid lock.
-    private final VtParser parser;
+    private final VTParser parser;
     /// Absent for event-driven transports.
     private final @Nullable Thread reader;
     /// Owner of the session signals.
@@ -78,7 +78,7 @@ public final class TerminalSession implements AutoCloseable {
     public TerminalSession(TerminalTransport transport, int columns, int rows, int history) {
         this.transport = Objects.requireNonNull(transport);
         buffer = new TerminalBuffer(columns, rows, history);
-        parser = new VtParser(buffer, replies::append, this::clipboardRequest);
+        parser = new VTParser(buffer, replies::append, this::clipboardRequest);
         if (transport.startPush(bytes -> consume(bytes, bytes.length), this::finish)) reader = null;
         else reader = Thread.ofVirtual().name("Oruto-TerminalReader-" + IDS.incrementAndGet()).start(this::read);
     }
@@ -409,7 +409,7 @@ public final class TerminalSession implements AutoCloseable {
     /// Encodes a key against current application and keyboard modes.
     public boolean sendKey(KeyEvent event) {
         String text;
-        synchronized (buffer) { text = VtKeyEncoder.encode(event, buffer.applicationCursor, buffer.screen.kitty); }
+        synchronized (buffer) { text = VTKeyEncoder.encode(event, buffer.applicationCursor, buffer.screen.kitty); }
         sendInput(text);
         return !text.isEmpty();
     }
@@ -430,7 +430,7 @@ public final class TerminalSession implements AutoCloseable {
 
     /// Sends a mouse action using a zero-based cell and xterm button code.
     public void sendMouse(int buttonCode, int col, int row, boolean release, int modifiersMask) {
-        sendInput(VtKeyEncoder.mouse(buttonCode, col, row, release, modifiersMask));
+        sendInput(VTKeyEncoder.mouse(buttonCode, col, row, release, modifiersMask));
     }
 
     /// Closes the endpoint even when the reader observes EOF first.

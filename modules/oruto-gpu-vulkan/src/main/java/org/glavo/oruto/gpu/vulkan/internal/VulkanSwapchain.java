@@ -70,7 +70,7 @@ final class VulkanSwapchain implements GPUSwapchain, SwapchainColorCapability {
         this.pacing = pacing;
         acquire = new long[pacing.maxInFlightFrames()];
         retire = new long[acquire.length];
-        surface = WsiSurface.create(d, window);
+        surface = WSISurface.create(d, window);
         try {
             resize(width, height);
             d.live.add(this);

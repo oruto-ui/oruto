@@ -6,7 +6,7 @@ import org.glavo.oruto.spi.tray.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 
 /// StatusNotifierItem objects with flat com.canonical.dbusmenu menus.
 @NotNullByDefault
@@ -16,7 +16,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
     /// Menu protocol.
     private static final String MENU = "com.canonical.dbusmenu";
     /// Session connection.
-    private final DbusConnection bus;
+    private final DBusConnection bus;
     /// Platform dispatcher.
     private final Consumer<Runnable> post;
     /// Active exported paths.
@@ -25,7 +25,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
     private boolean closed;
 
     /// Exports items on the existing bus.
-    public StatusNotifierTray(DbusConnection bus, Consumer<Runnable> post) {
+    public StatusNotifierTray(DBusConnection bus, Consumer<Runnable> post) {
         this.bus=bus;
         this.post=post;
     }
@@ -49,14 +49,14 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
     }
 
     /// Converts the icon once per replacement.
-    private static DbusValue pixmap(TrayIconImage image) {
-        var bytes=new ArrayList<DbusValue>();
+    private static DBusValue pixmap(TrayIconImage image) {
+        var bytes=new ArrayList<DBusValue>();
         for (byte value : XDGTrayPixmap.argb(image)) bytes.add(y(value));
         return array("(iiay)",List.of(struct(i(image.width()),i(image.height()),array("y",bytes))));
     }
 
     /// Wraps property values in D-Bus variants.
-    private static DbusValue properties(Map<String,DbusValue> values) {
+    private static DBusValue properties(Map<String,DBusValue> values) {
         return array("{sv}",values.entrySet().stream().map(e -> entry(s(e.getKey()),v(e.getValue()))).toList());
     }
 
@@ -76,7 +76,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
         /// Current hover label.
         volatile String tip;
         /// Current pixmap.
-        volatile DbusValue image;
+        volatile DBusValue image;
         /// Immutable menu snapshot.
         volatile @Unmodifiable List<TrayMenuItem> menu;
         /// Menu layout revision.
@@ -99,7 +99,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
         }
 
         /// Exported properties.
-        private @Unmodifiable Map<String,DbusValue> fields() {
+        private @Unmodifiable Map<String,DBusValue> fields() {
             return Map.of("Category",s("ApplicationStatus"),"Id",s(id),"Title",s(tip),
                     "Status",s(disposed?"Passive":"Active"),"IconPixmap",image,
                     "ToolTip",struct(s(""),image,s(tip),s("")),"ItemIsMenu",b(false),"Menu",o(path+"/Menu"),
@@ -112,8 +112,8 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
         }
 
         /// One menu command or separator.
-        private DbusValue layout(int index, TrayMenuItem item) {
-            var fields=new LinkedHashMap<String,DbusValue>();
+        private DBusValue layout(int index, TrayMenuItem item) {
+            var fields=new LinkedHashMap<String,DBusValue>();
             if (item instanceof TrayMenuItem.Action action) {
                 fields.put("label",s(action.label()));
                 fields.put("enabled",b(action.enabled()));
@@ -126,7 +126,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
         }
 
         /// Handles status and menu queries without waiting for the platform thread.
-        private @Unmodifiable List<DbusValue> invoke(DbusMessage call) {
+        private @Unmodifiable List<DBusValue> invoke(DBusMessage call) {
             boolean submenu=call.path().equals(path+"/Menu");
             var entries=menu;
             if (call.iface().equals("org.freedesktop.DBus.Properties")) {
@@ -141,7 +141,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
             if (submenu && MENU.equals(call.iface())) {
                 switch (call.member()) {
                     case "GetLayout" -> {
-                        var children=new ArrayList<DbusValue>();
+                        var children=new ArrayList<DBusValue>();
                         for (int j=0;j<entries.size();j++) children.add(v(layout(j+1,entries.get(j))));
                         return List.of(u(revision),struct(i(0),properties(Map.of("children-display",s("submenu"))),
                                 array("v",children)));

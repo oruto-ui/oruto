@@ -146,10 +146,10 @@ public final class Win32Clipboard implements ClipboardCapability {
     private void publish(int id, String mime) {
         byte[] bytes = switch (mime) {
             case TEXT_PLAIN -> (requireNonNull(snapshot.getText()) + '\0').getBytes(UTF_16LE);
-            case TEXT_HTML -> CfHTMLCodec.encode(requireNonNull(snapshot.getHTML()));
+            case TEXT_HTML -> CFHTMLCodec.encode(requireNonNull(snapshot.getHTML()));
             default -> requireNonNull(snapshot.getBytes(mime));
         };
-        if (id == 17) bytes = CfDIBCodec.encodeDIBV5FromPNG(bytes);
+        if (id == 17) bytes = CFDIBCodec.encodeDIBV5FromPNG(bytes);
         var handle = GlobalAlloc.handle(0x42, Math.max(1L, bytes.length));
         boolean transferred = false;
         try {
@@ -214,7 +214,7 @@ public final class Win32Clipboard implements ClipboardCapability {
                     }
                     case TEXT_HTML -> {
                         try {
-                            builder.putHTML(CfHTMLCodec.decode(bytes));
+                            builder.putHTML(CFHTMLCodec.decode(bytes));
                         } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
                             // Ignore malformed HTML Format headers from external clipboard owners.
                         }
@@ -245,7 +245,7 @@ public final class Win32Clipboard implements ClipboardCapability {
         for (int id : new int[]{17, 8}) {
             var bitmap = GetClipboardData.pointer(id);
             if (bitmap.address() == 0) continue;
-            byte @Nullable [] encoded = CfDIBCodec.decodeDIBToPNG(copy(bitmap, id));
+            byte @Nullable [] encoded = CFDIBCodec.decodeDIBToPNG(copy(bitmap, id));
             if (encoded != null) return encoded;
         }
         return null;

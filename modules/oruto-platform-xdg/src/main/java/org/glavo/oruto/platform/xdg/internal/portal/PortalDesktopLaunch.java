@@ -8,18 +8,18 @@ import java.net.URI;
 import java.nio.file.*;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 
 /// Portal and file manager actions, falling back to a direct executable without a shell.
 @NotNullByDefault
 public final class PortalDesktopLaunch implements DesktopLaunchCapability {
     /// Session bus, absent on minimal window managers.
-    private final @Nullable DbusConnection bus;
+    private final @Nullable DBusConnection bus;
     /// Shared portal response correlator.
     private final PortalRequests requests;
 
     /// Uses the host session bus.
-    public PortalDesktopLaunch(@Nullable DbusConnection bus) {
+    public PortalDesktopLaunch(@Nullable DBusConnection bus) {
         this.bus = bus;
         requests = new PortalRequests(bus);
     }
@@ -50,7 +50,7 @@ public final class PortalDesktopLaunch implements DesktopLaunchCapability {
     /// Never override a portal cancellation with a second launch.
     private CompletableFuture<Boolean> open(String uri) {
         if (bus == null || bus.disconnected().isDone()) return fallback(uri);
-        return requests.invoke("org.freedesktop.portal.OpenURI", "OpenURI", token -> new DbusValue[]{
+        return requests.invoke("org.freedesktop.portal.OpenURI", "OpenURI", token -> new DBusValue[]{
                 s(""), s(uri), array("{sv}", List.of(entry(s("handle_token"), v(s(token)))))}, true)
                 .thenApply(reply -> reply != null && !reply.body().isEmpty() && reply.body().getFirst().number().intValue() == 0)
                 .exceptionallyCompose(_ -> fallback(uri));

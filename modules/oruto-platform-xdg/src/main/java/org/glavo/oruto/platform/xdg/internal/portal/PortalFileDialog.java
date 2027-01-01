@@ -1,9 +1,9 @@
 package org.glavo.oruto.platform.xdg.internal.portal;
 
 import org.glavo.oruto.platform.xdg.internal.XDGURIList;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusConnection;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusMessage;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.dialog.FileDialogMode;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
@@ -18,7 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 
 /// Asynchronous portal requests scoped to one session connection.
 @NotNullByDefault
@@ -31,7 +31,7 @@ public final class PortalFileDialog implements FileDialogCapability {
     private final PortalRequests requests;
 
     /// Uses the session bus when available.
-    public PortalFileDialog(@Nullable DbusConnection bus) { requests = new PortalRequests(bus); }
+    public PortalFileDialog(@Nullable DBusConnection bus) { requests = new PortalRequests(bus); }
 
     /// Accepts results only from the service that returned the request handle.
     @Override public CompletableFuture<@Unmodifiable List<Path>> showFileDialog(
@@ -39,7 +39,7 @@ public final class PortalFileDialog implements FileDialogCapability {
         String parent = parentWindow(owner);
         String method = request.mode() == FileDialogMode.SAVE_FILE ? "SaveFile" : "OpenFile";
         return requests.invoke("org.freedesktop.portal.FileChooser", method,
-                token -> new DbusValue[]{s(parent), s(request.title()), options(request, token)})
+                token -> new DBusValue[]{s(parent), s(request.title()), options(request, token)})
                 .thenApply(signal -> signal == null ? List.<Path>of() : paths(signal))
                 .exceptionally(_ -> List.of());
     }
@@ -53,8 +53,8 @@ public final class PortalFileDialog implements FileDialogCapability {
     }
 
     /// Encodes mode flags, NUL-terminated folder bytes and named glob groups.
-    private static DbusValue options(FileDialogRequest request, String token) {
-        var options = new ArrayList<DbusValue>();
+    private static DBusValue options(FileDialogRequest request, String token) {
+        var options = new ArrayList<DBusValue>();
         options.add(entry(s("handle_token"), v(s(token))));
         switch (request.mode()) {
             case OPEN_MULTIPLE -> options.add(entry(s("multiple"), v(b(true))));
@@ -67,16 +67,16 @@ public final class PortalFileDialog implements FileDialogCapability {
             case OPEN_FILE -> {}
         }
         if (request.initialDirectory() != null) {
-            var bytes = new ArrayList<DbusValue>();
+            var bytes = new ArrayList<DBusValue>();
             String folder = request.initialDirectory().toAbsolutePath().toString();
             for (byte value : folder.getBytes(StandardCharsets.UTF_8)) bytes.add(y(value & 255));
             bytes.add(y(0));
             options.add(entry(s("current_folder"), v(array("y", bytes))));
         }
         if (!request.filters().isEmpty()) {
-            var filters = new ArrayList<DbusValue>();
+            var filters = new ArrayList<DBusValue>();
             for (var filter : request.filters()) {
-                var patterns = new ArrayList<DbusValue>();
+                var patterns = new ArrayList<DBusValue>();
                 for (String extension : filter.extensions()) patterns.add(struct(u(0), s("*." + extension)));
                 filters.add(struct(s(filter.description()), array("(us)", patterns)));
             }
@@ -86,7 +86,7 @@ public final class PortalFileDialog implements FileDialogCapability {
     }
 
     /// A cancelled or malformed response never selects a file.
-    private static @Unmodifiable List<Path> paths(DbusMessage signal) {
+    private static @Unmodifiable List<Path> paths(DBusMessage signal) {
         var body = signal.body();
         if (body.size() != 2 || body.getFirst().number().intValue() != 0) return List.of();
         for (var option : body.get(1).items()) {

@@ -15,7 +15,7 @@ import org.glavo.oruto.spi.controller.ControllerInfo;
 import org.glavo.oruto.spi.controller.ControllerKind;
 import org.glavo.oruto.spi.controller.ControllerListener;
 import org.glavo.oruto.spi.controller.ControllerTransitions;
-import org.glavo.oruto.spi.controller.GameControllerDb;
+import org.glavo.oruto.spi.controller.GameControllerDB;
 import org.glavo.oruto.spi.controller.LinuxEvdevGamepadMapper;
 import org.glavo.oruto.spi.controller.LinuxEvdevProtocol;
 import org.glavo.oruto.spi.controller.UINavigationAction;
@@ -193,7 +193,7 @@ public final class KMSRotaryAndRemoteInput implements ControllerCapability, Auto
                                                 int fd) {
         detachNode(nodeName);
         long id = nextId.getAndIncrement();
-        var guid = GameControllerDb.sdlGuid(busType, vendorId, productId, version);
+        var guid = GameControllerDB.sdlGuid(busType, vendorId, productId, version);
         var info = new ControllerInfo(id, name, vendorId, productId, guid,
                 ControllerKind.GAMEPAD, ControllerGlyphStyle.infer(vendorId, productId, name, false),
                 false, false, false, -1, false, "kms-evdev");

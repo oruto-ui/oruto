@@ -32,7 +32,7 @@ final class MetalSharedRenderTarget implements SharedRenderTarget {
     MetalSharedRenderTarget(MetalDevice device, GPUTextureDescriptor desc) {
         this.device = device;
         int w = desc.width(), h = desc.height();
-        var layout = MetalIoSurfaceSpec.of(w, desc.format());
+        var layout = MetalIOSurfaceSpec.of(w, desc.format());
         render = (MetalTexture) device.createTexture(desc);
         try (var pool = pool()) {
             var dict = ptr(cls("NSMutableDictionary"), "dictionary");

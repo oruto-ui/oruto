@@ -19,7 +19,7 @@ public final class LinuxAudioBackend {
 
     /// Returns `true` when either PulseAudio (`libpulse-simple.so.0`) or ALSA (`libasound.so.2`) is available.
     public static boolean isAvailable() {
-        return PulseAudioBackend.isAvailable() || AlsaAudioBackend.isAvailable();
+        return PulseAudioBackend.isAvailable() || ALSAAudioBackend.isAvailable();
     }
 
     /// Returns a default output device descriptor reflecting available Linux audio stacks.
@@ -27,7 +27,7 @@ public final class LinuxAudioBackend {
         if (!isAvailable()) {
             return List.of();
         }
-        boolean exclusive = AlsaAudioBackend.isAvailable();
+        boolean exclusive = ALSAAudioBackend.isAvailable();
         String name = PulseAudioBackend.isAvailable()
                 ? "PulseAudio / PipeWire Default Output"
                 : "ALSA Default Output";
@@ -45,21 +45,21 @@ public final class LinuxAudioBackend {
     /// Opens PulseAudio/PipeWire in shared mode, falling back to ALSA for exclusive or daemon-less KMS hosts.
     public static AudioOutputSession openOutput(AudioConfig config, AudioRenderCallback callback) throws IOException {
         if (config.shareMode() == AudioShareMode.EXCLUSIVE) {
-            if (!AlsaAudioBackend.isAvailable()) {
+            if (!ALSAAudioBackend.isAvailable()) {
                 throw new IOException("Exclusive Linux audio output requires ALSA (libasound.so.2)");
             }
-            return AlsaAudioBackend.openOutput(config, callback);
+            return ALSAAudioBackend.openOutput(config, callback);
         }
         if (PulseAudioBackend.isAvailable()) {
             try {
                 return PulseAudioBackend.openOutput(config, callback);
             } catch (IOException pulseError) {
-                if (AlsaAudioBackend.isAvailable()) {
-                    return AlsaAudioBackend.openOutput(config, callback);
+                if (ALSAAudioBackend.isAvailable()) {
+                    return ALSAAudioBackend.openOutput(config, callback);
                 }
                 throw pulseError;
             }
         }
-        return AlsaAudioBackend.openOutput(config, callback);
+        return ALSAAudioBackend.openOutput(config, callback);
     }
 }

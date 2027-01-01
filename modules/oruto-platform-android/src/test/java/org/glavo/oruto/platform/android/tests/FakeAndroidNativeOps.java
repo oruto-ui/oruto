@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.platform.android.internal.AndroidNativeOps;
-import org.glavo.oruto.platform.android.internal.AndroidNdk;
+import org.glavo.oruto.platform.android.internal.AndroidNDK;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -216,7 +216,7 @@ final class FakeAndroidNativeOps implements AndroidNativeOps {
             }
             if (woke) {
                 woke = false;
-                return AndroidNdk.ALOOPER_POLL_WAKE;
+                return AndroidNDK.ALOOPER_POLL_WAKE;
             }
             waitingThreads++;
             pollCondition.signalAll();
@@ -233,7 +233,7 @@ final class FakeAndroidNativeOps implements AndroidNativeOps {
                 }
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
-                return AndroidNdk.ALOOPER_POLL_WAKE;
+                return AndroidNDK.ALOOPER_POLL_WAKE;
             } finally {
                 waitingThreads--;
             }
@@ -242,9 +242,9 @@ final class FakeAndroidNativeOps implements AndroidNativeOps {
             }
             if (woke) {
                 woke = false;
-                return AndroidNdk.ALOOPER_POLL_WAKE;
+                return AndroidNDK.ALOOPER_POLL_WAKE;
             }
-            return AndroidNdk.ALOOPER_POLL_TIMEOUT;
+            return AndroidNDK.ALOOPER_POLL_TIMEOUT;
         } finally {
             pollLock.unlock();
         }
@@ -262,7 +262,7 @@ final class FakeAndroidNativeOps implements AndroidNativeOps {
         try {
             if (cb != null && err != null) {
                 lastDeliveredVsyncNanos.set(nanos);
-                AndroidNdk.dispatchGuardedFrame(t -> {
+                AndroidNDK.dispatchGuardedFrame(t -> {
                     if (injected != null) throw injected;
                     cb.accept(t);
                 }, err, nanos);
@@ -270,7 +270,7 @@ final class FakeAndroidNativeOps implements AndroidNativeOps {
         } finally {
             pollLock.lock();
         }
-        return AndroidNdk.ALOOPER_POLL_CALLBACK;
+        return AndroidNDK.ALOOPER_POLL_CALLBACK;
     }
 
     /// Wakes a waiting fake looper thread.

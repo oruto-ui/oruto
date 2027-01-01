@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.win32.tests;
 
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
-import org.glavo.oruto.platform.win32.internal.CfHTMLCodec;
+import org.glavo.oruto.platform.win32.internal.CFHTMLCodec;
 import org.glavo.oruto.platform.win32.internal.Win32Clipboard;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
@@ -27,14 +27,14 @@ public final class Win32ClipboardTest {
     @Test
     void htmlFragment() {
         String fragment = "<b>\u4E2D\u6587 \uD83D\uDE00</b>";
-        byte[] bytes = CfHTMLCodec.encode(fragment);
+        byte[] bytes = CFHTMLCodec.encode(fragment);
         String header = new String(bytes, US_ASCII);
         int start = header.indexOf("StartFragment:") + "StartFragment:".length();
         int end = header.indexOf("EndFragment:") + "EndFragment:".length();
         assertEquals(fragment.getBytes(UTF_8).length,
                 Integer.parseInt(header, end, end + 10, 10) - Integer.parseInt(header, start, start + 10, 10));
-        assertEquals(fragment, CfHTMLCodec.decode(bytes));
-        assertThrows(IllegalArgumentException.class, () -> CfHTMLCodec.decode(new byte[0]));
+        assertEquals(fragment, CFHTMLCodec.decode(bytes));
+        assertThrows(IllegalArgumentException.class, () -> CFHTMLCodec.decode(new byte[0]));
     }
 
     /// Exercises registration, dispatch and removal even on machines denying clipboard writes.

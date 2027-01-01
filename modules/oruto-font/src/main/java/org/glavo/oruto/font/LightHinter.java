@@ -419,7 +419,7 @@ final class LightHinter {
     }
 
     /// Fits the closest active boundary and carries the facing edge with it.
-    private boolean zones(CjkMetrics metrics, int em) {
+    private boolean zones(CJKMetrics metrics, int em) {
         int limit = Math.min(32, mul(em / 40, scale));
         boolean anchored = false;
         for (int i = 0; i < edgeCount; i++) {
@@ -531,7 +531,7 @@ final class LightHinter {
         if (scale <= 0) return false;
         prepare(s, em);
         descending = profile instanceof LatinMetrics latin && latin.descending();
-        if (profile instanceof CjkMetrics metrics) {
+        if (profile instanceof CJKMetrics metrics) {
             if (!analyze(s, em, true, false)) return false;
             axis(s, metrics, em, true, fittedX);
             if (!analyze(s, em, false, false)) return false;
@@ -542,7 +542,7 @@ final class LightHinter {
     }
 
     /// Applies edge displacements, then interpolates the remaining original vertices.
-    private void axis(GlyphOutlineScratch s, CjkMetrics metrics, int em, boolean x, float[] output) {
+    private void axis(GlyphOutlineScratch s, CJKMetrics metrics, int em, boolean x, float[] output) {
         pair(em, false, 0);
         resolve();
         cluster(x ? metrics.xWidth() : metrics.yWidth(), false);

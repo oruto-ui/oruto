@@ -237,13 +237,13 @@ final class ParagraphItemizer {
                     }
                 }
                 int cp = text.codePointAt(c);
-                if (wordSpacing != 0f && CjkTypography.isWordSpace(cp)) {
+                if (wordSpacing != 0f && CJKTypography.isWordSpace(cp)) {
                     buffer.advances[target] += wordSpacing;
                 }
                 if (autospace) {
                     int nextStart = clusterEnd < buffer.size ? buffer.clusters[clusterEnd] : end;
                     if (nextStart < rowEnd && (flags[nextStart] & ParagraphLayout.HARD) == 0
-                            && CjkTypography.needsAutospace(cp, text.codePointAt(nextStart))) {
+                            && CJKTypography.needsAutospace(cp, text.codePointAt(nextStart))) {
                         buffer.advances[target] += autoGap;
                     }
                 }
@@ -271,17 +271,17 @@ final class ParagraphItemizer {
                 int cp = text.codePointAt(c);
                 float leadTrim = 0f;
                 float trailTrim = 0f;
-                if (trimStart && c == rowStart && CjkTypography.isFullwidthOpen(cp)) {
+                if (trimStart && c == rowStart && CJKTypography.isFullwidthOpen(cp)) {
                     leadTrim = 0.5f * adv;
                 } else if (c > rowStart) {
                     int prev = layout.previous(c);
-                    if (prev >= rowStart && CjkTypography.shouldTrimLeadingAfter(text.codePointAt(prev), cp)) {
+                    if (prev >= rowStart && CJKTypography.shouldTrimLeadingAfter(text.codePointAt(prev), cp)) {
                         leadTrim = 0.5f * adv;
                     }
                 }
                 int nextPos = layout.next(c);
                 if (nextPos < rowEnd && (flags[nextPos] & ParagraphLayout.HARD) == 0
-                        && CjkTypography.shouldTrimTrailing(cp, text.codePointAt(nextPos))) {
+                        && CJKTypography.shouldTrimTrailing(cp, text.codePointAt(nextPos))) {
                     trailTrim = 0.5f * adv;
                 }
                 if (leadTrim != 0f || trailTrim != 0f) {

@@ -2,8 +2,8 @@ package org.glavo.oruto.webview.system.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.platform.macos.MacOSPlatformHost;
-import org.glavo.oruto.webview.system.WkWebViewEngineProvider;
-import org.glavo.oruto.webview.system.internal.WkWebViewEngine;
+import org.glavo.oruto.webview.system.WKWebViewEngineProvider;
+import org.glavo.oruto.webview.system.internal.WKWebViewEngine;
 
 /// Standalone main-thread AppKit test.
 @NotNullByDefault
@@ -14,9 +14,9 @@ public final class WkWebViewLiveTest {
     public static void main(String[] args) {
         try (var host = new MacOSPlatformHost()) {
             WebView2LiveTest.slot(host);
-            if (new WkWebViewEngineProvider().isAvailable(host)) {
-                WebView2LiveTest.run(host, "wkwebview", WkWebViewEngine.supportsPrivateBrowsing(),
-                        WkWebViewEngine.supportsCustomSchemes());
+            if (new WKWebViewEngineProvider().isAvailable(host)) {
+                WebView2LiveTest.run(host, "wkwebview", WKWebViewEngine.supportsPrivateBrowsing(),
+                        WKWebViewEngine.supportsCustomSchemes());
             }
         }
     }

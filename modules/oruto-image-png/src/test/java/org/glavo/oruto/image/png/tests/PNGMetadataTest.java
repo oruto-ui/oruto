@@ -1,6 +1,6 @@
 package org.glavo.oruto.image.png.tests;
 
-import org.glavo.oruto.base.color.Cicp;
+import org.glavo.oruto.base.color.CICP;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.*;
 import java.lang.foreign.MemorySegment;
@@ -40,11 +40,11 @@ class PNGMetadataTest {
         assertArrayEquals(profile, readOnly.toArray(JAVA_BYTE));
         var p3 = inspect(cicp, icc, srgb, gamma);
         assertEquals(ColorSpace.DISPLAY_P3, p3.colorSpace());
-        assertEquals(Cicp.DISPLAY_P3, p3.cicp());
+        assertEquals(CICP.DISPLAY_P3, p3.cicp());
         assertNotNull(p3.iccProfile());
         var unknown = chunk("cICP", bytes(70, 80, 0, 1));
         assertNull(inspect(unknown).colorSpace());
-        assertEquals(new Cicp(70, 80, 0, true), inspect(unknown).cicp());
+        assertEquals(new CICP(70, 80, 0, true), inspect(unknown).cicp());
         try (var pixels = CODECS.decode(MemorySegment.ofArray(image(1, 1, 0, 8, bytes(0, 1), unknown)))) {
             assertEquals(ColorSpace.SRGB, pixels.colorSpace());
         }

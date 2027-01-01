@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.xdg.tests;
 
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.platform.xdg.internal.a11y.ATSPIBridge;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.spi.a11y.*;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Verifies real inbound object calls without a native screen reader.
@@ -25,7 +25,7 @@ final class XDGAtSPIBridgeTest {
     private static final String PROPERTIES = "org.freedesktop.DBus.Properties";
 
     /// Sends a request over the mock bus and checks the reply envelope.
-    private static DbusValue query(MockBus bus, String node, String iface, String method, DbusValue... args)
+    private static DBusValue query(MockBus bus, String node, String iface, String method, DBusValue... args)
             throws Exception {
         bus.call(BASE + node, iface.equals(PROPERTIES) ? iface : SPI + iface, method, args);
         var reply = bus.take();

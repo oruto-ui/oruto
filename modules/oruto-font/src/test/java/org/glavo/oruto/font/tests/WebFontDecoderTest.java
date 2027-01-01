@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.font.internal.BrotliDecoder;
-import org.glavo.oruto.font.internal.Woff1Decoder;
+import org.glavo.oruto.font.internal.WOFF1Decoder;
 import org.glavo.oruto.font.internal.WOFF2Decoder;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
@@ -141,7 +141,7 @@ final class WebFontDecoderTest {
     void woff1RoundTripExactFillAndMalformed() {
         for (var font : List.of(new TestFontBuilder(), FontSubsetterTest.compact())) {
             var encoded = MemorySegment.ofArray(packWoff1(font));
-            verifyChecksums(Woff1Decoder.decode(encoded));
+            verifyChecksums(WOFF1Decoder.decode(encoded));
             compare(FontFace.parse(font.build()), FontFace.parse(encoded));
         }
         // Build a WOFF1 whose compressed stream ends with a SYNC_FLUSH empty stored block before the final marker.
@@ -149,7 +149,7 @@ final class WebFontDecoderTest {
         var pad = new byte[512];
         big.put(TableTag.of("TEST"), pad);
         var flushed = MemorySegment.ofArray(packWoff1(big, true));
-        verifyChecksums(Woff1Decoder.decode(flushed));
+        verifyChecksums(WOFF1Decoder.decode(flushed));
         compare(FontFace.parse(big.build()), FontFace.parse(flushed));
 
         var good = packWoff1(new TestFontBuilder());

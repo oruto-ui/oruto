@@ -34,7 +34,7 @@ public final class OrutoUIShaders {
     public static String mslSource() { return Compiled.MSL; }
 
     /// Single-source blending translation unit for Metal 1.1 and drivers without LCD blending.
-    public static String mslSourceWithoutLcd() { return SingleSource.MSL; }
+    public static String mslSourceWithoutLCD() { return SingleSource.MSL; }
 
     /// Keeps the fallback out of normal bundle compilation.
     @NotNullByDefault

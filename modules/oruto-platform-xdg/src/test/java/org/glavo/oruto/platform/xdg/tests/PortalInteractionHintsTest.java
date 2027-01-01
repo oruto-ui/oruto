@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.xdg.tests;
 
 import java.time.Duration;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalInteractionHints;
 import org.glavo.oruto.spi.host.InteractionHints;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -19,42 +19,42 @@ final class PortalInteractionHintsTest {
         var blink = PortalInteractionHints.BlinkState.UNKNOWN;
 
         var step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.MOUSE_GROUP, "double-click", DbusValue.i(450));
+                PortalInteractionHints.MOUSE_GROUP, "double-click", DBusValue.i(450));
         hints = step.hints();
         blink = step.blink();
         assertEquals(Duration.ofMillis(450), hints.doubleClickInterval());
 
         step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.MOUSE_GROUP, "drag-threshold", DbusValue.i(10));
+                PortalInteractionHints.MOUSE_GROUP, "drag-threshold", DBusValue.i(10));
         hints = step.hints();
         blink = step.blink();
         assertEquals(10f, hints.mouseDragDistanceDp());
 
         // Setting cycle time alone keeps caret steady until cursor-blink is explicitly enabled.
         step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.INTERFACE_GROUP, "cursor-blink-time", DbusValue.i(1200));
+                PortalInteractionHints.INTERFACE_GROUP, "cursor-blink-time", DBusValue.i(1200));
         hints = step.hints();
         blink = step.blink();
         assertEquals(Duration.ZERO, hints.caretBlinkInterval());
 
         step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.INTERFACE_GROUP, "cursor-blink", DbusValue.b(true));
+                PortalInteractionHints.INTERFACE_GROUP, "cursor-blink", DBusValue.b(true));
         hints = step.hints();
         blink = step.blink();
         assertEquals(Duration.ofMillis(600), hints.caretBlinkInterval());
 
         step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.INTERFACE_GROUP, "cursor-blink", DbusValue.b(false));
+                PortalInteractionHints.INTERFACE_GROUP, "cursor-blink", DBusValue.b(false));
         hints = step.hints();
         blink = step.blink();
         assertEquals(Duration.ZERO, hints.caretBlinkInterval());
 
         step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.KEYBOARD_GROUP, "delay", DbusValue.u(350));
+                PortalInteractionHints.KEYBOARD_GROUP, "delay", DBusValue.u(350));
         hints = step.hints();
         blink = step.blink();
         step = PortalInteractionHints.applySetting(hints, blink,
-                PortalInteractionHints.KEYBOARD_GROUP, "repeat-interval", DbusValue.u(40));
+                PortalInteractionHints.KEYBOARD_GROUP, "repeat-interval", DBusValue.u(40));
         hints = step.hints();
         assertEquals(Duration.ofMillis(350), hints.keyRepeatDelay());
         assertEquals(Duration.ofMillis(40), hints.keyRepeatInterval());

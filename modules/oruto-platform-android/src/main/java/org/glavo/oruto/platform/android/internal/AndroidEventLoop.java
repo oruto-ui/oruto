@@ -61,7 +61,7 @@ public final class AndroidEventLoop implements HostEventLoop, AutoCloseable {
     public AndroidEventLoop(AndroidNativeOps ops) {
         this.ops = Objects.requireNonNull(ops);
         this.uncaughtUpcallHandler = failure ->
-                ops.log(AndroidNdk.ANDROID_LOG_ERROR, "OrutoAndroid", "Uncaught upcall failure: " + failure);
+                ops.log(AndroidNDK.ANDROID_LOG_ERROR, "OrutoAndroid", "Uncaught upcall failure: " + failure);
     }
 
     /// Configures paint dispatch and delay query callbacks supplied by the host surface manager.
@@ -84,7 +84,7 @@ public final class AndroidEventLoop implements HostEventLoop, AutoCloseable {
             if (closed) return;
             owner = Thread.currentThread();
             if (looperPtr != 0) return;
-            long ptr = ops.looperPrepare(AndroidNdk.ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);
+            long ptr = ops.looperPrepare(AndroidNDK.ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);
             if (ptr == 0) {
                 throw new IllegalStateException("ALooper_prepare returned null");
             }

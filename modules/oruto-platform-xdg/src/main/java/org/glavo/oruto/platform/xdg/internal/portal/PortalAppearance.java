@@ -1,9 +1,9 @@
 package org.glavo.oruto.platform.xdg.internal.portal;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusConnection;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusMessage;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
@@ -11,7 +11,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.s;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.s;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog.DESKTOP;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog.SERVICE;
 
@@ -34,7 +34,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     private volatile @Nullable String sender;
 
     /// Subscribes before resolving the portal owner and reading the initial preferences.
-    public PortalAppearance(@Nullable DbusConnection bus, Executor executor) {
+    public PortalAppearance(@Nullable DBusConnection bus, Executor executor) {
         this.executor = executor;
         if (bus == null) return;
         String ownerRule = "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
@@ -57,7 +57,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     }
 
     /// Tracks portal desktop service restarts so SettingChanged remains bound across unique-name changes.
-    private void ownerChanged(DbusMessage signal) {
+    private void ownerChanged(DBusMessage signal) {
         var body = signal.body();
         if (signal.sender().equals("org.freedesktop.DBus") && signal.member().equals("NameOwnerChanged")
                 && body.size() == 3 && SERVICE.equals(body.get(0).text()) && body.get(2).signature().equals("s")) {
@@ -67,7 +67,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     }
 
     /// Legacy Read wraps its result in an extra variant.
-    private void read(DbusConnection bus, String group, String key, String method) {
+    private void read(DBusConnection bus, String group, String key, String method) {
         bus.call(SERVICE, DESKTOP, SETTINGS, method, s(group), s(key)).thenAccept(reply -> {
             if (method.equals("ReadOne") && reply.errorName().equals("org.freedesktop.DBus.Error.UnknownMethod")) {
                 read(bus, group, key, "Read");
@@ -79,7 +79,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     }
 
     /// Ignores unrelated bus traffic.
-    private void changed(DbusMessage signal) {
+    private void changed(DBusMessage signal) {
         var body = signal.body();
         if (signal.sender().equals(sender) && signal.path().equals(DESKTOP)
                 && signal.iface().equals(SETTINGS) && signal.member().equals("SettingChanged")
@@ -90,7 +90,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     }
 
     /// Updates only the field addressed by a supported setting.
-    private void update(String group, String key, DbusValue value) {
+    private void update(String group, String key, DBusValue value) {
         executor.execute(() -> {
             ColorScheme scheme = current.colorScheme();
             boolean contrast = current.highContrast();
@@ -117,7 +117,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
     }
 
     /// Parses the freedesktop `(ddd)` sRGB accent tuple, returning null for out-of-range values.
-    private static @Nullable Color parseAccentColor(DbusValue value) {
+    private static @Nullable Color parseAccentColor(DBusValue value) {
         var items = value.items();
         if (items.size() != 3) return null;
         double r = items.get(0).number().doubleValue();

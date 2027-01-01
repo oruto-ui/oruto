@@ -15,7 +15,7 @@ import org.glavo.oruto.platform.android.AccessibilityUpdate;
 import org.glavo.oruto.platform.android.AndroidPlatformHost;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
 import org.glavo.oruto.platform.android.internal.AndroidNativeSessionManager;
-import org.glavo.oruto.platform.android.internal.AndroidNdk;
+import org.glavo.oruto.platform.android.internal.AndroidNDK;
 import org.glavo.oruto.platform.android.internal.NativeBridgeCallbacks;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.host.ColorScheme;
@@ -70,7 +70,7 @@ final class AndroidNativeBridgeTest {
         }
 
         String metaPath = "src/main/resources/META-INF/native-image/org.glavo.oruto/oruto-platform-android/reachability-metadata.json";
-        assertEquals(AndroidNdk.metadata(), Files.readString(Path.of(metaPath)));
+        assertEquals(AndroidNDK.metadata(), Files.readString(Path.of(metaPath)));
     }
 
     /// Exercises outgoing callback marshaling, request-id reply correlation, and safe completion on close.

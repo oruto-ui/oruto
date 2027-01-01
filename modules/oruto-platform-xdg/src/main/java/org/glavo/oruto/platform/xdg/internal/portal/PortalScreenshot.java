@@ -10,7 +10,7 @@ import java.lang.foreign.MemorySegment;
 import java.nio.file.*;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 
 /// Captures the virtual desktop through the portal and crops in screenshot coordinates.
 @NotNullByDefault
@@ -21,7 +21,7 @@ public final class PortalScreenshot implements ScreenCaptureCapability {
     private final DisplayTopologyCapability topology;
 
     /// Missing portals resolve to cancelled captures.
-    public PortalScreenshot(@Nullable DbusConnection bus, DisplayTopologyCapability topology) {
+    public PortalScreenshot(@Nullable DBusConnection bus, DisplayTopologyCapability topology) {
         requests = new PortalRequests(bus);
         this.topology = topology;
     }
@@ -37,14 +37,14 @@ public final class PortalScreenshot implements ScreenCaptureCapability {
         var desktop = topology.virtualDesktopLogicalBounds();
         var region = bounds.intersect(desktop);
         if (region.isEmpty()) return CompletableFuture.completedFuture(null);
-        return requests.invoke("org.freedesktop.portal.Screenshot","Screenshot", token -> new DbusValue[]{
+        return requests.invoke("org.freedesktop.portal.Screenshot","Screenshot", token -> new DBusValue[]{
                 s(""), array("{sv}", List.of(entry(s("handle_token"),v(s(token))),
                         entry(s("interactive"),v(b(false))),entry(s("modal"),v(b(false)))))})
                 .thenApplyAsync(signal -> decode(signal,desktop,region));
     }
 
     /// Only local PNG files are accepted.
-    private static @Nullable CapturedFrame decode(@Nullable DbusMessage signal, Rect desktop, Rect region) {
+    private static @Nullable CapturedFrame decode(@Nullable DBusMessage signal, Rect desktop, Rect region) {
         if (signal == null) return null;
         try {
             if (signal.body().size() != 2 || signal.body().getFirst().number().intValue() != 0) return null;

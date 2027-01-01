@@ -106,7 +106,7 @@ final class ParagraphLineBreaker {
                     if (p == limit || (flags[p] & (ParagraphLayout.SOFT | ParagraphLayout.HARD)) != 0) return p;
                     return legal > start ? legal : p;
                 }
-                if (format.hangingPunctuation() && CjkTypography.isHangingEnd(text.codePointAt(p))) {
+                if (format.hangingPunctuation() && CJKTypography.isHangingEnd(text.codePointAt(p))) {
                     int after = unitEnd;
                     while (after < limit && (flags[after] & ParagraphLayout.HARD) == 0
                             && ParagraphLayout.isHangingSpace(text.codePointAt(after))) {
@@ -544,7 +544,7 @@ final class ParagraphLineBreaker {
                     while (last > s && ParagraphLayout.isHangingSpace(layout.text.codePointAt(last))) {
                         last = layout.previous(last);
                     }
-                    if (CjkTypography.isHangingEnd(layout.text.codePointAt(last))) {
+                    if (CJKTypography.isHangingEnd(layout.text.codePointAt(last))) {
                         hangOk = w - layout.widths[last] <= avail;
                     }
                 }
@@ -646,7 +646,7 @@ final class ParagraphLineBreaker {
         }
         if (format.hangingPunctuation() && width > avail && measuredEnd > start) {
             int last = layout.previous(measuredEnd);
-            if (CjkTypography.isHangingEnd(layout.text.codePointAt(last))) {
+            if (CJKTypography.isHangingEnd(layout.text.codePointAt(last))) {
                 width = Math.min(width, avail);
             }
         }

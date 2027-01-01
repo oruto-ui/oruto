@@ -54,13 +54,13 @@ public final class AudioClip {
     /// Decodes a WAV byte payload using the built-in pure-Java decoder.
     public static AudioClip fromWAV(byte[] wavBytes) throws IOException {
         Objects.requireNonNull(wavBytes, "wavBytes");
-        return WavDecoder.decode(wavBytes);
+        return WAVDecoder.decode(wavBytes);
     }
 
     /// Reads and decodes a WAV file from disk using the built-in pure-Java decoder.
     public static AudioClip fromWAV(Path path) throws IOException {
         Objects.requireNonNull(path, "path");
-        return WavDecoder.decode(Files.readAllBytes(path));
+        return WAVDecoder.decode(Files.readAllBytes(path));
     }
 
     /// Validates sample rate, channel count, and frame alignment.

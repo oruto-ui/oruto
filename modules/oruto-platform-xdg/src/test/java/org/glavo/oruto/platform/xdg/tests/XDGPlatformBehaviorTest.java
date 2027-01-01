@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.xdg.tests;
 
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.platform.xdg.internal.portal.XDGPlatformBehavior;
 import org.glavo.oruto.spi.host.ItemActivationPolicy;
 import org.glavo.oruto.spi.host.PlatformBehavior;
@@ -25,18 +25,18 @@ final class XDGPlatformBehaviorTest {
         assertEquals(ItemActivationPolicy.DOUBLE_CLICK, gnome.currentBehavior().itemActivationPolicy());
 
         var doubleClick = XDGPlatformBehavior.applySetting(
-                PlatformBehavior.LINUX_KDE, XDGPlatformBehavior.KDE_GROUP, "SingleClick", DbusValue.b(false));
+                PlatformBehavior.LINUX_KDE, XDGPlatformBehavior.KDE_GROUP, "SingleClick", DBusValue.b(false));
         assertEquals(ItemActivationPolicy.DOUBLE_CLICK, doubleClick.itemActivationPolicy());
 
         var singleClick = XDGPlatformBehavior.applySetting(
-                doubleClick, XDGPlatformBehavior.KDE_GROUP, "SingleClick", DbusValue.b(true));
+                doubleClick, XDGPlatformBehavior.KDE_GROUP, "SingleClick", DBusValue.b(true));
         assertEquals(ItemActivationPolicy.SINGLE_CLICK, singleClick.itemActivationPolicy());
 
         assertEquals(doubleClick, XDGPlatformBehavior.applySetting(
-                doubleClick, "org.freedesktop.appearance", "SingleClick", DbusValue.b(true)));
+                doubleClick, "org.freedesktop.appearance", "SingleClick", DBusValue.b(true)));
         assertEquals(doubleClick, XDGPlatformBehavior.applySetting(
-                doubleClick, XDGPlatformBehavior.KDE_GROUP, "OtherKey", DbusValue.b(true)));
+                doubleClick, XDGPlatformBehavior.KDE_GROUP, "OtherKey", DBusValue.b(true)));
         assertEquals(doubleClick, XDGPlatformBehavior.applySetting(
-                doubleClick, XDGPlatformBehavior.KDE_GROUP, "SingleClick", DbusValue.i(1)));
+                doubleClick, XDGPlatformBehavior.KDE_GROUP, "SingleClick", DBusValue.i(1)));
     }
 }

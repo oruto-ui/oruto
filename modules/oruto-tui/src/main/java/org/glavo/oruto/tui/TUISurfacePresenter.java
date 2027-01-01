@@ -24,7 +24,7 @@ public final class TUISurfacePresenter implements SurfacePresenter {
     /// Retained back buffer reused across frames.
     private final CellBuffer backBuffer;
     /// Retained front buffer and ANSI escape delta emitter.
-    private final AnsiCellDiffer differ;
+    private final ANSICellDiffer differ;
     /// Last viewport size observed during presentation.
     private TerminalSize lastSize;
 
@@ -35,7 +35,7 @@ public final class TUISurfacePresenter implements SurfacePresenter {
         this.renderer = new TUISceneRenderer(fontResolver);
         this.lastSize = transport.size();
         this.backBuffer = new CellBuffer(lastSize.columns(), lastSize.rows());
-        this.differ = new AnsiCellDiffer(lastSize.columns(), lastSize.rows(), transport.colorProfile());
+        this.differ = new ANSICellDiffer(lastSize.columns(), lastSize.rows(), transport.colorProfile());
     }
 
     /// Creates a presenter resolving glyphs via {@link TUIFont#defaultFace()}.

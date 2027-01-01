@@ -22,7 +22,7 @@ import org.glavo.oruto.platform.android.AndroidActivityState;
 import org.glavo.oruto.platform.android.AndroidPlatformHost;
 import org.glavo.oruto.platform.android.AndroidPlatformHostProvider;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
-import org.glavo.oruto.platform.android.internal.AndroidNdk;
+import org.glavo.oruto.platform.android.internal.AndroidNDK;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -46,15 +46,15 @@ final class AndroidSurfaceLifecycleTest {
     @Test
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
     void abiLayoutMetadataAndProvider() throws Exception {
-        assertEquals(0L, AndroidNdk.OFFSET_BUFFER_WIDTH);
-        assertEquals(4L, AndroidNdk.OFFSET_BUFFER_HEIGHT);
-        assertEquals(8L, AndroidNdk.OFFSET_BUFFER_STRIDE);
-        assertEquals(12L, AndroidNdk.OFFSET_BUFFER_FORMAT);
-        assertEquals(16L, AndroidNdk.OFFSET_BUFFER_BITS);
-        assertEquals(16L, AndroidNdk.ARECT_LAYOUT.byteSize());
+        assertEquals(0L, AndroidNDK.OFFSET_BUFFER_WIDTH);
+        assertEquals(4L, AndroidNDK.OFFSET_BUFFER_HEIGHT);
+        assertEquals(8L, AndroidNDK.OFFSET_BUFFER_STRIDE);
+        assertEquals(12L, AndroidNDK.OFFSET_BUFFER_FORMAT);
+        assertEquals(16L, AndroidNDK.OFFSET_BUFFER_BITS);
+        assertEquals(16L, AndroidNDK.ARECT_LAYOUT.byteSize());
 
         String metaPath = "src/main/resources/META-INF/native-image/org.glavo.oruto/oruto-platform-android/reachability-metadata.json";
-        assertEquals(AndroidNdk.metadata(), Files.readString(Path.of(metaPath)));
+        assertEquals(AndroidNDK.metadata(), Files.readString(Path.of(metaPath)));
 
         var provider = new AndroidPlatformHostProvider();
         assertEquals("android", provider.id());

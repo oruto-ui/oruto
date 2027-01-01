@@ -34,14 +34,15 @@ final class AcronymCasingGuardrailsTest {
             "Hdr", "Sdr", "Srgb", "Rgb", "Rgba", "Bgra", "Argb", "Hct", "Sdf",
             "Ui", "Ime", "Tui", "Pty", "Kms", "Gbm", "Xdg", "Xcb", "Xdnd", "Sdl3", "Pwa",
             "Abi", "Api", "Spi", "Hal", "Cff", "Sfnt", "Gl", "Gles", "Wgl", "Egl", "Vk", "Dxgi",
-            "Glsl", "Spirv", "Wgsl", "Msl", "Hlsl", "Woff2", "Colr",
+            "Glsl", "Spirv", "Wgsl", "Msl", "Hlsl", "Woff1", "Woff2", "Colr",
+            "Cicp", "Cjk", "Alsa", "Wasapi", "Ndk", "Gtk", "Wav", "Ansi", "Wsi", "Dbus", "Iosurface",
             "Aabb", "Obj", "Osr", "Mpv", "Avf", "Uia", "Dpi", "Hid", "Dib", "Com",
             "Macos", "Xml", "Css", "Html", "Json", "Uri", "Url", "Utf", "3d", "2d"
     );
 
     /// Splits camelCase identifiers into exact word tokens while keeping digit-bearing tokens intact.
     private static final Pattern WORD_TOKEN = Pattern.compile(
-            "Sdl3|Woff2|3d|2d|[A-Z]+(?=[A-Z][a-z]|$|\\d)|[A-Z][a-z]*|\\d+|[a-z]+"
+            "Sdl3|Woff1|Woff2|3d|2d|[A-Z]+(?=[A-Z][a-z]|$|\\d)|[A-Z][a-z]*|\\d+|[a-z]+"
     );
 
     /// Matches anonymous-class numeric segments separated by '$'.

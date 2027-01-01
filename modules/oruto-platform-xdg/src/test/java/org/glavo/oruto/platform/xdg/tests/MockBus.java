@@ -29,7 +29,7 @@ final class MockBus implements AutoCloseable {
     /// Accepted socket.
     private final CompletableFuture<SocketChannel> peer = new CompletableFuture<>();
     /// Application messages in arrival order.
-    private final BlockingQueue<DbusMessage> messages = new LinkedBlockingQueue<>();
+    private final BlockingQueue<DBusMessage> messages = new LinkedBlockingQueue<>();
     /// Server serial allocator.
     private final AtomicInteger serial = new AtomicInteger();
     /// Reader task, joined on teardown.
@@ -53,8 +53,8 @@ final class MockBus implements AutoCloseable {
     }
 
     /// Connects a real client with a deterministic auth identity.
-    DbusConnection connect() throws IOException {
-        return DbusConnection.connect(path, "1000");
+    DBusConnection connect() throws IOException {
+        return DBusConnection.connect(path, "1000");
     }
 
     /// Reads a fixed authentication command.
@@ -71,15 +71,15 @@ final class MockBus implements AutoCloseable {
             expect(socket, "\0AUTH EXTERNAL 31303030\r\n");
             write(socket, "OK 0123456789abcdef0123456789abcdef\r\n".getBytes(US_ASCII));
             expect(socket, "BEGIN\r\n");
-            var hello = DbusCodec.read(socket);
+            var hello = DBusCodec.read(socket);
             if (!hello.member().equals("Hello")) throw new AssertionError(hello);
-            reply(hello, DbusValue.s(":1.42"));
+            reply(hello, DBusValue.s(":1.42"));
             try {
                 while (socket.isOpen()) {
-                    var request = DbusCodec.read(socket);
+                    var request = DBusCodec.read(socket);
                     switch (request.member()) {
                         case "AddMatch", "RemoveMatch" -> {
-                            if ((request.flags() & DbusMessage.NO_REPLY_EXPECTED) == 0) reply(request);
+                            if ((request.flags() & DBusMessage.NO_REPLY_EXPECTED) == 0) reply(request);
                         }
                         default -> messages.add(request);
                     }
@@ -94,38 +94,38 @@ final class MockBus implements AutoCloseable {
     }
 
     /// Waits for a single non-management message.
-    DbusMessage take() throws InterruptedException {
+    DBusMessage take() throws InterruptedException {
         var result = messages.poll(5, TimeUnit.SECONDS);
         if (result == null) throw new AssertionError("No D-Bus message", failure);
         return result;
     }
 
     /// Sends a method return.
-    void reply(DbusMessage call, DbusValue... args) {
+    void reply(DBusMessage call, DBusValue... args) {
         send(2, call.serial(), "", "", "", "", args);
     }
 
     /// Sends a named error.
-    void error(DbusMessage call, String name) {
+    void error(DBusMessage call, String name) {
         send(3, call.serial(), "", "", "", name);
     }
 
     /// Delivers an object method call.
-    int call(String path, String iface, String member, DbusValue... args) {
+    int call(String path, String iface, String member, DBusValue... args) {
         return send(1, 0, path, iface, member, "", args);
     }
 
     /// Broadcasts a signal.
-    void signal(String path, String iface, String member, DbusValue... args) {
+    void signal(String path, String iface, String member, DBusValue... args) {
         send(4, 0, path, iface, member, "", args);
     }
 
     /// Sends a big-endian frame to exercise both wire byte orders.
-    private int send(int type, int reply, String path, String iface, String member, String error, DbusValue... args) {
-        var message = new DbusMessage(type, 0, serial.incrementAndGet(), reply, ":1.7", ":1.42",
+    private int send(int type, int reply, String path, String iface, String member, String error, DBusValue... args) {
+        var message = new DBusMessage(type, 0, serial.incrementAndGet(), reply, ":1.7", ":1.42",
                 path, iface, member, error, List.of(args));
         try {
-            write(peer.join(), DbusCodec.encode(message, ByteOrder.BIG_ENDIAN));
+            write(peer.join(), DBusCodec.encode(message, ByteOrder.BIG_ENDIAN));
         } catch (IOException e) {
             if (!closing) throw new AssertionError(e);
         }

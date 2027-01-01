@@ -31,7 +31,7 @@ class MetalLegacyCompatTest {
     /// The fallback has no dual-output layouts and retains every other UI entry.
     @Test void singleSource() {
         var standard = OrutoUIShaders.mslSource();
-        var legacy = OrutoUIShaders.mslSourceWithoutLcd();
+        var legacy = OrutoUIShaders.mslSourceWithoutLCD();
         assertTrue(standard.contains("index(1)"));
         assertFalse(legacy.contains("index("));
         assertFalse(legacy.contains("glyph_lcd"));
@@ -55,7 +55,7 @@ class MetalLegacyCompatTest {
             boolean expected = minor > 11;
             boolean accepted = MetalLanguageSupport.forVersion(10, minor).compileUI((source, lcd) -> {
                 attempts.add(lcd);
-                assertSame(lcd ? OrutoUIShaders.mslSource() : OrutoUIShaders.mslSourceWithoutLcd(), source);
+                assertSame(lcd ? OrutoUIShaders.mslSource() : OrutoUIShaders.mslSourceWithoutLCD(), source);
             });
             assertEquals(expected, accepted);
             assertEquals(List.of(expected), attempts);

@@ -30,7 +30,7 @@ import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
 import org.glavo.oruto.text.FontEntry;
 import org.glavo.oruto.text.FontFallbackChain;
-import org.glavo.oruto.tui.AnsiCellDiffer;
+import org.glavo.oruto.tui.ANSICellDiffer;
 import org.glavo.oruto.tui.CellBuffer;
 import org.glavo.oruto.tui.InMemoryTerminalTransport;
 import org.glavo.oruto.tui.TUIFont;
@@ -40,7 +40,7 @@ import org.glavo.oruto.tui.TUIPlatformHostProvider;
 import org.glavo.oruto.tui.spi.TerminalTransportProvider;
 import org.glavo.oruto.tui.TUISceneRenderer;
 import org.glavo.oruto.tui.TUISurfacePresenter;
-import org.glavo.oruto.tui.VtInputParser;
+import org.glavo.oruto.tui.VTInputParser;
 import org.glavo.oruto.tui.spi.TerminalColorProfile;
 import org.glavo.oruto.tui.theme.TUIThemes;
 import org.glavo.oruto.widgets.ActionButtonWidget;
@@ -94,7 +94,7 @@ public class TUI41ATest {
         buf.clear(0xEEEEEE, 0x101820);
         buf.putText(0, 0, "[ Save ]", 0xFFFFFF, 0x1D4ED8, CellBuffer.ATTR_BOLD);
 
-        var differ = new AnsiCellDiffer(20, 5, TerminalColorProfile.TRUECOLOR);
+        var differ = new ANSICellDiffer(20, 5, TerminalColorProfile.TRUECOLOR);
         byte[] first = differ.diff(buf);
         String firstStr = new String(first, StandardCharsets.UTF_8);
         assertTrue(firstStr.startsWith("\u001b[?2026h"));
@@ -121,12 +121,12 @@ public class TUI41ATest {
         assertEquals(TerminalColorProfile.TRUECOLOR, TerminalColorProfile.detectFrom(Map.of("COLORTERM", "truecolor")));
         assertEquals(TerminalColorProfile.ANSI_256, TerminalColorProfile.detectFrom(Map.of("TERM", "xterm-256color")));
 
-        String ansi256 = new String(new AnsiCellDiffer(20, 5, TerminalColorProfile.ANSI_256).diff(buf), StandardCharsets.UTF_8);
+        String ansi256 = new String(new ANSICellDiffer(20, 5, TerminalColorProfile.ANSI_256).diff(buf), StandardCharsets.UTF_8);
         assertTrue(ansi256.contains("38;5;"));
-        String ansi16 = new String(new AnsiCellDiffer(20, 5, TerminalColorProfile.ANSI_16).diff(buf), StandardCharsets.UTF_8);
+        String ansi16 = new String(new ANSICellDiffer(20, 5, TerminalColorProfile.ANSI_16).diff(buf), StandardCharsets.UTF_8);
         assertFalse(ansi16.contains("38;2;"));
         assertFalse(ansi16.contains("38;5;"));
-        String mono = new String(new AnsiCellDiffer(20, 5, TerminalColorProfile.MONOCHROME).diff(buf), StandardCharsets.UTF_8);
+        String mono = new String(new ANSICellDiffer(20, 5, TerminalColorProfile.MONOCHROME).diff(buf), StandardCharsets.UTF_8);
         assertFalse(mono.contains("38;"));
         assertFalse(mono.contains("48;"));
         assertTrue(mono.contains("[1m") || mono.contains(";1m") || mono.contains("[0;1m"));
@@ -157,7 +157,7 @@ public class TUI41ATest {
         var pointers = new ArrayList<HostPointerEvent>();
         var pastes = new ArrayList<String>();
         var focuses = new ArrayList<Boolean>();
-        var parser = new VtInputParser(new VtInputParser.Listener() {
+        var parser = new VTInputParser(new VTInputParser.Listener() {
             @Override public void onKey(HostKeyEvent event) { keys.add(event); }
             @Override public void onPointer(HostPointerEvent event) { pointers.add(event); }
             @Override public void onPaste(String text, long timestampNanos) { pastes.add(text); }
@@ -183,11 +183,11 @@ public class TUI41ATest {
         int n = keys.size();
         assertEquals(38, keys.get(n - 4).virtualKeyCode()); // UP
         assertEquals(9, keys.get(n - 3).virtualKeyCode());  // BackTab
-        assertEquals(VtInputParser.MOD_SHIFT, keys.get(n - 3).modifiersMask());
+        assertEquals(VTInputParser.MOD_SHIFT, keys.get(n - 3).modifiersMask());
         assertEquals('K', keys.get(n - 2).virtualKeyCode()); // Ctrl+K
-        assertEquals(VtInputParser.MOD_CTRL, keys.get(n - 2).modifiersMask());
+        assertEquals(VTInputParser.MOD_CTRL, keys.get(n - 2).modifiersMask());
         assertEquals(13, keys.get(n - 1).virtualKeyCode());  // CSI-u Ctrl+Enter
-        assertEquals(VtInputParser.MOD_CTRL, keys.get(n - 1).modifiersMask());
+        assertEquals(VTInputParser.MOD_CTRL, keys.get(n - 1).modifiersMask());
 
         // SGR 1006 mouse press, drag, release, wheel.
         byte[] mouse = "\u001b[<0;10;5M\u001b[<32;11;5M\u001b[<0;11;5m\u001b[<64;11;5M".getBytes(StandardCharsets.UTF_8);

@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 /// Pure-Java Linux {@code evdev} gamepad/joystick state mapper shared by XDG and KMS backends.
 ///
 /// Maps advertised {@code EV_KEY} and {@code EV_ABS} capability bitfields to SDL positional indices
-/// using {@link GameControllerDb#withBuiltins()} with a Linux kernel gamepad convention fallback.
+/// using {@link GameControllerDB#withBuiltins()} with a Linux kernel gamepad convention fallback.
 @NotNullByDefault
 public final class LinuxEvdevGamepadMapper {
     /// Linux {@code EV_KEY}.
@@ -33,7 +33,7 @@ public final class LinuxEvdevGamepadMapper {
     /// Raw X/Y components for each directional hat.
     private final int[] components = new int[8];
     /// Hardware-specific or kernel-fallback mapping.
-    private final GameControllerDb.Mapping mapping;
+    private final GameControllerDB.Mapping mapping;
 
     /// Builds a mapper from advertised {@code EV_KEY} and {@code EV_ABS} capability bitfields.
     public LinuxEvdevGamepadMapper(int busType, int vendorId, int productId, int version,
@@ -52,11 +52,11 @@ public final class LinuxEvdevGamepadMapper {
             if ((i < 16 || i >= 24) && LinuxEvdevProtocol.testBit(absBitmap, i)) abs[i] = n++;
         }
         axes = new float[n];
-        String guid = GameControllerDb.sdlGuid(busType, vendorId, productId, version);
-        @Nullable var row = GameControllerDb.withBuiltins().findByIds(busType, vendorId, productId, version, "Linux");
+        String guid = GameControllerDB.sdlGuid(busType, vendorId, productId, version);
+        @Nullable var row = GameControllerDB.withBuiltins().findByIds(busType, vendorId, productId, version, "Linux");
         mapping = row != null ? row : fallback(guid);
         for (var axis : List.of(GamepadAxis.LEFT_TRIGGER, GamepadAxis.RIGHT_TRIGGER)) {
-            if (mapping.axes().get(axis) instanceof GameControllerDb.AxisBinding b && b.index() < n) {
+            if (mapping.axes().get(axis) instanceof GameControllerDB.AxisBinding b && b.index() < n) {
                 axes[b.index()] = -1f;
             }
         }
@@ -83,8 +83,8 @@ public final class LinuxEvdevGamepadMapper {
     }
 
     /// Builds a fallback mapping following the standard Linux gamepad event convention.
-    private GameControllerDb.Mapping fallback(String guid) {
-        var digital = new EnumMap<GamepadButton, GameControllerDb.Binding>(GamepadButton.class);
+    private GameControllerDB.Mapping fallback(String guid) {
+        var digital = new EnumMap<GamepadButton, GameControllerDB.Binding>(GamepadButton.class);
         int[] codes = {0x130, 0x131, 0x134, 0x133, 0x220, 0x221, 0x222, 0x223,
                 0x136, 0x137, 0x13d, 0x13e, 0x13a, 0x13b, 0x13c};
         int[] masks = {1, 4, 8, 2};
@@ -92,23 +92,23 @@ public final class LinuxEvdevGamepadMapper {
             int key = keys[codes[i]];
             if (key < 0 && i < 4) key = keys[BTN_TRIGGER + i];
             if (key >= 0) {
-                digital.put(GamepadButton.values()[i], new GameControllerDb.ButtonBinding(key));
+                digital.put(GamepadButton.values()[i], new GameControllerDB.ButtonBinding(key));
             } else if (i >= 4 && i < 8) {
-                digital.put(GamepadButton.values()[i], new GameControllerDb.HatBinding(0, masks[i - 4]));
+                digital.put(GamepadButton.values()[i], new GameControllerDB.HatBinding(0, masks[i - 4]));
             }
         }
-        var analog = new EnumMap<GamepadAxis, GameControllerDb.Binding>(GamepadAxis.class);
+        var analog = new EnumMap<GamepadAxis, GameControllerDB.Binding>(GamepadAxis.class);
         int[] order = {0, 1, 3, 4, 2, 5};
         for (var axis : GamepadAxis.values()) {
             int i = axis.ordinal();
             int index = abs[order[i]];
             if (index >= 0) {
-                analog.put(axis, new GameControllerDb.AxisBinding(index, 0, false));
+                analog.put(axis, new GameControllerDB.AxisBinding(index, 0, false));
             } else if (i >= 4 && keys[0x138 + i - 4] >= 0) {
-                analog.put(axis, new GameControllerDb.ButtonBinding(keys[0x138 + i - 4]));
+                analog.put(axis, new GameControllerDB.ButtonBinding(keys[0x138 + i - 4]));
             }
         }
-        return new GameControllerDb.Mapping(guid, "Gamepad", "Linux", digital, analog);
+        return new GameControllerDB.Mapping(guid, "Gamepad", "Linux", digital, analog);
     }
 
     /// Buffers a key transition until the next {@code SYN_REPORT}.
@@ -135,7 +135,7 @@ public final class LinuxEvdevGamepadMapper {
     }
 
     /// Returns the resolved mapping metadata.
-    public GameControllerDb.Mapping mapping() {
+    public GameControllerDB.Mapping mapping() {
         return mapping;
     }
 }

@@ -52,7 +52,7 @@ public final class LinuxEvdevProtocol {
     @NotNullByDefault
     public record InputId(int busType, int vendor, int product, int version) {
         /// SDL hardware key.
-        public String guid() { return GameControllerDb.sdlGuid(busType, vendor, product, version); }
+        public String guid() { return GameControllerDB.sdlGuid(busType, vendor, product, version); }
     }
 
     /// Unsigned 16-bit field.

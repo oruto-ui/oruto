@@ -73,10 +73,10 @@ class MetalSharedExportTest {
 
     /// Pins FourCC order, Metal format and row alignment.
     @Test void layout() {
-        assertEquals(new MetalIoSurfaceSpec(0x42475241, 80, 4, 32), MetalIoSurfaceSpec.of(5, GPUTextureFormat.BGRA8_UNORM));
-        assertEquals(new MetalIoSurfaceSpec(0x52474241, 70, 4, 16), MetalIoSurfaceSpec.of(4, GPUTextureFormat.RGBA8_UNORM));
-        assertEquals(new MetalIoSurfaceSpec(0x52476841, 115, 8, 48), MetalIoSurfaceSpec.of(5, GPUTextureFormat.RGBA16_FLOAT));
-        assertThrows(UnsupportedOperationException.class, () -> MetalIoSurfaceSpec.of(1, GPUTextureFormat.R8_UNORM));
+        assertEquals(new MetalIOSurfaceSpec(0x42475241, 80, 4, 32), MetalIOSurfaceSpec.of(5, GPUTextureFormat.BGRA8_UNORM));
+        assertEquals(new MetalIOSurfaceSpec(0x52474241, 70, 4, 16), MetalIOSurfaceSpec.of(4, GPUTextureFormat.RGBA8_UNORM));
+        assertEquals(new MetalIOSurfaceSpec(0x52476841, 115, 8, 48), MetalIOSurfaceSpec.of(5, GPUTextureFormat.RGBA16_FLOAT));
+        assertThrows(UnsupportedOperationException.class, () -> MetalIOSurfaceSpec.of(1, GPUTextureFormat.R8_UNORM));
     }
 
     /// Transparent corners and overlapping translucent geometry.

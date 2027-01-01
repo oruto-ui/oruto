@@ -1,13 +1,13 @@
 package org.glavo.oruto.platform.xdg;
 
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.platform.xdg.internal.XDGControllers;
 import org.glavo.oruto.platform.xdg.internal.XDGPower;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalDesktopLaunch;
 import org.glavo.oruto.platform.xdg.internal.*;
 import org.glavo.oruto.platform.xdg.internal.wayland.WaylandHost;
 import org.glavo.oruto.platform.xdg.internal.xcb.XCBHost;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusConnection;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalAppearance;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalInteractionHints;
@@ -39,7 +39,7 @@ public final class XDGPlatformHost implements PlatformHost {
     /// Screen snapshots for the selected transport.
     private final org.glavo.oruto.spi.capture.ScreenCaptureCapability capture;
     /// Optional desktop session shared by the portal clients.
-    private final @Nullable DbusConnection bus;
+    private final @Nullable DBusConnection bus;
     /// User preference subscription.
     private final PortalAppearance appearance;
     /// User interaction-hints subscription.
@@ -66,7 +66,7 @@ public final class XDGPlatformHost implements PlatformHost {
         }
         loop = new XDGEventLoop();
         @Nullable XDGDisplay connected = null;
-        @Nullable DbusConnection sessionBus = null;
+        @Nullable DBusConnection sessionBus = null;
         @Nullable XDGControllers createdControllers = null;
         @Nullable XDGPower createdPower = null;
         try {
@@ -108,11 +108,11 @@ public final class XDGPlatformHost implements PlatformHost {
     }
 
     /// Minimal desktops need neither a session bus nor a portal service.
-    private static @Nullable DbusConnection session() {
+    private static @Nullable DBusConnection session() {
         @Nullable String address = System.getenv("DBUS_SESSION_BUS_ADDRESS");
         if (address == null || address.isBlank()) return null;
         try {
-            return DbusConnection.connect(address);
+            return DBusConnection.connect(address);
         } catch (IOException | RuntimeException | LinkageError unavailable) {
             return null;
         }
@@ -223,7 +223,7 @@ public final class XDGPlatformHost implements PlatformHost {
     /// Effective inhibition request.
     private boolean inhibiting;
     /// D-Bus cookie retained until the last lease ends.
-    private @Nullable DbusValue cookie;
+    private @Nullable DBusValue cookie;
 
     /// Falls back to the session service when native inhibition is unavailable.
     private synchronized void inhibit(boolean enabled) {
@@ -234,7 +234,7 @@ public final class XDGPlatformHost implements PlatformHost {
         if (connection == null || connection.disconnected().isDone()) return;
         if (enabled) {
             connection.call(SAVER, "/org/freedesktop/ScreenSaver", SAVER, "Inhibit",
-                    DbusValue.s("Oruto"), DbusValue.s("Application activity")).thenAccept(reply -> {
+                    DBusValue.s("Oruto"), DBusValue.s("Application activity")).thenAccept(reply -> {
                 if (reply.type() != 2 || reply.body().isEmpty()) return;
                 var token = reply.body().getFirst();
                 if (!token.signature().equals("u")) return;
@@ -250,7 +250,7 @@ public final class XDGPlatformHost implements PlatformHost {
     }
 
     /// Returns an acquired or stale cookie to its issuing connection.
-    private static void release(DbusConnection connection, DbusValue token) {
+    private static void release(DBusConnection connection, DBusValue token) {
         connection.call(SAVER, "/org/freedesktop/ScreenSaver", SAVER, "UnInhibit", token);
     }
 }

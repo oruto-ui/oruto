@@ -2,9 +2,9 @@ package org.glavo.oruto.platform.xdg.internal.portal;
 
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
-import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusConnection;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusMessage;
+import org.glavo.oruto.platform.xdg.internal.dbus.DBusValue;
 import org.glavo.oruto.spi.host.ItemActivationPolicy;
 import org.glavo.oruto.spi.host.PlatformBehavior;
 import org.glavo.oruto.spi.host.PlatformBehaviorCapability;
@@ -12,7 +12,7 @@ import org.glavo.oruto.spi.host.PlatformFamily;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.s;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.s;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog.DESKTOP;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalFileDialog.SERVICE;
 
@@ -34,7 +34,7 @@ public final class XDGPlatformBehavior implements PlatformBehaviorCapability {
     private volatile @Nullable String sender;
 
     /// Initializes desktop behavior from `XDG_CURRENT_DESKTOP` and watches KDE portal updates when applicable.
-    public XDGPlatformBehavior(@Nullable DbusConnection bus, Executor executor, @Nullable String desktopEnv) {
+    public XDGPlatformBehavior(@Nullable DBusConnection bus, Executor executor, @Nullable String desktopEnv) {
         this.executor = executor;
         this.current = PlatformBehavior.fromHostEnvironment("Linux", desktopEnv);
         if (bus == null || current.family() != PlatformFamily.LINUX_KDE) return;
@@ -54,7 +54,7 @@ public final class XDGPlatformBehavior implements PlatformBehaviorCapability {
     }
 
     /// Updates cached portal owner when the desktop portal restarts.
-    private void ownerChanged(DbusMessage signal) {
+    private void ownerChanged(DBusMessage signal) {
         var body = signal.body();
         if (signal.sender().equals("org.freedesktop.DBus") && signal.member().equals("NameOwnerChanged")
                 && body.size() == 3 && SERVICE.equals(body.get(0).text()) && body.get(2).signature().equals("s")) {
@@ -64,7 +64,7 @@ public final class XDGPlatformBehavior implements PlatformBehaviorCapability {
     }
 
     /// Reads KDE `SingleClick` via `ReadOne` with fallback to legacy `Read`.
-    private void readSingleClick(DbusConnection bus, String method) {
+    private void readSingleClick(DBusConnection bus, String method) {
         bus.call(SERVICE, DESKTOP, SETTINGS, method, s(KDE_GROUP), s("SingleClick")).thenAccept(reply -> {
             if (method.equals("ReadOne") && reply.errorName().equals("org.freedesktop.DBus.Error.UnknownMethod")) {
                 readSingleClick(bus, "Read");
@@ -76,7 +76,7 @@ public final class XDGPlatformBehavior implements PlatformBehaviorCapability {
     }
 
     /// Handles `SettingChanged` signals emitted by the active portal owner.
-    private void changed(DbusMessage signal) {
+    private void changed(DBusMessage signal) {
         var body = signal.body();
         if (signal.sender().equals(sender) && signal.path().equals(DESKTOP)
                 && signal.iface().equals(SETTINGS) && signal.member().equals("SettingChanged")
@@ -87,7 +87,7 @@ public final class XDGPlatformBehavior implements PlatformBehaviorCapability {
     }
 
     /// Pure-Java helper applying a KDE `SingleClick` setting onto {@code base}.
-    public static PlatformBehavior applySetting(PlatformBehavior base, String group, String key, DbusValue value) {
+    public static PlatformBehavior applySetting(PlatformBehavior base, String group, String key, DBusValue value) {
         if (KDE_GROUP.equals(group) && "SingleClick".equals(key) && value.signature().equals("b")) {
             return base.withItemActivationPolicy(
                     value.bool() ? ItemActivationPolicy.SINGLE_CLICK : ItemActivationPolicy.DOUBLE_CLICK);
@@ -96,7 +96,7 @@ public final class XDGPlatformBehavior implements PlatformBehaviorCapability {
     }
 
     /// Posts updated desktop conventions to the owning event loop when changed.
-    private void apply(String group, String key, DbusValue value) {
+    private void apply(String group, String key, DBusValue value) {
         executor.execute(() -> {
             var next = applySetting(current, group, key, value);
             if (next.equals(current)) return;

@@ -78,7 +78,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
 
     /// Records a complete hardware Z-buffered 3D render pass for {@code scene} into {@code colorTarget} and {@code depthTarget}.
     public void render(Scene3D scene, GPUCommandEncoder encoder, GPUTexture colorTarget, GPUTexture depthTarget) {
-        if (closed) throw new IllegalStateException("Gpu3dSceneRenderer is closed");
+        if (closed) throw new IllegalStateException("GPU3DSceneRenderer is closed");
         Objects.requireNonNull(scene);
         Objects.requireNonNull(encoder);
         Objects.requireNonNull(colorTarget);
@@ -93,7 +93,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         }
         @Nullable GPU3DCapability cap3d = encoder.queryCapability(GPU3DCapability.class);
         if (cap3d == null) {
-            throw new UnsupportedOperationException("Active GPU backend does not support Gpu3dCapability");
+            throw new UnsupportedOperationException("Active GPU backend does not support GPU3DCapability");
         }
 
         opaque.clear();

@@ -161,7 +161,7 @@ final class Win32RawInputHID {
         /// Generic Desktop fields.
         final @Unmodifiable List<Win32HIDMapper.Value> fields;
         /// SDL bindings.
-        final GameControllerDb.Mapping mapping;
+        final GameControllerDB.Mapping mapping;
         /// Last published values.
         final ControllerTransitions transitions;
         /// One-based HID usages converted to zero-based indices.
@@ -178,7 +178,7 @@ final class Win32RawInputHID {
             mapping = device.mapping();
             transitions = new ControllerTransitions(id);
             info = new ControllerInfo(id, mapping.name(), device.vendor(), device.product(),
-                    GameControllerDb.sdlGuid(3, device.vendor(), device.product(), device.version()),
+                    GameControllerDB.sdlGuid(3, device.vendor(), device.product(), device.version()),
                     ControllerKind.GAMEPAD,
                     ControllerGlyphStyle.infer(device.vendor(), device.product(), mapping.name(), false),
                     false, false, false, -1, false, "rawinput-hid");
@@ -187,7 +187,7 @@ final class Win32RawInputHID {
             hasButtons = caps(caps, 46, HidP_GetButtonCaps).byteSize() != 0;
             fields = Win32HIDMapper.values(caps(caps, 48, HidP_GetValueCaps));
             for (var axis : List.of(GamepadAxis.LEFT_TRIGGER, GamepadAxis.RIGHT_TRIGGER))
-                if (mapping.axes().get(axis) instanceof GameControllerDb.AxisBinding b) axes[b.index()] = -1;
+                if (mapping.axes().get(axis) instanceof GameControllerDB.AxisBinding b) axes[b.index()] = -1;
         }
 
         /// Each capability occupies 72 bytes on both ABIs.

@@ -150,8 +150,8 @@ class ColorTest {
     /// Conversion leaves out-of-gamut values unclipped until packing.
     @Test
     void spacesAndPacking() {
-        assertThrows(IllegalArgumentException.class, () -> new Cicp(256, 1, 0, true));
-        assertEquals(Cicp.REC2100_PQ, ColorSpace.REC2100_PQ.cicp());
+        assertThrows(IllegalArgumentException.class, () -> new CICP(256, 1, 0, true));
+        assertEquals(CICP.REC2100_PQ, ColorSpace.REC2100_PQ.cicp());
         assertEquals(1.22494018, Color.of(ColorSpace.DISPLAY_P3, 1, 0, 0, 1).toLinearSRGB().c0(), 1e-6);
         assertEquals(-0.12455048, Color.of(ColorSpace.REC2020, 1, 0, 0, 1).toLinearSRGB().c1(), 1e-6);
         assertTrue(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, -1, 0, 0, 1).toSRGB().c0() < 0);

@@ -173,7 +173,7 @@ final class VtParserProtocolTest {
 
     /// A partial synchronized burst has one monotonic fuse and does not publish intermediate metadata.
     @Test void synchronize() {
-        var log = new AnsiLogTransport();
+        var log = new ANSILogTransport();
         try (var ui = new UIRuntime(); var session = new TerminalSession(log)) {
             var now = new AtomicLong(7);
             ui.setMonotonicClock(now::get);
@@ -200,7 +200,7 @@ final class VtParserProtocolTest {
 
     /// A final title update between notification and paint must not be lost when the guest goes idle.
     @Test void lateMetadata() {
-        var log = new AnsiLogTransport();
+        var log = new ANSILogTransport();
         try (var ui = new UIRuntime(); var session = new TerminalSession(log)) {
             var queue = new ArrayDeque<Runnable>();
             session.attach(ui, queue::add, () -> {});
@@ -220,7 +220,7 @@ final class VtParserProtocolTest {
 
     /// Unknown strings, invalid CSI and oversized payloads never escape into text.
     @Test void extensions() {
-        var log = new AnsiLogTransport();
+        var log = new ANSILogTransport();
         var received = new ArrayList<String>();
         try (var session = new TerminalSession(log)) {
             session.extensionHandler(new TerminalExtensionHandler() {

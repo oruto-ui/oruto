@@ -48,8 +48,8 @@ final class XDGWaylandAndXCBSmokeTest {
     @Test void sessionBus() throws Exception {
         assumeTrue(new XDGPlatformHostProvider().isAvailable());
         String address = System.getenv().getOrDefault("DBUS_SESSION_BUS_ADDRESS", "");
-        assumeTrue(org.glavo.oruto.platform.xdg.internal.dbus.DbusAddress.parse(address) != null);
-        try (var bus = org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection.connect(address)) {
+        assumeTrue(org.glavo.oruto.platform.xdg.internal.dbus.DBusAddress.parse(address) != null);
+        try (var bus = org.glavo.oruto.platform.xdg.internal.dbus.DBusConnection.connect(address)) {
             var reply = bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus",
                     "org.freedesktop.DBus", "ListNames").get(5, java.util.concurrent.TimeUnit.SECONDS);
             assertEquals(2, reply.type());

@@ -7,7 +7,7 @@ import org.glavo.oruto.spi.shortcut.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
-import static org.glavo.oruto.platform.xdg.internal.dbus.DbusValue.*;
+import static org.glavo.oruto.platform.xdg.internal.dbus.DBusValue.*;
 import static org.glavo.oruto.platform.xdg.internal.portal.PortalRequests.*;
 
 /// One portal session per independently removable shortcut.
@@ -16,7 +16,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
     /// Desktop portal interface.
     private static final String IFACE="org.freedesktop.portal.GlobalShortcuts";
     /// Session bus.
-    private final DbusConnection bus;
+    private final DBusConnection bus;
     /// Request correlator.
     private final PortalRequests requests;
     /// Platform dispatcher.
@@ -29,7 +29,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
     private volatile boolean closed;
 
     /// Dispatches activation on the owner thread.
-    public PortalGlobalShortcuts(DbusConnection bus, Consumer<Runnable> post, @Nullable GlobalShortcutCapability fallback) {
+    public PortalGlobalShortcuts(DBusConnection bus, Consumer<Runnable> post, @Nullable GlobalShortcutCapability fallback) {
         this.bus=bus;
         this.post=post;
         this.fallback=fallback;
@@ -38,7 +38,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
     }
 
     /// Successful response dictionary lookup.
-    private static @Nullable DbusValue result(@Nullable DbusMessage message,String name) {
+    private static @Nullable DBusValue result(@Nullable DBusMessage message,String name) {
         if (message==null || message.body().size()!=2 || message.body().getFirst().number().intValue()!=0) return null;
         for (var pair:message.body().getLast().items())
             if (pair.items().getFirst().text().equals(name)) return pair.items().getLast().unwrap();
@@ -50,7 +50,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
         if (closed) return CompletableFuture.completedFuture(null);
         var key=new Key(spec,Objects.requireNonNull(action));
         keys.add(key);
-        requests.invoke(IFACE,"CreateSession",token -> new DbusValue[]{array("{sv}",List.of(
+        requests.invoke(IFACE,"CreateSession",token -> new DBusValue[]{array("{sv}",List.of(
                 entry(s("handle_token"),v(s(token))),entry(s("session_handle_token"),v(s("session_"+token)))))},true)
                 .thenCompose(key::bind).whenComplete((response,error) -> {
                     try {
@@ -108,7 +108,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
         }
 
         /// Subscribes before binding so that activation cannot be missed.
-        synchronized CompletableFuture<@Nullable DbusMessage> bind(@Nullable DbusMessage reply) {
+        synchronized CompletableFuture<@Nullable DBusMessage> bind(@Nullable DBusMessage reply) {
             @Nullable var session=result(reply,"session_handle");
             if (session==null || reply==null) return CompletableFuture.completedFuture(null);
             path=session.text();
@@ -125,7 +125,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
                 }
                 var options=array("{sv}",List.of(entry(s("description"),v(s(spec.description()))),
                         entry(s("preferred_trigger"),v(s(XDGShortcutMapper.trigger(spec))))));
-                return requests.invoke(IFACE,"BindShortcuts",token -> new DbusValue[]{o(path),
+                return requests.invoke(IFACE,"BindShortcuts",token -> new DBusValue[]{o(path),
                         array("(sa{sv})",List.of(struct(s(spec.id()),options))),s(""),
                         array("{sv}",List.of(entry(s("handle_token"),v(s(token)))) )},true);
             });
@@ -139,7 +139,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
         }
 
         /// Rejects unrelated and stale notifications.
-        private void signal(DbusMessage message) {
+        private void signal(DBusMessage message) {
             if (!active || !sender.equals(message.sender())) return;
             if (path.equals(message.path()) && message.iface().equals("org.freedesktop.portal.Session")
                     && message.member().equals("Closed")) { close(); return; }

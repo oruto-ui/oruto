@@ -24,7 +24,7 @@ public record MetalLanguageSupport(long languageVersion, boolean supportsDualSou
                 return true;
             } catch (IllegalStateException rejected) {
                 try {
-                    compiler.accept(OrutoUIShaders.mslSourceWithoutLcd(), false);
+                    compiler.accept(OrutoUIShaders.mslSourceWithoutLCD(), false);
                 } catch (IllegalStateException failure) {
                     if (failure != rejected) failure.addSuppressed(rejected);
                     throw failure;
@@ -32,7 +32,7 @@ public record MetalLanguageSupport(long languageVersion, boolean supportsDualSou
                 return false;
             }
         }
-        compiler.accept(OrutoUIShaders.mslSourceWithoutLcd(), false);
+        compiler.accept(OrutoUIShaders.mslSourceWithoutLCD(), false);
         return false;
     }
 }

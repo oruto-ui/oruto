@@ -1,7 +1,7 @@
 package org.glavo.oruto.image.png.internal;
 
 import org.glavo.oruto.base.CancellationToken;
-import org.glavo.oruto.base.color.Cicp;
+import org.glavo.oruto.base.color.CICP;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.*;
 import java.io.ByteArrayOutputStream;
@@ -49,7 +49,7 @@ public final class PNGMetadata {
     /// Unique recognized ancillary chunks.
     private final Set<Integer> seen = new HashSet<>();
     /// Highest priority explicit color encoding.
-    private @Nullable Cicp cicp;
+    private @Nullable CICP cicp;
     /// Expanded read-only ICC bytes.
     private @Nullable MemorySegment profile;
     /// Gamma hint for untagged linear data.
@@ -186,7 +186,7 @@ public final class PNGMetadata {
                 switch (tag) {
                     case CICP -> {
                         require(length == 4 && (data.get(JAVA_BYTE, 3) & 255) <= 1, "Invalid cICP");
-                        cicp = new Cicp(data.get(JAVA_BYTE, 0) & 255, data.get(JAVA_BYTE, 1) & 255,
+                        cicp = new CICP(data.get(JAVA_BYTE, 0) & 255, data.get(JAVA_BYTE, 1) & 255,
                                 data.get(JAVA_BYTE, 2) & 255, data.get(JAVA_BYTE, 3) == 1);
                     }
                     case ICCP -> profile = readCompressed(data, nameEnd(data, 79), PROFILE_LIMIT,

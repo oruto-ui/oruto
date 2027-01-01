@@ -6,30 +6,30 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 public enum ColorSpace {
     /// Standard sRGB.
-    SRGB(Cicp.SRGB),
+    SRGB(CICP.SRGB),
     /// Linear light with sRGB primaries.
-    LINEAR_SRGB(Cicp.LINEAR_SRGB),
+    LINEAR_SRGB(CICP.LINEAR_SRGB),
     /// P3 primaries with the sRGB transfer curve.
-    DISPLAY_P3(Cicp.DISPLAY_P3),
+    DISPLAY_P3(CICP.DISPLAY_P3),
     /// BT.2020 SDR.
-    REC2020(Cicp.REC2020),
+    REC2020(CICP.REC2020),
     /// Extended-range linear sRGB (scRGB).
-    EXTENDED_LINEAR_SRGB(Cicp.LINEAR_SRGB),
+    EXTENDED_LINEAR_SRGB(CICP.LINEAR_SRGB),
     /// BT.2100 perceptual quantizer.
-    REC2100_PQ(Cicp.REC2100_PQ),
+    REC2100_PQ(CICP.REC2100_PQ),
     /// BT.2100 hybrid log-gamma.
-    REC2100_HLG(Cicp.REC2100_HLG);
+    REC2100_HLG(CICP.REC2100_HLG);
 
     /// Full-range RGB metadata.
-    private final Cicp cicp;
+    private final CICP cicp;
 
     /// Associates the encoding with its code points.
-    ColorSpace(Cicp cicp) {
+    ColorSpace(CICP cicp) {
         this.cicp = cicp;
     }
 
     /// Returns the corresponding CICP tuple.
-    public Cicp cicp() {
+    public CICP cicp() {
         return cicp;
     }
 
