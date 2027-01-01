@@ -173,7 +173,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         }
         GPUCommandValidation.validateInstanceSpan(in3dPass, data.byteSize(), offset, count, stride);
         if (count == 0 || scissorW == 0 || scissorH == 0) return;
-        int program = device.program(pipeline);
+        int program = device.pipelines.program(pipeline);
         if (program == 0) {
             throw new UnsupportedOperationException("Pipeline unavailable: " + pipeline);
         }
@@ -348,10 +348,10 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         GPUCommandValidation.validate3DPassAttachments(color, depth);
         GPUCommandValidation.validateViewport(color, vp);
         device.ensureCurrent();
-        device.ensureMesh3D();
+        device.pipelines.ensureMesh3D();
         var gl = device.gl;
 
-        int fbo = device.depthFbo();
+        int fbo = device.pipelines.depthFBO();
         gl.bindFramebuffer(GL_FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color.handle, 0);
         gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth.handle, 0);
@@ -367,7 +367,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         vpX = vp.x(); vpY = vp.y(); vpW = vp.width(); vpH = vp.height();
 
         gl.viewport(vpX, vpY, vpW, vpH);
-        gl.bindVertexArray(device.meshVao());
+        gl.bindVertexArray(device.pipelines.meshVAO());
         gl.enable(GL_BLEND);
         gl.enable(GL_SCISSOR_TEST);
         gl.colorMask(true, true, true, true);
@@ -434,7 +434,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
                 ib, indexOffsetBytes, indexCount, ub, uniformOffsetBytes);
         if (vBytes == 0) return;
         var gl = device.gl;
-        int prog = device.meshProgram(pipeline);
+        int prog = device.pipelines.meshProgram(pipeline);
         gl.useProgram(prog);
         applyBlend(gl, blendState);
 
@@ -463,14 +463,14 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
             gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, ub.handle,
                     uniformOffsetBytes, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
         } else {
-            int stagingUbo = device.meshUniformBuffer();
+            int stagingUBO = device.pipelines.meshUniformBuffer();
             gl.bindBuffer(GL_COPY_READ_BUFFER, ub.handle);
-            gl.bindBuffer(GL_COPY_WRITE_BUFFER, stagingUbo);
+            gl.bindBuffer(GL_COPY_WRITE_BUFFER, stagingUBO);
             gl.copyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER,
                     uniformOffsetBytes, 0L, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
             gl.bindBuffer(GL_COPY_READ_BUFFER, 0);
             gl.bindBuffer(GL_COPY_WRITE_BUFFER, 0);
-            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, stagingUbo,
+            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, stagingUBO,
                     0, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
         }
 

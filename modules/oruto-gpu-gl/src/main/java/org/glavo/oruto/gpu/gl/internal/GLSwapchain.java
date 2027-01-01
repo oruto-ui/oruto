@@ -116,11 +116,11 @@ final class GLSwapchain implements GPUSwapchain {
             gl.enable(GL_FRAMEBUFFER_SRGB);
         } else {
             // Sample SRGB8_ALPHA8 (hardware sRGB -> linear) and encode linear -> sRGB into default FBO 0.
-            int prog = device.glesBlitProgram();
+            int prog = device.pipelines.glesBlitProgram();
             gl.disable(GL_BLEND);
             gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
             gl.viewport(0, 0, w, h);
-            gl.bindVertexArray(device.glesBlitVao());
+            gl.bindVertexArray(device.pipelines.glesBlitVAO());
             gl.useProgram(prog);
             gl.activeTexture(GL_TEXTURE0);
             gl.bindTexture(GL_TEXTURE_2D, backbuffer.handle);

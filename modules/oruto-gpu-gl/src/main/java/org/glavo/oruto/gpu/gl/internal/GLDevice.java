@@ -2,8 +2,6 @@ package org.glavo.oruto.gpu.gl.internal;
 
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.gpu.gl.GLProfile;
-import org.glavo.oruto.shader.ui.Oruto3DShaders;
-import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
@@ -40,24 +38,10 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     private @Nullable MemorySegment stagingBuffer;
     /// Capabilities reported to the renderer.
     private final GPUCapabilities capabilities;
-    /// Optional driver program binary cache.
-    private final ProgramBinaryCache binaryCache;
-    /// Compiled shader program handles indexed by `GPUPipelineKind.ordinal()`.
-    private final int[] programs = new int[GPUPipelineKind.values().length];
-    /// Lazily compiled 3D mesh shader program handles indexed by `GPU3DPipelineKind.ordinal()`.
-    private final int[] meshPrograms = new int[GPU3DPipelineKind.values().length];
-    /// Dedicated VAO for 64-byte per-vertex 3D draws.
-    private int meshVao;
-    /// Staging 256-byte UBO used when a 3D draw passes an unaligned uniform offset.
-    private int meshUniformBuffer;
+    /// Context-owned UI, mesh and presentation programs.
+    final GLPipelines pipelines;
     /// Minimum driver alignment for `glBindBufferRange(GL_UNIFORM_BUFFER, ...)`.
     final int uboAlignment;
-    /// Reusable FBO for attaching a 3D color texture alongside a `DEPTH32_FLOAT` texture.
-    private int depthFbo;
-    /// Lazily compiled fullscreen blit program for GLES 3.0 sRGB-safe presentation.
-    private int glesBlitProgram;
-    /// Dedicated empty VAO used for GLES 3.0 fullscreen triangle presentation.
-    private int glesBlitVao;
     /// Single VAO used for all instanced draws.
     final int vao;
     /// Persistent 32-byte UBO bound to binding point 0.
@@ -159,7 +143,7 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
         this.platform = platform;
         this.gl = new GLBindings(platform);
         this.intScratch = arena.allocate(JAVA_INT);
-        this.uniformScratch = arena.allocate(32, 8);
+        this.uniformScratch = arena.allocate(GPUCommandValidation.FRAME_UNIFORMS_BYTES, 8);
 
         // Desktop OpenGL 3.3 Core requires GL_FRAMEBUFFER_SRGB for hardware linear->sRGB FBO encoding.
         // GLES 3.0 auto-encodes GL_SRGB8_ALPHA8 attachments and treats GL_FRAMEBUFFER_SRGB as invalid enum.
@@ -177,12 +161,7 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
         gl.getIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, intScratch);
         uboAlignment = Math.max(16, intScratch.get(JAVA_INT, 0));
 
-        boolean binarySupported = false;
-        if (gl.hasProgramBinarySymbols()) {
-            gl.getIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, intScratch);
-            binarySupported = intScratch.get(JAVA_INT, 0) > 0;
-        }
-        binaryCache = new ProgramBinaryCache(api, renderer, version, binarySupported);
+        pipelines = new GLPipelines(this, intScratch, renderer, version);
 
         int createdVao = 0;
         int createdUniformBuffer = 0;
@@ -194,8 +173,8 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
             createdVao = genVertexArray();
             createdUniformBuffer = genBuffer();
             gl.bindBuffer(GL_UNIFORM_BUFFER, createdUniformBuffer);
-            gl.bufferData(GL_UNIFORM_BUFFER, 32, MemorySegment.NULL, GL_DYNAMIC_DRAW);
-            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, createdUniformBuffer, 0, 32);
+            gl.bufferData(GL_UNIFORM_BUFFER, GPUCommandValidation.FRAME_UNIFORMS_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
+            gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, createdUniformBuffer, 0, GPUCommandValidation.FRAME_UNIFORMS_BYTES);
 
             createdNearestSampler = createSampler(GL_NEAREST);
             createdLinearSampler = createSampler(GL_LINEAR);
@@ -206,7 +185,7 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
             var zero = arena.allocate(4);
             createdDummy.uploadRegion(0, 0, 1, 1, zero, 4);
 
-            compileAllPrograms(dualSource);
+            pipelines.compileUIPrograms(dualSource);
             vao = createdVao;
             uniformBuffer = createdUniformBuffer;
             nearestSampler = createdNearestSampler;
@@ -214,12 +193,7 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
             dummyTexture = createdDummy;
             encoder = new GLCommandEncoder(this);
         } catch (RuntimeException | Error failure) {
-            for (int i = 0; i < programs.length; i++) {
-                if (programs[i] != 0) {
-                    gl.deleteProgram(programs[i]);
-                    programs[i] = 0;
-                }
-            }
+            pipelines.close();
             if (createdDummy != null) {
                 try { createdDummy.close(); } catch (Exception suppressed) { failure.addSuppressed(suppressed); }
             }
@@ -251,152 +225,6 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
             }
         }
         return false;
-    }
-
-    /// Compiles every supported built-in UI pipeline once using the unified GLSL emitter.
-    private void compileAllPrograms(boolean dualSource) {
-        for (var kind : GPUPipelineKind.values()) {
-            if (kind == GPUPipelineKind.GLYPH_LCD && !dualSource) {
-                continue;
-            }
-            String suffix = kind.name().toLowerCase(Locale.ROOT);
-            String vsSource = api == GLProfile.OPENGL_3_3
-                    ? OrutoUIShaders.glsl330Source("vs_" + suffix)
-                    : OrutoUIShaders.essl300Source("vs_" + suffix);
-            String fsSource = api == GLProfile.OPENGL_3_3
-                    ? OrutoUIShaders.glsl330Source("ps_" + suffix)
-                    : OrutoUIShaders.essl300Source("ps_" + suffix);
-            programs[kind.ordinal()] = linkProgram(suffix, vsSource, fsSource);
-        }
-    }
-
-    /// Links a program from cache or fresh GLSL compilation and binds UBO/sampler slots once.
-    private int linkProgram(String name, String vsSource, String fsSource) {
-        String cacheKey = binaryCache.programKey(name, vsSource, fsSource);
-        int program = gl.createProgram();
-        if (binaryCache.isEnabled()) {
-            var cached = binaryCache.load(cacheKey);
-            if (cached != null) {
-                var binSeg = staging(cached.bytes().length);
-                MemorySegment.copy(cached.bytes(), 0, binSeg, JAVA_BYTE, 0, cached.bytes().length);
-                gl.programBinary(program, cached.format(), binSeg.asSlice(0, cached.bytes().length), cached.bytes().length);
-                gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
-                if (intScratch.get(JAVA_INT, 0) != 0) {
-                    bindFixedLocations(program);
-                    return program;
-                }
-                // Fall back to fresh compilation on driver binary rejection.
-                gl.deleteProgram(program);
-                program = gl.createProgram();
-            }
-        }
-        int vs = compileShader(GL_VERTEX_SHADER, name + ".vert", vsSource);
-        int fs = 0;
-        try {
-            fs = compileShader(GL_FRAGMENT_SHADER, name + ".frag", fsSource);
-            gl.attachShader(program, vs);
-            gl.attachShader(program, fs);
-            if (binaryCache.isEnabled()) {
-                gl.programParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, 1);
-            }
-            gl.linkProgram(program);
-            gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
-            if (intScratch.get(JAVA_INT, 0) == 0) {
-                throw new IllegalStateException("Program link failed for " + name + ": " + programInfoLog(program));
-            }
-            bindFixedLocations(program);
-            if (binaryCache.isEnabled()) {
-                saveProgramBinary(program, cacheKey);
-            }
-            return program;
-        } catch (RuntimeException | Error failure) {
-            gl.deleteProgram(program);
-            throw failure;
-        } finally {
-            gl.deleteShader(vs);
-            if (fs != 0) gl.deleteShader(fs);
-        }
-    }
-
-    /// Binds `FrameUniforms` to block 0 and `texture0`/`texture1`/`backdrop` to units 0..2 once after link.
-    private void bindFixedLocations(int program) {
-        try (var local = Arena.ofConfined()) {
-            int block = gl.getUniformBlockIndex(program, local.allocateFrom("FrameUniforms"));
-            if (block != GL_INVALID_INDEX) {
-                gl.uniformBlockBinding(program, block, 0);
-            }
-            gl.useProgram(program);
-            bindSamplerUnit(program, local.allocateFrom("texture0"), 0);
-            bindSamplerUnit(program, local.allocateFrom("texture1"), 1);
-            bindSamplerUnit(program, local.allocateFrom("backdrop"), 2);
-        }
-    }
-
-    /// Sets a combined sampler uniform to its fixed texture unit when active in the program.
-    private void bindSamplerUnit(int program, MemorySegment name, int unit) {
-        int loc = gl.getUniformLocation(program, name);
-        if (loc >= 0) gl.uniform1i(loc, unit);
-    }
-
-    /// Saves a successfully linked program binary to disk when supported by the driver.
-    private void saveProgramBinary(int program, String cacheKey) {
-        gl.getProgramiv(program, GL_PROGRAM_BINARY_LENGTH, intScratch);
-        int length = intScratch.get(JAVA_INT, 0);
-        if (length <= 0) return;
-        try (var local = Arena.ofConfined()) {
-            var written = local.allocate(JAVA_INT);
-            var format = local.allocate(JAVA_INT);
-            var binary = local.allocate(length);
-            gl.getProgramBinary(program, length, written, format, binary);
-            int actual = written.get(JAVA_INT, 0);
-            if (actual > 0 && actual <= length) {
-                binaryCache.save(cacheKey, format.get(JAVA_INT, 0),
-                        binary.asSlice(0, actual).toArray(JAVA_BYTE));
-            }
-        }
-    }
-
-    /// Compiles a single GLSL vertex or fragment shader stage.
-    private int compileShader(int type, String label, String source) {
-        int shader = gl.createShader(type);
-        try (var local = Arena.ofConfined()) {
-            var srcPtr = local.allocateFrom(source);
-            var ptrArray = local.allocate(ADDRESS);
-            ptrArray.set(ADDRESS, 0, srcPtr);
-            gl.shaderSource(shader, 1, ptrArray, MemorySegment.NULL);
-            gl.compileShader(shader);
-            gl.getShaderiv(shader, GL_COMPILE_STATUS, intScratch);
-            if (intScratch.get(JAVA_INT, 0) == 0) {
-                String log = shaderInfoLog(shader);
-                throw new IllegalStateException("Shader compile failed for " + label + ":\n" + log + "\n" + source);
-            }
-            return shader;
-        } catch (RuntimeException | Error failure) {
-            gl.deleteShader(shader);
-            throw failure;
-        }
-    }
-
-    /// Reads the compiler diagnostic log for a failed shader stage.
-    private String shaderInfoLog(int shader) {
-        gl.getShaderiv(shader, GL_INFO_LOG_LENGTH, intScratch);
-        int len = Math.max(256, intScratch.get(JAVA_INT, 0));
-        try (var local = Arena.ofConfined()) {
-            var buf = local.allocate(len);
-            gl.getShaderInfoLog(shader, len, MemorySegment.NULL, buf);
-            return buf.getString(0);
-        }
-    }
-
-    /// Reads the linker diagnostic log for a failed program.
-    private String programInfoLog(int program) {
-        gl.getProgramiv(program, GL_INFO_LOG_LENGTH, intScratch);
-        int len = Math.max(256, intScratch.get(JAVA_INT, 0));
-        try (var local = Arena.ofConfined()) {
-            var buf = local.allocate(len);
-            gl.getProgramInfoLog(program, len, MemorySegment.NULL, buf);
-            return buf.getString(0);
-        }
     }
 
     /// Creates a single-mip clamp-to-edge sampler object.
@@ -441,122 +269,6 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     /// Rejects operations on a closed device.
     void ensureOpen() {
         if (closed) throw new IllegalStateException("Closed OpenGL device");
-    }
-
-    /// Returns the compiled program handle for the specified pipeline kind.
-    int program(GPUPipelineKind kind) { return programs[kind.ordinal()]; }
-
-    /// Lazily compiles the 3D mesh shaders, creates the 3D VAO, staging UBO, and shared depth FBO.
-    void ensureMesh3D() {
-        if (meshVao != 0) return;
-        int newVao = genVertexArray();
-        int newFbo = 0;
-        int newUbo = 0;
-        int[] newPrograms = new int[GPU3DPipelineKind.values().length];
-        try {
-            newFbo = genFramebuffer();
-            newUbo = genBuffer();
-            gl.bindBuffer(GL_UNIFORM_BUFFER, newUbo);
-            gl.bufferData(GL_UNIFORM_BUFFER, GPU3DPipelineKind.UNIFORM_SIZE_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
-            for (var kind : GPU3DPipelineKind.values()) {
-                String vsName = kind == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.VS_LIT : Oruto3DShaders.VS_UNLIT;
-                String fsName = kind == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.FS_LIT : Oruto3DShaders.FS_UNLIT;
-                String vsSrc = api == GLProfile.OPENGL_3_3
-                        ? Oruto3DShaders.glsl330Source(vsName) : Oruto3DShaders.essl300Source(vsName);
-                String fsSrc = api == GLProfile.OPENGL_3_3
-                        ? Oruto3DShaders.glsl330Source(fsName) : Oruto3DShaders.essl300Source(fsName);
-                newPrograms[kind.ordinal()] = link3DProgram(vsName, vsSrc, fsSrc);
-            }
-            System.arraycopy(newPrograms, 0, meshPrograms, 0, newPrograms.length);
-            depthFbo = newFbo;
-            meshUniformBuffer = newUbo;
-            meshVao = newVao;
-        } catch (RuntimeException | Error failure) {
-            for (int prog : newPrograms) {
-                if (prog != 0) gl.deleteProgram(prog);
-            }
-            if (newUbo != 0) deleteBuffer(newUbo);
-            if (newFbo != 0) deleteFramebuffer(newFbo);
-            if (newVao != 0) deleteVertexArray(newVao);
-            throw failure;
-        }
-    }
-
-    /// Links a 3D program and binds `Mesh3dUniforms` to block 0 and `albedoTex` to unit 0.
-    private int link3DProgram(String name, String vsSource, String fsSource) {
-        int program = gl.createProgram();
-        int vs = compileShader(GL_VERTEX_SHADER, name + ".vert", vsSource);
-        int fs = 0;
-        try {
-            fs = compileShader(GL_FRAGMENT_SHADER, name + ".frag", fsSource);
-            gl.attachShader(program, vs);
-            gl.attachShader(program, fs);
-            gl.linkProgram(program);
-            gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
-            if (intScratch.get(JAVA_INT, 0) == 0) {
-                throw new IllegalStateException("3D program link failed for " + name + ": " + programInfoLog(program));
-            }
-            try (var local = Arena.ofConfined()) {
-                int block = gl.getUniformBlockIndex(program, local.allocateFrom("Mesh3dUniforms"));
-                if (block != GL_INVALID_INDEX) gl.uniformBlockBinding(program, block, 0);
-                gl.useProgram(program);
-                bindSamplerUnit(program, local.allocateFrom("albedoTex"), 0);
-            }
-            return program;
-        } catch (RuntimeException | Error failure) {
-            gl.deleteProgram(program);
-            throw failure;
-        } finally {
-            gl.deleteShader(vs);
-            if (fs != 0) gl.deleteShader(fs);
-        }
-    }
-
-    int meshProgram(GPU3DPipelineKind kind) { return meshPrograms[kind.ordinal()]; }
-    int meshVao() { return meshVao; }
-    int meshUniformBuffer() { return meshUniformBuffer; }
-    int depthFbo() { return depthFbo; }
-
-    /// Returns or lazily compiles the GLES 3.0 sRGB-encoding fullscreen blit program and empty VAO.
-    int glesBlitProgram() {
-        if (glesBlitProgram != 0) return glesBlitProgram;
-        glesBlitVao = genVertexArray();
-        int vs = compileShader(GL_VERTEX_SHADER, "gles_blit.vert",
-                org.glavo.oruto.shader.ui.OrutoBlitShaders.essl300BlitVertex());
-        int fs = 0;
-        int program = gl.createProgram();
-        try {
-            fs = compileShader(GL_FRAGMENT_SHADER, "gles_blit.frag",
-                    org.glavo.oruto.shader.ui.OrutoBlitShaders.essl300BlitFragment());
-            gl.attachShader(program, vs);
-            gl.attachShader(program, fs);
-            gl.linkProgram(program);
-            gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
-            if (intScratch.get(JAVA_INT, 0) == 0) {
-                throw new IllegalStateException("GLES blit program link failed: " + programInfoLog(program));
-            }
-            gl.useProgram(program);
-            try (var local = Arena.ofConfined()) {
-                bindSamplerUnit(program, local.allocateFrom("srcTex"), 0);
-            }
-            glesBlitProgram = program;
-            return program;
-        } catch (RuntimeException | Error failure) {
-            gl.deleteProgram(program);
-            if (glesBlitVao != 0) {
-                deleteVertexArray(glesBlitVao);
-                glesBlitVao = 0;
-            }
-            throw failure;
-        } finally {
-            gl.deleteShader(vs);
-            if (fs != 0) gl.deleteShader(fs);
-        }
-    }
-
-    /// Returns the dedicated empty VAO for GLES 3.0 fullscreen presentation.
-    int glesBlitVao() {
-        return glesBlitVao;
     }
 
     /// Validates texture ownership before native operations.
@@ -698,29 +410,7 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
             }
             encoder.dispose();
             dummyTexture.close();
-            for (int i = 0; i < programs.length; i++) {
-                if (programs[i] != 0) {
-                    gl.deleteProgram(programs[i]);
-                    programs[i] = 0;
-                }
-            }
-            for (int i = 0; i < meshPrograms.length; i++) {
-                if (meshPrograms[i] != 0) {
-                    gl.deleteProgram(meshPrograms[i]);
-                    meshPrograms[i] = 0;
-                }
-            }
-            if (depthFbo != 0) { deleteFramebuffer(depthFbo); depthFbo = 0; }
-            if (meshUniformBuffer != 0) { deleteBuffer(meshUniformBuffer); meshUniformBuffer = 0; }
-            if (meshVao != 0) { deleteVertexArray(meshVao); meshVao = 0; }
-            if (glesBlitProgram != 0) {
-                gl.deleteProgram(glesBlitProgram);
-                glesBlitProgram = 0;
-            }
-            if (glesBlitVao != 0) {
-                deleteVertexArray(glesBlitVao);
-                glesBlitVao = 0;
-            }
+            pipelines.close();
             deleteSampler(nearestSampler);
             deleteSampler(linearSampler);
             deleteBuffer(uniformBuffer);
