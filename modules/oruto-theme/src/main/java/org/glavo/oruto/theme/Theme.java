@@ -239,10 +239,33 @@ public final class Theme {
                 paletteResolver, extensions, appearanceResolver, null);
     }
 
-    /// Replaces only semantic colors.
+    /// Replaces only semantic colors, preserving all theme extensions and resolvers.
     public Theme withPalette(ThemePalette value) {
+        Objects.requireNonNull(value, "value");
         return new Theme(appearance, value, density, metrics, motion, skins,
                 paletteResolver, extensions, appearanceResolver, null);
+    }
+
+    /// Replaces only shared metrics, preserving all theme extensions and keeping future appearance switches consistent.
+    public Theme withMetrics(ThemeMetrics value) {
+        Objects.requireNonNull(value, "value");
+        if (metrics.equals(value) && binding == null) return this;
+        @Nullable Function<ThemeAppearance, Theme> nextAppearanceResolver = appearanceResolver == null ? null
+                : next -> {
+                    Theme resolved = Objects.requireNonNull(appearanceResolver.apply(next));
+                    return new Theme(resolved.appearance, resolved.palette, resolved.density, value,
+                            resolved.motion, resolved.skins, resolved.paletteResolver, resolved.extensions,
+                            null, null);
+                };
+        return new Theme(appearance, palette, density, value, motion, skins,
+                paletteResolver, extensions, nextAppearanceResolver, null);
+    }
+
+    /// Overrides the skin factory for one exact control type while preserving all other skins, tokens, and extensions.
+    public <C extends Control<?, ?>> Theme withSkin(Class<C> controlType, ControlSkinFactory<C> factory) {
+        Objects.requireNonNull(controlType, "controlType");
+        Objects.requireNonNull(factory, "factory");
+        return withSkins(skins.with(controlType, factory));
     }
 
     /// Replaces factories for descendants with no explicit skin.

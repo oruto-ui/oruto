@@ -99,45 +99,82 @@ final class KeyAndNavRouter {
 
     /// Routes a key event through access keys, active key sequences, IME composition, shortcuts, controls, accelerators, and traversal.
     boolean keyEvent(KeyEvent event, boolean requireConsumption) {
-        if (runtime.accessKeyManager().onKeyEvent(event)) return true;
+        if (runtime.accessKeyManager().onKeyEvent(event)) {
+            emitKeyPreRouted(event, runtime.focusManager().currentFocus(), "accessKey");
+            return true;
+        }
         if (runtime.hasPendingKeySequence()) {
             @Nullable FocusTarget pendingFocus = runtime.focusManager().currentFocus();
             @Nullable HitTestSnapshot pendingFrame = runtime.lastHitTestSnapshot();
             @Nullable HitTestSnapshot validFrame = pendingFrame != null && pendingFrame.surfaceGeneration() == runtime.surfaceGeneration()
                     ? pendingFrame : null;
-            if (runtime.tryContinuePendingKeySequence(event, pendingFocus, validFrame)) return true;
+            if (runtime.tryContinuePendingKeySequence(event, pendingFocus, validFrame)) {
+                emitKeyPreRouted(event, pendingFocus, "acceleratorSequence");
+                return true;
+            }
         }
         if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) {
             if (!escapeCancels.isEmpty()) {
                 var snapshot = List.copyOf(escapeCancels);
                 for (int i = snapshot.size() - 1; i >= 0; i--) {
-                    if (snapshot.get(i).getAsBoolean()) return true;
+                    if (snapshot.get(i).getAsBoolean()) {
+                        emitKeyPreRouted(event, runtime.focusManager().currentFocus(), "escapeCancel");
+                        return true;
+                    }
                 }
             }
-            if (runtime.focusManager().exitEditMode()) return true;
+            if (runtime.focusManager().exitEditMode()) {
+                emitKeyPreRouted(event, runtime.focusManager().currentFocus(), "exitEditMode");
+                return true;
+            }
             dismissHints();
-            if (runtime.dragManager().cancelOnEscape()) return true;
+            if (runtime.dragManager().cancelOnEscape()) {
+                emitKeyPreRouted(event, runtime.focusManager().currentFocus(), "dragCancel");
+                return true;
+            }
         }
-        if (keyFilter != null && keyFilter.test(event)) return true;
+        if (keyFilter != null && keyFilter.test(event)) {
+            emitKeyPreRouted(event, runtime.focusManager().currentFocus(), "keyFilter");
+            return true;
+        }
         int key = event.physicalKey().ordinal();
         if (composingKeys[key]) {
             if (event.action() != KeyAction.REPEAT) composingKeys[key] = false;
-            if (event.action() != KeyAction.DOWN) return true;
+            if (event.action() != KeyAction.DOWN) {
+                emitKeyPreRouted(event, runtime.focusManager().currentFocus(), "imeComposing");
+                return true;
+            }
         }
         @Nullable FocusTarget focus = runtime.focusManager().currentFocus();
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
         if (focus == null) {
             for (int i = unfocusedKeys.size() - 1; i >= 0; i--) {
-                if (unfocusedKeys.get(i).test(event)) return true;
+                if (unfocusedKeys.get(i).test(event)) {
+                    emitKeyPreRouted(event, null, "unfocusedKey");
+                    return true;
+                }
             }
-            if (event.action() == KeyAction.DOWN && runtime.tryDispatchAccelerator(event, null, frame)) return true;
-            return navigate(event);
+            if (event.action() == KeyAction.DOWN && runtime.tryDispatchAccelerator(event, null, frame)) {
+                emitKeyPreRouted(event, null, "accelerator");
+                return true;
+            }
+            boolean moved = navigate(event);
+            if (dispatcher.isTracing()) {
+                dispatcher.emitPreRouted(EventRouteKind.KEY, event.timestampNanos(),
+                        EventTraceRecorder.summarizeKey(event), null, null,
+                        moved ? "focusTraversal" : "", null, null, moved);
+            }
+            return moved;
         }
         @Nullable var pose = dispatcher.currentActivePose();
         if (frame.isBlocked(focus.widget(), focus.partId(), pose)) return navigate(event);
         Widget target = focus.widget();
         keyboard.begin(event, target, focus.partId());
+        @Nullable EventTraceRecorder trace = dispatcher.isTracing()
+                ? dispatcher.beginTrace(EventRouteKind.KEY, event.timestampNanos(),
+                        EventTraceRecorder.summarizeKey(event), target, focus.partId())
+                : null;
         try {
             if (target instanceof TextInputClient input && input.hasPreedit() && switch (event.physicalKey()) {
                 case ENTER, ESCAPE, SPACE -> true;
@@ -145,6 +182,10 @@ final class KeyAndNavRouter {
             }) {
                 composingKeys[key] = event.action() != KeyAction.UP;
                 input.handleKey(keyboard);
+                if (trace != null) {
+                    trace.recordHop(target, EventPhase.AT_TARGET, true, false, true, false);
+                    trace.markConsumed("imePreedit", target, EventPhase.AT_TARGET, true);
+                }
                 return true;
             }
             if (event.action() == KeyAction.DOWN && !(target instanceof TextInputClient editor && editor.hasPreedit())) {
@@ -153,31 +194,63 @@ final class KeyAndNavRouter {
                     int primaryMask = w.environment().get(Environment.PRIMARY_MODIFIER_MASK);
                     if (handle != null && handle.matchesShortcut(event, primaryMask)) {
                         if (w != target && isShortcutOverridden(event, target, w)) break;
-                        if (handle.runShortcut(event, primaryMask)) return true;
+                        if (handle.runShortcut(event, primaryMask)) {
+                            if (trace != null) {
+                                var phase = w == target ? EventPhase.AT_TARGET : EventPhase.BUBBLING;
+                                trace.recordHop(w, phase, true, true, true, false);
+                                trace.markConsumed("focusShortcut", w, phase, true);
+                            }
+                            return true;
+                        }
                     }
                 }
             }
-            boolean anyObservers = dispatcher.traverse(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKey);
+            boolean anyObservers = dispatcher.traverse(keyboard,
+                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverKey, trace);
             if (frame.isBlocked(target, focus.partId(), pose)) {
-                if (anyObservers) dispatcher.observe(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
+                if (trace != null) trace.markConsumed("blocked", target, EventPhase.AT_TARGET, false);
+                if (anyObservers) dispatcher.observe(keyboard,
+                        org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved, trace);
                 return true;
             }
             if (!keyboard.isDefaultPrevented() && target instanceof Control<?, ?> control) {
                 keyboard.visit(target, EventPhase.AT_TARGET);
+                boolean wasStopped = keyboard.isPropagationStopped();
+                boolean wasPrevented = keyboard.isDefaultPrevented();
                 control.handleKey(keyboard);
+                if (trace != null) {
+                    trace.recordHop(target, EventPhase.AT_TARGET, true,
+                            !wasStopped && keyboard.isPropagationStopped(),
+                            !wasPrevented && keyboard.isDefaultPrevented(),
+                            false);
+                }
             }
             if (!keyboard.isDefaultPrevented() && event.action() == KeyAction.DOWN
                     && runtime.tryDispatchAccelerator(event, focus, frame)) {
                 keyboard.preventDefault();
-                if (anyObservers) dispatcher.observe(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
+                if (trace != null) trace.markConsumed("accelerator", target, EventPhase.AT_TARGET, true);
+                if (anyObservers) dispatcher.observe(keyboard,
+                        org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved, trace);
                 return true;
             }
             if (!keyboard.isDefaultPrevented()) navigate(event);
-            if (anyObservers) dispatcher.observe(keyboard, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
+            if (anyObservers) dispatcher.observe(keyboard,
+                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved, trace);
             return !requireConsumption || keyboard.isDefaultPrevented();
         } finally {
             keyboard.end();
+            dispatcher.emitTrace(trace);
         }
+    }
+
+    /// Emits a pre-routing key consumption trace only when tracing is active.
+    private void emitKeyPreRouted(KeyEvent event, @Nullable FocusTarget focus, String tag) {
+        if (!dispatcher.isTracing()) return;
+        dispatcher.emitPreRouted(EventRouteKind.KEY, event.timestampNanos(),
+                EventTraceRecorder.summarizeKey(event),
+                focus == null ? null : focus.widget(),
+                focus == null ? null : focus.partId(),
+                tag, null, null, true);
     }
 
     /// Unclaimed physical navigation keys move keyboard focus.
@@ -209,11 +282,16 @@ final class KeyAndNavRouter {
         if (target == null || frame.isBlocked(target, part, dispatcher.currentActivePose())) return false;
         var context = new RoutedEventContext<GamepadButtonEvent>();
         context.begin(event, target, part);
+        @Nullable EventTraceRecorder trace = dispatcher.isTracing()
+                ? dispatcher.beginTrace(EventRouteKind.GAMEPAD, event.timestampNanos(),
+                        EventTraceRecorder.summarizeGamepadButton(event), target, part)
+                : null;
         try {
-            dispatcher.traverse(context, Widget::deliverGamepadButton);
+            dispatcher.traverse(context, Widget::deliverGamepadButton, trace);
             return context.isDefaultPrevented();
         } finally {
             context.end();
+            dispatcher.emitTrace(trace);
         }
     }
 
@@ -229,11 +307,16 @@ final class KeyAndNavRouter {
         if (target == null || frame.isBlocked(target, part, dispatcher.currentActivePose())) return false;
         var context = new RoutedEventContext<GamepadAxisEvent>();
         context.begin(event, target, part);
+        @Nullable EventTraceRecorder trace = dispatcher.isTracing()
+                ? dispatcher.beginTrace(EventRouteKind.GAMEPAD, event.timestampNanos(),
+                        EventTraceRecorder.summarizeGamepadAxis(event), target, part)
+                : null;
         try {
-            dispatcher.traverse(context, Widget::deliverGamepadAxis);
+            dispatcher.traverse(context, Widget::deliverGamepadAxis, trace);
             return context.isDefaultPrevented();
         } finally {
             context.end();
+            dispatcher.emitTrace(trace);
         }
     }
 
@@ -263,12 +346,17 @@ final class KeyAndNavRouter {
         }
         var context = new RoutedEventContext<UINavigationEvent>();
         context.begin(event, target, part);
+        @Nullable EventTraceRecorder trace = dispatcher.isTracing()
+                ? dispatcher.beginTrace(EventRouteKind.NAVIGATION, event.timestampNanos(),
+                        EventTraceRecorder.summarizeNavigation(event), target, part)
+                : null;
         try {
-            boolean anyObservers = dispatcher.traverse(context, Widget::deliverNavigation);
-            if (anyObservers) dispatcher.observe(context, Widget::deliverNavigationObserved);
+            boolean anyObservers = dispatcher.traverse(context, Widget::deliverNavigation, trace);
+            if (anyObservers) dispatcher.observe(context, Widget::deliverNavigationObserved, trace);
             if (context.isDefaultPrevented()) return true;
         } finally {
             context.end();
+            dispatcher.emitTrace(trace);
         }
         if (!event.isPressedOrRepeat()) {
             return synthesizeRelease(focus, group, event);
@@ -387,16 +475,32 @@ final class KeyAndNavRouter {
     private boolean deliverSyntheticKey(FocusTarget focus, KeyEvent keyEvent) {
         var ctx = new RoutedEventContext<KeyEvent>();
         ctx.begin(keyEvent, focus.widget(), focus.partId());
+        @Nullable EventTraceRecorder trace = dispatcher.isTracing()
+                ? dispatcher.beginTrace(EventRouteKind.KEY, keyEvent.timestampNanos(),
+                        EventTraceRecorder.summarizeKey(keyEvent) + " (synthetic)",
+                        focus.widget(), focus.partId())
+                : null;
         try {
-            boolean anyObservers = dispatcher.traverse(ctx, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKey);
+            boolean anyObservers = dispatcher.traverse(ctx,
+                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverKey, trace);
             if (!ctx.isDefaultPrevented() && focus.widget() instanceof Control<?, ?> control) {
                 ctx.visit(focus.widget(), EventPhase.AT_TARGET);
+                boolean wasStopped = ctx.isPropagationStopped();
+                boolean wasPrevented = ctx.isDefaultPrevented();
                 control.handleKey(ctx);
+                if (trace != null) {
+                    trace.recordHop(focus.widget(), EventPhase.AT_TARGET, true,
+                            !wasStopped && ctx.isPropagationStopped(),
+                            !wasPrevented && ctx.isDefaultPrevented(),
+                            false);
+                }
             }
-            if (anyObservers) dispatcher.observe(ctx, org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved);
+            if (anyObservers) dispatcher.observe(ctx,
+                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverKeyObserved, trace);
             return ctx.isDefaultPrevented();
         } finally {
             ctx.end();
+            dispatcher.emitTrace(trace);
         }
     }
 

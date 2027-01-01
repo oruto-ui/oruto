@@ -9,6 +9,8 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.WindowHeightSizeClass;
 import org.glavo.oruto.core.environment.WindowSizeClass;
 import org.glavo.oruto.core.host.SurfacePresenter;
+import org.glavo.oruto.core.input.EventRouteKind;
+import org.glavo.oruto.core.input.EventRouteTrace;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.NavigationActionPhase;
@@ -26,6 +28,9 @@ import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.surface.SoftwarePixelLayout;
 import org.glavo.oruto.spi.surface.SurfaceRotation;
 import org.glavo.oruto.text.*;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.*;
@@ -91,6 +96,8 @@ public final class DevToolsSession implements AutoCloseable {
     private boolean simulatedViewportClipped;
     /// Removes the active commit listener from the inspected runtime.
     private @Nullable Runnable removeCommitListener;
+    /// Whether the user explicitly pinned event capture on even outside the Events tab.
+    private boolean eventTracingPinned;
 
     /// Installs shortcuts without subscribing to publications.
     private DevToolsSession(UIRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
@@ -168,8 +175,12 @@ public final class DevToolsSession implements AutoCloseable {
             observer = ReactiveContext.installObserver(telemetry::publish);
             root.drawer = new DevToolsDrawerWidget(this);
             root.children(root.stage, root.overlay, root.drawer);
+            syncEventTracing();
         } else {
             detach();
+            eventTracingPinned = false;
+            state.eventTracingPaused.set(false);
+            syncEventTracing();
             root.children(root.stage);
             root.drawer = null;
             direction = null;
@@ -246,6 +257,18 @@ public final class DevToolsSession implements AutoCloseable {
         state.selected.set(widget.mountId());
         refresh();
     }
+
+    /// Selects a live application widget by its mounted identity, if still mounted inside the app root.
+    public void selectById(@Nullable MountId id) {
+        if (id == null) {
+            state.selected.set(null);
+            refresh();
+            return;
+        }
+        @Nullable Widget found = find(appRoot(), id);
+        if (found != null) select(found);
+    }
+
     /// Moves the pointer highlight.
     void hover(@Nullable Widget widget) {
         hover = widget == null ? null : widget.mountId();
@@ -261,9 +284,163 @@ public final class DevToolsSession implements AutoCloseable {
     public int activeTab() { return state.tab.peek(); }
     /// Changes inspector page.
     public void setActiveTab(int tab) {
-        Objects.checkIndex(tab, 4);
+        Objects.checkIndex(tab, 5);
         state.tab.set(tab);
+        syncEventTracing();
         refresh();
+    }
+
+    /// Enables or disables pinned event route tracing independently of the active tab.
+    public void setEventTracingEnabled(boolean enabled) {
+        if (enabled) {
+            eventTracingPinned = true;
+            state.eventTracingPaused.set(false);
+            setOpen(true);
+        } else {
+            eventTracingPinned = false;
+        }
+        syncEventTracing();
+        refresh();
+    }
+
+    /// Pauses or resumes event trace capture without clearing retained traces.
+    public void setEventTracingPaused(boolean paused) {
+        state.eventTracingPaused.set(paused);
+        syncEventTracing();
+        refresh();
+    }
+
+    /// Clears captured event traces and refreshes the Events tab.
+    public void clearEventTraces() {
+        telemetry.clearEventTraces();
+        state.expandedEventTrace.set(null);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.resetAndMarkEventsDirty();
+    }
+
+    /// Toggles visibility of one {@link EventRouteKind} in the Events tab.
+    public void setEventKindFilter(EventRouteKind kind, boolean enabled) {
+        Objects.requireNonNull(kind, "kind");
+        var next = EnumSet.copyOf(state.eventKindFilters.peek().isEmpty()
+                ? EnumSet.noneOf(EventRouteKind.class)
+                : state.eventKindFilters.peek());
+        if (enabled) next.add(kind);
+        else next.remove(kind);
+        state.eventKindFilters.set(java.util.Set.copyOf(next));
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markEventsDirty();
+        refresh();
+    }
+
+    /// Controls whether pointer MOVE/HOVER/LEAVE traces are hidden in the Events tab.
+    public void setHidePointerMoveHover(boolean hide) {
+        state.hidePointerMoveHover.set(hide);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markEventsDirty();
+        refresh();
+    }
+
+    /// Controls whether only consumed/prevented event traces are shown in the Events tab.
+    public void setConsumedEventsOnly(boolean consumedOnly) {
+        state.consumedEventsOnly.set(consumedOnly);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markEventsDirty();
+        refresh();
+    }
+
+    /// Controls whether events targeting the DevTools drawer itself are excluded from tracing.
+    public void setExcludeDevToolsEvents(boolean exclude) {
+        state.excludeDevToolsEvents.set(exclude);
+        syncEventTracing();
+        refresh();
+    }
+
+    /// Sets or clears the expanded event trace row sequence number.
+    public void setExpandedEventTrace(@Nullable Long sequence) {
+        state.expandedEventTrace.set(sequence);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markEventsDirty();
+    }
+
+    /// Updates the search query filtering style cascade rows.
+    public void setStyleFilterQuery(String query) {
+        state.styleFilterQuery.set(Objects.requireNonNull(query, "query"));
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markStylesDirty();
+    }
+
+    /// Controls whether the Styles tab shows only overridden properties.
+    public void setStyleOverriddenOnly(boolean overriddenOnly) {
+        state.styleOverriddenOnly.set(overriddenOnly);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markStylesDirty();
+        refresh();
+    }
+
+    /// Controls whether the Styles tab hides properties with {@code DEFAULT} origin.
+    public void setStyleNonDefaultOnly(boolean nonDefaultOnly) {
+        state.styleNonDefaultOnly.set(nonDefaultOnly);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null) drawer.markStylesDirty();
+        refresh();
+    }
+
+    /// Returns captured event traces filtered by the active kind, move/hover, and consumed toggles.
+    public @Unmodifiable List<EventRouteTrace> filteredEventTraces() {
+        var kinds = state.eventKindFilters.peek();
+        boolean hideMove = state.hidePointerMoveHover.peek();
+        boolean consumedOnly = state.consumedEventsOnly.peek();
+        var all = telemetry.eventTraces();
+        var result = new ArrayList<EventRouteTrace>(all.size());
+        for (var trace : all) {
+            if (!kinds.contains(trace.kind())) continue;
+            if (consumedOnly && !trace.consumed()) continue;
+            if (hideMove && trace.kind() == EventRouteKind.POINTER && isPointerMoveOrHover(trace.eventSummary())) {
+                continue;
+            }
+            result.add(trace);
+        }
+        return List.copyOf(result);
+    }
+
+    /// Checks whether a pointer trace summary represents a high-frequency move, enter, or leave sample.
+    private static boolean isPointerMoveOrHover(String summary) {
+        return summary.startsWith("Pointer MOVE")
+                || summary.startsWith("Pointer ENTER")
+                || summary.startsWith("Pointer LEAVE")
+                || summary.startsWith("Pointer HOVER");
+    }
+
+    /// Attaches or detaches the zero-overhead {@link InputDispatcher} trace hook according to current session state.
+    private void syncEventTracing() {
+        boolean active = ui != null && !ui.isClosed() && isOpen()
+                && !state.eventTracingPaused.peek()
+                && (activeTab() == 4 || eventTracingPinned);
+        state.eventTracing.set(active);
+        if (ui != null && !ui.isClosed()) {
+            ui.inputDispatcher().setEventTraceExclusion(
+                    active && state.excludeDevToolsEvents.peek() ? this::isInsideDrawer : null);
+            ui.inputDispatcher().setEventTraceListener(active ? this::onEventRouted : null);
+        }
+    }
+
+    /// Records a routed event trace into the bounded ring buffer and schedules a lightweight Events repaint.
+    private void onEventRouted(EventRouteTrace trace) {
+        telemetry.recordEventTrace(trace);
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer != null && activeTab() == 4) {
+            drawer.markEventsDirty();
+        }
+    }
+
+    /// Reports whether {@code widget} is or descends from the open DevTools drawer.
+    private boolean isInsideDrawer(Widget widget) {
+        @Nullable var drawer = dock == null ? null : dock.drawer;
+        if (drawer == null) return false;
+        for (@Nullable Widget p = widget; p != null; p = p.parent()) {
+            if (p == drawer) return true;
+        }
+        return false;
     }
     /// Picker visibility.
     public boolean isPickerActive() { return state.picker.peek(); }
@@ -550,12 +727,17 @@ public final class DevToolsSession implements AutoCloseable {
     /// Releases all subscriptions and mounted references.
     @Override public void close() {
         if (ui == null) return;
+        eventTracingPinned = false;
+        state.eventTracing.set(false);
+        state.eventTracingPaused.set(false);
         if (!ui.isClosed() && isOpen()) setOpen(false);
         detach();
         if (!ui.isClosed()) {
             ui.setFrameClock(null);
             ui.inputDispatcher().setKeyFilter(null);
             ui.inputDispatcher().setPointerFilter(null);
+            ui.inputDispatcher().setEventTraceListener(null);
+            ui.inputDispatcher().setEventTraceExclusion(null);
         }
         if (dock != null) dock.reload.close();
         presenter.enabled(false);

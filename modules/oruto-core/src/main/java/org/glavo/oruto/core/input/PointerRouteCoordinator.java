@@ -374,7 +374,16 @@ final class PointerRouteCoordinator {
             return false;
         }
         if (active == null && !presented(event, frame, index)) return false;
-        if (active == null && pointerFilter != null && pointerFilter.test(event)) return true;
+        if (active == null && pointerFilter != null && pointerFilter.test(event)) {
+            if (dispatcher.isTracing()) {
+                @Nullable Widget hitTarget = index < 0 ? null : frame.entries().get(index).widget();
+                @Nullable PartId hitPart = index < 0 ? null : frame.entries().get(index).partId();
+                dispatcher.emitPreRouted(EventRouteKind.POINTER, event.timestampNanos(),
+                        EventTraceRecorder.summarizePointer(event), hitTarget, hitPart,
+                        "pointerFilter", null, null, false);
+            }
+            return true;
+        }
         if (active == null && event.action() == PointerAction.DOWN) {
             @Nullable Widget target = index < 0 ? null : frame.entries().get(index).widget();
             for (var overlay : frame.overlays()) {
@@ -522,8 +531,13 @@ final class PointerRouteCoordinator {
         } else {
             pointer.begin(event, target, part);
         }
+        @Nullable EventTraceRecorder trace = dispatcher.isTracing()
+                ? dispatcher.beginTrace(EventRouteKind.POINTER, event.timestampNanos(),
+                        EventTraceRecorder.summarizePointer(event), target, part)
+                : null;
         try {
-            boolean anyObservers = dispatcher.traverse(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointer);
+            boolean anyObservers = dispatcher.traverse(pointer,
+                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointer, trace);
             if (dragClaim != null) {
                 var receiver = dragClaim;
                 dragClaim = null;
@@ -533,7 +547,9 @@ final class PointerRouteCoordinator {
                     if (previous != null && previous.target.widget() != receiver) abort(previous);
                     dispatcher.setPointerCapture(event.pointerId(), receiver, null);
                     lastPointerDefaultPrevented = true;
-                    if (anyObservers) dispatcher.observe(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved);
+                    if (trace != null) trace.markConsumed("dragClaim", receiver, EventPhase.AT_TARGET, true);
+                    if (anyObservers) dispatcher.observe(pointer,
+                            org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved, trace);
                     return true;
                 }
             }
@@ -542,10 +558,13 @@ final class PointerRouteCoordinator {
                 for (@Nullable Widget w = target; w != null; w = w.parent()) {
                     if (w.isDisabled()) {
                         if (event.action() == PointerAction.DOWN) {
-                            if (anyObservers) dispatcher.observe(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved);
+                            if (trace != null) trace.markConsumed("disabled", w, EventPhase.AT_TARGET, false);
+                            if (anyObservers) dispatcher.observe(pointer,
+                                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved, trace);
                             return true;
                         }
                         pointer.preventDefault();
+                        if (trace != null) trace.markConsumed("disabled", w, EventPhase.AT_TARGET, true);
                         break;
                     }
                 }
@@ -554,7 +573,15 @@ final class PointerRouteCoordinator {
                 pointerFocusHandled = true;
                 pointer.visit(target, EventPhase.AT_TARGET);
                 if (event.action() == PointerAction.CANCEL || !pointer.isDefaultPrevented()) {
+                    boolean wasStopped = pointer.isPropagationStopped();
+                    boolean wasPrevented = pointer.isDefaultPrevented();
                     control.handlePointer(pointer);
+                    if (trace != null) {
+                        trace.recordHop(target, EventPhase.AT_TARGET, true,
+                                !wasStopped && pointer.isPropagationStopped(),
+                                !wasPrevented && pointer.isDefaultPrevented(),
+                                false);
+                    }
                 } else if (event.action() == PointerAction.UP) {
                     boolean wasStopped = pointer.isPropagationStopped();
                     var cancel = new PointerEvent(event.pointerId(), event.kind(), event.tool(),
@@ -594,11 +621,13 @@ final class PointerRouteCoordinator {
                 }
             }
             lastPointerDefaultPrevented = pointer.isDefaultPrevented();
-            if (anyObservers) dispatcher.observe(pointer, org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved);
+            if (anyObservers) dispatcher.observe(pointer,
+                    org.glavo.oruto.core.internal.CoreInternalAccess::deliverPointerObserved, trace);
             return stopped || pointer.isPropagationStopped();
         } finally {
             dragClaim = null;
             pointer.end();
+            dispatcher.emitTrace(trace);
         }
     }
 

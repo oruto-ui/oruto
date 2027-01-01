@@ -243,11 +243,22 @@ public final class GestureArenaManager {
         if (arena.winner != null) {
             var winner = arena.winner;
             if (winner.isActive()) winner.recognizer.onPointerEvent(winner, event);
+            if (dispatcher.isTracing()) {
+                dispatcher.emitPreRouted(EventRouteKind.GESTURE, event.timestampNanos(),
+                        "Gesture " + winner.recognizer.getClass().getSimpleName() + " " + event.action(),
+                        winner.owner, winner.part, "gestureWinner", winner.owner, EventPhase.AT_TARGET, true);
+            }
             return true;
         }
         for (int i = 0; i < arena.members.size() && arena.winner == null; i++) {
             var entry = arena.members.get(i);
             if (entry.isActive()) entry.recognizer.onPointerEvent(entry, event);
+        }
+        if (arena.winner != null && dispatcher.isTracing()) {
+            var winner = arena.winner;
+            dispatcher.emitPreRouted(EventRouteKind.GESTURE, event.timestampNanos(),
+                    "Gesture " + winner.recognizer.getClass().getSimpleName() + " accepted " + event.action(),
+                    winner.owner, winner.part, "gestureAccepted", winner.owner, EventPhase.AT_TARGET, true);
         }
         return arena.winner != null;
     }

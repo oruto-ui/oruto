@@ -79,6 +79,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StylePropertyTrace;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import java.util.ArrayList;
@@ -606,6 +607,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
                     @Override
                     public void deliverKeyObserved(Widget widget, RoutedEventContext<KeyEvent> context) {
                         WidgetInputSupport.deliverObserved(widget, WidgetInputSupport.KEYBOARD_OBSERVED, context);
+                    }
+
+                    @Override
+                    public boolean hasEventListener(Widget widget, org.glavo.oruto.core.input.EventRouteKind kind,
+                                                    EventPhase phase, boolean observing) {
+                        return WidgetInputSupport.hasEventListener(widget, kind, phase, observing);
                     }
                 });
     }
@@ -1751,6 +1758,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Inspects part declarations without creating resolvers or evaluating bindings.
     public final @Unmodifiable Map<PartId, @Unmodifiable List<StyleInspection>> inspectPartStyles() {
         return WidgetStyleSupport.inspectPartStyles(this);
+    }
+
+    /// Computes the full on-demand style cascade priority trace for this widget without storing per-frame state.
+    public final @Unmodifiable List<StylePropertyTrace> inspectStyleCascade() {
+        return WidgetStyleSupport.inspectStyleCascade(this);
+    }
+
+    /// Computes on-demand style cascade priority traces for each declared control part.
+    public final @Unmodifiable Map<PartId, @Unmodifiable List<StylePropertyTrace>> inspectPartStyleCascades() {
+        return WidgetStyleSupport.inspectPartStyleCascades(this);
     }
 
     /// Geometry of the active binding, or null before layout.

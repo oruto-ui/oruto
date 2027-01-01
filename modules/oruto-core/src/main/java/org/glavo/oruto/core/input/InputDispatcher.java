@@ -49,6 +49,12 @@ public final class InputDispatcher {
     private boolean promoteTextInput;
     /// Reused across idle-to-event transitions.
     private final Runnable process = this::processPending;
+    /// Optional diagnostic listener receiving immutable routing traces.
+    private @Nullable EventTraceListener eventTraceListener;
+    /// Optional predicate excluding routes whose target widget should not be traced (for example DevTools).
+    private @Nullable Predicate<Widget> eventTraceExclusion;
+    /// Monotonic sequence counter incremented only while {@link #eventTraceListener} is attached.
+    private long eventTraceSequence;
 
     /// Uses the supplied UI writer's focus and hit snapshots.
     public InputDispatcher(UIRuntime runtime) {
@@ -74,6 +80,64 @@ public final class InputDispatcher {
     public void setPointerFilter(@Nullable Predicate<PointerEvent> filter) {
         runtime.checkThread();
         pointers.setPointerFilter(filter);
+    }
+
+    /// Installs or clears a diagnostic listener notified after each routed event completes.
+    /// When {@code null}, dispatch performs a single null check and allocates zero trace objects.
+    public void setEventTraceListener(@Nullable EventTraceListener listener) {
+        runtime.checkThread();
+        eventTraceListener = listener;
+    }
+
+    /// Returns the currently attached diagnostic event trace listener, or {@code null}.
+    public @Nullable EventTraceListener eventTraceListener() {
+        runtime.checkThread();
+        return eventTraceListener;
+    }
+
+    /// Installs or clears a predicate excluding routes targeting matching widgets from tracing.
+    public void setEventTraceExclusion(@Nullable Predicate<Widget> exclusion) {
+        runtime.checkThread();
+        eventTraceExclusion = exclusion;
+    }
+
+    /// Reports whether an event trace listener is currently attached.
+    boolean isTracing() {
+        return eventTraceListener != null;
+    }
+
+    /// Checks whether a trace targeting {@code widget} should be suppressed by {@link #eventTraceExclusion}.
+    private boolean isTraceExcluded(@Nullable Widget widget) {
+        @Nullable var exclusion = eventTraceExclusion;
+        return exclusion != null && widget != null && exclusion.test(widget);
+    }
+
+    /// Starts a per-route trace recorder when tracing is enabled and {@code target} is not excluded.
+    @Nullable EventTraceRecorder beginTrace(EventRouteKind kind, long timestampNanos, String summary,
+                                            Widget target, @Nullable PartId part) {
+        if (eventTraceListener == null || isTraceExcluded(target)) return null;
+        return new EventTraceRecorder(++eventTraceSequence, timestampNanos, kind, summary, target.mountId(), part);
+    }
+
+    /// Emits a completed trace if a listener is still attached.
+    void emitTrace(@Nullable EventTraceRecorder recorder) {
+        @Nullable var listener = eventTraceListener;
+        if (recorder != null && listener != null) {
+            listener.onEventRouted(recorder.build());
+        }
+    }
+
+    /// Emits a trace for an event consumed before normal tree traversal.
+    void emitPreRouted(EventRouteKind kind, long timestampNanos, String summary,
+                       @Nullable Widget target, @Nullable PartId part,
+                       String consumerTag, @Nullable Widget consumer, @Nullable EventPhase phase,
+                       boolean prevented) {
+        @Nullable var listener = eventTraceListener;
+        if (listener == null || isTraceExcluded(target)) return;
+        var recorder = new EventTraceRecorder(++eventTraceSequence, timestampNanos, kind, summary,
+                target == null ? null : target.mountId(), part);
+        recorder.markConsumed(consumerTag, consumer, phase, prevented);
+        listener.onEventRouted(recorder.build());
     }
 
     /// Registers an {@link EffectScope}-bound listener invoked when a pointer press lands outside {@code widget}.
@@ -332,6 +396,12 @@ public final class InputDispatcher {
     /// Borrows one path for both directions; handler exceptions cannot retain the tree.
     /// Returns whether any widget along the route has registered a post-route observer.
     <E> boolean traverse(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver) {
+        return traverse(cx, deliver, null);
+    }
+
+    /// Borrows one path for both directions and records hops into {@code trace} when non-null.
+    <E> boolean traverse(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver,
+                         @Nullable EventTraceRecorder trace) {
         int count = 0;
         boolean anyObservers = false;
         try {
@@ -340,18 +410,34 @@ public final class InputDispatcher {
                 path[count++] = widget;
                 if (widget.hasObservedListeners()) anyObservers = true;
             }
+            if (trace == null) {
+                for (int i = count - 1; i > 0; i--) {
+                    var widget = Objects.requireNonNull(path[i]);
+                    cx.visit(widget, EventPhase.CAPTURING);
+                    deliver.accept(widget, cx);
+                    if (cx.isPropagationStopped()) return anyObservers;
+                }
+                cx.visit(cx.target(), EventPhase.AT_TARGET);
+                deliver.accept(cx.target(), cx);
+                for (int i = 1; i < count && !cx.isPropagationStopped(); i++) {
+                    var widget = Objects.requireNonNull(path[i]);
+                    cx.visit(widget, EventPhase.BUBBLING);
+                    deliver.accept(widget, cx);
+                }
+                return anyObservers;
+            }
             for (int i = count - 1; i > 0; i--) {
                 var widget = Objects.requireNonNull(path[i]);
                 cx.visit(widget, EventPhase.CAPTURING);
-                deliver.accept(widget, cx);
+                deliverTraced(widget, EventPhase.CAPTURING, cx, deliver, trace, false);
                 if (cx.isPropagationStopped()) return anyObservers;
             }
             cx.visit(cx.target(), EventPhase.AT_TARGET);
-            deliver.accept(cx.target(), cx);
+            deliverTraced(cx.target(), EventPhase.AT_TARGET, cx, deliver, trace, false);
             for (int i = 1; i < count && !cx.isPropagationStopped(); i++) {
                 var widget = Objects.requireNonNull(path[i]);
                 cx.visit(widget, EventPhase.BUBBLING);
-                deliver.accept(widget, cx);
+                deliverTraced(widget, EventPhase.BUBBLING, cx, deliver, trace, false);
             }
             return anyObservers;
         } finally {
@@ -359,8 +445,29 @@ public final class InputDispatcher {
         }
     }
 
+    /// Invokes one routed handler while recording whether it executed and flipped stop/prevent flags.
+    private static <E> void deliverTraced(Widget widget, EventPhase phase, RoutedEventContext<E> cx,
+                                          BiConsumer<Widget, RoutedEventContext<E>> deliver,
+                                          EventTraceRecorder trace, boolean observing) {
+        boolean hasListener = org.glavo.oruto.core.internal.CoreInternalAccess.hasEventListener(
+                widget, trace.kind(), phase, observing);
+        boolean wasStopped = cx.isPropagationStopped();
+        boolean wasPrevented = cx.isDefaultPrevented();
+        deliver.accept(widget, cx);
+        trace.recordHop(widget, phase, hasListener,
+                !wasStopped && cx.isPropagationStopped(),
+                !wasPrevented && cx.isDefaultPrevented(),
+                observing);
+    }
+
     /// Walks target to root in read-only observation mode without allocating.
     <E> void observe(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver) {
+        observe(cx, deliver, null);
+    }
+
+    /// Walks target to root in read-only observation mode and records hops into {@code trace} when non-null.
+    <E> void observe(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver,
+                     @Nullable EventTraceRecorder trace) {
         cx.beginObserve();
         try {
             @Nullable Widget widget = cx.target();
@@ -368,8 +475,13 @@ public final class InputDispatcher {
             while (widget != null) {
                 @Nullable Widget next = widget.parent();
                 if (widget.hasObservedListeners()) {
-                    cx.visit(widget, first ? EventPhase.AT_TARGET : EventPhase.BUBBLING);
-                    deliver.accept(widget, cx);
+                    var phase = first ? EventPhase.AT_TARGET : EventPhase.BUBBLING;
+                    cx.visit(widget, phase);
+                    if (trace == null) {
+                        deliver.accept(widget, cx);
+                    } else {
+                        deliverTraced(widget, phase, cx, deliver, trace, true);
+                    }
                 }
                 first = false;
                 widget = next;

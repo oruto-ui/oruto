@@ -2,9 +2,11 @@ package org.glavo.oruto.core.style;
 
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReactiveContext;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleSheet.Layer;
@@ -13,6 +15,9 @@ import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionRepeat;
 import org.glavo.oruto.scene.composition.CompositionSpring;
 import org.glavo.oruto.scene.composition.ScalarMotion;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -549,6 +554,262 @@ public final class StyleResolver implements AutoCloseable {
         var snapshot = new IdentityHashMap<PartId, @Unmodifiable List<StyleInspection>>();
         partResolvers.forEach((id, child) -> snapshot.put(id, child.inspect()));
         return Map.copyOf(snapshot);
+    }
+
+    /// Computes the full on-demand style cascade for {@code widget} without allocating or storing a resolver.
+    public static @Unmodifiable List<StylePropertyTrace> inspectCascade(Widget widget) {
+        return Objects.requireNonNull(widget, "widget").inspectStyleCascade();
+    }
+
+    /// Computes an on-demand cascade snapshot from raw widget inputs when no {@link StyleResolver} is materialized.
+    public static @Unmodifiable List<StylePropertyTrace> inspectCascade(
+            Environment env, int pseudoStateMask, StyleSheet defaults, StyleSheet local,
+            @Nullable StyleResolver parent) {
+        Objects.requireNonNull(env, "env");
+        Objects.requireNonNull(defaults, "defaults");
+        Objects.requireNonNull(local, "local");
+        return buildCascade(env, pseudoStateMask, defaults, local, null, parent, Map.of(), 0L);
+    }
+
+    /// Computes the full on-demand style cascade for this resolver's active sheets and pseudo-states.
+    public @Unmodifiable List<StylePropertyTrace> inspectCascade() {
+        @Nullable Environment env = environment;
+        if (env == null) return List.of();
+        return buildCascade(env, states, defaults, sheet, part, parent, slots, compositionTimeNanos);
+    }
+
+    /// Computes the full on-demand style cascade for each declared part resolver.
+    public @Unmodifiable Map<PartId, @Unmodifiable List<StylePropertyTrace>> inspectPartCascades() {
+        if (partResolvers == null) return Map.of();
+        var snapshot = new IdentityHashMap<PartId, @Unmodifiable List<StylePropertyTrace>>();
+        partResolvers.forEach((id, child) -> snapshot.put(id, child.inspectCascade()));
+        return Map.copyOf(snapshot);
+    }
+
+    /// Mutable candidate accumulator used exclusively during on-demand cascade inspection.
+    @NotNullByDefault
+    private static final class CandidateEntry {
+        final Rule<?> rule;
+        final int sheetPriority;
+        final StyleOrigin origin;
+        final int rank;
+        final String valueSummary;
+        boolean winning;
+
+        CandidateEntry(Rule<?> rule, int sheetPriority, StyleOrigin origin, int rank, String valueSummary) {
+            this.rule = rule;
+            this.sheetPriority = sheetPriority;
+            this.origin = origin;
+            this.rank = rank;
+            this.valueSummary = valueSummary;
+        }
+    }
+
+    /// Builds an immutable, priority-ordered cascade trace without subscribing to any reactive signals.
+    private static @Unmodifiable List<StylePropertyTrace> buildCascade(
+            Environment env, int pseudoStateMask, StyleSheet defaults, StyleSheet local,
+            @Nullable PartId part, @Nullable StyleResolver parent,
+            Map<StyleKey<?>, Slot<?>> slots, long hostTimeNanos) {
+        boolean forced = env.get(Environment.HIGH_CONTRAST);
+        StyleSheet theme = env.get(StyleSheet.THEME);
+        StyleSheet policy = forced ? env.get(StyleSheet.FORCED_COLORS) : StyleSheet.EMPTY;
+        if (part != null) {
+            theme = theme.partSheet(part);
+            policy = policy.partSheet(part);
+        }
+        var candidatesByKey = new LinkedHashMap<StyleKey<?>, ArrayList<CandidateEntry>>();
+        var winnersByKey = new LinkedHashMap<StyleKey<?>, CandidateEntry>();
+        collectSheet(defaults, -1, pseudoStateMask, forced, part, slots, candidatesByKey, winnersByKey, null, null);
+        collectSheet(theme, 0, pseudoStateMask, forced, part, slots, candidatesByKey, winnersByKey, parent, theme);
+        collectSheet(local, 1, pseudoStateMask, forced, part, slots, candidatesByKey, winnersByKey, null, null);
+        if (forced) {
+            collectSheet(policy, 2, pseudoStateMask, true, part, slots, candidatesByKey, winnersByKey, null, null);
+        }
+
+        // Ensure inherited keys declared on ancestors appear in the trace even without a local declaration.
+        var inheritedSources = new LinkedHashMap<StyleKey<?>, Boolean>();
+        if (part == null) {
+            for (@Nullable var ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+                for (var slot : ancestor.slots.values()) {
+                    if (!slot.key.inherited() || slot.winner == null && !slot.track.active()) continue;
+                    boolean dyn = slot.winner != null && slot.winner.dynamic();
+                    inheritedSources.putIfAbsent(slot.key, dyn);
+                }
+            }
+            for (var key : inheritedSources.keySet()) {
+                candidatesByKey.computeIfAbsent(key, _ -> new ArrayList<>());
+            }
+            if (parent != null) {
+                for (var core : List.of(StyleKey.FONT_SIZE, StyleKey.FONT_WEIGHT, StyleKey.FOREGROUND)) {
+                    candidatesByKey.computeIfAbsent(core, _ -> new ArrayList<>());
+                }
+            }
+        }
+        for (var key : slots.keySet()) {
+            candidatesByKey.computeIfAbsent(key, _ -> new ArrayList<>());
+        }
+
+        var traces = new ArrayList<StylePropertyTrace>(candidatesByKey.size());
+        for (var entry : candidatesByKey.entrySet()) {
+            StyleKey<?> key = entry.getKey();
+            var matched = entry.getValue();
+            @Nullable var winningEntry = winnersByKey.get(key);
+            if (winningEntry != null) winningEntry.winning = true;
+
+            @Nullable Slot<?> slot = slots.get(key);
+            boolean animating = slot != null && (slot.track.active() || slot.offloadedMotion != null);
+            String resolvedValue;
+            String presentedValue;
+            if (slot != null) {
+                resolvedValue = String.valueOf(slot.track.target);
+                presentedValue = String.valueOf(slot.presented(hostTimeNanos));
+            } else if (winningEntry != null) {
+                resolvedValue = winningEntry.valueSummary;
+                presentedValue = winningEntry.valueSummary;
+            } else if (key.inherited() && parent != null) {
+                resolvedValue = String.valueOf(parent.sample(key, false));
+                presentedValue = String.valueOf(parent.sample(key, true));
+            } else {
+                resolvedValue = String.valueOf(key.defaultValue());
+                presentedValue = resolvedValue;
+            }
+
+            var candidateTraces = new ArrayList<StyleCandidateTrace>(matched.size() + 1);
+            StyleOrigin winningOrigin;
+            for (var c : matched) {
+                candidateTraces.add(new StyleCandidateTrace(
+                        c.origin,
+                        pseudoStateSet(c.rule.required()),
+                        c.rank,
+                        c.rule.dynamic(),
+                        c.winning,
+                        c.valueSummary));
+            }
+            @Nullable Boolean inheritedDynamic = inheritedSources.get(key);
+            if (part == null && key.inherited() && parent != null && inheritedDynamic != null) {
+                boolean inheritedWon = winningEntry == null;
+                String inheritedSummary = String.valueOf(parent.sample(key, false));
+                candidateTraces.add(new StyleCandidateTrace(
+                        StyleOrigin.INHERITED,
+                        Set.of(),
+                        0,
+                        inheritedDynamic,
+                        inheritedWon,
+                        inheritedSummary));
+                winningOrigin = winningEntry != null ? winningEntry.origin : StyleOrigin.INHERITED;
+            } else if (winningEntry != null) {
+                winningOrigin = winningEntry.origin;
+            } else {
+                String defSummary = String.valueOf(key.defaultValue());
+                candidateTraces.add(new StyleCandidateTrace(
+                        StyleOrigin.DEFAULT,
+                        Set.of(),
+                        -1,
+                        false,
+                        true,
+                        defSummary));
+                winningOrigin = StyleOrigin.DEFAULT;
+            }
+
+            candidateTraces.sort((a, b) -> {
+                if (a.winning() != b.winning()) return a.winning() ? -1 : 1;
+                return Integer.compare(b.priority(), a.priority());
+            });
+            traces.add(new StylePropertyTrace(
+                    key,
+                    key.name(),
+                    resolvedValue,
+                    presentedValue,
+                    animating,
+                    winningOrigin,
+                    candidateTraces));
+        }
+        traces.sort(Comparator.comparing(StylePropertyTrace::keyName));
+        return List.copyOf(traces);
+    }
+
+    /// Evaluates one stylesheet layer using the exact precedence rules of {@link #consider}.
+    private static void collectSheet(
+            StyleSheet sheet, int sheetPriority, int states, boolean forced, @Nullable PartId part,
+            Map<StyleKey<?>, Slot<?>> slots,
+            Map<StyleKey<?>, ArrayList<CandidateEntry>> candidatesByKey,
+            Map<StyleKey<?>, CandidateEntry> winnersByKey,
+            @Nullable StyleResolver parentForThemeSkip, @Nullable StyleSheet activeThemeForSkip) {
+        for (var rule : sheet.rules) {
+            if (sheetPriority == 0 && rule.required() == 0 && rule.key().inherited()
+                    && parentForThemeSkip != null && parentForThemeSkip.environment != null
+                    && activeThemeForSkip != null
+                    && parentForThemeSkip.environment.get(StyleSheet.THEME) == activeThemeForSkip) {
+                @Nullable var existing = winnersByKey.get(rule.key());
+                if (existing == null) continue;
+            }
+            if ((states & rule.required()) != rule.required() || rule.layer() == Layer.FORCED && !forced) continue;
+            StyleOrigin origin = originFor(rule, sheetPriority, part);
+            int rank = rankFor(rule, sheetPriority);
+            @Nullable Slot<?> slot = slots.get(rule.key());
+            String summary = candidateValueSummary(rule, slot);
+            var candidate = new CandidateEntry(rule, sheetPriority, origin, rank, summary);
+            candidatesByKey.computeIfAbsent(rule.key(), _ -> new ArrayList<>()).add(candidate);
+            @Nullable var previous = winnersByKey.get(rule.key());
+            if (previous != null && previous.rule.layer() == Layer.FORCED
+                    && rule.layer() != Layer.FORCED && sheetPriority < 2) {
+                continue;
+            }
+            if (previous == null || previous.sheetPriority < sheetPriority || rule.overrides(previous.rule)) {
+                winnersByKey.put(rule.key(), candidate);
+            }
+        }
+    }
+
+    /// Maps a rule's sheet priority and layer to its fine-grained {@link StyleOrigin}.
+    private static StyleOrigin originFor(Rule<?> rule, int sheetPriority, @Nullable PartId part) {
+        if (sheetPriority < 0) return StyleOrigin.CONTROL_DEFAULT;
+        if (sheetPriority == 0) return StyleOrigin.THEME_SHEET;
+        if (sheetPriority >= 2) return StyleOrigin.INLINE_OVERRIDE;
+        if (part != null) return StyleOrigin.PART_SHEET;
+        return rule.layer() == Layer.INLINE || rule.layer() == Layer.FORCED
+                ? StyleOrigin.INLINE_OVERRIDE
+                : StyleOrigin.LOCAL_SHEET;
+    }
+
+    /// Computes a monotonic integer priority matching {@link #consider}'s precedence order.
+    private static int rankFor(Rule<?> rule, int sheetPriority) {
+        int base = switch (sheetPriority) {
+            case -1 -> 100;
+            case 0 -> 200;
+            case 1 -> rule.layer() == Layer.FORCED ? 400 : 300;
+            default -> 500;
+        };
+        return base + rule.layer().ordinal() * 16 + Integer.bitCount(rule.required());
+    }
+
+    /// Formats a rule's value without subscribing reactive signals or re-evaluating active winning bindings.
+    private static String candidateValueSummary(Rule<?> rule, @Nullable Slot<?> slot) {
+        if (slot != null && slot.winner == rule) {
+            return String.valueOf(slot.track.target);
+        }
+        if (!rule.dynamic()) {
+            try {
+                return String.valueOf(rule.value().get());
+            } catch (RuntimeException ex) {
+                return "<error>";
+            }
+        }
+        try {
+            return String.valueOf(Signal.untracked(rule.value()));
+        } catch (RuntimeException ex) {
+            return "<dynamic>";
+        }
+    }
+
+    /// Decodes a pseudo-state bitmask into an immutable set of active enum constants.
+    private static @Unmodifiable Set<PseudoState> pseudoStateSet(int mask) {
+        if (mask == 0) return Set.of();
+        var set = EnumSet.noneOf(PseudoState.class);
+        for (var state : PseudoState.values()) {
+            if ((mask & state.mask()) != 0) set.add(state);
+        }
+        return Set.copyOf(set);
     }
 
     /// Snapshots cached samples without evaluating bindings or advancing transitions.

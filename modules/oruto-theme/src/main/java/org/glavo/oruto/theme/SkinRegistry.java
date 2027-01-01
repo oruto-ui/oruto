@@ -26,6 +26,9 @@ public final class SkinRegistry implements ControlSkinProvider {
 
     /// Installs a presentation factory without changing the original registry.
     public <C extends Control<?, ?>> SkinRegistry with(Class<C> type, Supplier<? extends ControlSkin<C>> factory) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(factory, "factory");
+        if (Objects.equals(factories.get(type), factory)) return this;
         var copy = new HashMap<>(factories);
         copy.put(type, factory);
         return new SkinRegistry(copy);

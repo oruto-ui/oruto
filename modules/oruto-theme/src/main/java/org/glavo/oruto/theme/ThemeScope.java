@@ -1,6 +1,7 @@
 package org.glavo.oruto.theme;
 
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -8,6 +9,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.interaction.Indication;
@@ -61,6 +63,44 @@ public final class ThemeScope extends AbstractWidgetSpec<ThemeScope> {
     public static ThemeScope density(Density density, WidgetSpec child) {
         Objects.requireNonNull(density, "density");
         return derive(current -> current.withDensity(density), child);
+    }
+
+    /// Creates a scope transforming only the inherited theme's {@link ThemePalette} while preserving all extensions.
+    public static ThemeScope palette(UnaryOperator<ThemePalette> transform, WidgetSpec child) {
+        Objects.requireNonNull(transform, "transform");
+        return derive(current -> current.withPalette(
+                Objects.requireNonNull(transform.apply(current.palette()), "ThemeScope palette transform returned null")),
+                child);
+    }
+
+    /// Creates a scope transforming only the inherited theme's {@link ThemeMetrics} while preserving all extensions.
+    public static ThemeScope metrics(UnaryOperator<ThemeMetrics> transform, WidgetSpec child) {
+        Objects.requireNonNull(transform, "transform");
+        return derive(current -> current.withMetrics(
+                Objects.requireNonNull(transform.apply(current.metrics()), "ThemeScope metrics transform returned null")),
+                child);
+    }
+
+    /// Cached derived skin registry preserving identity when parent skins are unchanged across appearance switches.
+    @NotNullByDefault
+    private record SkinOverrideCache(SkinRegistry parent, SkinRegistry derived) {}
+
+    /// Creates a scope overriding one concrete control type's skin while inheriting all other skins and extensions.
+    public static <C extends Control<?, ?>> ThemeScope skin(Class<C> controlType, ControlSkinFactory<C> factory,
+                                                            WidgetSpec child) {
+        Objects.requireNonNull(controlType, "controlType");
+        Objects.requireNonNull(factory, "factory");
+        var cache = new AtomicReference<@Nullable SkinOverrideCache>();
+        return derive(current -> {
+            var parentSkins = current.skins();
+            @Nullable var existing = cache.get();
+            if (existing != null && existing.parent() == parentSkins) {
+                return current.withSkins(existing.derived());
+            }
+            var derived = parentSkins.with(controlType, factory);
+            cache.set(new SkinOverrideCache(parentSkins, derived));
+            return current.withSkins(derived);
+        }, child);
     }
 
     /// Creates a scope reactively deriving a local theme from the inherited theme.

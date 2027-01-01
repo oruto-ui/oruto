@@ -93,6 +93,9 @@ public final class CoreInternalAccess {
         void deliverPointerObserved(Widget widget, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> context);
         /// Delivers a read-only post-route key cursor at {@code widget}.
         void deliverKeyObserved(Widget widget, org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> context);
+        /// Reports whether {@code widget} has a registered listener for the given route category and phase.
+        boolean hasEventListener(Widget widget, org.glavo.oruto.core.input.EventRouteKind kind,
+                                 org.glavo.oruto.core.input.EventPhase phase, boolean observing);
     }
 
     /// Hook toggling visibility on retained activity boundaries.
@@ -212,6 +215,15 @@ public final class CoreInternalAccess {
                                           org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> context) {
         Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
                 .deliverKeyObserved(widget, context);
+    }
+
+    /// Reports whether {@code widget} has a registered listener for the given route category and phase.
+    public static boolean hasEventListener(Widget widget,
+                                           org.glavo.oruto.core.input.EventRouteKind kind,
+                                           org.glavo.oruto.core.input.EventPhase phase,
+                                           boolean observing) {
+        return Objects.requireNonNull(widgetInternals, "Widget internals not initialized")
+                .hasEventListener(widget, kind, phase, observing);
     }
 
     /// Transitions a retained activity boundary widget between visible and hibernated modes.

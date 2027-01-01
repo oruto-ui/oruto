@@ -1,10 +1,13 @@
 package org.glavo.oruto.devtools.ui;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -12,8 +15,10 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.style.StyleInspection;
+import org.glavo.oruto.core.style.StyleCandidateTrace;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StyleOrigin;
+import org.glavo.oruto.core.style.StylePropertyTrace;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
@@ -58,6 +63,14 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
     private final ActionButtonWidget flashButton;
     /// Performance-HUD toolbar toggle button.
     private final ActionButtonWidget hudButton;
+    /// Optional lazily constructed Events tab panel.
+    private @Nullable DevToolsEventsPanel eventsPanel;
+    /// Optional lazily constructed Styles tab rows view.
+    private @Nullable Rows styleRows;
+    /// Optional Styles tab "Overridden only" toggle button.
+    private @Nullable ActionButtonWidget overriddenOnlyButton;
+    /// Optional Styles tab "Non-default only" toggle button.
+    private @Nullable ActionButtonWidget nonDefaultOnlyButton;
 
     /// Creates the panel in its own environment, independent of app simulation.
     public DevToolsDrawerWidget(DevToolsSession session) {
@@ -69,7 +82,7 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         hudButton = button("HUD", () -> session.setHudVisible(!session.isHudVisible()));
         var toolbar = row(pickButton, flashButton, hudButton,
                 button("Reload", session::triggerHotRemount), button("Close", () -> session.setOpen(false)));
-        tabs = List.of(tab(0, "Tree"), tab(1, "Styles"), tab(2, "Signals"), tab(3, "Simulate"));
+        tabs = List.of(tab(0, "Tree"), tab(1, "Styles"), tab(2, "Signals"), tab(3, "Simulate"), tab(4, "Events"));
         children(toolbar, row(tabs.toArray(Widget[]::new)),
                 SwitchWidget.keepAlive(session.state().activeTab(), this::buildPage));
         refresh();
@@ -81,6 +94,28 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         applyToggle(flashButton, session.isDirtyFlashEnabled());
         applyToggle(hudButton, session.isHudVisible());
         if (session.activeTab() == 3) syncSimulators();
+        if (eventsPanel != null) eventsPanel.syncControls();
+        if (overriddenOnlyButton != null) {
+            applyToggle(overriddenOnlyButton, session.state().styleOverriddenOnly().peek());
+        }
+        if (nonDefaultOnlyButton != null) {
+            applyToggle(nonDefaultOnlyButton, session.state().styleNonDefaultOnly().peek());
+        }
+    }
+
+    /// Marks the virtualized Events tab dirty for a live repaint.
+    public void markEventsDirty() {
+        if (eventsPanel != null) eventsPanel.markRowsDirty();
+    }
+
+    /// Resets scroll state and marks the virtualized Events tab dirty after clearing traces.
+    public void resetAndMarkEventsDirty() {
+        if (eventsPanel != null) eventsPanel.resetAndMarkRowsDirty();
+    }
+
+    /// Marks the Styles tab cascade list dirty after filter or selection changes.
+    public void markStylesDirty() {
+        if (styleRows != null) styleRows.markDirty(DirtyDomain.PAINT);
     }
 
     /// Pairs simulator buttons with live predicates for active-state styling.
@@ -126,7 +161,26 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
             simButtons.clear();
             return simulators();
         }
+        if (page == 4) {
+            eventsPanel = new DevToolsEventsPanel(session);
+            return eventsPanel;
+        }
         var rows = new Rows(page);
+        if (page == 1) {
+            styleRows = rows;
+            var search = TextInput.of(session.state().styleFilterQuery().peek())
+                    .placeholder("Filter style keys...")
+                    .onChange(session::setStyleFilterQuery);
+            overriddenOnlyButton = button("Overridden",
+                    () -> session.setStyleOverriddenOnly(!session.state().styleOverriddenOnly().peek()));
+            nonDefaultOnlyButton = button("Non-default",
+                    () -> session.setStyleNonDefaultOnly(!session.state().styleNonDefaultOnly().peek()));
+            applyToggle(overriddenOnlyButton, session.state().styleOverriddenOnly().peek());
+            applyToggle(nonDefaultOnlyButton, session.state().styleNonDefaultOnly().peek());
+            var filterRow = row(search, overriddenOnlyButton, nonDefaultOnlyButton);
+            return ColumnWidget.create().gap(4).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(filterRow, FlexLayoutData.grow(1).applyTo(rows));
+        }
         if (page != 2) return rows;
         var clear = row(button("Clear", () -> {
             session.telemetry().clear();
@@ -289,7 +343,13 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
 
     /// A single diagnostic line. Row descriptions never retain application instances between frames.
     @NotNullByDefault
-    private record Line(String text, @Nullable Widget target, int indent, boolean accent) {}
+    private record Line(String text, @Nullable Widget target, int indent, boolean accent,
+                        String badge, @Nullable Color badgeColor, boolean struck) {
+        /// Convenience constructor for plain tree, signal, and simulator rows.
+        Line(String text, @Nullable Widget target, int indent, boolean accent) {
+            this(text, target, indent, accent, "", null, false);
+        }
+    }
 
     /// Scrollable projection that shapes only the visible rows.
     @NotNullByDefault
@@ -361,7 +421,10 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
             for (int i = first; i < rows.size() && i * PITCH - y < area.height(); i++) {
                 var line = rows.get(i);
                 @Nullable var layout = layouts.computeIfAbsent(line.text(), label -> DevToolsOverlayPainter.shape(fontEnv, label));
-                if (layouts.size() > cacheCap) layouts.pollFirstEntry();
+                if (!line.badge().isEmpty()) {
+                    layouts.computeIfAbsent(line.badge(), label -> DevToolsOverlayPainter.shape(fontEnv, label));
+                }
+                while (layouts.size() > cacheCap) layouts.pollFirstEntry();
                 if (layout != null) maxWidth = Math.max(maxWidth, layout.extent().width() + 12 + line.indent());
             }
             width = maxWidth;
@@ -371,9 +434,29 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
                 float top = i * PITCH - y;
                 if (line.accent()) canvas.fillRect(new Rect(0, top, area.width(), PITCH), Brush.solid(palette.surfaceSubtle()));
                 @Nullable var layout = layouts.get(line.text());
-                if (layout == null) continue;
-                canvas.drawGlyphRuns(layout.glyphRuns(), line.indent() + 6 - x, top + 3,
-                        Brush.solid(line.accent() ? palette.accent() : palette.textPrimary()));
+                if (layout != null) {
+                    Color ink = line.struck() ? palette.textDisabled()
+                            : (line.accent() ? palette.accent() : palette.textPrimary());
+                    float textX = line.indent() + 6 - x;
+                    canvas.drawGlyphRuns(layout.glyphRuns(), textX, top + 3, Brush.solid(ink));
+                    if (line.struck() && layout.extent().width() > 0) {
+                        float strikeY = top + 10.5f;
+                        canvas.fillRect(new Rect(textX, strikeY, layout.extent().width(), 1f),
+                                Brush.solid(palette.textDisabled()));
+                    }
+                }
+                if (!line.badge().isEmpty() && line.badgeColor() != null) {
+                    @Nullable var badgeLayout = layouts.get(line.badge());
+                    if (badgeLayout != null) {
+                        float bw = badgeLayout.extent().width() + 10;
+                        float bx = Math.max(6, area.width() - bw - 6);
+                        Color bc = line.badgeColor();
+                        canvas.fillRoundedRect(RoundedRect.of(bx, top + 2, bw, PITCH - 4, 4),
+                                Brush.solid(new Color(bc.space(), bc.c0(), bc.c1(), bc.c2(), 0.18f)));
+                        canvas.drawGlyphRuns(badgeLayout.glyphRuns(), bx + 5, top + 3,
+                                Brush.solid(line.badgeColor()));
+                    }
+                }
             }
             if (height > area.height() && area.width() > 3) {
                 float fraction = area.height() / height;
@@ -427,26 +510,85 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
             for (var child : w.children()) tree(rows, child, depth + 1, selected);
         }
 
-        /// Winning cascade and animated presentation for each resolved token.
+        /// Full style cascade, winning origin badges, overridden candidates, and enclosing ThemeScope metadata.
         private void styles(ArrayList<Line> rows, Widget target) {
+            rows.add(line(describeThemeScope(target)));
             StringBuilder flags = new StringBuilder("State");
             for (var state : PseudoState.values()) if ((target.pseudoStateMask() & state.mask()) != 0) flags.append(' ').append(state);
             rows.add(line(flags.toString()));
-            declarations(rows, target.inspectStyles());
-            for (var part : target.inspectPartStyles().entrySet()) {
+            declarations(rows, target.inspectStyleCascade());
+            for (var part : target.inspectPartStyleCascades().entrySet()) {
                 rows.add(title("Part: " + part.getKey().name()));
                 declarations(rows, part.getValue());
             }
         }
 
-        /// Displays the winning declarations of a widget or part.
-        private void declarations(ArrayList<Line> rows, @Unmodifiable List<StyleInspection> entries) {
-            for (var entry : entries) {
-                rows.add(title(NAMES.getOrDefault(entry.key(), entry.key().toString()) + "   " + entry.origin()
-                        + (entry.dynamic() ? "   dynamic" : "") + (entry.animating() ? "   animating" : "")));
-                rows.add(line("Target   " + entry.targetValue()));
-                rows.add(line("Shown    " + entry.presentedValue()));
+        /// Describes the nearest enclosing theme boundary and active tokens without reflection.
+        private static String describeThemeScope(Widget target) {
+            var env = target.environment();
+            var theme = Theme.from(env);
+            String scopeLabel = "root";
+            for (@Nullable Widget w = target; w != null; w = w.parent()) {
+                @Nullable Widget p = w.parent();
+                if (p == null || w.environment().get(Theme.KEY) != p.environment().get(Theme.KEY)) {
+                    scopeLabel = w.getClass().getSimpleName() + "#" + w.nodeId();
+                    break;
+                }
             }
+            return "Theme " + theme.appearance() + " · " + theme.density()
+                    + " · " + theme.getClass().getSimpleName()
+                    + " · scope=" + scopeLabel
+                    + (env.get(Environment.HIGH_CONTRAST) ? " · HC" : "")
+                    + (!env.effectiveAnimationsEnabled() ? " · RM" : "");
+        }
+
+        /// Displays filtered cascade properties with origin badges and struck-through overridden rules.
+        private void declarations(ArrayList<Line> rows, @Unmodifiable List<StylePropertyTrace> entries) {
+            var palette = Theme.from(environment()).palette();
+            String query = session.state().styleFilterQuery().peek().trim().toLowerCase(Locale.ROOT);
+            boolean overriddenOnly = session.state().styleOverriddenOnly().peek();
+            boolean nonDefaultOnly = session.state().styleNonDefaultOnly().peek();
+            for (var entry : entries) {
+                if (nonDefaultOnly && entry.winningOrigin() == StyleOrigin.DEFAULT) continue;
+                boolean hasOverridden = entry.candidates().size() > 1;
+                if (overriddenOnly && !hasOverridden) continue;
+                String displayName = NAMES.getOrDefault(entry.key(), entry.keyName());
+                if (!query.isEmpty()
+                        && !displayName.toLowerCase(Locale.ROOT).contains(query)
+                        && !entry.keyName().toLowerCase(Locale.ROOT).contains(query)
+                        && !entry.resolvedValue().toLowerCase(Locale.ROOT).contains(query)) {
+                    continue;
+                }
+                String header = displayName + (entry.animating() ? "   [animating]" : "");
+                rows.add(new Line(header, null, 0, true,
+                        entry.winningOrigin().name(), originColor(entry.winningOrigin(), palette), false));
+                rows.add(line("Target   " + entry.resolvedValue()));
+                if (!entry.presentedValue().equals(entry.resolvedValue())) {
+                    rows.add(line("Shown    " + entry.presentedValue()));
+                }
+                for (StyleCandidateTrace candidate : entry.candidates()) {
+                    if (candidate.winning()) continue;
+                    String pseudo = candidate.matchedPseudoStates().isEmpty()
+                            ? ""
+                            : " " + candidate.matchedPseudoStates();
+                    String dyn = candidate.dynamic() ? " dynamic" : "";
+                    String label = "p=" + candidate.priority() + pseudo + dyn + "  " + candidate.valueSummary();
+                    rows.add(new Line(label, null, 12, false,
+                            candidate.origin().name(), originColor(candidate.origin(), palette), true));
+                }
+            }
+        }
+
+        /// Assigns a distinct readable color to each cascade origin badge.
+        private static Color originColor(StyleOrigin origin, org.glavo.oruto.theme.ThemePalette palette) {
+            return switch (origin) {
+                case INLINE_OVERRIDE, APPLICATION -> palette.accent();
+                case PART_SHEET -> palette.informative();
+                case LOCAL_SHEET -> palette.positive();
+                case THEME_SHEET -> palette.notice();
+                case CONTROL_DEFAULT, INHERITED -> palette.textSecondary();
+                case DEFAULT -> palette.textDisabled();
+            };
         }
 
         /// Interleaves bounded telemetry snapshots in newest-first order.

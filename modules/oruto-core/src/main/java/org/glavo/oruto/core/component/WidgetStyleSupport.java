@@ -5,6 +5,7 @@ import java.util.Map;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StylePropertyTrace;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.scene.composition.CompositionSlot;
@@ -60,6 +61,32 @@ final class WidgetStyleSupport {
     static @Unmodifiable Map<PartId, @Unmodifiable List<StyleInspection>> inspectPartStyles(Widget widget) {
         @Nullable var style = widget.property(RESOLVER);
         return style == null ? Map.of() : style.inspectParts();
+    }
+
+    /// Computes an on-demand style cascade without creating or storing a resolver on {@code widget}.
+    static @Unmodifiable List<StylePropertyTrace> inspectStyleCascade(Widget widget) {
+        @Nullable var style = widget.property(RESOLVER);
+        if (style != null) return style.inspectCascade();
+        @Nullable StyleResolver parentResolver = null;
+        for (@Nullable Widget p = widget.parent(); p != null; p = p.parent()) {
+            @Nullable var candidate = p.property(RESOLVER);
+            if (candidate != null) {
+                parentResolver = candidate;
+                break;
+            }
+        }
+        return StyleResolver.inspectCascade(
+                widget.environment(),
+                widget.pseudoStateMask(),
+                widget.defaultStyle(),
+                widget.localStyle(),
+                parentResolver);
+    }
+
+    /// Computes on-demand part style cascades without creating or storing resolvers.
+    static @Unmodifiable Map<PartId, @Unmodifiable List<StylePropertyTrace>> inspectPartStyleCascades(Widget widget) {
+        @Nullable var style = widget.property(RESOLVER);
+        return style == null ? Map.of() : style.inspectPartCascades();
     }
 
     /// Returns an independently sampled style transition while its descriptor is retained.

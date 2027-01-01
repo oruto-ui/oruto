@@ -6,6 +6,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitSnapshot;
+import org.glavo.oruto.core.input.EventRouteTrace;
 import org.glavo.oruto.scene.tree.Scene;
 import java.util.*;
 import org.jetbrains.annotations.*;
@@ -48,6 +49,8 @@ public final class DevToolsTelemetry {
 
     /// Maximum flash lifetime in host nanoseconds.
     public static final long FADE_NANOS = 600_000_000L;
+    /// Default maximum number of event routing traces retained in the ring buffer.
+    public static final int DEFAULT_EVENT_TRACE_CAPACITY = 256;
     /// Ring indexed by commit version, including skipped frames.
     private final @Nullable Frame[] frames = new Frame[64];
     /// Versions for which the application changed independently of the overlay.
@@ -58,6 +61,10 @@ public final class DevToolsTelemetry {
     private final ArrayDeque<Write> writes = new ArrayDeque<>();
     /// Recent damage only.
     private final ArrayDeque<Flash> highlights = new ArrayDeque<>();
+    /// Bounded ring buffer of captured event route traces, newest first.
+    private final ArrayDeque<EventRouteTrace> eventTraces = new ArrayDeque<>();
+    /// Maximum capacity of {@link #eventTraces}.
+    private final int eventTraceCapacity;
     /// High water marks.
     private long latest, presented;
     /// Last successful submission, independent of commit versions.
@@ -71,8 +78,17 @@ public final class DevToolsTelemetry {
     /// Latest unscaled UI time.
     private long now;
 
-    /// Starts with empty histories.
+    /// Starts with empty histories and {@link #DEFAULT_EVENT_TRACE_CAPACITY}.
     public DevToolsTelemetry() {
+        this(DEFAULT_EVENT_TRACE_CAPACITY);
+    }
+
+    /// Starts with empty histories and an explicit event trace ring buffer capacity.
+    public DevToolsTelemetry(int eventTraceCapacity) {
+        if (eventTraceCapacity <= 0) {
+            throw new IllegalArgumentException("eventTraceCapacity must be positive: " + eventTraceCapacity);
+        }
+        this.eventTraceCapacity = eventTraceCapacity;
         Arrays.fill(changed, -1L);
     }
 
@@ -149,6 +165,33 @@ public final class DevToolsTelemetry {
         writes.addFirst(new Write(id, label, revision, count));
     }
 
+    /// Appends a routed event trace into the bounded ring buffer, evicting the oldest when full.
+    public synchronized void recordEventTrace(EventRouteTrace trace) {
+        Objects.requireNonNull(trace, "trace");
+        if (eventTraces.size() == eventTraceCapacity) eventTraces.removeLast();
+        eventTraces.addFirst(trace);
+    }
+
+    /// Returns captured event route traces in newest-first order.
+    public synchronized @Unmodifiable List<EventRouteTrace> eventTraces() {
+        return List.copyOf(eventTraces);
+    }
+
+    /// Returns the number of currently retained event route traces.
+    public synchronized int eventTraceCount() {
+        return eventTraces.size();
+    }
+
+    /// Returns the configured maximum capacity of the event trace ring buffer.
+    public int eventTraceCapacity() {
+        return eventTraceCapacity;
+    }
+
+    /// Clears only the captured event route traces.
+    public synchronized void clearEventTraces() {
+        eventTraces.clear();
+    }
+
     /// Current presentation rate over at most sixty completions.
     public synchronized int fps() {
         if (presented < 2) return 0;
@@ -194,5 +237,6 @@ public final class DevToolsTelemetry {
         latest = presented = 0;
         highlights.clear();
         writes.clear();
+        eventTraces.clear();
     }
 }

@@ -146,8 +146,8 @@ public final class StyleKey<T> {
         return interpolator;
     }
 
-    /// Stable names for built-in properties in diagnostics.
-    @Override public String toString() {
+    /// Returns a readable reflection-free diagnostic name for built-in keys, or {@code super.toString()}.
+    public String name() {
         if (this == BACKGROUND) return "BACKGROUND";
         if (this == CURSOR) return "CURSOR";
         if (this == FOREGROUND) return "FOREGROUND";
@@ -179,6 +179,11 @@ public final class StyleKey<T> {
         if (this == FONT_WEIGHT) return "FONT_WEIGHT";
         if (this == FONT_SIZE) return "FONT_SIZE";
         return super.toString();
+    }
+
+    /// Stable names for built-in properties in diagnostics.
+    @Override public String toString() {
+        return name();
     }
 
     /// Whether descendants inherit this property by default.

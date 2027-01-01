@@ -6,6 +6,7 @@ import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.EventRouteKind;
 import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.HitTestPolicy;
@@ -163,5 +164,32 @@ final class WidgetInputSupport {
         if (context.currentTarget() != widget) throw new IllegalArgumentException("Incorrect route target");
         @Nullable Consumer<RoutedEventContext<E>> handler = widget.property(key);
         if (handler != null) handler.accept(context);
+    }
+
+    /// Reports whether {@code widget} has a registered listener for {@code kind} and {@code phase}.
+    static boolean hasEventListener(Widget widget, EventRouteKind kind, EventPhase phase, boolean observing) {
+        if (observing) {
+            return switch (kind) {
+                case POINTER -> widget.property(POINTER_OBSERVED) != null;
+                case KEY -> widget.property(KEYBOARD_OBSERVED) != null;
+                case NAVIGATION -> widget.property(NAVIGATION_OBSERVED) != null;
+                case GAMEPAD, GESTURE -> false;
+            };
+        }
+        return switch (kind) {
+            case POINTER -> hasPhaseListener(widget, POINTER, phase);
+            case KEY -> hasPhaseListener(widget, KEYBOARD, phase);
+            case NAVIGATION -> hasPhaseListener(widget, NAVIGATION, phase);
+            case GAMEPAD -> hasPhaseListener(widget, GAMEPAD_BUTTON, phase)
+                    || hasPhaseListener(widget, GAMEPAD_AXIS, phase);
+            case GESTURE -> widget.hasGestureRecognizers();
+        };
+    }
+
+    /// Checks whether a sparse per-phase listener map contains a handler for {@code phase}.
+    private static <E> boolean hasPhaseListener(
+            Widget widget, PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<E>>>> key, EventPhase phase) {
+        @Nullable EnumMap<EventPhase, Consumer<RoutedEventContext<E>>> handlers = widget.property(key);
+        return handlers != null && handlers.get(phase) != null;
     }
 }
