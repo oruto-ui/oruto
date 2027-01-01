@@ -26,13 +26,13 @@ public enum KMSCall {
     /// fcntl entry point.
     fcntl(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT)),
     /// poll entry point.
-    poll(Library.C, FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT)),
+    poll(Library.C, org.glavo.oruto.nativeabi.PosixCalls.pollDescriptor(true)),
     /// Optional Linux inotify_init1 entry point.
     inotify_init1(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT)),
     /// Optional Linux inotify_add_watch entry point.
     inotify_add_watch(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)),
     /// ioctl entry point.
-    ioctl(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS)),
+    ioctl(Library.C, org.glavo.oruto.nativeabi.PosixCalls.ioctlDescriptor()),
     /// mmap entry point.
     mmap(Library.C, FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG)),
     /// munmap entry point.

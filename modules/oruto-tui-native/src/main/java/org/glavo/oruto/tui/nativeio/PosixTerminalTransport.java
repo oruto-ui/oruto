@@ -42,15 +42,10 @@ final class PosixTerminalTransport implements TerminalTransport {
     private static final MethodHandle TCSETATTR = bind("tcsetattr",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                     ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    private static final MethodHandle IOCTL = bind("ioctl",
-            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
-                    ValueLayout.JAVA_LONG, ValueLayout.ADDRESS),
-            Linker.Option.firstVariadicArg(2));
+    private static final MethodHandle IOCTL = org.glavo.oruto.nativeabi.PosixCalls.bindIoctl(LIBC, false);
     private static final MethodHandle PIPE = bind("pipe",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    private static final MethodHandle POLL = bind("poll",
-            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
-                    LINUX ? ValueLayout.JAVA_LONG : ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+    private static final MethodHandle POLL = org.glavo.oruto.nativeabi.PosixCalls.bindPoll(LIBC, false);
     private static final MethodHandle READ = bind("read",
             FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
                     ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));

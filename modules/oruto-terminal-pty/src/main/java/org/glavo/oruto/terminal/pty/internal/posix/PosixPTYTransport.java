@@ -38,9 +38,9 @@ public final class PosixPTYTransport implements TerminalTransport {
     /// Process-wide libc symbols.
     private static final SymbolLookup LIBC = Linker.nativeLinker().defaultLookup();
     /// Thread-local errno captured at each fallible I/O call.
-    private static final StructLayout ERRORS = Linker.Option.captureStateLayout();
+    private static final StructLayout ERRORS = org.glavo.oruto.nativeabi.PosixCalls.errnoLayout();
     /// Offset of the libc error number.
-    private static final long ERRNO = ERRORS.byteOffset(MemoryLayout.PathElement.groupElement("errno"));
+    private static final long ERRNO = org.glavo.oruto.nativeabi.PosixCalls.errnoOffset();
     /// Cached posix_openpt entry point.
     private static final MethodHandle POSIX_OPENPT = captured("posix_openpt",
             FunctionDescriptor.of(JAVA_INT, JAVA_INT));
@@ -57,8 +57,7 @@ public final class PosixPTYTransport implements TerminalTransport {
     private static final MethodHandle PTSNAME = bind("ptsname",
             FunctionDescriptor.of(ADDRESS, JAVA_INT));
     /// Cached ioctl entry point.
-    private static final MethodHandle IOCTL = variadic("ioctl",
-            FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS));
+    private static final MethodHandle IOCTL = org.glavo.oruto.nativeabi.PosixCalls.bindIoctl(LIBC, false);
     /// Cached fcntl entry point.
     private static final MethodHandle FCNTL = variadic("fcntl",
             FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT));
@@ -111,8 +110,7 @@ public final class PosixPTYTransport implements TerminalTransport {
     private static final MethodHandle PIPE = captured("pipe",
             FunctionDescriptor.of(JAVA_INT, ADDRESS));
     /// Cached poll entry point.
-    private static final MethodHandle POLL = captured("poll",
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, LINUX ? JAVA_LONG : JAVA_INT, JAVA_INT));
+    private static final MethodHandle POLL = org.glavo.oruto.nativeabi.PosixCalls.bindPoll(LIBC, true);
     /// Cached posix_spawn_file_actions_addchdir entry point.
     private static final @Nullable MethodHandle ACTIONS_ADDCHDIR = optional("posix_spawn_file_actions_addchdir",
             FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));

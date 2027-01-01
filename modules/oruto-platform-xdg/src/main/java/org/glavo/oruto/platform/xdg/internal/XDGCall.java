@@ -42,7 +42,7 @@ public final class XDGCall {
     public static int uid() { return libc(Map.of("getuid", "i")).i("getuid"); }
 
     /// BSD uses unsigned int nfds_t and a different EAGAIN value.
-    public static boolean bsd() { return System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("bsd"); }
+    public static boolean bsd() { return org.glavo.oruto.nativeabi.PosixCalls.isBsd(); }
 
     /// O_RDWR | O_CREAT | O_EXCL for an unlink-on-open shared mapping.
     public static int shmFlags(String os) {
