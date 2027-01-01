@@ -2,10 +2,27 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.register
+import org.gradle.process.CommandLineArgumentProvider
+
+/** Supplies the executable JAR to tests through the example's existing system property. */
+class ExampleJarArgumentProvider(
+    @get:Input val propertyName: String,
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    val jarFile: Provider<RegularFile>
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf("-D$propertyName=${jarFile.get().asFile.absolutePath}")
+}
 
 /** Registers the standard executable Shadow JAR task merging JPMS service descriptors. */
 fun Project.registerOrutoShadowJar(

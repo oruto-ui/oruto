@@ -1,13 +1,7 @@
-import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Property
-import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.JavaExec
-import org.gradle.api.tasks.PathSensitive
-import org.gradle.api.tasks.PathSensitivity
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.register
-import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
     id("oruto.java-library")
@@ -43,13 +37,7 @@ exampleApp.i18nBaseLocale.convention("en")
 exampleApp.archiveName.convention("oruto-${project.name}-all.jar")
 exampleApp.nativeImageName.convention("oruto-${project.name}")
 
-val i18nCompiler = configurations.create("i18nCompiler") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-}
-
 dependencies {
-    i18nCompiler(project(":oruto-i18n"))
     api(project(":examples:common"))
     for (backend in listOf("render-cpu", "render-gpu",
         "platform-macos", "platform-xdg", "platform-sdl3", "platform-win32", "platform-web",
@@ -58,22 +46,7 @@ dependencies {
     }
 }
 
-val i18nDir = layout.projectDirectory.dir("src/main/i18n")
-if (i18nDir.asFile.isDirectory) {
-    val generateI18n = tasks.register<GenerateI18nTask>("generateI18n") {
-        catalogs.set(i18nDir)
-        destination.set(layout.buildDirectory.dir("generated/sources/i18n/main"))
-        compiler.from(i18nCompiler)
-        launcher.set(javaToolchains.launcherFor(java.toolchain))
-        packageName.set(exampleApp.i18nPackage)
-        className.set(exampleApp.i18nClass)
-        baseLocale.set(exampleApp.i18nBaseLocale)
-        strict.set(true)
-    }
-    sourceSets.main {
-        java.srcDir(generateI18n)
-    }
-}
+configureExampleMessages(exampleApp.i18nPackage, exampleApp.i18nClass, exampleApp.i18nBaseLocale)
 
 val appClasspath = files(tasks.jar, configurations.runtimeClasspath)
 val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
@@ -133,17 +106,7 @@ val shadowJarSmoke = tasks.register<JavaExec>("shadowJarSmoke") {
 
 val shadowJarFile = shadowJar.flatMap { it.archiveFile }
 tasks.test {
-    jvmArgumentProviders.add(ExampleJarArgumentProvider(shadowJarFile))
-}
-
-/** Configuration-cache-safe provider exposing the packaged shadow JAR path as `-Doruto.exampleJar`. */
-class ExampleJarArgumentProvider(
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    val jarFile: Provider<RegularFile>
-) : CommandLineArgumentProvider {
-    override fun asArguments(): Iterable<String> =
-        listOf("-Doruto.exampleJar=${jarFile.get().asFile.absolutePath}")
+    jvmArgumentProviders.add(ExampleJarArgumentProvider("oruto.exampleJar", shadowJarFile))
 }
 
 tasks.check {

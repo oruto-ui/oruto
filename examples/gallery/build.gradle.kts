@@ -2,23 +2,10 @@ plugins {
     id("oruto.java-library")
 }
 
-val i18nCompiler = configurations.create("i18nCompiler") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-}
-
-val generateI18n = tasks.register<GenerateI18nTask>("generateI18n") {
-    catalogs.set(layout.projectDirectory.dir("src/main/i18n"))
-    destination.set(layout.buildDirectory.dir("generated/sources/i18n/main"))
-    compiler.from(i18nCompiler)
-    launcher.set(javaToolchains.launcherFor(java.toolchain))
-    packageName.set("org.glavo.oruto.example.gallery")
-    className.set("StudioMessages")
-    baseLocale.set("en")
-    strict.set(true)
-}
-
-sourceSets.main { java.srcDir(generateI18n) }
+configureExampleMessages(
+    providers.provider { "org.glavo.oruto.example.gallery" },
+    providers.provider { "StudioMessages" }
+)
 
 // Keep the shared SVGs on the Web Image classpath without including desktop fonts.
 val logomarks = rootProject.layout.projectDirectory.dir("branding").asFileTree.matching {
@@ -74,7 +61,6 @@ val galleryBranding = tasks.register<Sync>("galleryBranding") {
 
 dependencies {
     testImplementation(project(":oruto-test"))
-    i18nCompiler(project(":oruto-i18n"))
     implementation(project(":oruto-i18n"))
     implementation(project(":oruto-devtools"))
     implementation(project(":oruto-theme-spectrum2"))
@@ -340,10 +326,10 @@ val shadowJar = registerOrutoShadowJar(
     destinationDir = layout.buildDirectory.dir(providers.gradleProperty("galleryArchiveDir").orElse("libs"))
 )
 
+// Keep bundled fonts in the same JPMS module as DemoFonts.
+useModularMainJarInTests()
 tasks.test {
-    // Keep bundled fonts in the same JPMS module as DemoFonts.
-    classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
-    jvmArgumentProviders.add(GalleryJarArgumentProvider(shadowJar.flatMap { it.archiveFile }))
+    jvmArgumentProviders.add(ExampleJarArgumentProvider("oruto.galleryJar", shadowJar.flatMap { it.archiveFile }))
     jvmArgumentProviders.add(DirectoryPropertyArgumentProvider(
         "oruto.galleryIconsDir",
         layout.buildDirectory.dir("generated/resources/icons").also { dependsOn(generateGalleryIcons) }
@@ -356,16 +342,6 @@ tasks.test {
         "oruto.pwaFixtureBundledDir",
         generatePwaTestFixtureBundled.flatMap { it.outputDir }
     ))
-}
-
-/** Configuration-cache-safe provider exposing the packaged gallery JAR path as `-Doruto.galleryJar`. */
-class GalleryJarArgumentProvider(
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    val jarFile: Provider<RegularFile>
-) : CommandLineArgumentProvider {
-    override fun asArguments(): Iterable<String> =
-        listOf("-Doruto.galleryJar=${jarFile.get().asFile.absolutePath}")
 }
 
 /** Configuration-cache-safe provider exposing a generated directory path as a JVM system property. */
