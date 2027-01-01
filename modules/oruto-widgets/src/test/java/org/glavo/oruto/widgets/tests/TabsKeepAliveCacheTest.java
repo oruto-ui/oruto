@@ -196,6 +196,40 @@ final class TabsKeepAliveCacheTest {
         }
     }
 
+    /// Disabled tabs can resume their retained panel, but removed keys must release it.
+    @Test
+    void temporarilyDisabledTabHibernatesUntilRemoval() {
+        var stats = new PanelStats();
+        var panel = panelProbe(stats);
+        var item = TabItem.of("a", "A", () -> panel);
+        var items = Signal.of(List.of(item));
+        var selected = Signal.of("a");
+        var controller = new KeepAliveController<String>();
+        var tabs = TabsWidget.dynamic(items, selected, selected::set).keepAlive(true).cacheController(controller);
+        tabs.bar().animationsEnabled(false);
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(420, 240), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            ui.commitFrame(0);
+            var mount = panel.mountId();
+
+            items.set(List.of(item.withDisabled(true)));
+            ui.commitFrame(1);
+            assertEquals(List.of("a"), controller.cachedKeys());
+            assertFalse(panel.isSubtreeActive());
+
+            items.set(List.of(item));
+            ui.commitFrame(2);
+            assertTrue(panel.isSubtreeActive());
+            assertEquals(mount, panel.mountId());
+
+            items.set(List.of());
+            ui.commitFrame(3);
+            assertTrue(controller.cachedKeys().isEmpty());
+            assertEquals(1, stats.unmounts.get());
+        }
+    }
+
     /// Verifies KeepAliveController works alongside dynamic tab removal and rejects invalid maxCached values.
     @Test
     void tabsKeepAliveControllerWorksWithDynamicTabs() {

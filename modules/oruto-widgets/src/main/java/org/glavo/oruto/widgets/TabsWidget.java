@@ -3,29 +3,25 @@ package org.glavo.oruto.widgets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.widgets.ActivityMode;
 import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.core.widgets.KeepAliveController;
 import org.glavo.oruto.core.control.ControlSkin;
@@ -165,15 +161,7 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
             }
             return Optional.ofNullable(fallback);
         });
-        Widget panel = keepAlive
-                ? new KeepAliveDeck<>(this, current)
-                : SwitchWidget.of(current, page -> {
-                    if (page.isEmpty()) return new TabsStrip.Panel<>(null, this);
-                    var item = page.get();
-                    return new TabsStrip.Panel<>(item.key(), this)
-                            .children(item.content().get().materialize())
-                            .semanticName(item.label());
-                });
+        Widget panel = keepAlive ? keepAliveDeck(current) : SwitchWidget.of(current, this::createPanel);
         var body = FlexWidget.create(FlexDirection.BLOCK)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(workspace() ? new TabsStrip.Strip<>(this, add) : bar,
@@ -293,242 +281,26 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         return -1;
     }
 
-    /// Lazily caches visited tab panels inside hibernating {@link ActivityWidget}s with bounded LRU eviction.
-    @NotNullByDefault
-    private static final class KeepAliveDeck<K> extends ContainerWidget {
-        /// Owning tab group.
-        private final TabsWidget<K> owner;
-        /// Reactive active tab descriptor.
-        private final ReadableSignal<Optional<TabItem<K>>> activeItem;
-        /// Access-order LRU map of cached panel activities keyed by tab identity.
-        private final LinkedHashMap<K, ActivityWidget> cache = new LinkedHashMap<>(16, 0.75f, true);
-        /// Currently active panel widget (cached {@link ActivityWidget} or direct uncached panel).
-        private @Nullable Widget activePanel;
-        /// Key of {@link #activePanel}, or {@code null} when no tab is active.
-        private @Nullable K activeKey;
-        /// Currently mounted non-cacheable tab panel, disposed immediately upon switching away.
-        private @Nullable Widget uncachedPanel;
-        /// Key of {@link #uncachedPanel}, or {@code null} when none is active.
-        private @Nullable K uncachedKey;
-        /// Suppresses duplicate initial effect synchronization.
-        private boolean initialized;
+    /// Mounts the current page lazily and retires removed dynamic keys independently of selection.
+    private Widget keepAliveDeck(ReadableSignal<Optional<TabItem<K>>> current) {
+        var key = Signal.computed(() -> current.get().map(TabItem::key).orElseGet(selected::get));
+        var keys = Signal.computed(() -> {
+            var live = new HashSet<K>();
+            for (var item : itemsSource.get()) live.add(item.key());
+            return Set.copyOf(live);
+        });
+        return SwitchWidget.keepAlive(key, _ -> createPanel(current.peek()))
+                .retainKeys(keys, Signal.computedBoolean(() -> current.get().isPresent()))
+                .maxCached(maxCached).cacheIf(cacheIf).cacheController(cacheController);
+    }
 
-        /// Initializes the deck with the current active tab panel if present.
-        KeepAliveDeck(TabsWidget<K> owner, ReadableSignal<Optional<TabItem<K>>> activeItem) {
-            this.owner = owner;
-            this.activeItem = activeItem;
-            syncEntries(owner.itemsSource.peek(), activeItem.peek(), false, false);
-        }
-
-        /// Builds the ordered child array containing all cached activities plus any active uncached panel.
-        private Widget[] buildChildrenArray() {
-            int size = cache.size() + (uncachedPanel != null ? 1 : 0);
-            if (size == 0) return new Widget[0];
-            var next = new Widget[size];
-            int idx = 0;
-            for (var activity : cache.values()) {
-                next[idx++] = activity;
-            }
-            if (uncachedPanel != null) {
-                next[idx] = uncachedPanel;
-            }
-            return next;
-        }
-
-        /// Lazily materializes newly visited tabs, enforces LRU capacity, and prunes removed dynamic keys.
-        private void syncEntries(List<TabItem<K>> allItems, Optional<TabItem<K>> current,
-                                 boolean forceRebuildActive, boolean forceListSync) {
-            var liveKeys = new HashSet<K>(Math.max(4, allItems.size() * 2));
-            for (var item : allItems) liveKeys.add(item.key());
-            boolean listChanged = forceListSync | cache.keySet().removeIf(k -> !liveKeys.contains(k));
-            if (uncachedPanel != null && !liveKeys.contains(uncachedKey)) {
-                uncachedPanel = null;
-                uncachedKey = null;
-                listChanged = true;
-            }
-            @Nullable Widget nextActive = null;
-            @Nullable K nextKey = null;
-            if (current.isPresent()) {
-                var item = current.get();
-                K key = item.key();
-                nextKey = key;
-                boolean cacheable = owner.cacheIf.test(key);
-                if (cacheable) {
-                    if (uncachedPanel != null) {
-                        uncachedPanel = null;
-                        uncachedKey = null;
-                        listChanged = true;
-                    }
-                    @Nullable ActivityWidget existing = forceRebuildActive ? null : cache.get(key);
-                    if (existing == null) {
-                        var panel = new TabsStrip.Panel<>(key, owner)
-                                .children(item.content().get().materialize())
-                                .semanticName(item.label());
-                        existing = ActivityWidget.of(
-                                Signal.computed(() -> activeItem.get()
-                                        .map(t -> Objects.equals(t.key(), key))
-                                        .orElse(false)
-                                        ? ActivityMode.VISIBLE
-                                        : ActivityMode.HIDDEN),
-                                panel);
-                        cache.put(key, existing);
-                        var it = cache.entrySet().iterator();
-                        while (cache.size() > owner.maxCached && it.hasNext()) {
-                            var eldest = it.next();
-                            // Never evict the branch currently being activated during automatic LRU trimming.
-                            if (!Objects.equals(eldest.getKey(), key)) {
-                                it.remove();
-                            }
-                        }
-                        listChanged = true;
-                    }
-                    nextActive = existing;
-                } else {
-                    if (forceRebuildActive || uncachedPanel == null || !Objects.equals(uncachedKey, key)) {
-                        uncachedPanel = new TabsStrip.Panel<>(key, owner)
-                                .children(item.content().get().materialize())
-                                .semanticName(item.label());
-                        uncachedKey = key;
-                        listChanged = true;
-                    }
-                    nextActive = uncachedPanel;
-                }
-            } else if (uncachedPanel != null) {
-                uncachedPanel = null;
-                uncachedKey = null;
-                listChanged = true;
-            }
-            if (listChanged) {
-                children(buildChildrenArray());
-            }
-            activeKey = nextKey;
-            if (activePanel != nextActive) {
-                activePanel = nextActive;
-                if (isMounted()) {
-                    markDirty(DirtyDomain.LAYOUT);
-                    markDirty(DirtyDomain.PAINT);
-                }
-            }
-        }
-
-        /// Exposes only the active tab panel without touching the access-order LRU map.
-        @Override
-        public @Unmodifiable List<Widget> activeChildren() {
-            return activePanel == null ? List.of() : List.of(activePanel);
-        }
-
-        /// Measures only the active tab panel without touching the access-order LRU map.
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            if (activePanel == null) {
-                return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
-            }
-            var metrics = cx.layout(activePanel, limits, cx.parentUsesBaseline());
-            cx.place(activePanel, 0f, 0f);
-            return metrics;
-        }
-
-        /// Synchronizes lazy materialization, dynamic-key pruning, and controller attachment.
-        @Override
-        protected void onMount() {
-            var controller = owner.cacheController;
-            if (controller != null) {
-                MountId attachedId = mountId();
-                controller.attach(this, new CacheTarget());
-                // Capture the active mount generation before TreeReconciler increments mountId on dispose.
-                mountScope().onDispose(() -> controller.detach(this, attachedId));
-            }
-            mountScope().effect(() -> {
-                var allItems = owner.itemsSource.get();
-                var current = activeItem.get();
-                if (!initialized) {
-                    initialized = true;
-                    return;
-                }
-                var guard = mountGuard();
-                Runnable apply = () -> {
-                    if (!guard.isAlive()) return;
-                    syncEntries(allItems, current, false, false);
-                };
-                if (runtime().currentPhase() == CommitPhase.IDLE) apply.run();
-                else runtime().scheduleAfterCommit(apply);
-            });
-        }
-
-        /// Releases retained panel references when the deck unmounts.
-        @Override
-        protected void onUnmount() {
-            cache.clear();
-            activePanel = null;
-            activeKey = null;
-            uncachedPanel = null;
-            uncachedKey = null;
-            initialized = false;
-        }
-
-        /// Imperative keep-alive cache binding exposed through {@link KeepAliveController}.
-        @NotNullByDefault
-        private final class CacheTarget implements KeepAliveController.Target<K> {
-            /// Evicts {@code targetKey}, rebuilding immediately if it is currently active.
-            @Override
-            public boolean evict(K targetKey) {
-                KeepAliveDeck.this.checkMutation();
-                boolean isActive = activePanel != null && Objects.equals(activeKey, targetKey);
-                boolean removed = cache.remove(targetKey) != null;
-                if (!removed && !isActive) return false;
-                if (isActive) {
-                    syncEntries(owner.itemsSource.peek(), activeItem.peek(), true, true);
-                } else {
-                    children(buildChildrenArray());
-                }
-                return true;
-            }
-
-            /// Evicts all cached tab panels except the currently active key.
-            @Override
-            public int evictInactive() {
-                KeepAliveDeck.this.checkMutation();
-                int evicted = 0;
-                var it = cache.entrySet().iterator();
-                while (it.hasNext()) {
-                    var entry = it.next();
-                    if (activePanel == null || !Objects.equals(entry.getKey(), activeKey)) {
-                        it.remove();
-                        evicted++;
-                    }
-                }
-                if (evicted > 0) {
-                    children(buildChildrenArray());
-                }
-                return evicted;
-            }
-
-            /// Evicts all cached tab panels and rebuilds the active tab fresh.
-            @Override
-            public int evictAll() {
-                KeepAliveDeck.this.checkMutation();
-                int evicted = cache.size() + (uncachedPanel != null ? 1 : 0);
-                cache.clear();
-                uncachedPanel = null;
-                uncachedKey = null;
-                if (evicted > 0) {
-                    syncEntries(owner.itemsSource.peek(), activeItem.peek(), true, true);
-                }
-                return evicted;
-            }
-
-            /// Returns the number of cached tab panels, excluding any non-cacheable active panel.
-            @Override
-            public int cachedCount() {
-                return cache.size();
-            }
-
-            /// Returns a snapshot of cached tab keys in LRU-to-MRU order.
-            @Override
-            public @Unmodifiable List<K> cachedKeys() {
-                return List.copyOf(cache.keySet());
-            }
-        }
+    /// Creates either the selected tab panel or an empty workspace placeholder.
+    private Widget createPanel(Optional<TabItem<K>> page) {
+        if (page.isEmpty()) return new TabsStrip.Panel<>(null, this);
+        var item = page.get();
+        return new TabsStrip.Panel<>(item.key(), this)
+                .children(item.content().get().materialize())
+                .semanticName(item.label());
     }
 
     /// A distinct panel is mounted only when the selected key changes.
