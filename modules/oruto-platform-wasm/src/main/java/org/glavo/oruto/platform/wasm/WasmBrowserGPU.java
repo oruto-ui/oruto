@@ -85,6 +85,8 @@ final class WasmBrowserGPU implements WebGPUTransport, AutoCloseable {
 
     /// A fence completes only when the browser queue has finished all preceding work.
     @Override public void send(WebGPUDevice device, long fence, byte @Unmodifiable [] packet) {
+        if (closed || device.isLost()) throw new GPUDeviceLostException("Browser GPU generation retired");
+        if (sent - device.completedFence() >= 2) throw new IllegalStateException("Browser GPU queue full");
         sent = fence;
         int count = Math.ceilDiv(packet.length, Integer.BYTES);
         if (words.length < count) words = new int[Math.max(count, words.length + words.length / 2)];

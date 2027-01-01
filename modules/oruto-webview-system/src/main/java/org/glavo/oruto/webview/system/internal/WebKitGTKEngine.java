@@ -37,6 +37,8 @@ public final class WebKitGTKEngine implements NativeHostWebViewEngine {
     private final Set<Long> scripts = ConcurrentHashMap.newKeySet();
     /// Latest navigation loading flag used when title changes independently of load events.
     private volatile boolean loading;
+    /// Whether this view incremented {@link #POLL_COUNTS} for {@link #loop}.
+    private boolean pollRegistered;
     /// Native callback entry points live beyond asynchronous teardown.
     @NotNullByDefault
     private static final class Hooks {
@@ -147,6 +149,7 @@ public final class WebKitGTKEngine implements NativeHostWebViewEngine {
                     .getAndIncrement() == 0) {
                 schedule(loop);
             }
+            pollRegistered = true;
         } catch (RuntimeException | Error failure) { close(); throw failure; }
     }
 
@@ -331,9 +334,12 @@ public final class WebKitGTKEngine implements NativeHostWebViewEngine {
         if (closed) return;
         closed = true;
         LIVE.remove(token.address());
-        @Nullable var count = POLL_COUNTS.get(loop);
-        if (count != null && count.decrementAndGet() <= 0) {
-            POLL_COUNTS.remove(loop, count);
+        if (pollRegistered) {
+            pollRegistered = false;
+            @Nullable var count = POLL_COUNTS.get(loop);
+            if (count != null && count.decrementAndGet() <= 0) {
+                POLL_COUNTS.remove(loop, count);
+            }
         }
         if (slot != null) slot.setPlacementListener(null);
         slot = null;

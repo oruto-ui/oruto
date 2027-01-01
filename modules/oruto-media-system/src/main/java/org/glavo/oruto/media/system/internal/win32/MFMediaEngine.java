@@ -33,6 +33,8 @@ public final class MFMediaEngine extends SystemEngine {
     private boolean apartment;
     /// Whether Media Foundation started.
     private boolean startup;
+    /// Whether worker-local Media Foundation initialization completed.
+    private boolean initialized;
     /// Worker scratch storage.
     private final Arena arena = Arena.ofShared();
     /// Timestamp returned by OnVideoStreamTick.
@@ -86,39 +88,49 @@ public final class MFMediaEngine extends SystemEngine {
         if (!object.equals(NULL)) callIP(slot(object, 2), object);
     }
 
-    /// Starts the MTA, media runtime and shared device manager once per worker.
+    /// Starts the MTA, media runtime and shared device manager once per worker, rolling back on failure.
     private void initialize(Arena temp) {
-        check(callIPI(symbol(COM, "CoInitializeEx"), NULL, 0));
-        apartment = true;
-        check(callIII(symbol(MF, "MFStartup"), 0x20070, 1));
-        startup = true;
-        var out = temp.allocate(ADDRESS);
-        var ctx = temp.allocate(ADDRESS);
-        int hr = -1;
-        for (int flags : new int[]{0x820, 0x20, 0}) {
-            hr = callIPIPIPIIPPP(CREATE, NULL, flags == 0 ? 5 : 1, NULL, flags | 0x20, NULL, 0, 7, out, NULL, ctx);
-            if (hr >= 0) break;
+        try {
+            int comHr = callIPI(symbol(COM, "CoInitializeEx"), NULL, 0);
+            // RPC_E_CHANGED_MODE (0x80010106) means the thread already owns a COM apartment.
+            if (comHr != 0x80010106) {
+                check(comHr);
+                apartment = true;
+            }
+            check(callIII(symbol(MF, "MFStartup"), 0x20070, 1));
+            startup = true;
+            var out = temp.allocate(ADDRESS);
+            var ctx = temp.allocate(ADDRESS);
+            int hr = -1;
+            for (int flags : new int[]{0x820, 0x20, 0}) {
+                hr = callIPIPIPIIPPP(CREATE, NULL, flags == 0 ? 5 : 1, NULL, flags | 0x20, NULL, 0, 7, out, NULL, ctx);
+                if (hr >= 0) break;
+            }
+            check(hr);
+            device = out.get(ADDRESS, 0);
+            context = ctx.get(ADDRESS, 0);
+            check(callIPPP(slot(device, 0), device, guid(temp, "9b7e4e00-342c-4106-a19f-4f2704f689f0"), out));
+            var multithread = out.get(ADDRESS, 0);
+            callIPI(slot(multithread, 5), multithread, 1);
+            release(multithread);
+            var token = temp.allocate(JAVA_INT);
+            check(callIPP(symbol(MF, "MFCreateDXGIDeviceManager"), token, out));
+            manager = out.get(ADDRESS, 0);
+            check(callIPPI(slot(manager, 7), manager, device, token.get(JAVA_INT, 0)));
+            check(callIPPIPP(symbol(COM, "CoCreateInstance"), guid(temp, "b44392da-499b-446b-a4cb-005fead0e6d5"),
+                    NULL, 1, guid(temp, "4d645ace-26aa-4688-9be1-df3516990b93"), out));
+            factory = out.get(ADDRESS, 0);
+            initialized = true;
+        } catch (RuntimeException | Error ex) {
+            releaseResources();
+            throw ex;
         }
-        check(hr);
-        device = out.get(ADDRESS, 0);
-        context = ctx.get(ADDRESS, 0);
-        check(callIPPP(slot(device, 0), device, guid(temp, "9b7e4e00-342c-4106-a19f-4f2704f689f0"), out));
-        var multithread = out.get(ADDRESS, 0);
-        callIPI(slot(multithread, 5), multithread, 1);
-        release(multithread);
-        var token = temp.allocate(JAVA_INT);
-        check(callIPP(symbol(MF, "MFCreateDXGIDeviceManager"), token, out));
-        manager = out.get(ADDRESS, 0);
-        check(callIPPI(slot(manager, 7), manager, device, token.get(JAVA_INT, 0)));
-        check(callIPPIPP(symbol(COM, "CoCreateInstance"), guid(temp, "b44392da-499b-446b-a4cb-005fead0e6d5"),
-                NULL, 1, guid(temp, "4d645ace-26aa-4688-9be1-df3516990b93"), out));
-        factory = out.get(ADDRESS, 0);
     }
 
     /// Creates a fresh notification identity for each source, isolating delayed events.
     @Override protected void load(String url, MediaSource source) {
         try (var temp = Arena.ofConfined()) {
-            if (!apartment) initialize(temp);
+            if (!initialized) initialize(temp);
             if (factory.equals(NULL)) throw new IllegalStateException("Media Foundation initialization failed");
             var out = temp.allocate(ADDRESS);
             check(callIPI(symbol(MF, "MFCreateAttributes"), out, 3));
@@ -259,14 +271,27 @@ public final class MFMediaEngine extends SystemEngine {
         preroll = false;
     }
 
-    /// Balances worker-local initialization in reverse order.
-    @Override protected void shutdown() {
+    /// Releases worker-local COM and Media Foundation state cleanly.
+    private void releaseResources() {
         release(factory);
         release(manager);
         release(context);
         release(device);
-        if (startup) callI(symbol(MF, "MFShutdown"));
-        if (apartment) callV(symbol(COM, "CoUninitialize"));
+        factory = manager = context = device = NULL;
+        if (startup) {
+            startup = false;
+            callI(symbol(MF, "MFShutdown"));
+        }
+        if (apartment) {
+            apartment = false;
+            callV(symbol(COM, "CoUninitialize"));
+        }
+        initialized = false;
+    }
+
+    /// Balances worker-local initialization in reverse order.
+    @Override protected void shutdown() {
+        releaseResources();
         arena.close();
     }
 }

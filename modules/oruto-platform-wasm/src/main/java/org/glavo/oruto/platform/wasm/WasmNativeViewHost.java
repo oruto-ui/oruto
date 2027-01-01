@@ -171,6 +171,8 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
     private final class VideoSlot extends Slot implements WebVideoSlotCapability {
         /// Attached playback controller.
         private @Nullable WebVideoEventListener listener;
+        /// Active load generation filtering stale browser events.
+        private long generation = -1;
 
         /// Creates a pointer-transparent video.
         VideoSlot(int id, NativeViewSlotConfig config) { super(id, config); }
@@ -201,11 +203,16 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
         @Override void receive(JSObject event) {
             if (listener == null || removed) return;
             long gen = event.get("gen", Double.class).longValue();
+            if (generation < 0 || gen != generation) return;
             switch (event.get("event", String.class)) {
                 case "prepared" -> listener.onPrepared(gen, event.get("duration", Double.class),
                         event.get("videoWidth", Integer.class), event.get("videoHeight", Integer.class), tracks(event));
                 case "state" -> listener.onState(gen, event.get("state", String.class));
-                case "position" -> listener.onPosition(gen, event.get("position", Double.class));
+                case "position" -> {
+                    double seconds = event.get("position", Double.class);
+                    if (!Double.isFinite(seconds) || seconds < 0) return;
+                    listener.onPosition(gen, seconds);
+                }
                 case "buffered" -> listener.onBuffered(gen, event.get("buffered", Double.class));
                 case "size" -> listener.onVideoSize(gen, event.get("videoWidth", Integer.class),
                         event.get("videoHeight", Integer.class));
@@ -217,12 +224,16 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
 
         /// Opens a browser URL.
         @Override public void openURL(long gen, String url) {
-            if (!removed) loadURL(binding, gen, url);
+            if (removed) return;
+            generation = gen;
+            loadURL(binding, gen, url);
         }
 
         /// Creates a browser-owned Blob from the encoded payload.
         @Override public void openBytes(long gen, byte[] data, @Nullable String mimeType) {
-            if (!removed) loadBytes(binding, gen, data, mimeType == null ? "" : mimeType);
+            if (removed) return;
+            generation = gen;
+            loadBytes(binding, gen, data, mimeType == null ? "" : mimeType);
         }
 
         /// Browser-local applications cannot open host paths.

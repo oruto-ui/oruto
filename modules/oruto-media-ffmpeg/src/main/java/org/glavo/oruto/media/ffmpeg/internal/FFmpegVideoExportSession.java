@@ -83,8 +83,14 @@ public final class FFmpegVideoExportSession implements VideoExportSession {
         if (config.hasAudio()) {
             String ext = "." + config.preset().defaultExtension();
             tmpVideo = Files.createTempFile("oruto-export-video-", ext);
-            tmpAudio = Files.createTempFile("oruto-export-audio-", ".f32");
-            tmpAudioOut = Files.newOutputStream(tmpAudio);
+            try {
+                tmpAudio = Files.createTempFile("oruto-export-audio-", ".f32");
+                tmpAudioOut = Files.newOutputStream(tmpAudio);
+            } catch (IOException | RuntimeException failure) {
+                deleteQuietly(tmpAudio);
+                deleteQuietly(tmpVideo);
+                throw failure;
+            }
             targetOutput = tmpVideo;
         }
         this.tempVideoFile = tmpVideo;

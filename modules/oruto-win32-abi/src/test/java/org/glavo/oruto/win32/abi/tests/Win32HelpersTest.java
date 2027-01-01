@@ -69,6 +69,24 @@ final class Win32HelpersTest {
         }
     }
 
+    @Test void comCallbackHostCloseIsIdempotent() {
+        int baseline = Win32COM.COMCallbackHost.liveCount();
+        try (var arena = java.lang.foreign.Arena.ofConfined()) {
+            var iid = Win32GUID.encode(arena, "01234567-89ab-cdef-0123-456789abcdef");
+            var vtable = arena.allocate(ADDRESS, 4);
+            var host = new Win32COM.COMCallbackHost(vtable, iid, "target");
+            assertEquals(1, host.refCount());
+            host.addRef();
+            assertEquals(2, host.refCount());
+            host.close();
+            host.close();
+            assertEquals(1, host.refCount(), "Repeated close() must decrement the creator refcount only once");
+            assertSame(host, Win32COM.COMCallbackHost.find(host.object()));
+            assertEquals(0, host.release());
+            assertEquals(baseline, Win32COM.COMCallbackHost.liveCount());
+        }
+    }
+
     @Test void system32DllPathAndDowncallDescriptor() {
         var path = Win32Libraries.system32Dll("d3d11.dll");
         assertTrue(path.toString().endsWith("d3d11.dll"));

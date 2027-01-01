@@ -173,8 +173,12 @@ public abstract class WebView2Engine implements WebViewEngine {
         if (initialized || closed) throw new IllegalStateException("Already attached");
         if (hwnd == 0) throw new IllegalArgumentException("Missing owner HWND");
         try (var a = Arena.ofConfined()) {
-            check((int)call("ipi", symbol(OLE, "CoInitializeEx"), NULL, 2));
-            initialized = true;
+            int hr = (int)call("ipi", symbol(OLE, "CoInitializeEx"), NULL, 2);
+            // RPC_E_CHANGED_MODE (0x80010106) means this thread already uses a different COM apartment.
+            if (hr != 0x80010106) {
+                check(hr);
+                initialized = true;
+            }
             var path = Objects.requireNonNull(WebView2Locator.locateRuntime());
             var lib = RUNTIMES.computeIfAbsent(path, dll -> SymbolLookup.libraryLookup(dll, Arena.global()));
             Path profile = config.userDataDir() == null || config.incognito()

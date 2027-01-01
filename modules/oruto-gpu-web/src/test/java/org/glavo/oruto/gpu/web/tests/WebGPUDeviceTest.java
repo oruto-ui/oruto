@@ -155,6 +155,17 @@ final class WebGPUDeviceTest {
         }
     }
 
+    /// Uploading to a non-host-writable WebGPU buffer must fail matching the other GPU backends.
+    @Test void uploadRejectsNonHostWritableBuffer() {
+        var canvas = new Canvas();
+        try (var device = new WebGPUDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0,
+                GPUBackendKind.WEBGPU, "Browser WebGPU");
+             var buffer = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), false, "GPUOnly"))) {
+            var data = MemorySegment.ofArray(new byte[16]);
+            assertThrows(IllegalStateException.class, () -> buffer.upload(data, 0, 0, 16));
+        }
+    }
+
     /// Offscreen work flushes at submit and only sent fences can advance the watermark.
     @Test void acknowledgesOnlyLiveSubmissions() {
         var canvas = new Canvas();

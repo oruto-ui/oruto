@@ -104,7 +104,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         software = new SceneRenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> AppRenderResources.image(session, id));
         resources = new GPURenderResources(fonts.images(), fonts.glyphs(), fonts.colors(), id ->
-                switch (AppRenderResources.externalSurface(session, id, true)) {
+                switch (AppRenderResources.externalSurface(session, id,
+                        device != null && device.capabilities().supports3DDepthPass())) {
                     case null -> null;
                     case SceneExternalSurface.PixelSurface px -> new GPUExternalSurface.PixelSurface(px.frame());
                     case SceneExternalSurface.SharedSurface sh -> new GPUExternalSurface.SharedSurface(sh.frame());
@@ -267,15 +268,22 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             if (device.isLost()) throw new GPUDeviceLostException("Canvas device lost");
             if (external3DResources != null) external3DResources.drainRetiredExternal3D(device.deviceGeneration());
             var size = surface.metrics().physicalSize();
+            boolean recreated = false;
             if (chain == null) {
                 chain = device.createSwapchain(surface, size.width(), size.height(), FramePacingConfig.DEFAULT);
+                recreated = true;
             } else if (chain.width() != size.width() || chain.height() != size.height()) {
                 chain.resize(size.width(), size.height());
+                recreated = true;
+            }
+            if (recreated) {
+                // Never skip painting a newly allocated or resized blank swapchain.
+                damage = null;
             }
             boolean modeSwitched = colorController.prepareFrame(device, chain, cfg -> renderer.configureColor(
                     new GPUColorConfig(cfg.targetColorSpace(), cfg.targetHeadroom(), cfg.sdrWhiteScale(),
                             cfg.toneMapping(), cfg.policy(), cfg.sdrWhiteNits(), cfg.pqOutput())), scene);
-            if (!modeSwitched && damage != null && damage.isEmpty()) {
+            if (!recreated && !modeSwitched && damage != null && damage.isEmpty()) {
                 return true;
             }
             return renderer.renderToSwapchain(scene, pose, chain, resources, null, presentationId) != null;
@@ -316,7 +324,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                 batches.hibernate();
                 batches.close();
             }
-            if (external3DResources != null && adapter != null) {
+            if (external3DResources != null && adapter != null && !adapter.isLost()) {
                 external3DResources.releaseExternal3DResources(adapter.deviceGeneration());
             }
         } finally {

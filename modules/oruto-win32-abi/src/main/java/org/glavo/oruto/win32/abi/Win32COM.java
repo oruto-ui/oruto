@@ -181,10 +181,15 @@ public final class Win32COM {
             return count;
         }
 
-        /// Releases the creator's initial Java reference.
+        /// Guards idempotent release of the creator's initial reference.
+        private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
+
+        /// Releases the creator's initial Java reference idempotently.
         @Override
         public void close() {
-            release();
+            if (closed.compareAndSet(false, true)) {
+                release();
+            }
         }
     }
 }

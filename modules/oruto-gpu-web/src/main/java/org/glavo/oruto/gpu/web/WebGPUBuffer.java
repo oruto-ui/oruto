@@ -37,7 +37,7 @@ final class WebGPUBuffer implements GPUBuffer {
     /// Writes only the requested interval.
     @Override public void upload(MemorySegment source, long from, long to, long length) {
         device.check();
-        if (closed) throw new IllegalStateException("Closed buffer");
+        if (closed || !descriptor.hostWritable()) throw new IllegalStateException("Buffer is not host writable");
         Objects.checkFromIndexSize(from, length, source.byteSize());
         Objects.checkFromIndexSize(to, length, byteSize());
         if (length == 0) return;
