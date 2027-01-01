@@ -5,24 +5,31 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import org.glavo.oruto.base.color.Color;
+import java.util.function.BiFunction;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -36,6 +43,8 @@ import org.jetbrains.annotations.Unmodifiable;
 /// dual-axis overlay scrollbars without duplicating virtualization logic.
 @NotNullByDefault
 public final class VirtualTreeTableWidget<T> extends Component {
+    /// Width and height of the disclosure toggle.
+    private static final float DISCLOSURE_SIZE = 18f;
     /// Shared preorder tree projection emitting targeted insert/remove deltas.
     private final TreeProjection<T> projection;
     /// Underlying virtualized table rendering {@link TreeRow} snapshots.
@@ -95,16 +104,21 @@ public final class VirtualTreeTableWidget<T> extends Component {
                 case TableColumn<T> leaf -> {
                     @Nullable Comparator<TreeRow<T>> wrappedCmp = leaf.comparator() == null ? null
                             : (a, b) -> leaf.comparator().compare(a.item(), b.item());
-                    boolean isTreeCol = leaf.id().equals(targetColumnId);
-                    var cellBuilder = isTreeCol
-                            ? (java.util.function.BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, org.glavo.oruto.core.component.WidgetSource>)
-                                    (sig, idx) -> buildTreeCell(leaf, sig, idx)
-                            : (java.util.function.BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, org.glavo.oruto.core.component.WidgetSource>)
-                                    (sig, idx) -> leaf.cellBuilder().apply(sig.map(TreeRow::item), idx);
+                    BiFunction<ReadableSignal<TreeRow<T>>, ReadableIntSignal, WidgetSource> cellBuilder =
+                            leaf.id().equals(targetColumnId)
+                                    ? (sig, idx) -> buildTreeCell(leaf, sig, idx)
+                                    : (sig, idx) -> leaf.cellBuilder().apply(sig.map(TreeRow::item), idx);
+                    @Nullable var editor = leaf.editor();
+                    @Nullable TableCellEditor<TreeRow<T>> wrappedEditor = editor == null ? null : context -> {
+                        var itemContext = new CellEditContext<>(context.rowValue().item(), context.rowKey(),
+                                context.rowIndex(), context.columnId(), context::commit, context::cancel);
+                        context.onCommit(itemContext::runCommitHook);
+                        return editor.createEditor(itemContext);
+                    };
                     result.add(new TableColumn<>(
                             leaf.id(), leaf.title(), leaf.width(), leaf.minWidth(), leaf.maxWidth(),
                             leaf.resizable(), wrappedCmp, cellBuilder, leaf.pin(), leaf.visible(),
-                            leaf.reorderable(), null));
+                            leaf.reorderable(), wrappedEditor));
                 }
                 case TableColumnGroup<T> group -> result.add(new TableColumnGroup<>(
                         group.id(), group.title(), decorateNodes(group.children(), targetColumnId), group.pin()));
@@ -116,13 +130,12 @@ public final class VirtualTreeTableWidget<T> extends Component {
     /// Builds a tree cell containing depth indentation, optional guide, disclosure toggle, and inner cell.
     private Widget buildTreeCell(TableColumn<T> leaf, ReadableSignal<TreeRow<T>> sig, ReadableIntSignal idx) {
         var rowContent = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER);
-        var indent = BoxWidget.create().size(indentStep * Math.max(0, sig.peek().depth()), 1f);
         var chevronText = TextWidget.bind(() -> {
             var r = sig.get();
             if (!r.expandable()) return "  ";
             return r.expanded() ? "▾ " : "▸ ";
         });
-        var chevronBox = BoxWidget.create().size(18f, 18f).child(chevronText);
+        var chevronBox = BoxWidget.create().size(DISCLOSURE_SIZE, DISCLOSURE_SIZE).child(chevronText);
         chevronBox.onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() == PointerAction.DOWN) {
                 var r = sig.peek();
@@ -133,18 +146,47 @@ public final class VirtualTreeTableWidget<T> extends Component {
                 }
             }
         });
-        Widget inner = leaf.cellBuilder().apply(sig.map(TreeRow::item), idx).materialize();
-        var children = new ArrayList<Widget>(3);
-        if (sig.peek().depth() > 0) {
-            if (showTreeGuides) {
-                indent.style(s -> s.bind(org.glavo.oruto.core.style.StyleKey.BACKGROUND,
-                        () -> Brush.solid(Color.TRANSPARENT)));
-            }
-            children.add(indent);
+        var inner = leaf.cellBuilder().apply(sig.map(TreeRow::item), idx);
+        return rowContent.children(new TreeIndent(sig), chevronBox, inner);
+    }
+
+    /// Reserves one indentation step per ancestor and paints guides behind the disclosure column.
+    @NotNullByDefault
+    private final class TreeIndent extends Widget implements UnderlayPainter {
+        /// Live row binding for recycled table cells.
+        private final ReadableSignal<TreeRow<T>> row;
+
+        /// Tracks the depth of the row displayed in this cell.
+        private TreeIndent(ReadableSignal<TreeRow<T>> row) {
+            this.row = row;
         }
-        children.add(chevronBox);
-        children.add(inner);
-        return rowContent.children(children.toArray(Widget[]::new));
+
+        /// Refreshes the prefix when a row moves or the theme changes.
+        @Override protected void onMount() {
+            watchLayout(row::get);
+            if (showTreeGuides) watchPaint(() -> Theme.from(environment()));
+        }
+
+        /// Reserves the prefix width without extending beyond the column.
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float width = Math.clamp(indentStep * row.peek().depth(), limits.minWidth(), limits.maxWidth());
+            // Variable rows size to their contents, so keep the prefix as tall as the disclosure.
+            float height = table.hasVariableExtentIndex() ? DISCLOSURE_SIZE : table.pageRowHeight();
+            return LayoutMetrics.of(width, Math.clamp(height, limits.minHeight(), limits.maxHeight()));
+        }
+
+        /// Draws a narrow vertical guide at the center of each visible ancestor step.
+        @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+            if (!showTreeGuides || bounds.isEmpty() || indentStep == 0f) return;
+            var brush = Brush.solid(Theme.from(environment()).palette().borderSubtle());
+            float thickness = Math.min(1f, indentStep);
+            int depth = row.peek().depth();
+            for (int level = 0; level < depth; level++) {
+                float offset = level * indentStep + (indentStep - thickness) * 0.5f;
+                if (offset + thickness > bounds.width()) break;
+                canvas.fillRect(new Rect(bounds.x() + offset, bounds.y(), thickness, bounds.height()), brush);
+            }
+        }
     }
 
     /// Intercepts {@code ArrowRight} / {@code ArrowLeft} for tree expand/collapse/parent navigation.
@@ -255,10 +297,5 @@ public final class VirtualTreeTableWidget<T> extends Component {
     /// Returns the designated tree column identifier.
     public String treeColumnId() {
         return treeColumnId;
-    }
-
-    /// Checks whether {@link Theme#KEY} is present in environment (used for future guide theming).
-    boolean hasTheme() {
-        return environment().containsLocal(Theme.KEY);
     }
 }

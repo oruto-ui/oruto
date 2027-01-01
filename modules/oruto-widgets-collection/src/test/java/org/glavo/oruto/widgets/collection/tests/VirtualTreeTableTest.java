@@ -2,13 +2,16 @@ package org.glavo.oruto.widgets.collection.tests;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.foreign.ValueLayout;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
@@ -39,6 +42,58 @@ final class VirtualTreeTableTest {
             @Override public boolean hasChildren(Node item) { return !item.children().isEmpty(); }
             @Override public List<Node> childrenOf(Node item) { return item.children(); }
         };
+    }
+
+    /// Editors receive the source item and participate in table commit and cancellation.
+    @Test void wrappedColumnPreservesEditor() {
+        var commits = new AtomicInteger();
+        var col = new TableColumn<Node>("name", "Name", 160f, 80f, 300f, true, null,
+                (item, _) -> TextWidget.bind(() -> item.get().id())).withEditor(context -> {
+            assertEquals("c2", context.rowValue().id());
+            assertEquals("c2", context.rowKey());
+            assertEquals("name", context.columnId());
+            assertEquals(1, context.rowIndex());
+            context.onCommit(commits::incrementAndGet);
+            return TextWidget.of(context.rowValue().id());
+        });
+        var tree = (VirtualTreeTableWidget<?>) VirtualTreeTable.of(sampleTree(), List.of(col)).materialize();
+        try (var h = HeadlessTestPlatform.create(new Size(240, 200), 1f, Color.WHITE)) {
+            h.mount(tree, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
+            tree.setExpanded("dir", true);
+            h.commit();
+            assertTrue(tree.table().startEditing("c2", "name"));
+            h.commit();
+            tree.table().commitEdit();
+            assertEquals(1, commits.get());
+            h.commit();
+            assertTrue(tree.table().startEditing("c2", "name"));
+            tree.table().cancelEdit();
+            assertEquals(1, commits.get());
+        }
+    }
+
+    /// The indented prefix contains a visible vertical stroke only when guides are enabled.
+    @Test void treeGuidesPaintVerticalStrokes() {
+        var col = new TableColumn<Node>("name", "Name", 160f, 80f, 300f, true, null,
+                (item, _) -> TextWidget.bind(() -> item.get().id()));
+        var spec = VirtualTreeTable.of(sampleTree(), List.of(col)).indentStep(17f);
+        for (boolean enabled : new boolean[]{false, true}) {
+            var tree = (VirtualTreeTableWidget<?>) spec.showTreeGuides(enabled).materialize();
+            try (var h = HeadlessTestPlatform.create(new Size(240, 200), 1f, Color.WHITE)) {
+                h.mount(tree, Environment.empty().with(Theme.KEY, Themes.light()).with(TextWidget.FONTS, TestFonts.chain()));
+                tree.setExpanded("dir", true);
+                h.commit();
+                try (var pixels = h.renderPixels(SceneRenderResources.EMPTY)) {
+                    // The first child follows a 32px header and a 32px root row, with a 10px cell inset.
+                    for (int y = 74; y <= 85; y++) {
+                        long offset = pixels.rowOffset(y) + 18 * 4L;
+                        var data = pixels.segment();
+                        assertEquals(enabled, data.get(ValueLayout.JAVA_BYTE, offset)
+                                != data.get(ValueLayout.JAVA_BYTE, offset + 4));
+                    }
+                }
+            }
+        }
     }
 
     @Test
