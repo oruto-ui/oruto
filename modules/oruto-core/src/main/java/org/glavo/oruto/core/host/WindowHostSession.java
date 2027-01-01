@@ -3,11 +3,8 @@ package org.glavo.oruto.core.host;
 import java.util.*;
 import java.util.function.*;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.core.*;
 import org.glavo.oruto.core.component.Widget;
@@ -80,28 +77,18 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final RenderExecutor executor;
     /// Outstanding frame ownership and completion.
     private final FramePump pump;
-    /// Optional feedback for hover-capable pointers.
-    private final @Nullable CursorCapability cursor;
+    /// Owns presentation mode and saved overlapped window geometry.
+    private final WindowPresentationController windowPresentation;
+    /// Optional relative mouse input.
+    private final @Nullable PointerLockCapability pointerLock;
+    /// Coordinates controller routing, prompt state and visual feedback.
+    private final SessionControllerAndCursorCoordinator controllers;
     /// Lazily subscribed semantic adapter.
     private final @Nullable HostAccessibility accessibility;
-    /// Window-local controller state.
-    private final ControllerRouter router = new ControllerRouter(this);
-    /// Per-window registry mapping device channels to declarative navigation groups.
-    private final org.glavo.oruto.core.focus.DeviceNavigationBindings navigationBindings =
-            new org.glavo.oruto.core.focus.DeviceNavigationBindings(this::verifyWriterThread, this::onNavigationBindingsChanged);
-
-    /// Confirms mutation occurs on the owning UI writer thread.
-    private void verifyWriterThread() {
-        ui.checkThread();
-    }
     /// Shared by this window and its popups.
     private final ControllerSelectionPolicy controllerPolicy;
     /// Shared hardware subscription.
     private final ControllerSubscriptions pads;
-    /// Reactive snapshot of connected local and mirror controllers.
-    private final Signal<@Unmodifiable List<ControllerInfo>> connectedControllersSignal = Signal.of(List.of());
-    /// Ticker lifetime survives root replacement.
-    private final EffectScope controllerScope = new EffectScope();
     /// Live owned popup sessions.
     private final List<PopupSession> popups = new ArrayList<>();
     /// Coordinates IME binding, anchors, and text-editing clipboard shortcuts.
@@ -111,20 +98,6 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Coordinates mirror observers, drop targets, remote input, and external surfaces.
     private final SessionMirrorCoordinator mirrorCoordinator;
 
-    /// Last composition sample used for native cursor and editor feedback.
-    private PresentedVisualPose feedback = PresentedVisualPose.EMPTY;
-    /// Last non-touch sample inside the surface, for stationary pointers during commits.
-    private @Nullable PointerEvent hover;
-    /// Most recent shape sent to the surface.
-    private CursorShape lastCursor = CursorShape.DEFAULT;
-    /// Hides the mouse cursor automatically while {@link InputModality#GAMEPAD} is active.
-    private boolean hideCursorInGamepadMode = true;
-    /// Current prompt mode.
-    private InputModality modality = InputModality.MOUSE_KEYBOARD;
-    /// Active device glyphs.
-    private ControllerGlyphStyle glyphs = ControllerGlyphStyle.GENERIC;
-    /// Application prompt observer.
-    private @Nullable Consumer<InputModality> modalityListener;
     /// Suppresses repeated trims while the surface remains asleep.
     private boolean hibernated;
     /// User policy for a native close request.
@@ -183,7 +156,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (!host.eventLoop().isPlatformThread()) throw new IllegalStateException("Expected platform thread");
         this.ownerWindow = Objects.requireNonNull(ownerWindow);
         this.surface = Objects.requireNonNull(surface);
-        cursor = surface.queryCapability(CursorCapability.class);
+        windowPresentation = new WindowPresentationController(surface);
+        @Nullable var cursor = surface.queryCapability(CursorCapability.class);
         pointerLock = surface.queryCapability(PointerLockCapability.class);
         this.ui = Objects.requireNonNull(runtime);
         this.presenter = Objects.requireNonNull(presenter);
@@ -201,7 +175,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 () -> closed, pump::presentedVisualPose, this::presentedHits);
         envCoordinator = new SessionEnvironmentCoordinator(this, host, ownerWindow, surface, ui, presenter,
                 pump, clipboard, this::input, this::whenIdle, () -> closed, () -> active,
-                () -> windowFocused, this::dismissPopup, () -> modality, () -> glyphs, () -> router.policy);
+                () -> windowFocused, this::dismissPopup, this::inputModality, this::controllerGlyphStyle,
+                this::confirmButtonPolicy);
+        controllers = new SessionControllerAndCursorCoordinator(this, cursor, envCoordinator, imeCoordinator);
         envCoordinator.configure(surface.metrics(), false);
         @Nullable HostAccessibility createdAccessibility = null;
         boolean listenerInstalled = false;
@@ -210,7 +186,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             ui.setVisualPoseSupplier(this::presentedVisualPose);
             ui.setDeadlineWakeupListener(this::syncDeadlineAlarm);
             ui.setWorkPendingListener(this::scheduleWakeup);
-            if (controllerPolicy != ControllerSelectionPolicy.disabled()) ui.addTicker(controllerScope, router);
+            controllers.attachTicker(controllerPolicy);
             if (pointerLock != null) pointerLock.setPointerLockListener(this::pointerLockChanged);
             surface.setEventListener(this);
             listenerInstalled = true;
@@ -218,7 +194,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             accessibility = createdAccessibility;
             imeCoordinator.initialize();
             envCoordinator.attachSubscriptions();
-            pads = ControllerSubscriptions.attach(host, router, controllerPolicy);
+            pads = ControllerSubscriptions.attach(host, controllers.router, controllerPolicy);
             mirrorCoordinator = new SessionMirrorCoordinator(surface, controllerPolicy, pads, popups,
                     this::input, imeCoordinator, () -> modalBlocked);
             syncConnectedControllers();
@@ -237,7 +213,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             ui.setVisualPoseSupplier(null);
             ui.setWorkPendingListener(null);
             detachDeadlineAlarm();
-            controllerScope.close();
+            controllers.detachTicker();
             pump.close();
             throw ex;
         }
@@ -382,16 +358,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (ui.commitVersion() != before) {
             mirrorCoordinator.runEmbeddingHooks();
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
-            var visual = pump.presentedVisualPose();
-            if (hover != null) {
-                ui.inputDispatcher().refreshHover(hover.x(), hover.y(), hover.kind(), host.nanoTime(),
-                        presentedHits(visual), visual.pose());
-            }
-            feedback = visual;
-            syncCursor(visual);
-            imeCoordinator.onCommit(visual);
+            controllers.onCommit(pump.presentedVisualPose());
         } else {
-            syncVisualFeedback(pump.presentedVisualPose());
+            controllers.syncVisualFeedback(pump.presentedVisualPose());
         }
         if (active && (ui.hasPendingWork() || executor.isInline()
                 && pump.hasActiveCompositionWork(host.nanoTime()))) surface.requestWakeup();
@@ -423,14 +392,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             try (popup) { throw ex; }
         }
         var session = new PopupSession(this, child, popup, popups);
-        router.reset();
+        controllers.router.reset();
         popups.add(session);
         // Disconnect owner IME before the popup attaches so shared native IME state is never clobbered.
         imeCoordinator.setSuspended(true);
         child.registration = session;
         child.mirrorCoordinator.borrowRemotePads(mirrorCoordinator.remotePads());
-        child.modality = modality;
-        child.glyphs = glyphs;
+        child.controllers.inheritModality(controllers);
         child.envCoordinator.initializePopup(envCoordinator.background(), popup.metrics());
         try {
             mirrorCoordinator.propagatePopupOpened(popup, child, child.mirrorCoordinator);
@@ -441,104 +409,34 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         }
     }
 
-    /// Current high-level window presentation mode.
-    private WindowPresentationMode presentationMode = WindowPresentationMode.OVERLAPPED;
-    /// Saved bounds restored when exiting {@link WindowPresentationMode#COMPACT_OVERLAY}.
-    private @Nullable Rect savedOverlappedBounds;
-    /// Saved titlebar mode restored when exiting {@link WindowPresentationMode#COMPACT_OVERLAY}.
-    private @Nullable TitlebarMode savedTitlebarMode;
-    /// Preferred footprint for {@link WindowPresentationMode#COMPACT_OVERLAY}.
-    private Size compactOverlaySize = new Size(480f, 300f);
-
     /// Returns the current high-level presentation mode.
     public WindowPresentationMode presentationMode() {
         requireOpen();
-        return presentationMode;
+        return windowPresentation.presentationMode();
     }
 
     /// Requests a native rounded-corner preference on the backing window surface.
     public boolean setWindowCornerPreference(WindowCornerPreference preference) {
         requireOpen();
-        Objects.requireNonNull(preference, "preference");
-        @Nullable var cap = surface.queryCapability(WindowFrameStyleCapability.class);
-        return cap != null && cap.setCornerPreference(preference);
+        return windowPresentation.setWindowCornerPreference(preference);
     }
 
     /// Requests a native border color on the backing window surface (`null` restores OS default).
     public boolean setWindowBorderColor(@Nullable Color color) {
         requireOpen();
-        @Nullable var cap = surface.queryCapability(WindowFrameStyleCapability.class);
-        return cap != null && cap.setBorderColor(color);
+        return windowPresentation.setWindowBorderColor(color);
     }
 
     /// Configures the logical window footprint requested when entering compact overlay mode.
     public void setCompactOverlaySize(Size size) {
         requireOpen();
-        Objects.requireNonNull(size, "size");
-        if (size.isEmpty()) throw new IllegalArgumentException("Compact overlay size must be positive");
-        compactOverlaySize = size;
+        windowPresentation.setCompactOverlaySize(size);
     }
 
     /// Transitions between overlapped, compact-overlay (always-on-top PiP), and full-screen modes.
     public void setPresentationMode(WindowPresentationMode mode) {
         requireOpen();
-        Objects.requireNonNull(mode, "mode");
-        if (presentationMode == mode) return;
-        @Nullable var stateCap = surface.queryCapability(WindowStateCapability.class);
-        @Nullable var overlayCap = surface.queryCapability(OverlayCapability.class);
-        @Nullable var titlebarCap = surface.queryCapability(TitlebarCapability.class);
-        @Nullable var placementCap = surface.queryCapability(WindowPlacementCapability.class);
-        if (presentationMode == WindowPresentationMode.OVERLAPPED && mode == WindowPresentationMode.COMPACT_OVERLAY) {
-            if (placementCap != null) {
-                try {
-                    savedOverlappedBounds = placementCap.screenBounds();
-                } catch (RuntimeException ignored) {
-                    savedOverlappedBounds = null;
-                }
-            }
-            if (titlebarCap != null) savedTitlebarMode = titlebarCap.titlebarMode();
-        }
-        switch (mode) {
-            case OVERLAPPED -> {
-                if (stateCap != null && stateCap.windowState() == WindowState.FULLSCREEN) {
-                    stateCap.setWindowState(WindowState.NORMAL);
-                }
-                if (overlayCap != null) overlayCap.setAlwaysOnTop(false);
-                if (titlebarCap != null && savedTitlebarMode != null) {
-                    titlebarCap.setTitlebarMode(savedTitlebarMode);
-                    savedTitlebarMode = null;
-                }
-                if (placementCap != null && savedOverlappedBounds != null) {
-                    placementCap.setScreenBounds(savedOverlappedBounds);
-                    savedOverlappedBounds = null;
-                }
-            }
-            case COMPACT_OVERLAY -> {
-                if (stateCap != null && stateCap.windowState() == WindowState.FULLSCREEN) {
-                    stateCap.setWindowState(WindowState.NORMAL);
-                }
-                if (overlayCap != null) overlayCap.setAlwaysOnTop(true);
-                if (titlebarCap != null) titlebarCap.setTitlebarMode(TitlebarMode.MERGED);
-                if (placementCap != null) {
-                    Rect base = savedOverlappedBounds;
-                    if (base == null) {
-                        try {
-                            base = placementCap.screenBounds();
-                        } catch (RuntimeException ignored) {
-                            base = new Rect(0f, 0f, compactOverlaySize.width(), compactOverlaySize.height());
-                        }
-                    }
-                    placementCap.setScreenBounds(new Rect(base.x(), base.y(),
-                            Math.min(compactOverlaySize.width(), Math.max(1f, base.width())),
-                            Math.min(compactOverlaySize.height(), Math.max(1f, base.height()))));
-                }
-            }
-            case FULL_SCREEN -> {
-                if (overlayCap != null) overlayCap.setAlwaysOnTop(false);
-                if (stateCap != null) stateCap.setWindowState(WindowState.FULLSCREEN);
-            }
-        }
-        presentationMode = mode;
+        windowPresentation.setPresentationMode(mode);
     }
 
     /// Installs or clears the application Back action. Return false to allow system navigation.
@@ -581,8 +479,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         modalBlocked = blocked;
         if (blocked) {
             if (!popups.isEmpty()) for (var child : List.copyOf(popups)) child.close();
-            hover = null;
-            router.reset();
+            controllers.clearHover();
+            controllers.router.reset();
             if (pointerLock != null) pointerLock.setPointerLocked(false);
             imeCoordinator.setSuspended(true);
             if (!closed) {
@@ -604,7 +502,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         whenIdle(() -> {
             if (closed || modalBlocked) return;
             windowFocused = true;
-            router.focused = true;
+            controllers.router.focused = true;
             ui.focusManager().restoreWindowFocus();
             imeCoordinator.syncEditor();
         });
@@ -669,52 +567,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (action == PointerAction.DOWN && !popups.isEmpty()) {
                 for (var child : List.copyOf(popups)) child.close();
             }
-            router.pointer(kind, action, event.logicalX(), event.logicalY());
+            controllers.router.pointer(kind, action, event.logicalX(), event.logicalY());
             ui.inputDispatcher().dispatch(sample, visual.pose());
-            if (kind != PointerKind.TOUCH) {
-                hover = action == PointerAction.LEAVE || action == PointerAction.CANCEL ? null : sample;
-                if (feedback == visual) syncCursor(visual);
-            }
-            syncVisualFeedback(visual);
+            controllers.onPointer(sample, visual);
         });
-    }
-
-    /// Follows independent frames at existing UI synchronization points, without posting a commit.
-    private void syncVisualFeedback(PresentedVisualPose visual) {
-        if (feedback == visual) return;
-        feedback = visual;
-        syncCursor(visual);
-        imeCoordinator.onVisualPoseChanged(visual);
-    }
-
-    /// Capture wins over geometry until release; gamepad mode hides the cursor when enabled.
-    private void syncCursor(PresentedVisualPose visual) {
-        if (cursor == null || isPointerLocked()) return;
-        CursorShape next;
-        if (hideCursorInGamepadMode && modality == InputModality.GAMEPAD) {
-            next = CursorShape.NONE;
-        } else {
-            next = CursorShape.DEFAULT;
-            var drag = ui.dragManager();
-            if (drag.isDragging().peek()) {
-                next = drag.activeEffect().toCursorShape();
-            } else {
-                @Nullable var hits = presentedHits(visual);
-                if (hover != null && hits != null) {
-                    @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
-                    @Nullable var entry = capture == null
-                            ? hits.hitTest(hover.x(), hover.y(), hover.kind(), visual.pose())
-                            : hits.entry(capture.widget(), capture.partId());
-                    if (entry != null && entry.widget().isMounted() && entry.mountId().equals(entry.widget().mountId())) {
-                        next = entry.widget().cursorShape(entry.partId(), entry.disabled(), capture != null);
-                    }
-                }
-            }
-        }
-        if (next != lastCursor) {
-            cursor.setCursor(next);
-            lastCursor = next;
-        }
     }
 
     /// Resumes owner IME binding once no owned popup remains open.
@@ -770,13 +626,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (!focused && pointerLock != null) pointerLock.setPointerLocked(false);
         if (windowFocused == focused) return;
         windowFocused = focused;
-        router.focused = focused;
-        if (!focused) router.reset();
+        controllers.router.focused = focused;
+        if (!focused) controllers.router.reset();
         input(() -> {
             envCoordinator.updateWindowFocused(focused);
             if (focused) ui.focusManager().restoreWindowFocus();
             else {
-                hover = null;
+                controllers.clearHover();
                 ui.cancelPendingKeySequence();
                 ui.inputDispatcher().cancelAllInteractions();
                 ui.focusManager().suspendWindowFocus();
@@ -803,7 +659,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         whenIdle(() -> {
             active = state == SurfaceLifecycleState.ACTIVE;
             if (active) pump.invalidateDamage();
-            if (!active) router.reset();
+            if (!active) controllers.router.reset();
             if (state == SurfaceLifecycleState.CLOSED) close();
             if (state == SurfaceLifecycleState.HIBERNATED && !hibernated) {
                 hibernated = true;
@@ -827,14 +683,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 commit();
             } else if (executor.isInline() && pump.hasActiveCompositionWork(host.nanoTime())) {
                 pump.tickComposition(host.nanoTime());
-                syncVisualFeedback(pump.presentedVisualPose());
+                controllers.syncVisualFeedback(pump.presentedVisualPose());
                 if (pump.hasActiveCompositionWork(host.nanoTime())) surface.requestWakeup();
                 return;
             }
             if (ui.commitVersion() == before && ui.lastScene() != null && pump.presented() == 0) {
                 pump.republishIfUnpresented(Objects.requireNonNull(ui.lastScene()));
             }
-            syncVisualFeedback(pump.presentedVisualPose());
+            controllers.syncVisualFeedback(pump.presentedVisualPose());
         });
     }
 
@@ -871,7 +727,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             return;
         }
         closed = true;
-        feedback = PresentedVisualPose.EMPTY;
+        controllers.clearFeedback();
         detachDeadlineAlarm();
         ui.setWorkPendingListener(null);
         if (registration != null) registration.detach();
@@ -935,113 +791,83 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     long controllerTime() { return host.nanoTime(); }
     /// Returns the per-window registry binding device channels to declarative navigation groups.
     public org.glavo.oruto.core.focus.DeviceNavigationBindings navigationBindings() {
-        return navigationBindings;
-    }
-
-    /// Synchronizes group ring styles and clears detached cursors when bindings change.
-    private void onNavigationBindingsChanged(org.glavo.oruto.core.focus.@Nullable NavigationGroupId group) {
-        if (group != null) {
-            var fm = ui.focusManager();
-            fm.setGroupRingStyle(group, navigationBindings.ringStyle(group));
-            if (!navigationBindings.hasBindingsFor(group)) {
-                fm.clearGroupCursor(group);
-            }
-        }
-        router.onBindingsChanged();
+        return controllers.navigationBindings;
     }
 
     /// Combined local and interactive mirror snapshot.
     public @Unmodifiable List<ControllerInfo> connectedControllers() { return mirrorCoordinator.connectedControllers(); }
     /// Reactive snapshot of connected local and interactive mirror controllers.
     public ReadableSignal<@Unmodifiable List<ControllerInfo>> connectedControllersSignal() {
-        return connectedControllersSignal;
+        return controllers.connectedControllersSignal();
     }
     /// Publishes the latest connected controller snapshot to reactive observers.
     void syncConnectedControllers() {
         // Initial HID attach callbacks can fire synchronously before mirrorCoordinator is constructed.
         if (mirrorCoordinator == null) return;
-        var next = mirrorCoordinator.connectedControllers();
-        if (!connectedControllersSignal.peek().equals(next)) {
-            connectedControllersSignal.set(next);
-        }
+        controllers.syncConnectedControllers(mirrorCoordinator.connectedControllers());
     }
     /// Selects the driver owning a feedback request.
     public @Nullable ControllerCapability driverFor(long id) { return mirrorCoordinator.driverFor(id); }
     /// Most recent input family.
-    public InputModality inputModality() { return modality; }
+    public InputModality inputModality() { return controllers.inputModality(); }
     /// Active controller prompt family.
-    public ControllerGlyphStyle controllerGlyphStyle() { return glyphs; }
+    public ControllerGlyphStyle controllerGlyphStyle() { return controllers.controllerGlyphStyle(); }
     /// Receives prompt changes including active glyph changes.
-    public void setInputModalityListener(@Nullable Consumer<InputModality> listener) { requireOpen(); modalityListener = listener; }
+    public void setInputModalityListener(@Nullable Consumer<InputModality> listener) { requireOpen(); controllers.setInputModalityListener(listener); }
     /// Active confirm-button policy.
-    public ConfirmButtonPolicy confirmButtonPolicy() { return router.policy; }
+    public ConfirmButtonPolicy confirmButtonPolicy() { return controllers.router.policy; }
     /// Selects the physical confirm button policy and syncs {@link Environment#CONFIRM_BUTTON_POLICY}.
     public void setConfirmButtonPolicy(ConfirmButtonPolicy policy) {
         requireOpen();
-        router.policy = Objects.requireNonNull(policy);
+        controllers.router.policy = Objects.requireNonNull(policy);
         envCoordinator.updateConfirmButtonPolicy(policy);
     }
     /// Returns the active controller deadzone, repeat, trigger, and scroll tuning profile.
-    public ControllerInputProfile controllerInputProfile() { return router.profile; }
+    public ControllerInputProfile controllerInputProfile() { return controllers.router.profile; }
     /// Applies a new controller tuning profile across active devices.
     public void setControllerInputProfile(ControllerInputProfile profile) {
         requireOpen();
-        router.setProfile(Objects.requireNonNull(profile));
+        controllers.router.setProfile(Objects.requireNonNull(profile));
     }
     /// Returns the latest immutable controller input state snapshot for {@code controllerId}, or {@code null}.
     public @Nullable GamepadState gamepadState(long controllerId) {
         requireOpen();
-        return router.state(controllerId);
+        return controllers.router.state(controllerId);
     }
     /// Plays a semantic haptic cue on {@code controllerId} when supported by its backing driver.
     public boolean triggerHaptic(long controllerId, HapticCue cue) {
         requireOpen();
-        return router.triggerHaptic(controllerId, cue);
+        return controllers.router.triggerHaptic(controllerId, cue);
     }
     /// Plays a semantic haptic cue on the last active controller when supported.
     public boolean triggerHaptic(HapticCue cue) {
         requireOpen();
-        return router.triggerHaptic(cue);
+        return controllers.router.triggerHaptic(cue);
     }
     /// Observes input in addition to built-in navigation.
-    public void setControllerListener(@Nullable ControllerListener listener) { requireOpen(); router.observer = listener; }
+    public void setControllerListener(@Nullable ControllerListener listener) { requireOpen(); controllers.router.observer = listener; }
     /// Disables defaults for application-controlled gameplay.
-    public void setControllerNavigationEnabled(boolean enabled) { requireOpen(); router.enabled = enabled; router.reset(); }
+    public void setControllerNavigationEnabled(boolean enabled) { requireOpen(); controllers.router.enabled = enabled; controllers.router.reset(); }
     /// Opts into confirmation and boundary feedback.
-    public void setControllerHapticsEnabled(boolean enabled) { requireOpen(); router.haptics = enabled; }
+    public void setControllerHapticsEnabled(boolean enabled) { requireOpen(); controllers.router.haptics = enabled; }
     /// Returns whether the mouse cursor is automatically hidden in {@link InputModality#GAMEPAD} mode.
-    public boolean hideCursorInGamepadMode() { requireOpen(); return hideCursorInGamepadMode; }
+    public boolean hideCursorInGamepadMode() { requireOpen(); return controllers.hideCursorInGamepadMode(); }
     /// Enables or disables automatic cursor hiding in {@link InputModality#GAMEPAD} mode.
     public void setHideCursorInGamepadMode(boolean enabled) {
         requireOpen();
-        if (hideCursorInGamepadMode == enabled) return;
-        hideCursorInGamepadMode = enabled;
-        syncCursor(pump.presentedVisualPose());
+        controllers.setHideCursorInGamepadMode(enabled);
     }
     /// Publishes prompt changes in the current event batch and updates cursor visibility immediately.
     void modality(InputModality next, @Nullable ControllerGlyphStyle style) {
-        if (next == modality && (style == null || style == glyphs)) return;
-        modality = next;
-        if (style != null) glyphs = style;
-        if (next != InputModality.GAMEPAD) router.reset();
-        envCoordinator.updateModality(next, glyphs);
-        syncCursor(pump.presentedVisualPose());
-        if (modalityListener != null) modalityListener.accept(next);
+        controllers.modality(next, style);
     }
     /// Stops repeated navigation before closing surfaces.
     private void detachControllers() {
-        router.reset();
-        router.clearSlots();
-        mirrorCoordinator.detachRemotePads(registration == null);
-        controllerScope.close();
-        pads.remove(router);
-        if (!connectedControllersSignal.peek().isEmpty()) {
-            connectedControllersSignal.set(List.of());
-        }
+        controllers.detachControllers(mirrorCoordinator, pads, registration == null);
     }
     /// Popups borrow the owner's controller stream without owning a subscription.
     void borrowControllers(@Nullable ControllerCapability capability) {
-        router.reset();
+        controllers.router.reset();
         mirrorCoordinator.borrowRemotePads(capability);
         syncConnectedControllers();
     }
@@ -1100,9 +926,6 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Overlays updated base environment bindings while preserving host-owned surface bindings.
     void updateBaseEnvironment(Environment overrides) { envCoordinator.updateBaseEnvironment(overrides); }
 
-    /// Optional relative mouse input.
-    private final @Nullable PointerLockCapability pointerLock;
-
     /// Whether the platform has confirmed pointer lock.
     public boolean isPointerLocked() { return !closed && pointerLock != null && pointerLock.isPointerLocked(); }
 
@@ -1114,11 +937,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Reapplies the hovered cursor when the native cursor becomes visible.
     private void pointerLockChanged(boolean locked) {
-        if (!closed && !locked && cursor != null) {
-            lastCursor = CursorShape.DEFAULT;
-            cursor.setCursor(lastCursor);
-            syncCursor(pump.presentedVisualPose());
-        }
+        if (!closed && !locked) controllers.restoreCursor();
     }
 
     /// Registers a nested Back action before the application fallback. Run the result to unsubscribe.
