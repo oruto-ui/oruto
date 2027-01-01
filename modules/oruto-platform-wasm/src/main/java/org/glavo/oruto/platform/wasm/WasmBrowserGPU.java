@@ -31,10 +31,8 @@ final class WasmBrowserGPU implements WebGPUTransport, AutoCloseable {
     private @Nullable WebGPUDevice device;
     /// Four command bytes per Web Image array access, reused after synchronous decoding.
     private int[] words = new int[0];
-    /// Latest batch handed to the browser.
-    private long sent;
-    /// Whether the producer needs another turn when the queue drains.
-    private boolean stalled;
+    /// Shared 2-in-flight fence flow-control state.
+    private final WebGPUTransport.InFlightQueue queue = new WebGPUTransport.InFlightQueue();
     /// Suppresses late completions.
     private boolean closed;
 
@@ -79,15 +77,13 @@ final class WasmBrowserGPU implements WebGPUTransport, AutoCloseable {
 
     /// Leave at most two canvas submissions outstanding, even during continuous animation.
     @Override public boolean acquire(WebGPUDevice device) {
-        stalled = sent - device.completedFence() >= 2;
-        return !stalled;
+        return queue.acquire(device.completedFence());
     }
 
     /// A fence completes only when the browser queue has finished all preceding work.
     @Override public void send(WebGPUDevice device, long fence, byte @Unmodifiable [] packet) {
         if (closed || device.isLost()) throw new GPUDeviceLostException("Browser GPU generation retired");
-        if (sent - device.completedFence() >= 2) throw new IllegalStateException("Browser GPU queue full");
-        sent = fence;
+        queue.recordSend(device.completedFence(), fence, "Browser GPU queue full");
         int count = Math.ceilDiv(packet.length, Integer.BYTES);
         if (words.length < count) words = new int[Math.max(count, words.length + words.length / 2)];
         // Web Image copies between unlike primitive arrays byte by byte. Pack four bytes per iteration.
@@ -111,8 +107,7 @@ final class WasmBrowserGPU implements WebGPUTransport, AutoCloseable {
     private void completed(WebGPUDevice device, long fence) {
         if (closed || device.isLost()) return;
         device.complete(fence);
-        if (stalled && sent - device.completedFence() < 2) {
-            stalled = false;
+        if (queue.onCompleted(device.completedFence())) {
             redraw.run();
         }
     }

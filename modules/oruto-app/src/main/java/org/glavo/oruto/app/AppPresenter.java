@@ -97,7 +97,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// On-demand swapchain color-space promotion and demotion hysteresis controller.
     private final SwapchainColorController colorController;
     /// Pending UI-thread one-shot deadline for swapchain demotion, or null when unarmed.
-    private @Nullable DeadlineHandle demotionHandle;
+    /// Shared demotion deadline and external-3D lifecycle helper.
+    private final SwapchainColorLifecycle colorLifecycle = new SwapchainColorLifecycle();
     /// Latest effective backend identifier readable from any thread.
     private volatile String activeId;
     /// Latest effective backend label readable from any thread.
@@ -528,32 +529,15 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private void scheduleDemotion(long deadlineNanos) {
         @Nullable var attached = session();
         if (attached == null) return;
-        attached.platformHost().eventLoop().post(() -> {
-            if (demotionHandle != null) {
-                demotionHandle.cancel();
-                demotionHandle = null;
-            }
-            if (attached.runtime().isClosed()) return;
-            demotionHandle = attached.runtime().deadlines().scheduleAt(deadlineNanos, () -> {
-                demotionHandle = null;
-                if (!attached.runtime().isClosed()) {
-                    attached.runtime().requestCommit(DirtyDomain.PAINT);
-                    window.requestWakeup();
-                }
-            });
-        });
+        attached.platformHost().eventLoop().post(() ->
+                colorLifecycle.scheduleDemotion(attached, deadlineNanos, window::requestWakeup));
     }
 
     /// Cancels any armed swapchain demotion deadline on the owning UI thread.
     private void cancelDemotion() {
         @Nullable var attached = session();
         if (attached == null) return;
-        Runnable task = () -> {
-            if (demotionHandle != null) {
-                demotionHandle.cancel();
-                demotionHandle = null;
-            }
-        };
+        Runnable task = colorLifecycle::cancelDemotion;
         if (attached.platformHost().eventLoop().isPlatformThread()) task.run();
         else attached.platformHost().eventLoop().post(task);
     }
@@ -563,7 +547,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         @Nullable var attached = attachment;
         @Nullable var current = gpuSession;
         @Nullable GPUDevice adapter = current == null ? null : current.device();
-        if (attached != null && adapter != null) attached.resources().drainRetiredExternal3D(adapter.deviceGeneration());
+        SwapchainColorLifecycle.drainRetiredExternal3D(attached == null ? null : attached.resources(), adapter);
         return AppRenderResources.externalSurface(attached == null ? null : attached.session(), id,
                 adapter != null && adapter.capabilities().supports3DDepthPass());
     }

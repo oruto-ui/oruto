@@ -94,12 +94,12 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
         @Override public void updatePlacement(NativeViewPlacement next) {
             if (removed || next.equals(placement)) return;
             placement = next;
-            var r = next.physicalBounds();
-            var c = next.physicalClip();
-            float s = next.scaleFactor();
-            place(binding, r.x()/s, r.y()/s, r.width()/s, r.height()/s,
-                    (c.y()-r.y())/s, (r.right()-c.right())/s, (r.bottom()-c.bottom())/s, (c.x()-r.x())/s,
-                    next.visible() && !next.occludedByModal() && !c.isEmpty());
+            var r = org.glavo.oruto.spi.nativeview.WebNativeViewSupport.toLogical(next.physicalBounds(), next.scaleFactor());
+            var insets = org.glavo.oruto.spi.nativeview.WebNativeViewSupport.clipInsets(
+                    next.physicalBounds(), next.physicalClip(), next.scaleFactor());
+            place(binding, r.x(), r.y(), r.width(), r.height(),
+                    insets.top(), insets.right(), insets.bottom(), insets.left(),
+                    next.visible() && !next.occludedByModal() && !next.physicalClip().isEmpty());
         }
 
         /// Transfers keyboard input to the frame.
@@ -142,10 +142,7 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
 
         /// Navigates to an absolute web URL or an empty document.
         @Override public void setURL(String url) {
-            var uri = URI.create(url);
-            if (!url.equals("about:blank") && (uri.getHost() == null ||
-                    !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))))
-                throw new IllegalArgumentException("Invalid iframe URL");
+            org.glavo.oruto.spi.nativeview.WebNativeViewSupport.validateIframeURL(url);
             if (!removed) navigate(binding, JSString.of(url), false);
         }
 

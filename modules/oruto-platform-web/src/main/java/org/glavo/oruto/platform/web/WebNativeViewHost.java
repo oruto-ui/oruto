@@ -88,12 +88,11 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         }
         /// Converts physical edges to CSS units.
         @Override public void updatePlacement(NativeViewPlacement p) {
-            var r = p.physicalBounds();
-            var c = p.physicalClip();
-            float s = p.scaleFactor();
-            var next = Wire.message("native_view_update", window.id, "id", id, "x", r.x()/s, "y", r.y()/s,
-                    "w", r.width()/s, "h", r.height()/s, "clipX", c.x()/s, "clipY", c.y()/s,
-                    "clipW", c.width()/s, "clipH", c.height()/s, "visible", p.visible(), "occluded", p.occludedByModal(),
+            var r = org.glavo.oruto.spi.nativeview.WebNativeViewSupport.toLogical(p.physicalBounds(), p.scaleFactor());
+            var c = org.glavo.oruto.spi.nativeview.WebNativeViewSupport.toLogical(p.physicalClip(), p.scaleFactor());
+            var next = Wire.message("native_view_update", window.id, "id", id, "x", r.x(), "y", r.y(),
+                    "w", r.width(), "h", r.height(), "clipX", c.x(), "clipY", c.y(),
+                    "clipW", c.width(), "clipH", c.height(), "visible", p.visible(), "occluded", p.occludedByModal(),
                     "label", config.label(), "transparent", config.transparentBackground(), "kind", config.kind().name());
             if (next.equals(placement) || !slots.containsKey(id)) return;
             boolean first = placement == null;
@@ -102,11 +101,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         }
         /// Navigates only to web URLs.
         @Override public void setURL(String url) {
-            var uri = URI.create(url);
-            if (!url.equals("about:blank") && (uri.getHost() == null ||
-                    !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))))
-                throw new IllegalArgumentException("Invalid iframe URL");
-            document(url, false);
+            document(org.glavo.oruto.spi.nativeview.WebNativeViewSupport.validateIframeURL(url), false);
         }
         /// Serves inline HTML under its own sandbox policy.
         @Override public void setHTML(String html) { document(html, true); }

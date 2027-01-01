@@ -41,10 +41,8 @@ final class WebGPUSession implements RemoteGPUCapability, WebGPUTransport {
     private volatile @Nullable WebGPUDevice active;
     /// Effective negotiated limit, zero for raster.
     private volatile int limit;
-    /// Monotonic across reconnects to reject stale acknowledgements.
-    private long sent;
-    /// Whether the producer skipped a frame due to queue saturation.
-    private boolean stalled;
+    /// Shared 2-in-flight fence flow-control state.
+    private final WebGPUTransport.InFlightQueue queue = new WebGPUTransport.InFlightQueue();
 
     /// Defers all shader work until a device is actually requested.
     WebGPUSession(WebSurface surface) { this.surface = surface; }
@@ -108,12 +106,12 @@ final class WebGPUSession implements RemoteGPUCapability, WebGPUTransport {
             var backendKind = hasWebGl2 && !hasWebGpu ? GPUBackendKind.GLES3 : GPUBackendKind.WEBGPU;
             var label = hasWebGpu && hasWebGl2 ? "Browser WebGPU+WebGL2"
                     : hasWebGl2 ? "Browser WebGL2" : "Browser WebGPU";
-            var device = new WebGPUDevice(this, limit, format, sent, backendKind, label);
+            var device = new WebGPUDevice(this, limit, format, queue.lastSentFence(), backendKind, label);
             surface.frames.gpuActive(true);
             active = device;
             for (var peer : peers.entrySet()) {
                 var viewer = peer.getValue();
-                viewer.completed = sent;
+                viewer.completed = queue.lastSentFence();
                 String init = viewer.gpuApi.equals("webgl2")
                         ? Objects.requireNonNull(esslInit)
                         : Objects.requireNonNull(wgslInit);
@@ -191,11 +189,10 @@ final class WebGPUSession implements RemoteGPUCapability, WebGPUTransport {
         long fence = wire.number("fenceId", 0).longValue();
         synchronized (this) {
             var viewer = peers.get(peer);
-            if (viewer == null || active == null || fence <= viewer.completed || fence > sent) return true;
+            if (viewer == null || active == null || fence <= viewer.completed || fence > queue.lastSentFence()) return true;
             viewer.completed = fence;
             active.complete(peers.values().stream().mapToLong(v -> v.completed).min().orElseThrow());
-            if (!stalled || sent - active.completedFence() >= 2) return true;
-            stalled = false;
+            if (!queue.onCompleted(active.completedFence())) return true;
         }
         if (listener != null) listener.run();
         return true;
@@ -209,15 +206,13 @@ final class WebGPUSession implements RemoteGPUCapability, WebGPUTransport {
     /// Never waits for network completion on the producer thread.
     @Override public synchronized boolean acquire(WebGPUDevice device) {
         requireActive(device);
-        stalled = sent - device.completedFence() >= 2;
-        return !stalled;
+        return queue.acquire(device.completedFence());
     }
 
     /// Serializes submissions and resets even across renderer and platform threads.
     @Override public synchronized void send(WebGPUDevice device, long fence, byte @Unmodifiable [] packet) {
         requireActive(device);
-        if (sent - device.completedFence() >= 2) throw new IllegalStateException("Remote GPU queue full");
-        sent = fence;
+        queue.recordSend(device.completedFence(), fence, "Remote GPU queue full");
         for (var peer : peers.keySet()) peer.binary(packet);
     }
 
@@ -242,7 +237,7 @@ final class WebGPUSession implements RemoteGPUCapability, WebGPUTransport {
         if (active == null) return;
         active.markLost();
         active = null;
-        stalled = false;
+        queue.reset();
         var packet = ByteBuffer.allocate(22).put((byte) 2).putLong(surface.id).putLong(0)
                 .putInt(1).put((byte) 12).array();
         for (var peer : peers.keySet()) peer.binary(packet);

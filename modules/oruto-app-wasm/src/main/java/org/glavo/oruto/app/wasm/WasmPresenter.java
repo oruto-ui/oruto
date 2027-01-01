@@ -65,7 +65,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// On-demand swapchain color-space promotion and demotion hysteresis controller.
     private final SwapchainColorController colorController;
     /// Pending one-shot deadline for swapchain demotion.
-    private @Nullable DeadlineHandle demotionHandle;
+    /// Shared demotion deadline and external-3D lifecycle helper.
+    private final org.glavo.oruto.app.SwapchainColorLifecycle colorLifecycle =
+            new org.glavo.oruto.app.SwapchainColorLifecycle();
     /// Until the initial request resolves, a resize must not claim the canvas for software.
     private boolean readyToPresent;
     /// Automatic selection can try WebGL2 after a WebGPU failure.
@@ -156,18 +158,12 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         cancelDemotion();
         @Nullable var attached = session;
         if (attached == null || attached.runtime().isClosed()) return;
-        demotionHandle = attached.runtime().deadlines().scheduleAt(deadlineNanos, () -> {
-            demotionHandle = null;
-            if (!attached.runtime().isClosed()) redraw();
-        });
+        colorLifecycle.scheduleDemotion(attached, deadlineNanos, this::redraw);
     }
 
     /// Cancels any armed swapchain demotion deadline.
     private void cancelDemotion() {
-        if (demotionHandle != null) {
-            demotionHandle.cancel();
-            demotionHandle = null;
-        }
+        colorLifecycle.cancelDemotion();
     }
 
     /// Mounts once after negotiation. Explicit GPU choices fall back directly to software.
@@ -266,7 +262,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         if (device == null || renderer == null) return presentCPU(surface, scene, pose, damage);
         try {
             if (device.isLost()) throw new GPUDeviceLostException("Canvas device lost");
-            if (external3DResources != null) external3DResources.drainRetiredExternal3D(device.deviceGeneration());
+            org.glavo.oruto.app.SwapchainColorLifecycle.drainRetiredExternal3D(external3DResources, device);
             var size = surface.metrics().physicalSize();
             boolean recreated = false;
             if (chain == null) {
@@ -324,9 +320,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                 batches.hibernate();
                 batches.close();
             }
-            if (external3DResources != null && adapter != null && !adapter.isLost()) {
-                external3DResources.releaseExternal3DResources(adapter.deviceGeneration());
-            }
+            org.glavo.oruto.app.SwapchainColorLifecycle.releaseExternal3DIfLive(external3DResources, adapter);
         } finally {
             if (batches != null) {
                 batches.collectCompleted();
