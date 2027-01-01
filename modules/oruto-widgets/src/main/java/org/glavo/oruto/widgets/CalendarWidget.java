@@ -256,10 +256,7 @@ public final class CalendarWidget extends Component {
 
     /// Returns whether this calendar or an ancestor is disabled.
     boolean isEffectivelyDisabled() {
-        for (@Nullable Widget w = this; w != null; w = w.parent()) {
-            if (w.isDisabled()) return true;
-        }
-        return false;
+        return SkinDrawing.isEffectivelyDisabled(this);
     }
 
     /// Resolves the active locale from the widget environment with JVM fallback.
@@ -269,26 +266,22 @@ public final class CalendarWidget extends Component {
 
     /// Resolves the locale-specific first day of the week.
     DayOfWeek firstDayOfWeek() {
-        return WeekFields.of(activeLocale()).getFirstDayOfWeek();
+        return CalendarModel.firstDayOfWeek(activeLocale());
     }
 
     /// Computes the date shown in cell 0 of the fixed 6x7 grid for `month`.
     static LocalDate gridStart(YearMonth month, DayOfWeek firstDay) {
-        LocalDate first = month.atDay(1);
-        int offset = Math.floorMod(first.getDayOfWeek().getValue() - firstDay.getValue(), 7);
-        return first.minusDays(offset);
+        return CalendarModel.gridStart(month, firstDay);
     }
 
     /// Whether `date` is blocked by `minDate`, `maxDate`, or `disabledPredicate`.
     boolean isDateDisabled(LocalDate date) {
-        if (minDate != null && date.isBefore(minDate)) return true;
-        if (maxDate != null && date.isAfter(maxDate)) return true;
-        return disabledPredicate != null && disabledPredicate.test(date);
+        return !CalendarModel.isDateEnabled(date, minDate, maxDate, disabledPredicate);
     }
 
     /// Returns the date displayed at `cellIndex` in the active month's 6x7 grid.
     LocalDate dateAt(int cellIndex) {
-        return gridStart(displayedMonth.peek(), firstDayOfWeek()).plusDays(cellIndex);
+        return CalendarModel.dateAt(displayedMonth.peek(), firstDayOfWeek(), cellIndex);
     }
 
     /// Moves the roving focus date and scrolls the displayed month when crossing month boundaries.

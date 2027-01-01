@@ -49,6 +49,7 @@ import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ModalWidget;
+import org.glavo.oruto.widgets.TimeFormat;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -68,7 +69,7 @@ public final class M3TimePickerWidget extends ContainerWidget {
     private final Consumer<LocalTime> onCommit;
 
     /// Clock display format (`HOUR_12` default).
-    private M3TimeFormat format = M3TimeFormat.HOUR_12;
+    private TimeFormat format = TimeFormat.HOUR_12;
     /// Initial input mode (`DIAL` default).
     private M3TimePickerInputMode initialInputMode = M3TimePickerInputMode.DIAL;
     /// Whether Dial↔Input toggle button is shown.
@@ -140,8 +141,8 @@ public final class M3TimePickerWidget extends ContainerWidget {
         return new M3TimePickerWidget(false, stub, stub::set, value, onChange);
     }
 
-    /// Sets the clock format (`HOUR_12` or `HOUR_24`).
-    public M3TimePickerWidget format(M3TimeFormat value) {
+    /// Selects the clock display format using shared {@link TimeFormat}.
+    public M3TimePickerWidget format(TimeFormat value) {
         checkMutation();
         format = Objects.requireNonNull(value, "value");
         syncTextFromDraft();
@@ -149,6 +150,13 @@ public final class M3TimePickerWidget extends ContainerWidget {
             activeDial.sync(format, activeUnit.peek(), minuteStep, draftHour24.peek(), draftMinute.peek(), true);
         }
         return this;
+    }
+
+    /// Selects the clock display format using legacy {@link M3TimeFormat}.
+    @Deprecated(forRemoval = true)
+    @SuppressWarnings("removal")
+    public M3TimePickerWidget format(M3TimeFormat value) {
+        return format(Objects.requireNonNull(value, "value").toTimeFormat());
     }
 
     /// Sets the initial input mode (`DIAL` or `INPUT`).
@@ -250,7 +258,7 @@ public final class M3TimePickerWidget extends ContainerWidget {
 
     /// Formats the hour display string according to {@link #format}.
     private String formattedHour(int h24) {
-        if (format == M3TimeFormat.HOUR_24) return String.format("%02d", h24);
+        if (format == TimeFormat.HOUR_24) return String.format("%02d", h24);
         int h12 = h24 % 12;
         return String.format("%02d", h12 == 0 ? 12 : h12);
     }
@@ -288,8 +296,8 @@ public final class M3TimePickerWidget extends ContainerWidget {
             syncOkButton(true);
             return;
         }
-        int minH = format == M3TimeFormat.HOUR_24 ? 0 : 1;
-        int maxH = format == M3TimeFormat.HOUR_24 ? 23 : 12;
+        int minH = format == TimeFormat.HOUR_24 ? 0 : 1;
+        int maxH = format == TimeFormat.HOUR_24 ? 23 : 12;
         @Nullable Integer parsedH = parseInt(hourText.peek());
         @Nullable Integer parsedM = parseInt(minuteText.peek());
         if (parsedH == null || parsedH < minH || parsedH > maxH) {
@@ -307,7 +315,7 @@ public final class M3TimePickerWidget extends ContainerWidget {
         inputError.set(null);
         inputValid.set(true);
         syncOkButton(true);
-        int h24 = format == M3TimeFormat.HOUR_24 ? parsedH
+        int h24 = format == TimeFormat.HOUR_24 ? parsedH
                 : (draftHour24.peek() >= 12 ? (parsedH == 12 ? 12 : parsedH + 12) : (parsedH == 12 ? 0 : parsedH));
         draftHour24.set(h24);
         draftMinute.set(parsedM);
@@ -464,7 +472,7 @@ public final class M3TimePickerWidget extends ContainerWidget {
         items.add(hourSlot);
         items.add(colon);
         items.add(minuteSlot);
-        if (format == M3TimeFormat.HOUR_12) {
+        if (format == TimeFormat.HOUR_12) {
             items.add(new PeriodToggle(draftHour24, h24 -> {
                 draftHour24.set(h24);
                 if (activeDial != null) {
@@ -532,8 +540,8 @@ public final class M3TimePickerWidget extends ContainerWidget {
         TextValidator validator = candidate -> {
             @Nullable Integer v = parseInt(candidate);
             if (v == null) return ValidationState.INTERMEDIATE;
-            int min = isHour ? (format == M3TimeFormat.HOUR_24 ? 0 : 1) : 0;
-            int max = isHour ? (format == M3TimeFormat.HOUR_24 ? 23 : 12) : 59;
+            int min = isHour ? (format == TimeFormat.HOUR_24 ? 0 : 1) : 0;
+            int max = isHour ? (format == TimeFormat.HOUR_24 ? 23 : 12) : 59;
             return (v >= min && v <= max) ? ValidationState.ACCEPTABLE : ValidationState.INTERMEDIATE;
         };
         var input = TextInput.controlled(textSig, next -> {

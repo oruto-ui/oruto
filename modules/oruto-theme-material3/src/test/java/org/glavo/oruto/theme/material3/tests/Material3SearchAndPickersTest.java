@@ -29,7 +29,7 @@ import org.glavo.oruto.theme.material3.component.M3SearchBar;
 import org.glavo.oruto.theme.material3.component.M3SearchSuggestion;
 import org.glavo.oruto.theme.material3.component.M3SearchView;
 import org.glavo.oruto.theme.material3.component.M3SearchViewWidget;
-import org.glavo.oruto.theme.material3.component.M3TimeFormat;
+import org.glavo.oruto.widgets.TimeFormat;
 import org.glavo.oruto.theme.material3.component.M3TimePicker;
 import org.glavo.oruto.theme.material3.component.M3TimePickerInputMode;
 import org.glavo.oruto.theme.material3.component.M3TimePickerWidget;
@@ -279,7 +279,7 @@ final class Material3SearchAndPickersTest {
         try (var p = platform(500f, 600f, light)) {
             var time = Signal.of(LocalTime.of(9, 15));
             var root = M3TimePicker.inline(time, time::set)
-                    .format(M3TimeFormat.HOUR_24)
+                    .format(TimeFormat.HOUR_24)
                     .materialize();
             p.mount(root, env(light));
             drain(p);
@@ -312,7 +312,7 @@ final class Material3SearchAndPickersTest {
             var modalTime = Signal.of(LocalTime.of(7, 30));
             var committed = new AtomicReference<@Nullable LocalTime>();
             var root = M3TimePicker.modal(open, open::set, modalTime, committed::set)
-                    .format(M3TimeFormat.HOUR_24)
+                    .format(TimeFormat.HOUR_24)
                     .initialInputMode(M3TimePickerInputMode.INPUT)
                     .materialize();
             pModal.mount(root, env(dark));

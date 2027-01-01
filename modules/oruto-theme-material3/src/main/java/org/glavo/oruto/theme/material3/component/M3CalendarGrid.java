@@ -203,9 +203,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
 
     /// Returns whether {@code date} is selectable under min/max/disabled constraints.
     boolean isDateEnabled(LocalDate date) {
-        if (minDate != null && date.isBefore(minDate)) return false;
-        if (maxDate != null && date.isAfter(maxDate)) return false;
-        return disabledDates == null || !disabledDates.test(date);
+        return org.glavo.oruto.widgets.CalendarModel.isDateEnabled(date, minDate, maxDate, disabledDates);
     }
 
     /// Returns the active focused roving date.
@@ -220,10 +218,7 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
 
     /// Computes the first displayed date in the 6x7 matrix for {@link #visibleMonth}.
     private LocalDate firstCellDate(Locale locale) {
-        var firstDay = WeekFields.of(locale).getFirstDayOfWeek();
-        var monthStart = visibleMonth.atDay(1);
-        int shift = Math.floorMod(monthStart.getDayOfWeek().getValue() - firstDay.getValue(), 7);
-        return monthStart.minusDays(shift);
+        return org.glavo.oruto.widgets.CalendarModel.gridStart(visibleMonth, locale);
     }
 
     /// Checks whether RTL column mirroring applies.
@@ -402,16 +397,8 @@ final class M3CalendarGrid extends Widget implements OverlayPainter {
             case DOWN -> focusedDate.plusDays(7);
             case PAGE_UP -> focusedDate.minusMonths(1);
             case PAGE_DOWN -> focusedDate.plusMonths(1);
-            case HOME -> {
-                var firstDay = WeekFields.of(locale()).getFirstDayOfWeek();
-                int shift = Math.floorMod(focusedDate.getDayOfWeek().getValue() - firstDay.getValue(), 7);
-                yield focusedDate.minusDays(shift);
-            }
-            case END -> {
-                var firstDay = WeekFields.of(locale()).getFirstDayOfWeek();
-                int shift = Math.floorMod(focusedDate.getDayOfWeek().getValue() - firstDay.getValue(), 7);
-                yield focusedDate.plusDays(6 - shift);
-            }
+            case HOME -> org.glavo.oruto.widgets.CalendarModel.weekStart(focusedDate, locale());
+            case END -> org.glavo.oruto.widgets.CalendarModel.weekEnd(focusedDate, locale());
             case ENTER, SPACE -> {
                 if (isDateEnabled(focusedDate)) commitPick(focusedDate);
                 yield null;

@@ -9,6 +9,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.widgets.TimeFormat;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +27,7 @@ public final class M3TimePicker extends AbstractWidgetSpec<M3TimePicker> {
     /// Confirm/change handler.
     private final Consumer<LocalTime> onCommit;
     /// Clock format.
-    private final M3TimeFormat format;
+    private final TimeFormat format;
     /// Initial input mode.
     private final M3TimePickerInputMode initialInputMode;
     /// Whether Dial↔Input mode toggle is shown.
@@ -43,7 +44,7 @@ public final class M3TimePicker extends AbstractWidgetSpec<M3TimePicker> {
     private M3TimePicker(WidgetModifiers modifiers, boolean modalMode,
                          ReadableBooleanSignal open, Consumer<Boolean> onOpenChange,
                          ReadableSignal<LocalTime> value, Consumer<LocalTime> onCommit,
-                         M3TimeFormat format, M3TimePickerInputMode initialInputMode,
+                         TimeFormat format, M3TimePickerInputMode initialInputMode,
                          boolean allowInputModeToggle, int minuteStep,
                          @Nullable String title, String confirmLabel, String cancelLabel) {
         super(modifiers);
@@ -65,21 +66,29 @@ public final class M3TimePicker extends AbstractWidgetSpec<M3TimePicker> {
     public static M3TimePicker modal(ReadableBooleanSignal open, Consumer<Boolean> onOpenChange,
                                      ReadableSignal<LocalTime> value, Consumer<LocalTime> onConfirm) {
         return new M3TimePicker(WidgetModifiers.EMPTY, true, open, onOpenChange, value, onConfirm,
-                M3TimeFormat.HOUR_12, M3TimePickerInputMode.DIAL, true, 1, null, "OK", "Cancel");
+                TimeFormat.HOUR_12, M3TimePickerInputMode.DIAL, true, 1, null, "OK", "Cancel");
     }
 
     /// Creates an inline embeddable time picker spec.
     public static M3TimePicker inline(ReadableSignal<LocalTime> value, Consumer<LocalTime> onChange) {
         var stub = Signal.ofBoolean(false);
         return new M3TimePicker(WidgetModifiers.EMPTY, false, stub, stub::set, value, onChange,
-                M3TimeFormat.HOUR_12, M3TimePickerInputMode.DIAL, true, 1, null, "OK", "Cancel");
+                TimeFormat.HOUR_12, M3TimePickerInputMode.DIAL, true, 1, null, "OK", "Cancel");
     }
 
     /// Returns a copy selecting `HOUR_12` or `HOUR_24`.
-    public M3TimePicker format(M3TimeFormat value) {
+    /// Returns a copy selecting the shared {@link TimeFormat}.
+    public M3TimePicker format(TimeFormat value) {
         return new M3TimePicker(modifiers, modalMode, open, onOpenChange, this.value, onCommit,
                 Objects.requireNonNull(value, "value"), initialInputMode, allowInputModeToggle,
                 minuteStep, title, confirmLabel, cancelLabel);
+    }
+
+    /// Returns a copy selecting the legacy {@link M3TimeFormat}.
+    @Deprecated(forRemoval = true)
+    @SuppressWarnings("removal")
+    public M3TimePicker format(M3TimeFormat value) {
+        return format(Objects.requireNonNull(value, "value").toTimeFormat());
     }
 
     /// Returns a copy selecting the initial input mode (`DIAL` or `INPUT`).

@@ -33,6 +33,7 @@ import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.TimeFormat;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,7 +61,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
     private static final float INTERMEDIATE_DOT_D = 4f;
 
     /// Active format (`HOUR_12` or `HOUR_24`).
-    private M3TimeFormat format;
+    private TimeFormat format;
     /// Active unit (`HOUR` or `MINUTE`).
     private M3TimeUnit unit;
     /// Minute snapping step (`1..30`).
@@ -84,7 +85,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
     /// Whether the pointer is actively dragging the clock hand.
     private boolean dragging;
     /// Constructs the radial clock dial.
-    M3TimeDial(M3TimeFormat format, M3TimeUnit unit, int minuteStep, int hour24, int minute,
+    M3TimeDial(TimeFormat format, M3TimeUnit unit, int minuteStep, int hour24, int minute,
                Consumer<Integer> onHourChange, Consumer<Integer> onMinuteChange, Runnable onHourDragComplete) {
         this.format = Objects.requireNonNull(format, "format");
         this.unit = Objects.requireNonNull(unit, "unit");
@@ -156,7 +157,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
     }
 
     /// Updates dial state without triggering callbacks.
-    void sync(M3TimeFormat format, M3TimeUnit unit, int minuteStep, int hour24, int minute, boolean snap) {
+    void sync(TimeFormat format, M3TimeUnit unit, int minuteStep, int hour24, int minute, boolean snap) {
         boolean changed = this.format != format || this.unit != unit || this.minuteStep != minuteStep
                 || this.hour24 != hour24 || this.minute != minute;
         this.format = format;
@@ -199,7 +200,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
 
     /// Computes target handle orbit radius for the current unit, format, and hour.
     private float computeRadius() {
-        if (unit == M3TimeUnit.HOUR && format == M3TimeFormat.HOUR_24) {
+        if (unit == M3TimeUnit.HOUR && format == TimeFormat.HOUR_24) {
             boolean inner = hour24 == 0 || hour24 >= 13;
             return inner ? INNER_24_R : OUTER_24_R;
         }
@@ -227,7 +228,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
         double deg = (Math.toDegrees(rad) + 360.0) % 360.0;
         if (unit == M3TimeUnit.HOUR) {
             int pos = (int) Math.round(deg / 30.0) % 12;
-            if (format == M3TimeFormat.HOUR_12) {
+            if (format == TimeFormat.HOUR_12) {
                 boolean pm = hour24 >= 12;
                 hour24 = (pm ? 12 : 0) + pos;
             } else {
@@ -323,7 +324,7 @@ final class M3TimeDial extends Widget implements OverlayPainter, FocusEditable {
         var bodyLarge = typo.bodyLarge();
         var bodyMedium = typo.bodyMedium();
         if (unit == M3TimeUnit.HOUR) {
-            if (format == M3TimeFormat.HOUR_12) {
+            if (format == TimeFormat.HOUR_12) {
                 int selected12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
                 for (int i = 0; i < 12; i++) {
                     int value = i == 0 ? 12 : i;
