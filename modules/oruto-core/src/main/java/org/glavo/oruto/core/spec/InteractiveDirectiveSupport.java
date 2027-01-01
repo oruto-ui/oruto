@@ -13,7 +13,6 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.LongPressGestureRecognizer;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.SerialTapGestureRecognizer;
 import org.glavo.oruto.core.interaction.FocusInteraction;

@@ -36,6 +36,7 @@ final class WidgetModifiersParityTest {
         var exit = PresenceTransition.fade();
 
         var baseNoTagAssert = WidgetModifiers.EMPTY
+                .withStyle(StyleSheet.of(b -> b.set(StyleKey.OPACITY, 0.25f)))
                 .withStyle(style)
                 .withOpacity(FloatProp.of(0.5f))
                 .withTransformOrigin(new Point(0.25f, 0.75f))

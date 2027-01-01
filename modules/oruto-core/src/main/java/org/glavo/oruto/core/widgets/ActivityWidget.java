@@ -85,11 +85,6 @@ public final class ActivityWidget extends ContainerWidget implements ActivityMod
         return currentMode;
     }
 
-    /// Package-private helper used by {@link IndexedStackWidget} during reactive propagation.
-    void setModeInternal(ActivityMode mode) {
-        applyMode(Objects.requireNonNull(mode, "mode"));
-    }
-
     /// Updates the activity mode imperatively, hibernating or reactivating descendants immediately.
     public ActivityWidget mode(ActivityMode mode) {
         checkMutation();
@@ -111,7 +106,7 @@ public final class ActivityWidget extends ContainerWidget implements ActivityMod
     }
 
     /// Applies a mode transition, capturing or restoring descendant focus around activity synchronization.
-    private void applyMode(ActivityMode next) {
+    void applyMode(ActivityMode next) {
         if (next == currentMode) return;
         if (!isMounted()) {
             currentMode = next;

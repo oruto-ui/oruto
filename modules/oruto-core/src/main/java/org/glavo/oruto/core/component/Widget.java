@@ -1695,11 +1695,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
                 : RasterCachePolicy.NONE);
     }
 
-    /// Enables reuse of this immutable scene fragment.
-    public final Widget repaintBoundary(boolean enabled) {
-        return setProperty(WidgetPaintHintSupport.REPAINT, enabled ? Boolean.TRUE : null);
-    }
-
     /// Reports whether this widget is a plain-text layout leaf (allows fast text-only layout heuristics).
     public boolean isTextOnlyLayoutLeaf() {
         return false;
@@ -1735,11 +1730,6 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Receives a press outside an open overlay before normal pointer dispatch.
     public void onOutsidePress() {}
-
-    /// Whether scene projection can cache this subtree.
-    public final boolean isRepaintBoundary() {
-        return Boolean.TRUE.equals(property(WidgetPaintHintSupport.REPAINT));
-    }
 
     /// Most recent parent constraints, or null before layout and after unmount.
     public final @Nullable BoxConstraints lastLayoutConstraints() {

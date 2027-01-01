@@ -88,7 +88,7 @@ final class DevToolsInspectorAndOverlayTest {
         var clicks = new AtomicInteger();
         var button = ActionButtonWidget.of("Apply", clicks::incrementAndGet)
                 .style(s -> s.opacity(opacity::get).paddingInline(4))
-                .fixedSize(130, 32).testTag("action").repaintBoundary(true);
+                .fixedSize(130, 32).testTag("action");
         var editor = TextInput.of("Title").fixedSize(220, 36).testTag("editor");
         var root = ColumnWidget.create().gap(12).children(button, editor);
         var area = new Rect(0, 0, 960, 680);
@@ -116,7 +116,6 @@ final class DevToolsInspectorAndOverlayTest {
             assertSame(button, tools.selected());
             assertEquals(0, clicks.get());
             assertNotNull(button.lastLayoutConstraints());
-            assertTrue(button.isRepaintBoundary());
             var sample = button.inspectStyles().stream().filter(s -> s.key() == StyleKey.OPACITY)
                     .findFirst().orElseThrow();
             assertEquals(StyleOrigin.APPLICATION, sample.origin());

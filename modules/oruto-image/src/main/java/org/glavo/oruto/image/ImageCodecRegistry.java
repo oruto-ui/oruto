@@ -18,17 +18,6 @@ public final class ImageCodecRegistry {
     /// Writers indexed by format ID.
     private final @UnmodifiableView Map<ImageFormat, ImageEncoder> encoders;
 
-    /// Writable only during the synchronous application configuration callback.
-    private @Nullable Builder configuration;
-
-    /// Exposes a private builder's live tables until configuration finishes.
-    private ImageCodecRegistry() {
-        var builder = builder().discoverServiceProviders();
-        decoders = Collections.unmodifiableMap(builder.decoders);
-        encoders = Collections.unmodifiableMap(builder.encoders);
-        configuration = builder;
-    }
-
     /// Snapshots both codec tables.
     private ImageCodecRegistry(Builder builder) {
         decoders = Collections.unmodifiableMap(new LinkedHashMap<>(builder.decoders));
@@ -128,31 +117,13 @@ public final class ImageCodecRegistry {
         return builder().discoverServiceProviders().build();
     }
 
-    /// Allows synchronous registration after discovery. The returned registry is frozen.
-    public static ImageCodecRegistry createDefault(Consumer<ImageCodecRegistry> configure) {
-        var registry = new ImageCodecRegistry();
-        try {
-            configure.accept(registry);
-            return registry;
-        } finally {
-            registry.configuration = null;
-        }
+    /// Discovers providers and lets {@code configure} customize the builder before building an immutable registry.
+    public static ImageCodecRegistry createDefault(Consumer<Builder> configure) {
+        Objects.requireNonNull(configure, "configure");
+        var builder = builder().discoverServiceProviders();
+        configure.accept(builder);
+        return builder.build();
     }
-
-    /// Rejects registration outside the creation callback.
-    private Builder configuration() {
-        if (configuration == null) throw new IllegalStateException("Image codec registry is frozen");
-        return configuration;
-    }
-
-    /// Installs or replaces a decoder during default registry configuration.
-    public void register(ImageDecoder decoder) { configuration().register(decoder); }
-
-    /// Installs or replaces an encoder during default registry configuration.
-    public void register(ImageEncoder encoder) { configuration().register(encoder); }
-
-    /// Installs a provider during default registry configuration.
-    public void register(ImageCodecProvider provider) { configuration().register(provider); }
 
     /// Returns the first matching format, or null for unknown or short input.
     public @Nullable ImageFormat probe(MemorySegment source) {

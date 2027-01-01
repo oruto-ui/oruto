@@ -9,8 +9,6 @@ import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.layout.LayoutEngine;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

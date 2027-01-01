@@ -20,7 +20,6 @@ import org.glavo.oruto.spi.ime.IMEAnchor;
 import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.ime.IMEInputOptions;
-import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,6 +52,8 @@ final class SessionIMECoordinator {
     private @Nullable IMEInputOptions imeOptions;
     /// Session identity held by active IME callbacks.
     private long imeSession;
+    /// Unsubscribe hook for the registered focus listener.
+    private @Nullable Runnable focusUnsubscribe;
     /// Suppresses owner IME binding while an owned non-activating popup is open.
     private boolean suspended;
 
@@ -79,21 +80,29 @@ final class SessionIMECoordinator {
     /// Registers focus tracking and deactivates any initial native IME state.
     void initialize() {
         if (ime != null) {
-            ui.focusManager().setFocusListener(this::syncEditor);
+            focusUnsubscribe = ui.focusManager().addFocusListener(this::syncEditor);
             ime.setActive(false, IMEInputMode.TEXT);
         }
     }
 
     /// Detaches the focus listener during constructor rollback.
     void detachFocusListener() {
-        if (ime != null) ui.focusManager().setFocusListener(null);
+        if (focusUnsubscribe != null) {
+            focusUnsubscribe.run();
+            focusUnsubscribe = null;
+        }
     }
 
     /// Installs or removes a remote IME adapter without affecting native clipboard ownership.
     void setRemoteIME(@Nullable IMEInputCapability remote) {
         if (remoteIME != null) disconnectEditor(remoteIME);
         remoteIME = remote;
-        if (ime == null) ui.focusManager().setFocusListener(remoteIME == null ? null : this::syncEditor);
+        if (ime == null) {
+            detachFocusListener();
+            if (remoteIME != null) {
+                focusUnsubscribe = ui.focusManager().addFocusListener(this::syncEditor);
+            }
+        }
         if (remoteIME == null && ime == null) editor = null;
         if (remoteIME != null) {
             if (editor != null && editor == focusedEditor()) connectEditor(remoteIME, editor, imeSession);
@@ -255,7 +264,7 @@ final class SessionIMECoordinator {
     /// Detaches focus listeners and cancels active native or remote IME adapters during teardown.
     void close(boolean surfaceClosed) {
         if (ime == null && remoteIME == null) return;
-        ui.focusManager().setFocusListener(null);
+        detachFocusListener();
         if (remoteIME != null) disconnectEditor(remoteIME);
         if (ime != null && !surfaceClosed) disconnectEditor(ime);
         editor = null;

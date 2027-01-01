@@ -75,7 +75,7 @@ public final class AppLaunchConfig {
     /// Controller driver policy.
     private final ControllerSelectionPolicy controllerPolicy;
     /// Optional customization applied to the default image registry.
-    private final @Nullable Consumer<ImageCodecRegistry> imageCodecConfigurer;
+    private final @Nullable Consumer<ImageCodecRegistry.Builder> imageCodecConfigurer;
     /// Optional settings forwarded to the web platform host.
     private final @Unmodifiable Map<String, String> webOptions;
     /// GPU atlas cache budget in bytes, clamped to at least {@link #MIN_ATLAS_BUDGET_BYTES}.
@@ -210,7 +210,7 @@ public final class AppLaunchConfig {
     public ControllerSelectionPolicy controllerPolicy() { return controllerPolicy; }
 
     /// Optional customization applied to the default image registry.
-    public @Nullable Consumer<ImageCodecRegistry> imageCodecConfigurer() { return imageCodecConfigurer; }
+    public @Nullable Consumer<ImageCodecRegistry.Builder> imageCodecConfigurer() { return imageCodecConfigurer; }
 
     /// Immutable web platform options map.
     public @Unmodifiable Map<String, String> webOptions() { return webOptions; }
@@ -313,7 +313,7 @@ public final class AppLaunchConfig {
         /// Controller driver policy.
         private ControllerSelectionPolicy controllerPolicy = ControllerSelectionPolicy.automatic();
         /// Optional customization applied to the default image registry.
-        private @Nullable Consumer<ImageCodecRegistry> imageCodecConfigurer;
+        private @Nullable Consumer<ImageCodecRegistry.Builder> imageCodecConfigurer;
         /// Mutable web host options map.
         private Map<String, String> webOptions = new HashMap<>();
         /// GPU atlas cache budget.
@@ -447,7 +447,7 @@ public final class AppLaunchConfig {
         }
 
         /// Registers codec overrides after discovery and before the shared registry is frozen.
-        public Builder imageCodecConfigurer(@Nullable Consumer<ImageCodecRegistry> value) {
+        public Builder imageCodecConfigurer(@Nullable Consumer<ImageCodecRegistry.Builder> value) {
             imageCodecConfigurer = value;
             return this;
         }

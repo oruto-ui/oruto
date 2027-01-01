@@ -514,8 +514,8 @@ public final class ScrollDriver {
                         : NestedScrollDelta.ZERO;
                 double availX = rawX - pre.dx();
                 double availY = rawY - pre.dy();
-                double usedX = continuousAxis(horizontal, availX, overX, phased);
-                double usedY = continuousAxis(vertical, availY, overY, phased);
+                double usedX = continuousAxis(horizontal, availX, overX);
+                double usedY = continuousAxis(vertical, availY, overY);
                 double restX = availX - usedX;
                 double restY = availY - usedY;
                 var post = behavior.scrollChaining()
@@ -566,7 +566,7 @@ public final class ScrollDriver {
     }
 
     /// Consumes local stretch and travel without applying new boundary stretch until after post-scroll.
-    private double continuousAxis(@Nullable ScrollPosition position, double delta, double stretch, boolean phased) {
+    private double continuousAxis(@Nullable ScrollPosition position, double delta, double stretch) {
         if (position == null || delta == 0) return 0;
         double unwind = stretch * delta < 0 ? Math.copySign(Math.min(Math.abs(stretch), Math.abs(delta)), delta) : 0;
         stretch += unwind;

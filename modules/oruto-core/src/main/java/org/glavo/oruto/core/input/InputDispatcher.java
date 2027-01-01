@@ -179,11 +179,6 @@ public final class InputDispatcher {
         return pointers.capturedTarget(pointerId);
     }
 
-    /// Claims the current move for an ancestor after cancelling the pressed child.
-    public void claimPointerDrag(Widget receiver) {
-        tryClaimPointerDrag(receiver);
-    }
-
     /// Requests drag takeover and reports whether the receiver may start moving content.
     public boolean tryClaimPointerDrag(Widget receiver) {
         runtime.checkThread();
@@ -275,11 +270,6 @@ public final class InputDispatcher {
         }
         if (failure instanceof RuntimeException ex) throw ex;
         if (failure instanceof Error ex) throw ex;
-    }
-
-    /// Registers dismissal of non-activating hints without replacing application filters.
-    public void onTransientDismiss(EffectScope scope, Runnable listener) {
-        subscribeTransientDismiss(scope, listener);
     }
 
     /// Registers a hint dismissal listener until the scope closes or the subscription is released.

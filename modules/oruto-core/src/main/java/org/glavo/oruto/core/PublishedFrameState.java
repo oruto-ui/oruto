@@ -1,9 +1,7 @@
 package org.glavo.oruto.core;
 
 import java.util.ArrayDeque;
-import java.util.List;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.adorner.AdornerRegistry;
 import org.glavo.oruto.core.component.Widget;
@@ -16,10 +14,7 @@ import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.layout.LayoutEngine;
 import org.glavo.oruto.core.scene.SceneProjector;
 import org.glavo.oruto.core.semantics.SemanticsBus;
-import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
-import org.glavo.oruto.scene.tree.DisplayListNode;
-import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;

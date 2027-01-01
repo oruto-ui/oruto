@@ -4,7 +4,6 @@ import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.scene.tree.TransformNode;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.RedactionReason;
-import org.glavo.oruto.core.environment.RedactionReasons;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.UnmodifiableView;
 import org.glavo.oruto.base.geometry.Affine;

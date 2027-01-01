@@ -18,7 +18,6 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Measures all children to maintain a stable maximum bounding box across index switches, while
@@ -138,7 +137,7 @@ public final class IndexedStackWidget extends ContainerWidget {
             var all = children();
             for (int i = 0; i < all.size(); i++) {
                 if (all.get(i) instanceof ActivityWidget activity) {
-                    activity.setModeInternal(i == activeIndex ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
+                    activity.applyMode(i == activeIndex ? ActivityMode.VISIBLE : ActivityMode.HIDDEN);
                 }
             }
         }

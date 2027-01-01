@@ -238,9 +238,9 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
         });
         var anchor = box.intersect(visible);
         pill(canvas, area, anchor.x(), anchor.y() < 27 ? anchor.maxY() + 3 : anchor.y() - 27,
-                String.format(Locale.ROOT, "%s#%d   %.1f, %.1f   %.1f x %.1f%s%s", widget.getClass().getSimpleName(),
+                String.format(Locale.ROOT, "%s#%d   %.1f, %.1f   %.1f x %.1f%s", widget.getClass().getSimpleName(),
                         widget.nodeId(), box.x(), box.y(), box.width(), box.height(),
-                        geometry.relayoutBoundary() ? "  [Layout]" : "", widget.isRepaintBoundary() ? "  [Repaint]" : ""));
+                        geometry.relayoutBoundary() ? "  [Layout]" : ""));
     }
 
     /// Draws one baseline on the text's block axis.

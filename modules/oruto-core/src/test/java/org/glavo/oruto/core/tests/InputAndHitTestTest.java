@@ -75,7 +75,7 @@ final class InputAndHitTestTest {
             var input = ui.inputDispatcher();
             var scope = new EffectScope();
             try (scope) {
-                input.onTransientDismiss(scope, dismissed::incrementAndGet);
+                input.subscribeTransientDismiss(scope, dismissed::incrementAndGet);
                 var subscription = input.subscribeTransientDismiss(scope, dismissed::incrementAndGet);
                 input.dispatch(sample(ui, MOUSE, DOWN, 5, 5));
                 assertEquals(2, dismissed.get());
@@ -83,7 +83,7 @@ final class InputAndHitTestTest {
                 input.dispatch(sample(ui, MOUSE, DOWN, 5, 5));
                 assertEquals(3, dismissed.get());
             }
-            assertThrows(IllegalStateException.class, () -> input.onTransientDismiss(scope, dismissed::incrementAndGet));
+            assertThrows(IllegalStateException.class, () -> input.subscribeTransientDismiss(scope, dismissed::incrementAndGet));
             input.dispatch(sample(ui, MOUSE, DOWN, 5, 5));
             assertEquals(3, dismissed.get());
         }

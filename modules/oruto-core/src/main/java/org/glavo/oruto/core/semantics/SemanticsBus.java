@@ -13,7 +13,6 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
-import org.glavo.oruto.core.widgets.VirtualListWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

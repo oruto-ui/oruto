@@ -312,7 +312,7 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
 
     @Override protected void onMount() {
     super.onMount();
-        runtime().inputDispatcher().onTransientDismiss(mountScope(), () -> {
+        runtime().inputDispatcher().subscribeTransientDismiss(mountScope(), () -> {
             if (!isRich() && !persistent) dismiss();
         });
     }

@@ -242,7 +242,6 @@ public class BackendSelectionTest {
             assertNull(ctx.primaryWindow().session().controllerCapability());
             assertFalse(Objects.requireNonNull(ctx.platformHost().queryCapability(VirtualControllerCapability.class)).hasListener());
             assertSame(codec, ctx.assets().codecs().findEncoder(ImageFormat.PNG));
-            assertThrows(IllegalStateException.class, () -> ctx.assets().codecs().register(codec));
             return BoxWidget.create();
         });
     }

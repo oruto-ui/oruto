@@ -9,13 +9,11 @@ import org.glavo.oruto.scene.RasterCachePolicy;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Manages sparse partial paint invalidation hints, repaint boundaries, and static raster cache policies for {@link Widget}.
+/// Manages sparse partial paint invalidation hints and static raster cache policies for {@link Widget}.
 @NotNullByDefault
 final class WidgetPaintHintSupport {
     /// Sparse local-rect hints accumulated by {@link Widget#invalidatePaint(Rect)}; null means full repaint.
     static final PropertyKey<PaintHintState> PAINT_HINT = new PropertyKey<>();
-    /// Whether the scene fragment may be shared across commits.
-    static final PropertyKey<Boolean> REPAINT = new PropertyKey<>();
     /// Opt-in raster cache hint attached only to widgets requesting offscreen subtree caching.
     static final PropertyKey<RasterCachePolicy> RASTER_CACHE = new PropertyKey<>();
 

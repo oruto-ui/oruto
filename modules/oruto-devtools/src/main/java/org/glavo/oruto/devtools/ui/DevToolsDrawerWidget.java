@@ -408,7 +408,7 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
                         if (geometry != null) {
                             var bounds = geometry.snappedLogicalBounds();
                             rows.add(line("Origin " + bounds.x() + ", " + bounds.y() + "    Size " + bounds.width() + " x " + bounds.height()));
-                            rows.add(line("Relayout " + geometry.relayoutBoundary() + "    Repaint " + selected.isRepaintBoundary()));
+                            rows.add(line("Relayout " + geometry.relayoutBoundary()));
                             rows.add(line("Baselines " + geometry.metrics().alphabeticBaseline() + " / " + geometry.metrics().centralBaseline()));
                         }
                     } else styles(rows, selected);
@@ -422,8 +422,7 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
         private void tree(ArrayList<Line> rows, Widget w, int depth, @Nullable Widget selected) {
             String label = w.getClass().getSimpleName() + "#" + w.nodeId()
                     + (w.testTag() == null ? "" : " [" + w.testTag() + "]")
-                    + (w.semanticRole() == null ? "" : " " + w.semanticRole())
-                    + (w.isRepaintBoundary() ? " [Repaint]" : "");
+                    + (w.semanticRole() == null ? "" : " " + w.semanticRole());
             rows.add(new Line(label, w, depth * 10, selected == w));
             for (var child : w.children()) tree(rows, child, depth + 1, selected);
         }

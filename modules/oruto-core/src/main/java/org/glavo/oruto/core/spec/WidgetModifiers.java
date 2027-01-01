@@ -54,28 +54,6 @@ public final class WidgetModifiers {
     /// Shared singleton representing no modifiers.
     public static final WidgetModifiers EMPTY = new WidgetModifiers(null, null, null, NO_DIRECTIVES, NO_DIRECTIVES);
 
-    /// Single immutable keyboard accelerator or standard-shortcut binding entry.
-    @NotNullByDefault
-    public record AcceleratorEntry(
-            @Nullable KeyboardAccelerator accelerator,
-            @Nullable StandardShortcut standardShortcut,
-            @Nullable BooleanSupplier enabled,
-            Runnable action,
-            @Nullable String description) {
-        /// Validates that exactly one shortcut source is specified alongside a non-null action.
-        public AcceleratorEntry {
-            if ((accelerator == null) == (standardShortcut == null)) {
-                throw new IllegalArgumentException("Expected either accelerator or standardShortcut");
-            }
-            Objects.requireNonNull(action, "action");
-        }
-
-        /// Creates an explicit accelerator entry without a description.
-        public AcceleratorEntry(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
-            this(Objects.requireNonNull(accelerator, "accelerator"), null, enabled, action, null);
-        }
-    }
-
     /// Mergeable style inputs consolidated into a single {@link Widget#style} call on materialize.
     @NotNullByDefault
     private record StyleCluster(
@@ -140,12 +118,24 @@ public final class WidgetModifiers {
         return next;
     }
 
-    /// Returns a copy with {@code styleSheet}.
+    /// Returns a copy with {@code styleSheet} merged on top of any previously attached sheet.
     public WidgetModifiers withStyle(StyleSheet styleSheet) {
         Objects.requireNonNull(styleSheet, "styleSheet");
+        @Nullable StyleSheet prior = style == null ? null : style.styleSheet();
+        StyleSheet merged;
+        if (prior == null || prior == StyleSheet.EMPTY) {
+            merged = styleSheet;
+        } else if (styleSheet == StyleSheet.EMPTY) {
+            merged = prior;
+        } else {
+            merged = StyleSheet.of(b -> {
+                b.include(prior);
+                b.include(styleSheet);
+            });
+        }
         var next = style == null
-                ? new StyleCluster(styleSheet, null, null)
-                : new StyleCluster(styleSheet, style.opacity(), style.transformOrigin());
+                ? new StyleCluster(merged, null, null)
+                : new StyleCluster(merged, style.opacity(), style.transformOrigin());
         return new WidgetModifiers(next, focusScope, transitions, steps, directives);
     }
 

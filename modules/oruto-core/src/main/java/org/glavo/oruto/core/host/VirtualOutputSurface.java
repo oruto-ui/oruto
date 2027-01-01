@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Retained top-down output. A discarded write never changes the published snapshot.
 @NotNullByDefault
-public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePresentCapability {
+public class VirtualOutputSurface implements WindowSurface, SoftwarePresentCapability {
     /// Frame submission is independent of the UI event loop.
     @Override public boolean supportsIndependentPresentation() { return true; }
 

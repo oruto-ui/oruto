@@ -104,8 +104,8 @@ public final class FocusManager {
     private boolean editing;
     /// Keyboard modality survives focus restoration.
     private boolean visible;
-    /// Optional host hook for native text connections.
-    private @Nullable Runnable focusListener;
+    /// Host hooks notified after a focus or edit-mode transition.
+    private final java.util.List<Runnable> focusListeners = new java.util.ArrayList<>(2);
     /// Reactive snapshot of contextual values along the active focus chain.
     private final Signal<FocusedValues> focusedValues = Signal.of(FocusedValues.EMPTY);
 
@@ -188,10 +188,26 @@ public final class FocusManager {
         return mergedHints;
     }
 
-    /// Replaces the surface listener notified after a focus transition.
-    public void setFocusListener(@Nullable Runnable listener) {
+    /// Registers a listener notified after a focus or edit-mode transition and returns its unsubscribe hook.
+    public Runnable addFocusListener(Runnable listener) {
         runtime.checkThread();
-        focusListener = listener;
+        Objects.requireNonNull(listener, "listener");
+        focusListeners.add(listener);
+        return () -> {
+            runtime.checkThread();
+            focusListeners.remove(listener);
+        };
+    }
+
+    /// Notifies all registered focus listeners over a snapshot so listeners may safely unsubscribe.
+    private void notifyFocusListeners() {
+        if (focusListeners.isEmpty()) return;
+        if (focusListeners.size() == 1) {
+            focusListeners.getFirst().run();
+            return;
+        }
+        var snapshot = focusListeners.toArray(Runnable[]::new);
+        for (var listener : snapshot) listener.run();
     }
 
     /// Connects a runtime and its internal restoration path.
@@ -264,7 +280,7 @@ public final class FocusManager {
                 || !editable.supportsEditMode(target.partId())) return false;
         if (!editing) {
             setEditing(target, true);
-            if (focusListener != null) focusListener.run();
+            notifyFocusListeners();
         }
         return true;
     }
@@ -288,7 +304,7 @@ public final class FocusManager {
         runtime.checkThread();
         if (!editing) return false;
         setEditing(Objects.requireNonNull(focused), false);
-        if (focusListener != null) focusListener.run();
+        notifyFocusListeners();
         return true;
     }
 
@@ -707,7 +723,7 @@ public final class FocusManager {
             for (var node : from) if ((!guarded || node.isMounted()) && node.focusHandle() != null) sync(node);
             for (var node : to) if ((!guarded || node.isMounted()) && node.focusHandle() != null) sync(node);
             if (moved && old != null && old.widget() instanceof TextInputClient field) field.focusLost();
-            if (focusListener != null) focusListener.run();
+            notifyFocusListeners();
             if (!moved) return;
             if (old != null) {
                 if (!guarded || old.widget().isMounted()) {

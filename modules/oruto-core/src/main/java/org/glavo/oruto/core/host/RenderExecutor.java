@@ -4,7 +4,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Presentation scheduling policy. A shared pool must outlive all its surfaces.
 @NotNullByDefault
-public abstract sealed class RenderExecutor permits RenderExecutor.Local, SharedRenderPool {
+public abstract class RenderExecutor {
     /// Synchronous policy shared by all platform threads.
     private static final RenderExecutor INLINE = new Local();
     /// Policy allocating a private worker per surface.

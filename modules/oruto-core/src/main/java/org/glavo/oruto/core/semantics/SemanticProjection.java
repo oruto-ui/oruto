@@ -21,7 +21,6 @@ import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.TextBlock;
-import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

@@ -42,7 +42,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Render-thread cleanup for external 3D producers. Capture this handle on the UI writer
     /// before presentation and retain it until the last device shuts down, even after window closure.
     @NotNullByDefault
-    public sealed interface External3DResources permits SessionMirrorCoordinator {
+    public interface External3DResources {
         /// Releases retired and active producers for a departing device generation.
         void releaseExternal3DResources(long deviceGeneration);
 

@@ -163,13 +163,11 @@ public final class DevToolsSession implements AutoCloseable {
             runtime().setCommitListener(this::commit);
             observer = ReactiveContext.installObserver(telemetry::publish);
             root.drawer = new DevToolsDrawerWidget(this);
-            root.slot.repaintBoundary(true);
             root.children(root.stage, root.overlay, root.drawer);
         } else {
             detach();
             root.children(root.stage);
             root.drawer = null;
-            root.slot.repaintBoundary(false);
             direction = null;
             writing = null;
             clearHardwareSimulation();

@@ -62,7 +62,6 @@ final class TextWidgetTest {
     void inheritedStyleChanges() {
         try (var ui = new UIRuntime()) {
             var label = TextWidget.of("AB").fonts(TestFonts.chain());
-            label.repaintBoundary(true);
             var group = new ContainerWidget().children(new ContainerWidget().children(label));
             group.style(s -> s.fontSize(10).foreground(Color.BLACK));
             ui.configureViewport(new Size(90, 40), 1, Color.WHITE);

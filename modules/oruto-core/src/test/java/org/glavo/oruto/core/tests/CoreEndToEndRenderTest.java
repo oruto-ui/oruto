@@ -101,7 +101,7 @@ final class CoreEndToEndRenderTest {
         /// Number of visible glyphs on the second card.
         private final IntSignal count = Signal.ofInt(1);
         /// Stable card retained in the same location.
-        private final Widget stable = card(TextWidget.of("AAA")).repaintBoundary(true);
+        private final Widget stable = card(TextWidget.of("AAA"));
         /// Binds the mutable content independently of the parent build.
         private final TextWidget label = TextWidget.bind(() -> "A".repeat(count.get()));
         /// Count of component builds.
@@ -309,7 +309,7 @@ final class CoreEndToEndRenderTest {
             var failing = BoxWidget.create().style(s -> s.bg(Color.BLACK).opacity(opacity::get));
             var replacement = BoxWidget.create().style(s -> s.bg(Color.WHITE));
             var boundary = new ErrorBoundary(failing, ignored -> replacement).fixedSize(8, 8);
-            var stable = BoxWidget.create().size(8, 8).style(s -> s.bg(Color.BLACK)).repaintBoundary(true);
+            var stable = BoxWidget.create().size(8, 8).style(s -> s.bg(Color.BLACK));
             ui.configureViewport(new Size(16, 8), 1, Color.TRANSPARENT);
             ui.mount(RowWidget.create().children(stable, boundary));
             var first = commit(ui, 1);
@@ -330,7 +330,7 @@ final class CoreEndToEndRenderTest {
     @Test
     void atomicScenePublication() {
         try (var ui = new UIRuntime()) {
-            var box = BoxWidget.create().style(s -> s.bg(Color.WHITE)).repaintBoundary(true);
+            var box = BoxWidget.create().style(s -> s.bg(Color.WHITE));
             ui.configureViewport(new Size(12, 8), 1, Color.TRANSPARENT);
             ui.mount(box);
             var accepted = commit(ui, 1);

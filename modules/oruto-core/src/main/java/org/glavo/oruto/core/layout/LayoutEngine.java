@@ -5,7 +5,6 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.TextWidget;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;

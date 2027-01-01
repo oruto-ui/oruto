@@ -19,7 +19,6 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.HitTestSnapshot;
-import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;

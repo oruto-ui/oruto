@@ -4,7 +4,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Read-only view of a cancellation request.
 @NotNullByDefault
-public sealed interface CancellationToken permits CancellationSource.State {
+public interface CancellationToken {
     /// Returns the shared token that never cancels.
     static CancellationToken none() {
         return CancellationSource.NONE;
