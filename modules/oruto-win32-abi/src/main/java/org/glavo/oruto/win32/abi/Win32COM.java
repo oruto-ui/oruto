@@ -13,9 +13,17 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 
 /// Shared COM vtable helpers, D3D11/DXGI slot constants, and reference-counted {@code IUnknown}
 /// callback host base used across Win32 FFM bindings.
+///
+/// This helper performs no restricted FFM calls; callers supply a {@link SegmentReinterpreter}
+/// so native-access ownership stays strictly in consumer modules.
 @NotNullByDefault
-@SuppressWarnings("restricted")
 public final class Win32COM {
+    /// Caller-supplied restricted reinterpretation hook matching {@link MemorySegment#reinterpret(long)}.
+    @FunctionalInterface
+    public interface SegmentReinterpreter {
+        /// Returns a view of {@code segment} spanning {@code byteSize} bytes.
+        MemorySegment reinterpret(MemorySegment segment, long byteSize);
+    }
     /// {@code S_OK}.
     public static final int S_OK = 0;
     /// {@code E_NOINTERFACE}.
@@ -69,10 +77,11 @@ public final class Win32COM {
     }
 
     /// Reads the function pointer at {@code index} from a COM object's vtable.
-    public static MemorySegment slot(MemorySegment comObject, int index) {
+    public static MemorySegment slot(MemorySegment comObject, int index, SegmentReinterpreter reinterpreter) {
+        Objects.requireNonNull(reinterpreter, "reinterpreter");
         long ptrSize = ADDRESS.byteSize();
-        MemorySegment vtable = comObject.reinterpret(ptrSize).get(ADDRESS, 0L);
-        return vtable.reinterpret(ptrSize * (index + 1L)).getAtIndex(ADDRESS, index);
+        MemorySegment vtable = reinterpreter.reinterpret(comObject, ptrSize).get(ADDRESS, 0L);
+        return reinterpreter.reinterpret(vtable, ptrSize * (index + 1L)).getAtIndex(ADDRESS, index);
     }
 
     /// Thread-safe, reference-counted {@code IUnknown} callback host keeping the Java object
@@ -111,15 +120,17 @@ public final class Win32COM {
         }
 
         /// Implements {@code IUnknown::QueryInterface} for {@code IUnknown} and the host's {@code iid}.
-        public static int queryInterface(MemorySegment self, MemorySegment requestedIid, MemorySegment outPtr) {
+        public static int queryInterface(MemorySegment self, MemorySegment requestedIid,
+                                         MemorySegment outPtr, SegmentReinterpreter reinterpreter) {
             try {
-                var dst = outPtr.reinterpret(ADDRESS.byteSize());
+                Objects.requireNonNull(reinterpreter, "reinterpreter");
+                var dst = reinterpreter.reinterpret(outPtr, ADDRESS.byteSize());
                 var host = LIVE.get(self.address());
                 if (host == null) {
                     dst.set(ADDRESS, 0L, NULL);
                     return E_NOINTERFACE;
                 }
-                var candidate = requestedIid.reinterpret(Win32GUID.BYTE_SIZE);
+                var candidate = reinterpreter.reinterpret(requestedIid, Win32GUID.BYTE_SIZE);
                 if (!Win32GUID.matches(candidate, IID_IUNKNOWN) && !Win32GUID.matches(candidate, host.iid)) {
                     dst.set(ADDRESS, 0L, NULL);
                     return E_NOINTERFACE;

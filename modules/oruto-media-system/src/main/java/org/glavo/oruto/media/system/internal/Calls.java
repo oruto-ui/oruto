@@ -19,7 +19,7 @@ public final class Calls {
 
     /// Reads a function pointer from a COM interface via {@link org.glavo.oruto.win32.abi.Win32COM#slot}.
     public static MemorySegment slot(MemorySegment object, int index) {
-        return org.glavo.oruto.win32.abi.Win32COM.slot(object, index);
+        return org.glavo.oruto.win32.abi.Win32COM.slot(object, index, MemorySegment::reinterpret);
     }
 
     /// Resolves a required native function via {@link org.glavo.oruto.win32.abi.Win32Downcalls#symbol}.

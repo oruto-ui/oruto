@@ -65,7 +65,7 @@ final class MFNotify {
 
     /// Supports only IUnknown and the notification interface.
     private static int query(MemorySegment self, MemorySegment id, MemorySegment result) {
-        return Win32COM.COMCallbackHost.queryInterface(self, id, result);
+        return Win32COM.COMCallbackHost.queryInterface(self, id, result, MemorySegment::reinterpret);
     }
 
     /// Retains one native reference.

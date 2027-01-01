@@ -207,18 +207,38 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.terminal.pty", "org.glavo.oruto.tui.nativeio"), modules);
     }
 
-    /// Calling-convention helpers may reference FFM Linker types but remain desktop-free and reflection-free.
+    /// Calling-convention helpers may reference FFM descriptors/options but must perform zero restricted calls.
     @Test
     void checksABIHelpers() throws IOException {
         var modules = new HashSet<String>();
+        var restricted = new TreeSet<String>();
+        var cf = java.lang.classfile.ClassFile.of();
         for (String path : System.getProperty("oruto.abi").split(File.pathSeparator)) {
             var root = Path.of(path);
             try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
                 assertTrue(modules.add(ModuleDescriptor.read(input).name()), path);
             }
             checkBackend(root, "FFM: ");
+            try (var files = Files.walk(root)) {
+                for (var cls : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                    var model = cf.parse(Files.readAllBytes(cls));
+                    for (var entry : model.constantPool()) {
+                        if (entry instanceof java.lang.classfile.constantpool.MemberRefEntry ref) {
+                            String owner = ref.owner().asInternalName();
+                            String name = ref.name().stringValue();
+                            if ((owner.equals("java/lang/foreign/Linker")
+                                    && (name.equals("nativeLinker") || name.equals("downcallHandle") || name.equals("upcallStub")))
+                                    || (owner.equals("java/lang/foreign/SymbolLookup") && name.equals("libraryLookup"))
+                                    || (owner.equals("java/lang/foreign/MemorySegment") && name.equals("reinterpret"))) {
+                                restricted.add(model.thisClass().asInternalName() + " -> " + owner + "." + name);
+                            }
+                        }
+                    }
+                }
+            }
         }
         assertEquals(Set.of("org.glavo.oruto.win32.abi", "org.glavo.oruto.nativeabi", "org.glavo.oruto.macos.objc"), modules);
+        assertTrue(restricted.isEmpty(), () -> "Restricted FFM calls in ABI helper modules:\n" + String.join("\n", restricted));
     }
 
     /// Checks all classes with one explicitly permitted dependency category.

@@ -47,18 +47,18 @@ final class Win32HelpersTest {
             // Unknown IID returns E_NOINTERFACE and writes NULL without bumping refcount.
             var bogus = Win32GUID.encode(arena, "11111111-2222-3333-4444-555555555555");
             assertEquals(Win32COM.E_NOINTERFACE,
-                    Win32COM.COMCallbackHost.queryInterface(host.object(), bogus, out));
+                    Win32COM.COMCallbackHost.queryInterface(host.object(), bogus, out, (s, n) -> s));
             assertEquals(0L, out.get(ADDRESS, 0L).address());
             assertEquals(1, host.refCount());
 
             // Supported IID and IUnknown increment refcount.
             assertEquals(Win32COM.S_OK,
-                    Win32COM.COMCallbackHost.queryInterface(host.object(), iid, out));
+                    Win32COM.COMCallbackHost.queryInterface(host.object(), iid, out, (s, n) -> s));
             assertEquals(host.object().address(), out.get(ADDRESS, 0L).address());
             assertEquals(2, host.refCount());
 
             assertEquals(Win32COM.S_OK,
-                    Win32COM.COMCallbackHost.queryInterface(host.object(), Win32COM.IID_IUNKNOWN, out));
+                    Win32COM.COMCallbackHost.queryInterface(host.object(), Win32COM.IID_IUNKNOWN, out, (s, n) -> s));
             assertEquals(3, host.refCount());
 
             assertEquals(2, Win32COM.COMCallbackHost.release(host.object()));
@@ -96,6 +96,7 @@ final class Win32HelpersTest {
         assertEquals(3, desc.argumentLayouts().size());
         assertTrue(desc.returnLayout().isPresent());
         assertTrue(Win32Downcalls.descriptor("vpp").returnLayout().isEmpty());
-        assertSame(Win32Downcalls.handle("ipp"), Win32Downcalls.handle("IPP"));
+        var cache = new Win32Downcalls(d -> java.lang.invoke.MethodHandles.empty(d.toMethodType()));
+        assertSame(cache.handle("ipp"), cache.handle("IPP"));
     }
 }

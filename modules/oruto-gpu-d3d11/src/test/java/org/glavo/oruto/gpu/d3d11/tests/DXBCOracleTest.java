@@ -43,7 +43,7 @@ final class DXBCOracleTest {
     /// The system disassembler must recognize the advertised shader profile for every entry.
     @Test void disassemble() throws Throwable {
         try (var arena = Arena.ofConfined()) {
-            var library = Win32Libraries.loadSystem32("d3dcompiler_47.dll", arena);
+            var library = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("d3dcompiler_47.dll"), arena);
             var disassemble = Linker.nativeLinker().downcallHandle(library.find("D3DDisassemble").orElseThrow(),
                     FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS, ADDRESS));
             int count = 0;
@@ -73,7 +73,7 @@ final class DXBCOracleTest {
     /// Enables the optional debug layer when installed, falling back only for DXGI_ERROR_SDK_COMPONENT_MISSING.
     @Test void warpShadersAndLayouts() throws Throwable {
         try (var arena = Arena.ofConfined()) {
-            var library = Win32Libraries.loadSystem32("d3d11.dll", arena);
+            var library = SymbolLookup.libraryLookup(Win32Libraries.system32Dll("d3d11.dll"), arena);
             var create = Linker.nativeLinker().downcallHandle(library.find("D3D11CreateDevice").orElseThrow(),
                     FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
                             JAVA_INT, ADDRESS, ADDRESS, ADDRESS));

@@ -23,7 +23,7 @@ public final class AudioCalls {
 
     /// Reads a function pointer from a COM interface vtable via {@link org.glavo.oruto.win32.abi.Win32COM#slot}.
     public static MemorySegment vtableSlot(MemorySegment comObject, int index) {
-        return org.glavo.oruto.win32.abi.Win32COM.slot(comObject, index);
+        return org.glavo.oruto.win32.abi.Win32COM.slot(comObject, index, MemorySegment::reinterpret);
     }
 
     /// Resolves a required exported symbol via {@link org.glavo.oruto.win32.abi.Win32Downcalls#symbol}.

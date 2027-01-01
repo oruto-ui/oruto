@@ -57,7 +57,8 @@ public final class PosixPTYTransport implements TerminalTransport {
     private static final MethodHandle PTSNAME = bind("ptsname",
             FunctionDescriptor.of(ADDRESS, JAVA_INT));
     /// Cached ioctl entry point.
-    private static final MethodHandle IOCTL = org.glavo.oruto.nativeabi.PosixCalls.bindIoctl(LIBC, false);
+    private static final MethodHandle IOCTL = org.glavo.oruto.nativeabi.PosixCalls.bindIoctl(
+            LIBC, false, Linker.nativeLinker()::downcallHandle);
     /// Cached fcntl entry point.
     private static final MethodHandle FCNTL = variadic("fcntl",
             FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT));
@@ -110,7 +111,8 @@ public final class PosixPTYTransport implements TerminalTransport {
     private static final MethodHandle PIPE = captured("pipe",
             FunctionDescriptor.of(JAVA_INT, ADDRESS));
     /// Cached poll entry point.
-    private static final MethodHandle POLL = org.glavo.oruto.nativeabi.PosixCalls.bindPoll(LIBC, true);
+    private static final MethodHandle POLL = org.glavo.oruto.nativeabi.PosixCalls.bindPoll(
+            LIBC, true, Linker.nativeLinker()::downcallHandle);
     /// Cached posix_spawn_file_actions_addchdir entry point.
     private static final @Nullable MethodHandle ACTIONS_ADDCHDIR = optional("posix_spawn_file_actions_addchdir",
             FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));

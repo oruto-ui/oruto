@@ -18,9 +18,17 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /// Shared POSIX ABI descriptors and downcall binders for {@code ioctl}, {@code poll}, and {@code errno}
 /// capture state.
 ///
-/// Pure descriptor queries never initialize a linker or require {@code --enable-native-access}.
+/// This helper performs no restricted FFM calls; callers supply a {@link DowncallBinder} so
+/// {@code org.glavo.oruto.nativeabi} requires no {@code --enable-native-access} grant.
 @NotNullByDefault
 public final class PosixCalls {
+    /// Caller-supplied restricted downcall binder matching
+    /// {@link Linker#downcallHandle(MemorySegment, FunctionDescriptor, Linker.Option...)}.
+    @FunctionalInterface
+    public interface DowncallBinder {
+        /// Binds {@code symbol} with {@code descriptor} and {@code options}.
+        MethodHandle bind(MemorySegment symbol, FunctionDescriptor descriptor, Linker.Option... options);
+    }
     /// Whether the active runtime is Linux (determines {@code nfds_t} width in {@code poll}).
     private static final boolean LINUX = System.getProperty("os.name", "")
             .toLowerCase(Locale.ROOT).contains("linux");
@@ -88,26 +96,26 @@ public final class PosixCalls {
     }
 
     /// Binds {@code ioctl} from {@code libc} with {@link #IOCTL_VARIADIC_OPTION} and optional {@code errno} capture.
-    @SuppressWarnings("restricted")
-    public static MethodHandle bindIoctl(SymbolLookup libc, boolean captureErrno) {
+    public static MethodHandle bindIoctl(SymbolLookup libc, boolean captureErrno, DowncallBinder binder) {
         Objects.requireNonNull(libc, "libc");
+        Objects.requireNonNull(binder, "binder");
         var symbol = libc.find("ioctl").orElseThrow(() -> new UnsatisfiedLinkError("ioctl"));
         if (captureErrno) {
-            return Linker.nativeLinker().downcallHandle(symbol, IOCTL_DESC,
+            return binder.bind(symbol, IOCTL_DESC,
                     IOCTL_VARIADIC_OPTION, Linker.Option.captureCallState("errno"));
         }
-        return Linker.nativeLinker().downcallHandle(symbol, IOCTL_DESC, IOCTL_VARIADIC_OPTION);
+        return binder.bind(symbol, IOCTL_DESC, IOCTL_VARIADIC_OPTION);
     }
 
     /// Binds {@code poll} from {@code libc} with OS-accurate {@code nfds_t} and optional {@code errno} capture.
-    @SuppressWarnings("restricted")
-    public static MethodHandle bindPoll(SymbolLookup libc, boolean captureErrno) {
+    public static MethodHandle bindPoll(SymbolLookup libc, boolean captureErrno, DowncallBinder binder) {
         Objects.requireNonNull(libc, "libc");
+        Objects.requireNonNull(binder, "binder");
         var symbol = libc.find("poll").orElseThrow(() -> new UnsatisfiedLinkError("poll"));
         var desc = pollDescriptor();
         if (captureErrno) {
-            return Linker.nativeLinker().downcallHandle(symbol, desc, Linker.Option.captureCallState("errno"));
+            return binder.bind(symbol, desc, Linker.Option.captureCallState("errno"));
         }
-        return Linker.nativeLinker().downcallHandle(symbol, desc);
+        return binder.bind(symbol, desc);
     }
 }

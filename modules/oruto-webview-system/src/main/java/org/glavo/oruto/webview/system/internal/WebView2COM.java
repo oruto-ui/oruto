@@ -47,7 +47,7 @@ final class WebView2COM implements AutoCloseable {
 
     /// Only acknowledges IUnknown and the exact callback IID.
     private static int query(MemorySegment ptr, MemorySegment id, MemorySegment out) {
-        return Win32COM.COMCallbackHost.queryInterface(ptr, id, out);
+        return Win32COM.COMCallbackHost.queryInterface(ptr, id, out, MemorySegment::reinterpret);
     }
     /// Acquires a native reference.
     private static int retain(MemorySegment ptr) {
