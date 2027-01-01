@@ -172,6 +172,11 @@ public final class FormattedTextController<T extends @Nullable Object> {
 
     /// Moves keyboard focus to the attached editor, if mounted.
     public void focus() {
+        requestFocus();
+    }
+
+    /// Moves keyboard focus to the attached editor, if mounted (aligned with {@code TextInputController#requestFocus()}).
+    public void requestFocus() {
         attachment.checkThread();
         @Nullable TextInput input = attachment.target();
         if (input != null && input.isMounted()) {

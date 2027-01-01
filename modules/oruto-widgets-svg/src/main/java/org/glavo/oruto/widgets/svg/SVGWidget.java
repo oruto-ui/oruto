@@ -9,9 +9,12 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.IntrinsicContext;
+import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.PrimaryPainter;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.svg.SVGAspectFit;
@@ -40,6 +43,8 @@ public final class SVGWidget extends Widget implements PrimaryPainter {
     private @Nullable Color staticColor;
     /// Optional reactive `currentColor` supplier.
     private @Nullable Supplier<Color> reactiveColor;
+    /// Last reactive color sampled during {@link #onMount()} paint tracking (keeps {@link #paintPrimary} read-free).
+    private @Nullable Color trackedReactiveColor;
     /// Optional solid tint override for monochrome recoloring.
     private @Nullable Color tintOverride;
     /// Cached DisplayList input fields (avoid per-paint key allocation).
@@ -100,6 +105,7 @@ public final class SVGWidget extends Widget implements PrimaryPainter {
         checkMutation();
         staticColor = value;
         reactiveColor = null;
+        trackedReactiveColor = null;
         colorRevision.inc();
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -109,6 +115,7 @@ public final class SVGWidget extends Widget implements PrimaryPainter {
     public SVGWidget color(@Nullable Supplier<Color> value) {
         checkMutation();
         reactiveColor = value;
+        trackedReactiveColor = null;
         staticColor = null;
         colorRevision.inc();
         markDirty(DirtyDomain.PAINT);
@@ -123,20 +130,37 @@ public final class SVGWidget extends Widget implements PrimaryPainter {
         return this;
     }
 
+    /// Reports semantic role {@link SemanticRole#IMAGE} for assistive technologies.
+    @Override
+    public SemanticRole semanticRole() {
+        return SemanticRole.IMAGE;
+    }
+
     /// Subscribes to document, color, and theme changes cleanly without idle wakeups.
     @Override
     protected void onMount() {
-    super.onMount();
+        super.onMount();
         watchLayout(documentSignal::get);
         watchPaint(() -> {
             colorRevision.get();
             SVGDocument doc = documentSignal.get();
             if (reactiveColor != null) {
-                reactiveColor.get();
+                trackedReactiveColor = reactiveColor.get();
             } else if (staticColor == null && (doc == null || doc.usesCurrentColor())) {
                 Theme.from(environment());
             }
         });
+    }
+
+    /// Reports the configured explicit dimension or the document's intrinsic extent.
+    @Override
+    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        SVGDocument doc = documentSignal.peek();
+        Size intrinsic = doc != null ? doc.intrinsicSize() : Size.ZERO;
+        return switch (kind) {
+            case MIN_INLINE, MAX_INLINE -> preferredWidth > 0f ? preferredWidth : intrinsic.width();
+            case MIN_BLOCK, MAX_BLOCK -> preferredHeight > 0f ? preferredHeight : intrinsic.height();
+        };
     }
 
     /// Resolves the preferred size from explicit dimensions or the document's intrinsic size.
@@ -184,10 +208,11 @@ public final class SVGWidget extends Widget implements PrimaryPainter {
         }
     }
 
-    /// Resolves the active `currentColor` from reactive supplier, static override, or theme palette.
+    /// Resolves the active `currentColor` without triggering reactive reads during painting.
     private Color resolveCurrentColor() {
         if (reactiveColor != null) {
-            return reactiveColor.get();
+            Color cached = trackedReactiveColor;
+            return cached != null ? cached : Signal.untracked(reactiveColor);
         }
         if (staticColor != null) {
             return staticColor;

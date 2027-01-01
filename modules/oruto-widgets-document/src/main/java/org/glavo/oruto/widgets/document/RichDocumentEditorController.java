@@ -214,6 +214,11 @@ public final class RichDocumentEditorController {
 
     /// Requests keyboard focus on the mounted editor widget.
     public void focus() {
+        requestFocus();
+    }
+
+    /// Requests keyboard focus on the mounted editor widget (aligned with {@code TextInputController#requestFocus()}).
+    public void requestFocus() {
         @Nullable var widget = attachment.target();
         if (widget != null) widget.requestFocus();
     }

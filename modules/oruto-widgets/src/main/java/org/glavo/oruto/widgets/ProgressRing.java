@@ -126,6 +126,11 @@ public final class ProgressRing extends AbstractWidgetSpec<ProgressRing> {
 
     /// Returns a copy displaying {@code content} centered inside the ring.
     public ProgressRing center(@Nullable WidgetSpec content) {
+        return centerContent(content);
+    }
+
+    /// Returns a copy displaying {@code content} centered inside the ring (matches {@link ProgressRingWidget#centerContent}).
+    public ProgressRing centerContent(@Nullable WidgetSpec content) {
         return new ProgressRing(modifiers, indeterminate, value, signal,
                 size, diameter, strokeWidth, trackVisible, tone, label, content);
     }

@@ -219,6 +219,13 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
     /// Current row alignment.
     public ScrollSnapAlign snapAlign() { return snapAlign; }
 
+    /// Installs or clears an optional {@link org.glavo.oruto.core.scroll.InertiaModifier} on the vertical scroll axis.
+    public VirtualListWidget<T> inertiaModifier(@Nullable org.glavo.oruto.core.scroll.InertiaModifier modifier) {
+        checkMutation();
+        driver.inertiaModifierY(modifier);
+        return this;
+    }
+
     /// Selects row alignment for automatic stops.
     public VirtualListWidget<T> snapAlign(ScrollSnapAlign value) {
         checkMutation();
