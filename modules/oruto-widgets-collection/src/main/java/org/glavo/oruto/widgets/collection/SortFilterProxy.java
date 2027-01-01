@@ -41,6 +41,26 @@ public final class SortFilterProxy<T> implements ListDeltaSource<T> {
     /// Memoized transformed snapshot derived from {@link #delta}.
     private final ReadableSignal<@Unmodifiable List<T>> items;
 
+    /// Nestable deferred-refresh batching state.
+    private int deferDepth;
+    private boolean pendingRefresh;
+    private boolean hasPendingFilter;
+    private boolean hasPendingComparator;
+    private boolean hasPendingExtractor;
+    private boolean hasPendingQuery;
+    private @Nullable Predicate<T> pendingFilter;
+    private @Nullable Comparator<T> pendingComparator;
+    private @Nullable Function<T, String> pendingExtractor;
+    private String pendingQuery = "";
+
+    /// Unchecked {@link AutoCloseable} handle returned by {@link #deferRefresh()}.
+    @NotNullByDefault
+    public interface RefreshScope extends AutoCloseable {
+        /// Flushes staged proxy mutations when the outermost deferred scope closes.
+        @Override
+        void close();
+    }
+
     /// Incremental view state.
     private boolean initialized;
     private long lastSourceRevision = -1;
@@ -101,27 +121,90 @@ public final class SortFilterProxy<T> implements ListDeltaSource<T> {
     /// Returns the reactive case-insensitive search query signal.
     public Signal<String> searchQuery() { return searchQuery; }
 
+    /// Defers filter, comparator, extractor, and query updates until the outermost returned scope closes,
+    /// guaranteeing a single batched recomputation and {@link ListDelta} emission.
+    public RefreshScope deferRefresh() {
+        deferDepth++;
+        boolean[] closed = {false};
+        return () -> {
+            if (closed[0]) return;
+            closed[0] = true;
+            deferDepth--;
+            if (deferDepth == 0 && pendingRefresh) {
+                boolean applyFilter = hasPendingFilter;
+                boolean applyComparator = hasPendingComparator;
+                boolean applyExtractor = hasPendingExtractor;
+                boolean applyQuery = hasPendingQuery;
+                @Nullable Predicate<T> nextFilter = pendingFilter;
+                @Nullable Comparator<T> nextComparator = pendingComparator;
+                @Nullable Function<T, String> nextExtractor = pendingExtractor;
+                String nextQuery = pendingQuery;
+                pendingRefresh = false;
+                hasPendingFilter = false;
+                hasPendingComparator = false;
+                hasPendingExtractor = false;
+                hasPendingQuery = false;
+                pendingFilter = null;
+                pendingComparator = null;
+                pendingExtractor = null;
+                pendingQuery = "";
+                Signal.batch(() -> {
+                    if (applyFilter) filter.set(nextFilter);
+                    if (applyComparator) comparator.set(nextComparator);
+                    if (applyExtractor) textExtractor.set(nextExtractor);
+                    if (applyQuery) searchQuery.set(nextQuery);
+                });
+            }
+        };
+    }
+
     /// Sets the filter predicate and returns {@code this}.
     public SortFilterProxy<T> filter(@Nullable Predicate<T> predicate) {
+        if (deferDepth > 0) {
+            pendingFilter = predicate;
+            hasPendingFilter = true;
+            pendingRefresh = true;
+            return this;
+        }
         filter.set(predicate);
         return this;
     }
 
     /// Sets the sort comparator and returns {@code this}.
     public SortFilterProxy<T> sortBy(@Nullable Comparator<T> order) {
+        if (deferDepth > 0) {
+            pendingComparator = order;
+            hasPendingComparator = true;
+            pendingRefresh = true;
+            return this;
+        }
         comparator.set(order);
         return this;
     }
 
     /// Configures case-insensitive substring filtering using {@code extractor}.
     public SortFilterProxy<T> searchable(Function<T, String> extractor) {
-        textExtractor.set(Objects.requireNonNull(extractor, "extractor"));
+        Objects.requireNonNull(extractor, "extractor");
+        if (deferDepth > 0) {
+            pendingExtractor = extractor;
+            hasPendingExtractor = true;
+            pendingRefresh = true;
+            return this;
+        }
+        textExtractor.set(extractor);
         return this;
     }
 
     /// Updates the case-insensitive search query string.
     public SortFilterProxy<T> search(String query) {
-        searchQuery.set(Objects.requireNonNull(query, "query"));
+        Objects.requireNonNull(query, "query");
+        if (deferDepth > 0) {
+            pendingQuery = query;
+            hasPendingQuery = true;
+            pendingRefresh = true;
+            return this;
+        }
+        searchQuery.set(query);
         return this;
     }
 

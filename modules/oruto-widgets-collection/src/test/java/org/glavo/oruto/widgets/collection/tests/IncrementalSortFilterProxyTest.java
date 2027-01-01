@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.data.ListDataModel;
 import org.glavo.oruto.widgets.collection.SortFilterProxy;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -115,5 +117,61 @@ final class IncrementalSortFilterProxyTest {
         assertEquals(1, proxy.viewSize());
         assertEquals(-1, proxy.toViewIndex(0));
         assertEquals(0, proxy.toViewIndex(1));
+    }
+
+    @Test
+    void deferRefreshBatchesMultipleUpdatesSupportsNestingAndRestoresOnException() {
+        var model = new ListDataModel<>(List.of(
+                new Entry(1, 30, true),
+                new Entry(2, 10, false),
+                new Entry(3, 20, true),
+                new Entry(4, 15, true)
+        ), Entry::id);
+        var proxy = SortFilterProxy.of(model);
+        var notifications = new AtomicInteger();
+        try (var scope = new EffectScope()) {
+            // Prime baseline before counting subsequent emissions.
+            proxy.deltaSignal().peek();
+            scope.effect(() -> {
+                proxy.deltaSignal().get();
+                notifications.incrementAndGet();
+            });
+            notifications.set(0);
+
+            try (var outer = proxy.deferRefresh()) {
+                proxy.filter(Entry::visible);
+                proxy.sortBy(Comparator.comparingInt(Entry::score));
+                try (var inner = proxy.deferRefresh()) {
+                    proxy.searchable(e -> "item-" + e.id());
+                    proxy.search("item-");
+                    inner.close();
+                    // Double close on inner handle must remain idempotent and not flush outer early.
+                    inner.close();
+                    assertEquals(0, notifications.get());
+                }
+                assertEquals(0, notifications.get());
+                outer.close();
+                outer.close();
+            }
+            assertEquals(1, notifications.get(), "Batched mutations must emit strictly one downstream delta");
+            assertEquals(List.of(4, 3, 1), proxy.items().stream().map(Entry::id).toList());
+
+            // Exception inside deferRefresh must still close cleanly without leaking deferDepth.
+            notifications.set(0);
+            assertThrows(IllegalStateException.class, () -> {
+                try (var _ = proxy.deferRefresh()) {
+                    proxy.search("item-3");
+                    throw new IllegalStateException("boom");
+                }
+            });
+            assertEquals(1, notifications.get());
+            assertEquals(List.of(3), proxy.items().stream().map(Entry::id).toList());
+
+            // Subsequent unbatched mutation applies immediately.
+            notifications.set(0);
+            proxy.search("");
+            assertEquals(1, notifications.get());
+            assertEquals(3, proxy.items().size());
+        }
     }
 }

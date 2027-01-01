@@ -31,6 +31,13 @@ public final class FormFieldWidget extends Component {
     }
 
     public static FormFieldWidget of(String label, Widget control) { return new FormFieldWidget(label, control); }
+    /// Creates a form field bound to {@code state}, auto-wiring {@code state.firstError()} and blur-to-touch tracking.
+    public static FormFieldWidget of(String label, FormFieldState<?> state, Widget control) {
+        var field = new FormFieldWidget(label, control).error(state.firstError());
+        Widget target = control instanceof FormInputContainer container ? container.formInputTarget() : control;
+        target.onBlur(_ -> state.markTouched());
+        return field;
+    }
     /// Marks whether the field displays a required indicator before mounting.
     public FormFieldWidget required(boolean value) { checkBeforeMount(); required = value; return this; }
     /// Sets an optional trailing accessory widget before mounting.
