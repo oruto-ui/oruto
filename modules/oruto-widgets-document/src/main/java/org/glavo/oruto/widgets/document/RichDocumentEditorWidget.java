@@ -224,10 +224,8 @@ public final class RichDocumentEditorWidget
     /// Optional spellcheck/diagnostic underline provider hook.
     private @Nullable Function<DocumentBlock, List<DiagnosticUnderline>> spellCheckProvider;
 
-    /// Whether caret is currently drawn visible during blink cycling.
-    private boolean caretVisible = true;
-    /// Active one-shot blink scheduler handle (null when idle, unfocused, or reduced-motion).
-    private @Nullable DeadlineHandle blinkHandle;
+    /// Caret blink scheduler respecting reduced-motion and e-paper display mediums.
+    private final RichDocumentCaretBlinker caretBlinker = new RichDocumentCaretBlinker();
     /// Last painted local caret rectangle for strictly localized blink damage.
     private Rect lastCaretRect = Rect.EMPTY;
 
@@ -376,7 +374,17 @@ public final class RichDocumentEditorWidget
 
     /// Returns whether the caret is currently drawn visible.
     public boolean isCaretVisible() {
-        return caretVisible;
+        return caretBlinker.isVisible();
+    }
+
+    /// Invalidates the last painted caret rectangle to redraw blink transitions cleanly.
+    void invalidateCaretRect() {
+        if (!isMounted()) return;
+        if (!lastCaretRect.isEmpty()) {
+            invalidatePaint(lastCaretRect.outset(2f, 2f));
+        } else {
+            schedulePartialPaint();
+        }
     }
 
     /// Cached hover cursor shape (`TEXT` normally, `RESIZE_EW` over interior table dividers).
@@ -658,7 +666,7 @@ public final class RichDocumentEditorWidget
         var sel = controller.selection().peek().clampTo(doc);
         var options = new DocumentBlockPainter.PaintOptions(
                 doc, sel, controller.searchMatches().peek(), controller.activeSearchMatchIndex().peek(),
-                sel.cellRange(), caretVisible && hasEditorFocus() && !isReadOnly(), hasEditorFocus(), spellCheckProvider);
+                sel.cellRange(), caretBlinker.isVisible() && hasEditorFocus() && !isReadOnly(), hasEditorFocus(), spellCheckProvider);
 
         if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
             paintPaginated(canvas, bounds, theme, scrollY, options, paginatedDoc);
@@ -691,7 +699,7 @@ public final class RichDocumentEditorWidget
         if (hasEditorFocus() && !isReadOnly()) {
             var caretRect = computeCaretLocalRect();
             this.lastCaretRect = caretRect;
-            if (caretVisible && !caretRect.isEmpty()) {
+            if (caretBlinker.isVisible() && !caretRect.isEmpty()) {
                 canvas.fillRect(DocumentBlockPainter.shift(caretRect, bounds.x(), bounds.y()),
                         Brush.solid(theme.palette().textPrimary()));
             }
@@ -946,7 +954,7 @@ public final class RichDocumentEditorWidget
     }
 
     /// Returns true when user mutations are blocked by read-only mode or a disabled state/ancestor.
-    private boolean isEditingBlocked() {
+    boolean isEditingBlocked() {
         return isReadOnly() || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this);
     }
 
@@ -1039,127 +1047,26 @@ public final class RichDocumentEditorWidget
 
     /// Copies the active selection to the host clipboard as lazy HTML and plain text.
     boolean copyToClipboard() {
-        if (!environment().containsLocal(Environment.CLIPBOARD)) return false;
-        var doc = controller.document().peek();
-        var sel = controller.selection().peek().clampTo(doc);
-        if (sel.isCollapsed()) return false;
-        var transfer = DataTransfer.builder()
-                .putLazy(DataTransfer.TEXT_HTML,
-                        () -> DocumentHTMLCodec.encodeSelection(doc, sel).getBytes(StandardCharsets.UTF_8))
-                .putLazy(DataTransfer.TEXT_PLAIN,
-                        () -> doc.extractPlainText(sel).getBytes(StandardCharsets.UTF_8))
-                .build();
-        environment().get(Environment.CLIPBOARD).write(transfer);
-        return true;
+        return RichDocumentClipboard.copy(this);
     }
 
     /// Cuts the active selection to the host clipboard and removes it from the document.
     boolean cutToClipboard() {
-        if (isEditingBlocked()) return false;
-        boolean copied = copyToClipboard();
-        if (copied) {
-            controller.session().deleteSelection();
-        }
-        return copied;
+        return RichDocumentClipboard.cut(this, isEditingBlocked());
     }
 
     /// Pastes rich HTML, optional PNG image, or plain text from the host clipboard.
     boolean pasteFromClipboard(boolean plainTextOnly) {
-        if (isEditingBlocked() || !environment().containsLocal(Environment.CLIPBOARD)) return false;
-        var future = environment().get(Environment.CLIPBOARD).readAsync();
-        if (future.isDone()) {
-            return applyClipboardData(future.getNow(DataTransfer.empty()), plainTextOnly);
-        }
-        var guard = mountGuard();
-        future.thenAcceptAsync(data -> {
-            if (guard.isAlive() && !isEditingBlocked()) {
-                applyClipboardData(data, plainTextOnly);
-            }
-        }, environment().get(Environment.UI_EXECUTOR));
-        return true;
-    }
-
-    /// Applies decoded clipboard data to the active session.
-    private boolean applyClipboardData(DataTransfer data, boolean plainTextOnly) {
-        if (!plainTextOnly && imagePasteHandler != null && data.hasMime(DataTransfer.IMAGE_PNG)) {
-            byte @Nullable [] png = data.getBytes(DataTransfer.IMAGE_PNG);
-            if (png != null) {
-                @Nullable var imageId = imagePasteHandler.apply(png);
-                if (imageId != null) {
-                    var block = new DocumentBlock.ImageBlock(DocumentNodeId.next(), imageId,
-                            320f, 200f, null, DocumentBlock.ImageBlockAlign.INLINE_CENTER);
-                    controller.session().apply(tx -> tx.insertImageBlock(block));
-                    return true;
-                }
-            }
-        }
-        if (!plainTextOnly && data.hasMime(DataTransfer.TEXT_HTML)) {
-            @Nullable String html = data.getHTML();
-            if (html != null && !html.isBlank()) {
-                var fragment = DocumentHTMLCodec.decodeFragment(html);
-                controller.session().apply(tx -> tx.insertFragment(fragment));
-                return true;
-            }
-        }
-        @Nullable String text = data.getText();
-        if (text != null && !text.isEmpty()) {
-            if (plainTextOnly) {
-                controller.session().apply(tx -> tx.deleteSelection()
-                        .setSelection(controller.session().selection().peek()
-                                .clampTo(controller.document().peek())
-                                .withStoredMarks(TextMarkStyle.DEFAULT))
-                        .insertText(text)
-                        .label("Paste Plain Text")
-                        .mergeId(-1));
-            } else {
-                controller.session().insertText(text);
-            }
-            return true;
-        }
-        return false;
+        return RichDocumentClipboard.paste(this, plainTextOnly, isEditingBlocked(), imagePasteHandler);
     }
 
     /// Resets the caret to visible and schedules a one-shot {@code DeadlineScheduler} blink toggle.
     private void resetCaretBlink() {
-        stopCaretBlink(true);
-        if (!isMounted() || !hasEditorFocus() || isReadOnly()) return;
-        var hints = environment().get(Environment.INTERACTION_HINTS);
-        boolean reduced = environment().get(Environment.REDUCED_MOTION);
-        var medium = environment().get(Environment.DISPLAY_MEDIUM);
-        Duration period = hints.effectiveCaretBlinkInterval(reduced, medium);
-        if (!period.isPositive()) {
-            // Reduced motion or e-paper: keep solid caret with zero scheduled wakeups.
-            return;
-        }
-        scheduleNextBlink(period);
-    }
-
-    /// Schedules the next caret blink toggle via {@code DeadlineScheduler}.
-    private void scheduleNextBlink(Duration period) {
-        blinkHandle = runtime().deadlines().scheduleAfter(mountScope(), period, () -> {
-            blinkHandle = null;
-            if (!isMounted() || !hasEditorFocus() || isReadOnly()) return;
-            caretVisible = !caretVisible;
-            if (!lastCaretRect.isEmpty()) {
-                invalidatePaint(lastCaretRect.outset(2f, 2f));
-            } else {
-                schedulePartialPaint();
-            }
-            scheduleNextBlink(period);
-        });
+        caretBlinker.reset(this, hasEditorFocus());
     }
 
     /// Cancels any active caret blink deadline and resets visibility state.
     private void stopCaretBlink(boolean visibleAfter) {
-        if (blinkHandle != null) {
-            blinkHandle.cancel();
-            blinkHandle = null;
-        }
-        if (caretVisible != visibleAfter) {
-            caretVisible = visibleAfter;
-            if (!lastCaretRect.isEmpty() && isMounted()) {
-                invalidatePaint(lastCaretRect.outset(2f, 2f));
-            }
-        }
+        caretBlinker.stop(this, visibleAfter);
     }
 }

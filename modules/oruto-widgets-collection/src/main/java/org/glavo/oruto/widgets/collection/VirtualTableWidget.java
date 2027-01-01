@@ -667,13 +667,7 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
 
     /// Alpha-composites {@code overlay} over {@code base} so pinned selected cells stay strictly opaque.
     private static Color blendOpaque(Color base, Color overlay) {
-        if (overlay.alpha() <= 0f) return base;
-        if (overlay.alpha() >= 1f) return overlay;
-        var b = base.toLinearSRGB();
-        var o = overlay.toLinearSRGB();
-        float a = o.alpha(), inv = 1f - a;
-        return Color.linearSRGB(o.c0() * a + b.c0() * inv, o.c1() * a + b.c1() * inv,
-                o.c2() * a + b.c2() * inv, 1f).toSRGB();
+        return TableRowLayout.blendOpaque(base, overlay);
     }
 
     /// A visible business row owns signals shared by its currently visible cells.
@@ -769,36 +763,9 @@ public final class VirtualTableWidget<T> extends VirtualViewport implements Over
                 return LayoutMetrics.of(constraints.maxWidth(), fixedRowHeight);
             }
             var varPolicy = (RowExtentPolicy.Variable<T>) rowExtentPolicy;
-            float minH = varPolicy.minRowHeight();
-            float maxH = varPolicy.maxRowHeight();
-            float rightStart = Math.max(columnLayout.leftWidth, viewportWidth - columnLayout.rightWidth);
-            double visualX = horizontalPosition.visualOffset();
-            float rowH = minH;
-            for (int k = first; k < limit; k++) {
-                int col = columnLayout.centerCols[k];
-                @Nullable var slot = cells.get(col);
-                if (slot == null) continue;
-                var m = cx.layout(slot, new BoxConstraints(columnLayout.widths[col], columnLayout.widths[col], minH, maxH), false);
-                rowH = Math.max(rowH, m.height());
-                cx.place(slot, columnLayout.leftWidth + (float) (columnLayout.centerEdges[k] - visualX), 0);
-            }
-            for (int k = 0; k < columnLayout.leftCols.length; k++) {
-                int col = columnLayout.leftCols[k];
-                @Nullable var slot = cells.get(col);
-                if (slot == null) continue;
-                var m = cx.layout(slot, new BoxConstraints(columnLayout.widths[col], columnLayout.widths[col], minH, maxH), false);
-                rowH = Math.max(rowH, m.height());
-                cx.place(slot, (float) columnLayout.leftEdges[k], 0);
-            }
-            for (int k = 0; k < columnLayout.rightCols.length; k++) {
-                int col = columnLayout.rightCols[k];
-                @Nullable var slot = cells.get(col);
-                if (slot == null) continue;
-                var m = cx.layout(slot, new BoxConstraints(columnLayout.widths[col], columnLayout.widths[col], minH, maxH), false);
-                rowH = Math.max(rowH, m.height());
-                cx.place(slot, rightStart + (float) columnLayout.rightEdges[k], 0);
-            }
-            return LayoutMetrics.of(constraints.maxWidth(), Math.clamp(rowH, minH, maxH));
+            float rowH = TableRowLayout.placeVariableRow(cx, columnLayout, cells, first, limit, viewportWidth,
+                    horizontalPosition.visualOffset(), varPolicy.minRowHeight(), varPolicy.maxRowHeight());
+            return LayoutMetrics.of(constraints.maxWidth(), rowH);
         }
     }
 

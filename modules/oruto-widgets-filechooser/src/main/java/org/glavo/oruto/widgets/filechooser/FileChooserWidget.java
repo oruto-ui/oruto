@@ -91,20 +91,20 @@ public final class FileChooserWidget extends Component implements FileChooserCon
 
     /// Immutable combo-box option pairing a unique index with an optional {@link FileFilter}.
     @NotNullByDefault
-    private record FilterChoice(int index, String label, @Nullable FileFilter filter) {}
+    record FilterChoice(int index, String label, @Nullable FileFilter filter) {}
 
     /// Immutable chooser configuration.
-    private final FileChooserOptions options;
+    final FileChooserOptions options;
     /// Callback invoked with confirmed absolute paths.
     private final Consumer<@Unmodifiable List<Path>> onConfirm;
     /// Callback invoked when the chooser is cancelled.
     private final Runnable onCancel;
     /// Pluggable filesystem backend.
-    private FileSystemSource fileSystem = LocalFileSystemSource.create();
+    FileSystemSource fileSystem = LocalFileSystemSource.create();
     /// Optional imperative controller attached during mount lifetime.
     private @Nullable FileChooserController controller;
     /// Cached filter combo-box choices.
-    private final @Unmodifiable List<FilterChoice> filterChoices;
+    final @Unmodifiable List<FilterChoice> filterChoices;
 
     /// Back navigation history stack.
     private final ArrayDeque<Path> backStack = new ArrayDeque<>();
@@ -112,36 +112,36 @@ public final class FileChooserWidget extends Component implements FileChooserCon
     private final ArrayDeque<Path> forwardStack = new ArrayDeque<>();
 
     /// Current directory path.
-    private final Signal<Path> currentDir;
+    final Signal<Path> currentDir;
     /// Unfiltered entries loaded from {@link #currentDir}.
     private final Signal<@Unmodifiable List<FileEntry>> rawEntries = Signal.of(List.of());
     /// Reactive filtering and sorting proxy feeding the table.
-    private final SortFilterProxy<FileEntry> proxy;
+    final SortFilterProxy<FileEntry> proxy;
     /// Active selection model keyed by {@link FileEntry#path()}.
-    private final SelectionModel<Object> selection;
+    final SelectionModel<Object> selection;
 
     /// Search query string.
     private final Signal<String> searchQuery = Signal.of("");
     /// Hidden entry visibility flag.
     private final BooleanSignal showHiddenFiles;
     /// Active filter index inside {@link #filterChoices}.
-    private final IntSignal activeFilterIndex = Signal.ofInt(0);
+    final IntSignal activeFilterIndex = Signal.ofInt(0);
     /// Active sort column.
     private final Signal<FileChooserSortColumn> sortColumn = Signal.of(FileChooserSortColumn.NAME);
     /// Active sort direction flag ({@code false} = ascending, {@code true} = descending).
     private final BooleanSignal sortDescending = Signal.ofBoolean(false);
     /// Save-mode filename text.
-    private final Signal<String> fileName;
+    final Signal<String> fileName;
     /// Whether the inline path editor replaces the breadcrumb bar.
-    private final BooleanSignal editingPath = Signal.ofBoolean(false);
+    final BooleanSignal editingPath = Signal.ofBoolean(false);
     /// Draft path text inside the inline path editor.
-    private final Signal<String> pathDraft = Signal.of("");
+    final Signal<String> pathDraft = Signal.of("");
     /// Whether the inline new-folder strip is visible.
-    private final BooleanSignal creatingDirectory = Signal.ofBoolean(false);
+    final BooleanSignal creatingDirectory = Signal.ofBoolean(false);
     /// Draft name inside the inline new-folder input.
-    private final Signal<String> newDirectoryName = Signal.of("");
+    final Signal<String> newDirectoryName = Signal.of("");
     /// Active error banner message, or {@code null}.
-    private final Signal<@Nullable String> errorMessage = Signal.of(null);
+    final Signal<@Nullable String> errorMessage = Signal.of(null);
     /// Pending overwrite target awaiting confirmation dialog decision, or {@code null}.
     private final Signal<@Nullable Path> pendingOverwrite = Signal.of(null);
     /// Derived boolean driving the overwrite confirmation {@link DialogWidget}.
@@ -149,15 +149,15 @@ public final class FileChooserWidget extends Component implements FileChooserCon
     /// Monotonic history revision so navigation button enablement updates cleanly.
     private final IntSignal historyRevision = Signal.ofInt(0);
     /// Selected single entry (or first selected entry) driving optional preview pane.
-    private final ReadableSignal<@Nullable FileEntry> previewEntry;
+    final ReadableSignal<@Nullable FileEntry> previewEntry;
     /// Derived boolean reporting whether the primary confirm button should be enabled.
-    private final ReadableBooleanSignal canConfirmSignal;
+    final ReadableBooleanSignal canConfirmSignal;
     /// Latest-request-wins async directory enumeration task.
     private @Nullable RestartableTask<@Unmodifiable List<FileEntry>> listTask;
     /// Optional mounted path editor used for focus on {@code Ctrl+L}.
-    private @Nullable TextFieldWidget pathField;
+    @Nullable TextFieldWidget pathField;
     /// Optional mounted filename editor used in save mode.
-    private @Nullable TextFieldWidget fileNameField;
+    @Nullable TextFieldWidget fileNameField;
     /// Cached mount flag for syncing controller state only after mount.
     private boolean mountedControllerAttached;
     /// Active directory-creation background task, if any.
@@ -437,7 +437,7 @@ public final class FileChooserWidget extends Component implements FileChooserCon
     }
 
     /// Current theme shortcut.
-    private Theme theme() {
+    Theme theme() {
         return Theme.from(environment());
     }
 
@@ -735,278 +735,36 @@ public final class FileChooserWidget extends Component implements FileChooserCon
 
     /// Builds the interactive breadcrumb bar derived from the active directory.
     private Widget buildBreadcrumbBar() {
-        return SwitchWidget.of(currentDir, dir -> {
-            var segments = new ArrayList<Path>();
-            @Nullable Path cursor = dir;
-            int guard = 0;
-            while (cursor != null && guard++ < MAX_BREADCRUMB_DEPTH) {
-                segments.add(cursor);
-                @Nullable Path parent = fileSystem.parentOf(cursor);
-                if (parent == null || parent.equals(cursor)) break;
-                cursor = parent;
-            }
-            Collections.reverse(segments);
-            var items = new ArrayList<BreadcrumbItem>(segments.size());
-            for (int i = 0; i < segments.size(); i++) {
-                Path seg = segments.get(i);
-                String label = leafName(seg);
-                if (i == segments.size() - 1) {
-                    items.add(BreadcrumbItem.current(label));
-                } else {
-                    items.add(BreadcrumbItem.of(label, () -> navigateTo(seg)));
-                }
-            }
-            var breadcrumb = BreadcrumbWidget.of(items).maxVisible(5);
-            breadcrumb.testTag("file-chooser-breadcrumb");
-            return BoxWidget.create().child(breadcrumb).style(s -> s
-                    .paddingInline(8).paddingBlock(4).borderWidth(1)
-                    .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusSm()))
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme().palette().surfaceSubtle()))
-                    .bind(StyleKey.BORDER_COLOR, () -> theme().palette().borderSubtle()));
-        });
+        return FileChooserViews.buildBreadcrumbBar(this);
     }
 
     /// Builds the editable text field replacing the breadcrumb bar.
     private Widget buildPathEditor() {
-        var field = TextFieldWidget.controlled(pathDraft, pathDraft::set)
-                .placeholder("Enter directory path...")
-                .size(ControlSize.S)
-                .onSubmit(() -> {
-                    @Nullable Path resolved = fileSystem.resolveInput(currentDir.peek(), pathDraft.peek());
-                    if (resolved == null) {
-                        errorMessage.set("Invalid or restricted path: " + pathDraft.peek());
-                        return;
-                    }
-                    navigateTo(resolved);
-                });
-        field.testTag("file-chooser-path-input");
-        this.pathField = field;
-
-        var goBtn = ActionButtonWidget.of("Go", () -> {
-            @Nullable Path resolved = fileSystem.resolveInput(currentDir.peek(), pathDraft.peek());
-            if (resolved == null) {
-                errorMessage.set("Invalid or restricted path: " + pathDraft.peek());
-                return;
-            }
-            navigateTo(resolved);
-        }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
-
-        var doneBtn = ActionButtonWidget.of("Cancel", () -> editingPath.set(false))
-                .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
-
-        return FlexWidget.create(FlexDirection.INLINE).gap(6)
-                .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexLayoutData.grow(1f).applyTo(field), goBtn, doneBtn);
+        return FileChooserViews.buildPathEditor(this);
     }
 
     /// Builds the inline directory-creation input strip.
     private Widget buildNewFolderStrip() {
-        var input = TextFieldWidget.controlled(newDirectoryName, newDirectoryName::set)
-                .placeholder("New folder name")
-                .size(ControlSize.S)
-                .onSubmit(() -> {
-                    String name = newDirectoryName.peek();
-                    createDirectory(name);
-                });
-        input.testTag("file-chooser-new-folder-input");
-
-        var createBtn = ActionButtonWidget.of("Create", () -> createDirectory(newDirectoryName.peek()))
-                .size(ControlSize.S).variant(ControlVariant.ACCENT);
-        var cancelBtn = ActionButtonWidget.of("Cancel", () -> {
-            creatingDirectory.set(false);
-            newDirectoryName.set("");
-        }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
-
-        return FlexWidget.create(FlexDirection.INLINE).gap(6)
-                .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexLayoutData.grow(1f).applyTo(input), createBtn, cancelBtn);
+        return FileChooserViews.buildNewFolderStrip(this);
     }
 
     /// Builds the compact single-column body (`< 600dp`, ideal for `320x240` DRM/KMS and TUI screens).
     private Widget buildCompactBody() {
-        var items = new ArrayList<Widget>();
-        var places = fileSystem.places();
-        if (!places.isEmpty()) {
-            FilePlace initial = findActivePlace(places, currentDir.peek());
-            var selectedPlace = Signal.of(initial);
-            var placePicker = ComboBoxWidget.controlled(places, FilePlace::label, selectedPlace, place -> {
-                selectedPlace.set(place);
-                navigateTo(place.path());
-            });
-            placePicker.testTag("file-chooser-place-switcher");
-            items.add(placePicker);
-        }
-        items.add(FlexLayoutData.grow(1f).applyTo(buildTable(true)));
-        return FlexWidget.create(FlexDirection.BLOCK).gap(6).children(items.toArray(Widget[]::new));
+        return FileChooserViews.buildCompactBody(this);
     }
 
     /// Builds the desktop split-pane body (`>= 600dp`), adding the optional preview pane when {@code showPreview} is true.
     private Widget buildExpandedBody(boolean showPreview) {
-        var places = fileSystem.places();
-        Widget tableArea = showPreview && options.previewBuilder() != null
-                ? buildTableWithPreview()
-                : buildTable(false);
-        if (places.isEmpty()) {
-            return tableArea;
-        }
-        var sidebar = buildPlacesSidebar(places);
-        return SplitPaneWidget.horizontal(sidebar, tableArea).ratio(0.24f);
-    }
-
-    /// Pairs the desktop table with the caller-provided reactive preview pane.
-    private Widget buildTableWithPreview() {
-        var builder = Objects.requireNonNull(options.previewBuilder());
-        var previewPane = SwitchWidget.of(previewEntry, entry -> {
-            @Nullable var spec = builder.apply(entry);
-            if (spec != null) {
-                return spec.materialize();
-            }
-            var hint = TextWidget.of(entry == null ? "Select an item to preview" : entry.name());
-            hint.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND, () -> theme().palette().textSecondary()));
-            return BoxWidget.create().child(hint).style(s -> s.paddingInline(12).paddingBlock(12));
-        });
-        var previewCard = BoxWidget.create().child(previewPane).style(s -> s
-                .paddingInline(8).paddingBlock(8).borderWidth(1)
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusSm()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme().palette().surfaceSubtle()))
-                .bind(StyleKey.BORDER_COLOR, () -> theme().palette().borderSubtle()));
-        previewCard.testTag("file-chooser-preview");
-        return SplitPaneWidget.horizontal(buildTable(false), previewCard).ratio(0.68f);
-    }
-
-    /// Builds the quick-access Places sidebar list.
-    private Widget buildPlacesSidebar(@Unmodifiable List<FilePlace> places) {
-        var buttons = new ArrayList<Widget>(places.size());
-        for (FilePlace place : places) {
-            var btn = ActionButtonWidget.of(place.label(), () -> navigateTo(place.path()))
-                    .size(ControlSize.S)
-                    .controlStyle(ControlStyle.QUIET)
-                    .variant(ControlVariant.SECONDARY);
-            btn.testTag("file-chooser-place-" + place.id());
-            Path placePath = place.path().toAbsolutePath().normalize();
-            boolean initiallyActive = currentDir.peek().equals(placePath);
-            btn.variant(initiallyActive ? ControlVariant.ACCENT : ControlVariant.SECONDARY);
-            btn.controlStyle(initiallyActive ? ControlStyle.FILL : ControlStyle.OUTLINE);
-            btn.attachMountEffect(scope -> scope.watch(
-                    () -> currentDir.get().equals(placePath),
-                    (_, active) -> applyUIUpdate(btn, () -> {
-                        btn.variant(active ? ControlVariant.ACCENT : ControlVariant.SECONDARY);
-                        btn.controlStyle(active ? ControlStyle.FILL : ControlStyle.OUTLINE);
-                    })));
-            buttons.add(btn);
-        }
-        var col = FlexWidget.create(FlexDirection.BLOCK).gap(2).children(buttons.toArray(Widget[]::new));
-        var box = BoxWidget.create().child(col).style(s -> s
-                .paddingInline(6).paddingBlock(6).borderWidth(1)
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusSm()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(theme().palette().surfaceSubtle()))
-                .bind(StyleKey.BORDER_COLOR, () -> theme().palette().borderSubtle()));
-        box.testTag("file-chooser-places");
-        return box;
-    }
-
-    /// Builds the virtualized entry table for compact or expanded widths.
-    private Widget buildTable(boolean compact) {
-        var columns = new ArrayList<TableColumn<FileEntry>>();
-        columns.add(new TableColumn<>(
-                "name", "Name", compact ? 180f : 260f, 80f, 640f, true, null,
-                (row, _) -> buildCell(row, entry -> (entry.directory() ? "[DIR] " : "") + entry.name())));
-        columns.add(new TableColumn<>(
-                "size", "Size", compact ? 64f : 88f, 48f, 180f, true, null,
-                (row, _) -> buildCell(row, entry -> entry.directory() ? "--" : FileEntry.formatSize(entry.sizeBytes()))));
-        if (!compact) {
-            columns.add(new TableColumn<>(
-                    "modified", "Modified", 140f, 88f, 260f, true, null,
-                    (row, _) -> buildCell(row, entry -> entry.lastModified() == null
-                            ? "--" : MODIFIED_FORMAT.format(entry.lastModified()))));
-        }
-        var table = new VirtualTableWidget<>(proxy, FileEntry::path, columns, compact ? 28f : 30f, selection);
-        table.testTag("file-chooser-table");
-        return table;
-    }
-
-    /// Builds a single table cell handling double-click / platform single-click activation without double-toggling selection.
-    private Widget buildCell(
-            ReadableSignal<FileEntry> row,
-            java.util.function.Function<FileEntry, String> textFn
-    ) {
-        var label = TextWidget.bind(() -> textFn.apply(row.get()))
-                .maxLines(1)
-                .overflow(TextOverflow.ELLIPSIS);
-        label.style(s -> s.fontSize(12.5f)
-                .bind(StyleKey.FOREGROUND, () -> theme().palette().textPrimary()));
-        var cell = BoxWidget.create().child(label).style(s -> s.paddingInline(6).paddingBlock(4));
-        cell.onPointer(EventPhase.AT_TARGET, route -> {
-            if (route.event().action() != PointerAction.DOWN || route.event().button() != 1) return;
-            FileEntry entry = row.peek();
-            boolean singleClick = environment().get(Environment.PLATFORM_BEHAVIOR).itemActivationPolicy()
-                    == ItemActivationPolicy.SINGLE_CLICK;
-            int mods = route.event().modifiersMask();
-            boolean plainMods = (mods & (KeyEvent.SHIFT | KeyEvent.CTRL | KeyEvent.META)) == 0;
-            if (route.clickCount() >= 2
-                    || (singleClick && plainMods && entry.directory())) {
-                activateEntry(entry);
-            }
-        });
-        return cell;
+        return FileChooserViews.buildExpandedBody(this, showPreview);
     }
 
     /// Builds the footer with optional save filename, filter selector, custom accessory, and platform button bar.
     private Widget buildFooter() {
-        var rows = new ArrayList<Widget>();
-        if (options.mode() == FileDialogMode.SAVE_FILE) {
-            var nameLabel = TextWidget.of("File name:");
-            nameLabel.style(s -> s.fontSize(12.5f).bind(StyleKey.FOREGROUND, () -> theme().palette().textSecondary()));
-            var nameField = TextFieldWidget.controlled(fileName, value -> {
-                fileName.set(value);
-                if (errorMessage.peek() != null) errorMessage.set(null);
-            }).placeholder("Enter file name...").size(ControlSize.S).onSubmit(this::confirm);
-            nameField.testTag("file-chooser-filename");
-            this.fileNameField = nameField;
-            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8)
-                    .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(nameLabel, FlexLayoutData.grow(1f).applyTo(nameField)));
-        }
-
-        var actionRow = new ArrayList<Widget>();
-        if (!filterChoices.isEmpty()) {
-            var selectedChoice = Signal.of(filterChoices.get(Math.clamp(activeFilterIndex.peek(), 0, filterChoices.size() - 1)));
-            var filterCombo = ComboBoxWidget.controlled(filterChoices, FilterChoice::label, selectedChoice, choice -> {
-                selectedChoice.set(choice);
-                setActiveFilterIndex(choice.index());
-            });
-            filterCombo.testTag("file-chooser-filter");
-            actionRow.add(filterCombo);
-        }
-        if (options.accessoryBuilder() != null) {
-            Widget accessory = options.accessoryBuilder().get().materialize();
-            accessory.testTag("file-chooser-accessory");
-            actionRow.add(accessory);
-        }
-        actionRow.add(FlexLayoutData.grow(1f).applyTo(BoxWidget.create()));
-
-        String confirmLabel = switch (options.mode()) {
-            case OPEN_FILE, OPEN_MULTIPLE -> "Open";
-            case SAVE_FILE -> "Save";
-            case SELECT_DIRECTORY -> "Select Folder";
-        };
-        var cantConfirm = Signal.computedBoolean(() -> !canConfirmSignal.get());
-        var buttons = ButtonBarWidget.of(
-                ButtonBarItem.cancel("Cancel", this::cancel).withId("cancel"),
-                ButtonBarItem.primary(confirmLabel, this::confirm).withId("confirm").withDisabled(cantConfirm)
-        );
-        buttons.testTag("file-chooser-buttons");
-        actionRow.add(buttons);
-
-        rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8)
-                .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(actionRow.toArray(Widget[]::new)));
-
-        return FlexWidget.create(FlexDirection.BLOCK).gap(6).children(rows.toArray(Widget[]::new));
+        return FileChooserViews.buildFooter(this);
     }
 
     /// Picks the place matching {@code dir} or falling back to the first entry.
-    private static FilePlace findActivePlace(@Unmodifiable List<FilePlace> places, Path dir) {
+    static FilePlace findActivePlace(@Unmodifiable List<FilePlace> places, Path dir) {
         Path normalized = dir.toAbsolutePath().normalize();
         for (FilePlace place : places) {
             if (normalized.equals(place.path().toAbsolutePath().normalize())) return place;
@@ -1089,13 +847,13 @@ public final class FileChooserWidget extends Component implements FileChooserCon
     }
 
     /// Returns a readable leaf label for a path (falling back to the root string).
-    private static String leafName(Path path) {
+    static String leafName(Path path) {
         @Nullable Path name = path.getFileName();
         return name == null ? path.toString() : name.toString();
     }
 
     /// Runs a widget mutation immediately in interactive phases, or defers it until after commit.
-    private static void applyUIUpdate(Widget target, Runnable action) {
+    static void applyUIUpdate(Widget target, Runnable action) {
         if (!target.isMounted()) {
             action.run();
             return;
