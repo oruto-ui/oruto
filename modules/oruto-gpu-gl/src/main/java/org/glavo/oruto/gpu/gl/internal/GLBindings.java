@@ -130,7 +130,6 @@ public final class GLBindings {
     /// Downcall linker shared by all handles.
     private static final Linker LINKER = Linker.nativeLinker();
 
-    private final MethodHandle glGetError;
     private final MethodHandle glGetString;
     private final MethodHandle glGetStringi;
     private final MethodHandle glGetIntegerv;
@@ -144,7 +143,6 @@ public final class GLBindings {
     private final MethodHandle glBlendFuncSeparate;
     private final MethodHandle glBlendEquationSeparate;
     private final MethodHandle glPixelStorei;
-    private final MethodHandle glFinish;
 
     private final MethodHandle glGenBuffers;
     private final MethodHandle glDeleteBuffers;
@@ -214,7 +212,6 @@ public final class GLBindings {
 
     /// Resolves every required core command and optional program binary command.
     GLBindings(GLPlatform platform) {
-        var voidVoid = FunctionDescriptor.ofVoid();
         var voidInt = FunctionDescriptor.ofVoid(JAVA_INT);
         var voidIntInt = FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT);
         var voidIntIntInt = FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT);
@@ -226,7 +223,6 @@ public final class GLBindings {
         var ptrInt = FunctionDescriptor.of(ADDRESS, JAVA_INT);
         var ptrIntInt = FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT);
 
-        glGetError = req(platform, "glGetError", intVoid);
         glGetString = req(platform, "glGetString", ptrInt);
         glGetStringi = req(platform, "glGetStringi", ptrIntInt);
         glGetIntegerv = req(platform, "glGetIntegerv", voidIntPtr);
@@ -243,7 +239,6 @@ public final class GLBindings {
         glBlendFuncSeparate = req(platform, "glBlendFuncSeparate", voidIntIntIntInt);
         glBlendEquationSeparate = req(platform, "glBlendEquationSeparate", voidIntInt);
         glPixelStorei = req(platform, "glPixelStorei", voidIntInt);
-        glFinish = req(platform, "glFinish", voidVoid);
 
         glGenBuffers = req(platform, "glGenBuffers", voidIntPtr);
         glDeleteBuffers = req(platform, "glDeleteBuffers", voidIntPtr);
@@ -376,10 +371,6 @@ public final class GLBindings {
         return glGetProgramBinary != null && glProgramBinary != null && glProgramParameteri != null;
     }
 
-    int getError() {
-        try { return (int) glGetError.invokeExact(); } catch (Throwable t) { throw rethrow(t); }
-    }
-
     MemorySegment getString(int name) {
         try { return (MemorySegment) glGetString.invokeExact(name); } catch (Throwable t) { throw rethrow(t); }
     }
@@ -432,10 +423,6 @@ public final class GLBindings {
 
     void pixelStorei(int pname, int param) {
         try { glPixelStorei.invokeExact(pname, param); } catch (Throwable t) { throw rethrow(t); }
-    }
-
-    void finish() {
-        try { glFinish.invokeExact(); } catch (Throwable t) { throw rethrow(t); }
     }
 
     void genBuffers(int n, MemorySegment buffers) {

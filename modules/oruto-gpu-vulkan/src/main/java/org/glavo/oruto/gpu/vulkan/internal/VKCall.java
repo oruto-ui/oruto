@@ -19,8 +19,6 @@ public enum VKCall {
     IMAGE_FORMAT_PROPERTIES("vkGetPhysicalDeviceImageFormatProperties2", "ippp"),
     /// POSIX descriptor release.
     POSIX_CLOSE("close", "ii"),
-    /// POSIX descriptor duplication.
-    POSIX_DUP("dup", "ii"),
     /// Compatible memory types of an external allocation.
     MEMORY_FD_PROPERTIES("vkGetMemoryFdPropertiesKHR", "ipiip"),
     /// vkGetDeviceProcAddr.

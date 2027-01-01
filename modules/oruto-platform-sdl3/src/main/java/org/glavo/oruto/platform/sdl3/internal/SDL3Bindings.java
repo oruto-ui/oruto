@@ -21,8 +21,6 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle getVersion;
     /// SDL_GetError.
     private final MethodHandle getError;
-    /// SDL_ClearError.
-    private final MethodHandle clearError;
     /// SDL_SetHint.
     private final MethodHandle setHint;
     /// SDL_Init.
@@ -45,8 +43,6 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle setNumberProperty;
     /// SDL_SetBooleanProperty.
     private final MethodHandle setBooleanProperty;
-    /// SDL_SetPointerProperty.
-    private final MethodHandle setPointerProperty;
     /// SDL_RegisterEvents.
     private final MethodHandle registerEvents;
     /// SDL_PushEvent.
@@ -79,14 +75,10 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle getWindowSizeInPixels;
     /// SDL_GetWindowDisplayScale.
     private final MethodHandle getWindowDisplayScale;
-    /// SDL_GetWindowPixelDensity.
-    private final MethodHandle getWindowPixelDensity;
     /// SDL_SetWindowPosition.
     private final MethodHandle setWindowPosition;
     /// SDL_GetWindowPosition.
     private final MethodHandle getWindowPosition;
-    /// SDL_SetWindowResizable.
-    private final MethodHandle setWindowResizable;
     /// Optional SDL_SetWindowParent.
     private final @Nullable MethodHandle setWindowParent;
     /// Optional SDL_SetWindowModal.
@@ -121,10 +113,6 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle createTexture;
     /// SDL_DestroyTexture.
     private final MethodHandle destroyTexture;
-    /// SDL_LockTexture.
-    private final MethodHandle lockTexture;
-    /// SDL_UnlockTexture.
-    private final MethodHandle unlockTexture;
     /// SDL_UpdateTexture.
     private final MethodHandle updateTexture;
     /// SDL_RenderClear.
@@ -183,8 +171,6 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle getClipboardMimeTypes;
     /// SDL_GetClipboardText.
     private final MethodHandle getClipboardText;
-    /// SDL_SetClipboardText.
-    private final MethodHandle setClipboardText;
     /// SDL_ShowOpenFileDialog.
     private final MethodHandle showOpenFileDialog;
     /// SDL_ShowSaveFileDialog.
@@ -255,8 +241,6 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle getBooleanProperty;
     /// SDL_GetFloatProperty.
     private final MethodHandle getFloatProperty;
-    /// SDL_GetNumberProperty.
-    private final MethodHandle getNumberProperty;
     /// SDL_GetSystemTheme.
     private final MethodHandle getSystemTheme;
     /// SDL_GetPowerInfo.
@@ -296,7 +280,6 @@ final class SDL3Bindings implements AutoCloseable {
         library = arena;
         getVersion = bind(symbols, "SDL_GetVersion", FunctionDescriptor.of(JAVA_INT));
         getError = bind(symbols, "SDL_GetError", FunctionDescriptor.of(ADDRESS));
-        clearError = bind(symbols, "SDL_ClearError", FunctionDescriptor.of(JAVA_BYTE));
         setHint = bind(symbols, "SDL_SetHint", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS));
         init = bind(symbols, "SDL_Init", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT));
         initSubSystem = bind(symbols, "SDL_InitSubSystem", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT));
@@ -308,7 +291,6 @@ final class SDL3Bindings implements AutoCloseable {
         setStringProperty = bind(symbols, "SDL_SetStringProperty", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT, ADDRESS, ADDRESS));
         setNumberProperty = bind(symbols, "SDL_SetNumberProperty", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT, ADDRESS, JAVA_LONG));
         setBooleanProperty = bind(symbols, "SDL_SetBooleanProperty", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT, ADDRESS, JAVA_BYTE));
-        setPointerProperty = bind(symbols, "SDL_SetPointerProperty", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT, ADDRESS, ADDRESS));
         registerEvents = bind(symbols, "SDL_RegisterEvents", FunctionDescriptor.of(JAVA_INT, JAVA_INT));
         pushEvent = bind(symbols, "SDL_PushEvent", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         pollEvent = bind(symbols, "SDL_PollEvent", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
@@ -325,10 +307,8 @@ final class SDL3Bindings implements AutoCloseable {
         getWindowSize = bind(symbols, "SDL_GetWindowSize", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS));
         getWindowSizeInPixels = bind(symbols, "SDL_GetWindowSizeInPixels", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS));
         getWindowDisplayScale = bind(symbols, "SDL_GetWindowDisplayScale", FunctionDescriptor.of(JAVA_FLOAT, ADDRESS));
-        getWindowPixelDensity = bind(symbols, "SDL_GetWindowPixelDensity", FunctionDescriptor.of(JAVA_FLOAT, ADDRESS));
         setWindowPosition = bind(symbols, "SDL_SetWindowPosition", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_INT, JAVA_INT));
         getWindowPosition = bind(symbols, "SDL_GetWindowPosition", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS));
-        setWindowResizable = bind(symbols, "SDL_SetWindowResizable", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_BYTE));
         setWindowParent = symbols.find("SDL_SetWindowParent")
                 .map(addr -> LINKER.downcallHandle(addr, FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS)))
                 .orElse(null);
@@ -350,8 +330,6 @@ final class SDL3Bindings implements AutoCloseable {
         setRenderVSync = bind(symbols, "SDL_SetRenderVSync", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_INT));
         createTexture = bind(symbols, "SDL_CreateTexture", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT));
         destroyTexture = bind(symbols, "SDL_DestroyTexture", FunctionDescriptor.ofVoid(ADDRESS));
-        lockTexture = bind(symbols, "SDL_LockTexture", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
-        unlockTexture = bind(symbols, "SDL_UnlockTexture", FunctionDescriptor.ofVoid(ADDRESS));
         updateTexture = bind(symbols, "SDL_UpdateTexture", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS, JAVA_INT));
         renderClear = bind(symbols, "SDL_RenderClear", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         renderTexture = bind(symbols, "SDL_RenderTexture", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
@@ -381,7 +359,6 @@ final class SDL3Bindings implements AutoCloseable {
         hasClipboardData = bind(symbols, "SDL_HasClipboardData", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         getClipboardMimeTypes = bind(symbols, "SDL_GetClipboardMimeTypes", FunctionDescriptor.of(ADDRESS, ADDRESS));
         getClipboardText = bind(symbols, "SDL_GetClipboardText", FunctionDescriptor.of(ADDRESS));
-        setClipboardText = bind(symbols, "SDL_SetClipboardText", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         showOpenFileDialog = bind(symbols, "SDL_ShowOpenFileDialog", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_BYTE));
         showSaveFileDialog = bind(symbols, "SDL_ShowSaveFileDialog", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
         showOpenFolderDialog = bind(symbols, "SDL_ShowOpenFolderDialog", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_BYTE));
@@ -417,7 +394,6 @@ final class SDL3Bindings implements AutoCloseable {
         getWindowProperties = bind(symbols, "SDL_GetWindowProperties", FunctionDescriptor.of(JAVA_INT, ADDRESS));
         getBooleanProperty = bind(symbols, "SDL_GetBooleanProperty", FunctionDescriptor.of(JAVA_BYTE, JAVA_INT, ADDRESS, JAVA_BYTE));
         getFloatProperty = bind(symbols, "SDL_GetFloatProperty", FunctionDescriptor.of(JAVA_FLOAT, JAVA_INT, ADDRESS, JAVA_FLOAT));
-        getNumberProperty = bind(symbols, "SDL_GetNumberProperty", FunctionDescriptor.of(JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
         getSystemTheme = bind(symbols, "SDL_GetSystemTheme", FunctionDescriptor.of(JAVA_INT));
         getPowerInfo = bind(symbols, "SDL_GetPowerInfo", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         openURL = bind(symbols, "SDL_OpenURL", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
@@ -501,15 +477,6 @@ final class SDL3Bindings implements AutoCloseable {
             return (MemorySegment) getError.invokeExact();
         } catch (Throwable failure) {
             throw failed("SDL_GetError", failure);
-        }
-    }
-
-    /// Calls SDL_ClearError with its native C signature.
-    boolean clearError() {
-        try {
-            return (byte) clearError.invokeExact() != 0;
-        } catch (Throwable failure) {
-            throw failed("SDL_ClearError", failure);
         }
     }
 
@@ -609,15 +576,6 @@ final class SDL3Bindings implements AutoCloseable {
             return (byte) setBooleanProperty.invokeExact(props, name, (byte) (value ? 1 : 0)) != 0;
         } catch (Throwable failure) {
             throw failed("SDL_SetBooleanProperty", failure);
-        }
-    }
-
-    /// Calls SDL_SetPointerProperty with its native C signature.
-    boolean setPointerProperty(int props, MemorySegment name, MemorySegment value) {
-        try {
-            return (byte) setPointerProperty.invokeExact(props, name, value) != 0;
-        } catch (Throwable failure) {
-            throw failed("SDL_SetPointerProperty", failure);
         }
     }
 
@@ -765,15 +723,6 @@ final class SDL3Bindings implements AutoCloseable {
         }
     }
 
-    /// Calls SDL_GetWindowPixelDensity with its native C signature.
-    float getWindowPixelDensity(MemorySegment window) {
-        try {
-            return (float) getWindowPixelDensity.invokeExact(window);
-        } catch (Throwable failure) {
-            throw failed("SDL_GetWindowPixelDensity", failure);
-        }
-    }
-
     /// Calls SDL_SetWindowPosition with its native C signature.
     boolean setWindowPosition(MemorySegment window, int x, int y) {
         try {
@@ -789,15 +738,6 @@ final class SDL3Bindings implements AutoCloseable {
             return (byte) getWindowPosition.invokeExact(window, x, y) != 0;
         } catch (Throwable failure) {
             throw failed("SDL_GetWindowPosition", failure);
-        }
-    }
-
-    /// Calls SDL_SetWindowResizable with its native C signature.
-    boolean setWindowResizable(MemorySegment window, boolean resizable) {
-        try {
-            return (byte) setWindowResizable.invokeExact(window, (byte) (resizable ? 1 : 0)) != 0;
-        } catch (Throwable failure) {
-            throw failed("SDL_SetWindowResizable", failure);
         }
     }
 
@@ -953,24 +893,6 @@ final class SDL3Bindings implements AutoCloseable {
             destroyTexture.invokeExact(texture);
         } catch (Throwable failure) {
             throw failed("SDL_DestroyTexture", failure);
-        }
-    }
-
-    /// Calls SDL_LockTexture with its native C signature.
-    boolean lockTexture(MemorySegment texture, MemorySegment rect, MemorySegment pixels, MemorySegment pitch) {
-        try {
-            return (byte) lockTexture.invokeExact(texture, rect, pixels, pitch) != 0;
-        } catch (Throwable failure) {
-            throw failed("SDL_LockTexture", failure);
-        }
-    }
-
-    /// Calls SDL_UnlockTexture with its native C signature.
-    void unlockTexture(MemorySegment texture) {
-        try {
-            unlockTexture.invokeExact(texture);
-        } catch (Throwable failure) {
-            throw failed("SDL_UnlockTexture", failure);
         }
     }
 
@@ -1236,15 +1158,6 @@ final class SDL3Bindings implements AutoCloseable {
         }
     }
 
-    /// Calls SDL_SetClipboardText with its native C signature.
-    boolean setClipboardText(MemorySegment text) {
-        try {
-            return (byte) setClipboardText.invokeExact(text) != 0;
-        } catch (Throwable failure) {
-            throw failed("SDL_SetClipboardText", failure);
-        }
-    }
-
     /// Calls SDL_ShowOpenFileDialog with its native C signature.
     void showOpenFileDialog(MemorySegment callback, MemorySegment userdata, MemorySegment window, MemorySegment filters, int nfilters, MemorySegment default_location, boolean allow_many) {
         try {
@@ -1476,15 +1389,6 @@ final class SDL3Bindings implements AutoCloseable {
             return (float) getFloatProperty.invokeExact(props, name, default_value);
         } catch (Throwable failure) {
             throw failed("SDL_GetFloatProperty", failure);
-        }
-    }
-
-    /// Calls SDL_GetNumberProperty with its native C signature.
-    long getNumberProperty(int props, MemorySegment name, long default_value) {
-        try {
-            return (long) getNumberProperty.invokeExact(props, name, default_value);
-        } catch (Throwable failure) {
-            throw failed("SDL_GetNumberProperty", failure);
         }
     }
 
