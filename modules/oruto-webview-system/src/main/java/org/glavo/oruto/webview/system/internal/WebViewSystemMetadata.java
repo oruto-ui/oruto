@@ -1,10 +1,10 @@
 package org.glavo.oruto.webview.system.internal;
 
+import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
 import java.lang.invoke.*;
 import java.util.*;
-import java.util.stream.Collectors;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Closed set of native browser ABIs, available without loading platform libraries.
@@ -51,31 +51,11 @@ public final class WebViewSystemMetadata {
         return code.startsWith("v") ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(layout(code.charAt(0)), args);
     }
 
-    /// C names recognized by native-image.
-    private static String type(char c) {
-        return switch (c) {
-            case 'v' -> "void";
-            case 'p' -> "void*";
-            case 'b' -> "char";
-            case 'i' -> "int";
-            case 'l' -> "long long";
-            case 'q' -> "struct(int, int, int)";
-            case 'r' -> "struct(int, int, int, int)";
-            case 'R' -> "struct(struct(double, double), struct(double, double))";
-            default -> throw new IllegalArgumentException();
-        };
-    }
-
-    /// Canonical JSON entries.
-    private static String entries(List<String> codes) {
-        return codes.stream().map(code -> "      {\"returnType\": \"" + type(code.charAt(0))
-                + "\", \"parameterTypes\": [" + code.substring(1).chars().mapToObj(c -> "\"" + type((char)c) + "\"")
-                .collect(Collectors.joining(", ")) + "]}").collect(Collectors.joining(",\n"));
-    }
-    /// Complete GraalVM metadata.
+    /// Complete GraalVM metadata generated via {@link ForeignMetadataJSON}.
     public static String metadata() {
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + entries(DOWN)
-                + "\n    ],\n    \"upcalls\": [\n" + entries(UP) + "\n    ]\n  }\n}\n";
+        var down = DOWN.stream().map(code -> ForeignMetadataJSON.formatDowncall(descriptor(code))).toList();
+        var up = UP.stream().map(code -> ForeignMetadataJSON.formatUpcall(descriptor(code))).toList();
+        return ForeignMetadataJSON.document(down, up);
     }
 
     /// Reuses unbound handles for COM and Objective-C dispatch.

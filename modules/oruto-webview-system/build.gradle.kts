@@ -3,7 +3,9 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     implementation(project(":oruto-win32-abi"))
+    implementation(project(":oruto-macos-objc"))
     api(project(":oruto-webview"))
     for (module in listOf("platform-win32", "platform-macos", "platform-xdg", "render-cpu", "render-gpu", "gpu-d3d11")) {
         testImplementation(project(":oruto-$module"))

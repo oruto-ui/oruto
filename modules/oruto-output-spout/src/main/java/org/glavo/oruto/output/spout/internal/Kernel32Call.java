@@ -166,24 +166,15 @@ public enum Kernel32Call {
         };
     }
 
-    /// Canonical metadata generated from the actual argument layouts.
+    /// Canonical metadata generated from the actual argument layouts via {@link org.glavo.oruto.nativeabi.ForeignMetadataJSON}.
     public static String metadata() {
         var signatures = new LinkedHashSet<String>();
         for (var call : values()) {
-            var type = call.signature.returnLayout().map(Kernel32Call::type).orElse("void");
-            var args = call.signature.argumentLayouts().stream().map(Kernel32Call::type)
-                    .map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
-            var suffix = call == ReleaseSemaphore ? ", \"options\": {\"captureCallState\": true}" : "";
-            signatures.add("      {\"returnType\": \"" + type + "\", \"parameterTypes\": [" + args + "]" + suffix + "}");
+            var options = call == ReleaseSemaphore
+                    ? org.glavo.oruto.nativeabi.ForeignMetadataJSON.Options.CAPTURE_CALL_STATE
+                    : org.glavo.oruto.nativeabi.ForeignMetadataJSON.Options.NONE;
+            signatures.add(org.glavo.oruto.nativeabi.ForeignMetadataJSON.formatDowncall(call.signature, options));
         }
-        return "{\n  \"foreign\": {\n    \"downcalls\": [\n" + String.join(",\n", signatures) + "\n    ]\n  }\n}\n";
-    }
-
-    /// Canonical C type for this ABI.
-    private static String type(MemoryLayout layout) {
-        if (layout.equals(ADDRESS)) return "void*";
-        if (layout.equals(JAVA_INT)) return "int";
-        if (layout.equals(JAVA_LONG)) return "long long";
-        throw new IllegalArgumentException(layout.toString());
+        return org.glavo.oruto.nativeabi.ForeignMetadataJSON.document(signatures);
     }
 }

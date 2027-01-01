@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-native-abi"))
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-spi"))
     testImplementation(project(":oruto-gpu-d3d11"))
