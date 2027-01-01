@@ -35,7 +35,7 @@ public final class CheckboxWidget extends FormControl<CheckboxWidget> {
     /// Change request sent after user interaction.
     private Consumer<CheckState> change = ignored -> {};
     /// Optional validation error state controlling MD3 error palette rendering.
-    private @Nullable ReadableSignal<Boolean> invalid;
+    private @Nullable ReadableBooleanSignal invalid;
 
     /// Creates a locally owned choice.
     public CheckboxWidget(String label, CheckState initial) {
@@ -80,20 +80,24 @@ public final class CheckboxWidget extends FormControl<CheckboxWidget> {
 
     /// Configures a constant validation error state.
     public CheckboxWidget invalid(boolean value) {
-        return invalid(Signal.of(value));
+        return invalid(Signal.ofBoolean(value));
     }
 
     /// Binds a reactive validation error state.
     public CheckboxWidget invalid(ReadableSignal<Boolean> value) {
-        checkMutation();
-        invalid = Objects.requireNonNull(value);
-        markDirty(DirtyDomain.PAINT);
-        return this;
+        Objects.requireNonNull(value, "value");
+        return invalid(new ReadableBooleanSignal() {
+            @Override public boolean get() { return value.get(); }
+            @Override public boolean peek() { return value.peek(); }
+        });
     }
 
     /// Binds a reactive validation error state using an unboxed primitive boolean signal.
     public CheckboxWidget invalid(ReadableBooleanSignal value) {
-        return invalid(SignalAdapters.box(value));
+        checkMutation();
+        invalid = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.PAINT);
+        return this;
     }
 
     /// Whether this checkbox is currently marked invalid.

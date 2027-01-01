@@ -250,7 +250,7 @@ public final class M3NavigationDrawerWidget extends Component {
             }
             var item = items.get(i);
             int idx = i;
-            var row = new DrawerRow(item, Signal.computed(() -> selectedId.get().equals(item.id())),
+            var row = new DrawerRow(item, Signal.computedBoolean(() -> selectedId.get().equals(item.id())),
                     () -> {
                         onSelect.accept(item.id());
                         if (modal) onDismiss.run();
@@ -331,12 +331,12 @@ public final class M3NavigationDrawerWidget extends Component {
         /// Destination descriptor.
         private final M3NavigationItem item;
         /// Selection flag.
-        private final ReadableSignal<Boolean> selected;
+        private final ReadableBooleanSignal selected;
         /// Activation, hover feedback, and bounded ripple.
         private final M3Interactions interactions;
 
         /// Constructs one drawer row.
-        DrawerRow(M3NavigationItem item, ReadableSignal<Boolean> selected,
+        DrawerRow(M3NavigationItem item, ReadableBooleanSignal selected,
                   Runnable activate, Consumer<Integer> moveFocus) {
             this.item = item;
             this.selected = selected;
@@ -412,7 +412,7 @@ public final class M3NavigationDrawerWidget extends Component {
                     }));
                 }
                 Widget iconNode = selIcon == null || selIcon == baseIcon ? baseIcon
-                        : SwitchWidget.of(selected, active -> active ? selIcon : baseIcon);
+                        : SwitchWidget.of(Signal.computed(selected::get), active -> active ? selIcon : baseIcon);
                 rowSlots.add(BoxWidget.create().size(24f, 24f).child(iconNode));
             }
             rowSlots.add(label);

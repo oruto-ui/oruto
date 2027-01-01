@@ -104,7 +104,7 @@ public final class DatePickerWidget extends Component implements org.glavo.oruto
     /// Trigger control density size.
     private ControlSize size = ControlSize.M;
     /// Validation error state signal.
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    private org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid = Signal.ofBoolean(false);
     /// Live trigger widget reference for focus restoration.
     private @Nullable Trigger trigger;
     /// Live popover wrapper reference.
@@ -213,21 +213,25 @@ public final class DatePickerWidget extends Component implements org.glavo.oruto
 
     /// Applies static invalid validation chrome.
     public DatePickerWidget invalid(boolean value) {
-        return invalid(Signal.of(value));
+        return invalid(Signal.ofBoolean(value));
     }
 
     /// Binds invalid validation chrome to a reactive signal.
     public DatePickerWidget invalid(ReadableSignal<Boolean> signal) {
+        Objects.requireNonNull(signal, "signal");
+        return invalid(new org.glavo.oruto.base.reactive.ReadableBooleanSignal() {
+            @Override public boolean get() { return signal.get(); }
+            @Override public boolean peek() { return signal.peek(); }
+        });
+    }
+
+    /// Binds invalid validation chrome to an unboxed primitive boolean signal.
+    public DatePickerWidget invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal signal) {
         checkMutation();
         invalid = Objects.requireNonNull(signal);
         invalidRevision.inc();
         if (trigger != null) trigger.markDirty(DirtyDomain.PAINT);
         return this;
-    }
-
-    /// Binds invalid validation chrome to an unboxed primitive boolean signal.
-    public DatePickerWidget invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal signal) {
-        return invalid(SignalAdapters.box(signal));
     }
 
     /// Invalidates trigger subscriptions when {@link #invalid} is replaced after mount.

@@ -38,7 +38,7 @@ public final class SplitPaneWidget extends ContainerWidget {
     /// Direction at the latest layout.
     private boolean reverse;
     /// Optional externally owned two-pane ratio.
-    private @Nullable ReadableSignal<Float> controlled;
+    private @Nullable org.glavo.oruto.base.reactive.ReadableFloatSignal controlled;
     /// Receives proposals without taking ownership from the caller.
     private @Nullable Consumer<Float> change;
     /// Optional observer notified with normalized weights whenever an uncontrolled divider moves.
@@ -86,15 +86,19 @@ public final class SplitPaneWidget extends ContainerWidget {
 
     /// Binds the leading pane's share before mount.
     public SplitPaneWidget controlledRatio(ReadableSignal<Float> ratio, Consumer<Float> listener) {
-        if (isMounted() || items.size() != 2) throw new IllegalStateException("Bind a two-pane split before mounting");
-        controlled = Objects.requireNonNull(ratio);
-        change = Objects.requireNonNull(listener);
-        return this;
+        Objects.requireNonNull(ratio, "ratio");
+        return controlledRatio(new org.glavo.oruto.base.reactive.ReadableFloatSignal() {
+            @Override public float get() { return ratio.get(); }
+            @Override public float peek() { return ratio.peek(); }
+        }, listener);
     }
 
     /// Binds a two-pane split ratio to an unboxed primitive float signal.
     public SplitPaneWidget controlledRatio(org.glavo.oruto.base.reactive.ReadableFloatSignal ratio, Consumer<Float> listener) {
-        return controlledRatio(SignalAdapters.box(ratio), listener);
+        if (isMounted() || items.size() != 2) throw new IllegalStateException("Bind a two-pane split before mounting");
+        controlled = Objects.requireNonNull(ratio);
+        change = Objects.requireNonNull(listener);
+        return this;
     }
 
     @Override protected void onMount() {
@@ -107,7 +111,7 @@ public final class SplitPaneWidget extends ContainerWidget {
             weights[0] = Math.clamp(value, 0, 1);
             weights[1] = 1 - weights[0];
         });
-        postWatch(ratio, (_, _) -> syncFocusScopes(0), WatchOptions.IMMEDIATE);
+        postWatch(ratio::get, (_, _) -> syncFocusScopes(0), WatchOptions.IMMEDIATE);
     }
 
     /// Collapsed panes cannot receive keyboard focus.

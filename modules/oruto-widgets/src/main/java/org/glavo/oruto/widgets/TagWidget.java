@@ -24,7 +24,7 @@ public final class TagWidget extends FormControl<TagWidget> {
     private ControlSize size = ControlSize.S;
     private @Nullable StandardIcon icon;
     private @Nullable Runnable remove;
-    private @Nullable ReadableSignal<Boolean> selected;
+    private @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal selected;
     private Consumer<Boolean> toggle = ignored -> {};
 
     private TagWidget(String label, Tone tone) {
@@ -40,18 +40,22 @@ public final class TagWidget extends FormControl<TagWidget> {
     public TagWidget leadingIcon(@Nullable StandardIcon icon) { this.icon = icon; return this; }
     public TagWidget size(ControlSize value) { size = value; return this; }
     public TagWidget selectable(ReadableSignal<Boolean> selected, Consumer<Boolean> onToggle) {
-        this.selected = selected;
-        toggle = onToggle;
-        focusable(true);
-        return this;
+        java.util.Objects.requireNonNull(selected, "selected");
+        return selectable(new org.glavo.oruto.base.reactive.ReadableBooleanSignal() {
+            @Override public boolean get() { return selected.get(); }
+            @Override public boolean peek() { return selected.peek(); }
+        }, onToggle);
     }
 
     /// Enables selectable toggle behavior bound to an unboxed primitive boolean signal.
     public TagWidget selectable(org.glavo.oruto.base.reactive.ReadableBooleanSignal selected, Consumer<Boolean> onToggle) {
-        return selectable(SignalAdapters.box(selected), onToggle);
+        this.selected = java.util.Objects.requireNonNull(selected, "selected");
+        toggle = java.util.Objects.requireNonNull(onToggle, "onToggle");
+        focusable(true);
+        return this;
     }
     public TagWidget selectable(boolean initialSelected, Consumer<Boolean> onToggle) {
-        var local = Signal.of(initialSelected);
+        var local = Signal.ofBoolean(initialSelected);
         return selectable(local, value -> {
             local.set(value);
             onToggle.accept(value);

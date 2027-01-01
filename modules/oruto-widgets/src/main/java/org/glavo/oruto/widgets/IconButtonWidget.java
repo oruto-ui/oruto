@@ -34,9 +34,9 @@ public final class IconButtonWidget extends FormControl<IconButtonWidget> {
     /// Button silhouette.
     private IconButtonShape shape = IconButtonShape.ROUNDED;
     /// External toggle state.
-    private @Nullable ReadableSignal<Boolean> selected;
+    private @Nullable ReadableBooleanSignal selected;
     /// Optional notification dot.
-    private @Nullable ReadableSignal<Boolean> dot;
+    private @Nullable ReadableBooleanSignal dot;
     /// Optional capped count.
     private @Nullable ReadableIntSignal count;
     /// Notification color intent.
@@ -81,31 +81,42 @@ public final class IconButtonWidget extends FormControl<IconButtonWidget> {
         return this;
     }
     /// Configures constant selection.
-    public IconButtonWidget selected(boolean value) { return selected(Signal.of(value)); }
+    public IconButtonWidget selected(boolean value) { return selected(Signal.ofBoolean(value)); }
     /// Binds a selected highlight.
-    public IconButtonWidget selected(ReadableSignal<Boolean> value) { checkMutation(); selected = value; markDirty(DirtyDomain.PAINT); return this; }
+    public IconButtonWidget selected(ReadableSignal<Boolean> value) {
+        java.util.Objects.requireNonNull(value, "value");
+        return selected(new ReadableBooleanSignal() {
+            @Override public boolean get() { return value.get(); }
+            @Override public boolean peek() { return value.peek(); }
+        });
+    }
     /// Binds an unboxed selected highlight.
     public IconButtonWidget selected(ReadableBooleanSignal value) {
-        return selected(new ReadableSignal<>() {
-            @Override public Boolean get() { return value.get(); }
-            @Override public Boolean peek() { return value.peek(); }
-        });
+        checkMutation();
+        selected = java.util.Objects.requireNonNull(value, "value");
+        markDirty(DirtyDomain.PAINT);
+        return this;
     }
     /// Shows a static notification dot.
     public IconButtonWidget badgeDot(boolean visible, Tone tone) {
-        return badgeDot(Signal.of(visible), tone);
+        return badgeDot(Signal.ofBoolean(visible), tone);
     }
     /// Shows a dot instead of a count.
     public IconButtonWidget badgeDot(ReadableSignal<Boolean> visible, Tone tone) {
-        checkMutation();
-        dot = visible; count = null; badge = tone; markDirty(DirtyDomain.PAINT); return this;
+        java.util.Objects.requireNonNull(visible, "visible");
+        return badgeDot(new ReadableBooleanSignal() {
+            @Override public boolean get() { return visible.get(); }
+            @Override public boolean peek() { return visible.peek(); }
+        }, tone);
     }
     /// Shows an unboxed reactive dot instead of a count.
     public IconButtonWidget badgeDot(ReadableBooleanSignal visible, Tone tone) {
-        return badgeDot(new ReadableSignal<>() {
-            @Override public Boolean get() { return visible.get(); }
-            @Override public Boolean peek() { return visible.peek(); }
-        }, tone);
+        checkMutation();
+        dot = java.util.Objects.requireNonNull(visible, "visible");
+        count = null;
+        badge = tone;
+        markDirty(DirtyDomain.PAINT);
+        return this;
     }
     /// Shows a static positive count up to 99+.
     public IconButtonWidget badgeCount(int value, Tone tone) {

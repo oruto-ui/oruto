@@ -75,7 +75,7 @@ public final class Checkbox extends AbstractWidgetSpec<Checkbox> {
                 ? CheckboxWidget.controlled(label, source, Objects.requireNonNull(onChange))
                 : CheckboxWidget.of(label, initial);
         if (source == null && onChange != null) widget.onChange(onChange);
-        if (invalid != null) widget.invalid(invalid.mapToObject(Boolean::valueOf));
+        if (invalid != null) widget.invalid(invalid);
         return widget;
     }
 }

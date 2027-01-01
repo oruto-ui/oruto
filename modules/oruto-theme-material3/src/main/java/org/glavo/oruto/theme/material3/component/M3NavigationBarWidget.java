@@ -74,7 +74,7 @@ public final class M3NavigationBarWidget extends Component {
             var item = items.get(i);
             int idx = i;
             var tab = new M3Destination(item, false, M3NavigationLabelBehavior.ALL,
-                    Signal.computed(() -> selectedId.get().equals(item.id())),
+                    Signal.computedBoolean(() -> selectedId.get().equals(item.id())),
                     () -> onSelect.accept(item.id()), delta -> moveFocus(idx, delta));
             FlexLayoutData.grow(1f).applyTo(tab);
             tabs.add(tab);

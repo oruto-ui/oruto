@@ -23,7 +23,7 @@ public final class Tag extends AbstractWidgetSpec<Tag> {
     /// Optional control density size.
     private final @Nullable ControlSize size;
     /// Optional reactive selection state.
-    private final @Nullable ReadableSignal<Boolean> selected;
+    private final @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal selected;
     /// Optional initial uncontrolled selection state.
     private final @Nullable Boolean initialSelected;
     /// Optional selection toggle callback.
@@ -34,7 +34,7 @@ public final class Tag extends AbstractWidgetSpec<Tag> {
     /// Full immutable constructor.
     private Tag(WidgetModifiers modifiers, String label, @Nullable Tone tone,
                 @Nullable StandardIcon leadingIcon, @Nullable ControlSize size,
-                @Nullable ReadableSignal<Boolean> selected, @Nullable Boolean initialSelected,
+                @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal selected, @Nullable Boolean initialSelected,
                 @Nullable Consumer<Boolean> onToggle, @Nullable Runnable onRemove) {
         super(modifiers);
         this.label = Objects.requireNonNull(label, "label");
@@ -71,14 +71,18 @@ public final class Tag extends AbstractWidgetSpec<Tag> {
 
     /// Returns a copy enabling controlled selection state.
     public Tag selectable(ReadableSignal<Boolean> selectedSignal, Consumer<Boolean> onToggle) {
-        return new Tag(modifiers, label, tone, leadingIcon, size,
-                Objects.requireNonNull(selectedSignal, "selectedSignal"), null,
-                Objects.requireNonNull(onToggle, "onToggle"), onRemove);
+        Objects.requireNonNull(selectedSignal, "selectedSignal");
+        return selectable(new org.glavo.oruto.base.reactive.ReadableBooleanSignal() {
+            @Override public boolean get() { return selectedSignal.get(); }
+            @Override public boolean peek() { return selectedSignal.peek(); }
+        }, onToggle);
     }
 
     /// Returns a copy enabling selectable toggle behavior bound to an unboxed primitive boolean signal.
     public Tag selectable(org.glavo.oruto.base.reactive.ReadableBooleanSignal selectedSignal, Consumer<Boolean> onToggle) {
-        return selectable(SignalAdapters.box(selectedSignal), onToggle);
+        return new Tag(modifiers, label, tone, leadingIcon, size,
+                Objects.requireNonNull(selectedSignal, "selectedSignal"), null,
+                Objects.requireNonNull(onToggle, "onToggle"), onRemove);
     }
 
     /// Returns a copy enabling uncontrolled selection state.

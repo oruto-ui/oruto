@@ -120,7 +120,7 @@ public final class M3NavigationRailWidget extends Component implements OverlayPa
             var item = items.get(i);
             int idx = i;
             var tab = new M3Destination(item, true, labelBehavior,
-                    Signal.computed(() -> selectedId.get().equals(item.id())),
+                    Signal.computedBoolean(() -> selectedId.get().equals(item.id())),
                     () -> onSelect.accept(item.id()), delta -> moveFocus(idx, delta));
             tabs.add(tab);
             entries.add(tab);

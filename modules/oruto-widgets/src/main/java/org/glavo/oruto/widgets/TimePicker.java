@@ -25,7 +25,7 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
     private final boolean inline;
     private final String placeholder;
     private final ControlSize size;
-    private final @Nullable ReadableSignal<Boolean> invalid;
+    private final @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid;
 
     private TimePicker(
             WidgetModifiers modifiers,
@@ -40,7 +40,7 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
             boolean inline,
             String placeholder,
             ControlSize size,
-            @Nullable ReadableSignal<Boolean> invalid
+            @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid
     ) {
         super(modifiers);
         this.initial = initial;
@@ -120,13 +120,17 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
 
     /// Returns a copy binding a reactive validation error flag.
     public TimePicker invalid(ReadableSignal<Boolean> value) {
-        return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                minTime, maxTime, inline, placeholder, size, Objects.requireNonNull(value, "value"));
+        Objects.requireNonNull(value, "value");
+        return invalid(new org.glavo.oruto.base.reactive.ReadableBooleanSignal() {
+            @Override public boolean get() { return value.get(); }
+            @Override public boolean peek() { return value.peek(); }
+        });
     }
 
     /// Returns a copy binding invalid validation chrome to an unboxed primitive boolean signal.
     public TimePicker invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal value) {
-        return invalid(SignalAdapters.box(value));
+        return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
+                minTime, maxTime, inline, placeholder, size, Objects.requireNonNull(value, "value"));
     }
 
     /// Returns a copy attaching an external value listener.

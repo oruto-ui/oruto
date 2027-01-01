@@ -59,7 +59,7 @@ final class M3Destination extends Component implements HoverBoundary {
     /// Destination metadata.
     private final M3NavigationItem item;
     /// Reactive selection flag.
-    private final ReadableSignal<Boolean> selected;
+    private final org.glavo.oruto.base.reactive.ReadableBooleanSignal selected;
     /// Selection handler.
     private final Runnable activate;
     /// Arrow-key focus shift handler.
@@ -74,7 +74,8 @@ final class M3Destination extends Component implements HoverBoundary {
     private final BooleanSignal pressed = Signal.ofBoolean(false);
 
     /// Constructs one bottom navigation tab.
-    M3Destination(M3NavigationItem item, boolean rail, M3NavigationLabelBehavior behavior, ReadableSignal<Boolean> selected,
+    M3Destination(M3NavigationItem item, boolean rail, M3NavigationLabelBehavior behavior,
+                  org.glavo.oruto.base.reactive.ReadableBooleanSignal selected,
            Runnable activate, Consumer<Integer> moveFocus) {
         this.item = item;
         this.rail = rail;
@@ -197,7 +198,7 @@ final class M3Destination extends Component implements HoverBoundary {
                 : item.selectedIcon() == item.icon() ? baseIcon : item.selectedIcon().materialize();
         if (baseIcon != null) {
             Widget icon = selIcon == null || selIcon == baseIcon ? baseIcon
-                    : SwitchWidget.of(selected, active -> active ? Objects.requireNonNull(selIcon) : baseIcon);
+                    : SwitchWidget.of(Signal.computed(selected::get), active -> active ? Objects.requireNonNull(selIcon) : baseIcon);
             tint(baseIcon);
             if (selIcon != null && selIcon != baseIcon) tint(selIcon);
             pillChildren.add(icon);

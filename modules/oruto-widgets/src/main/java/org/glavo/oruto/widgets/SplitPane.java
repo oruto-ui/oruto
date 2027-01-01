@@ -116,11 +116,7 @@ public final class SplitPane extends AbstractWidgetSpec<SplitPane> {
         if (controlledRatio != null && onRatioChange != null) {
             pane.controlledRatio(controlledRatio, onRatioChange);
         } else if (controlledFloatRatio != null && onRatioChange != null) {
-            var src = controlledFloatRatio;
-            pane.controlledRatio(new ReadableSignal<>() {
-                @Override public Float get() { return src.get(); }
-                @Override public Float peek() { return src.peek(); }
-            }, onRatioChange);
+            pane.controlledRatio(controlledFloatRatio, onRatioChange);
         }
         return pane;
     }

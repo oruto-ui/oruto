@@ -95,7 +95,7 @@ public final class TimePickerWidget extends Component implements FocusEditable {
     /// Trigger control density.
     private ControlSize size = ControlSize.M;
     /// Optional validation error state.
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    private org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid = Signal.ofBoolean(false);
     /// Live trigger control when in popup mode.
     private @Nullable Trigger trigger;
     /// Live popover wrapper when in popup mode.
@@ -188,14 +188,18 @@ public final class TimePickerWidget extends Component implements FocusEditable {
 
     /// Binds a reactive validation error state onto the trigger.
     public TimePickerWidget invalid(ReadableSignal<Boolean> value) {
-        checkBeforeMount();
-        invalid = Objects.requireNonNull(value, "value");
-        return this;
+        Objects.requireNonNull(value, "value");
+        return invalid(new org.glavo.oruto.base.reactive.ReadableBooleanSignal() {
+            @Override public boolean get() { return value.get(); }
+            @Override public boolean peek() { return value.peek(); }
+        });
     }
 
     /// Binds invalid validation chrome to an unboxed primitive boolean signal.
     public TimePickerWidget invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal value) {
-        return invalid(SignalAdapters.box(value));
+        checkBeforeMount();
+        invalid = Objects.requireNonNull(value, "value");
+        return this;
     }
 
     /// Replaces the change listener.
@@ -465,7 +469,7 @@ public final class TimePickerWidget extends Component implements FocusEditable {
 
         /// Returns whether validation currently marks this trigger invalid.
         public boolean isInvalid() {
-            return Boolean.TRUE.equals(owner.invalid.peek());
+            return owner.invalid.peek();
         }
 
         @Override
