@@ -101,6 +101,7 @@ final class Fluent2SkinCompletenessTest {
         assertDedicatedSkin(skins, SliderWidget.of(0.0, 1.0, 0.1, 0.5));
         assertDedicatedSkin(skins, RangeSlider.of(0.0, 1.0, 0.1, 0.2, 0.8));
         assertDedicatedSkin(skins, ProgressBarWidget.of(0.5f));
+        assertDedicatedSkin(skins, ProgressRingWidget.of(0.5f));
         assertDedicatedSkin(skins, SpinnerWidget.create());
         assertDedicatedSkin(skins, TextInput.of("hello"));
         assertDedicatedSkin(skins, TextEditorWidget.of("multiline"));

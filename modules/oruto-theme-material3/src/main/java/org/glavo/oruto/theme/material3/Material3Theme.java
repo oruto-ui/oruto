@@ -26,6 +26,7 @@ import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.ProgressRingWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RatingWidget;
 import org.glavo.oruto.widgets.ScrollBarWidget;
@@ -64,7 +65,7 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 27 Material Design 3 control skins.
+    /// Shared control skin registry containing all 28 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
             .with(HyperlinkButtonWidget.class, M3HyperlinkButtonSkin::new)
@@ -79,6 +80,7 @@ public final class Material3Theme {
             .with(SliderWidget.class, M3SliderSkin::new)
             .with(RangeSlider.class, M3RangeSliderSkin::new)
             .with(ProgressBarWidget.class, M3ProgressBarSkin::new)
+            .with(ProgressRingWidget.class, M3ProgressRingSkin::new)
             .with(SpinnerWidget.class, M3SpinnerSkin::new)
             .with(TextInput.class, M3TextFieldSkin::new)
             .withBase(MultilineEditorControl.class, M3TextEditorSkin::new)

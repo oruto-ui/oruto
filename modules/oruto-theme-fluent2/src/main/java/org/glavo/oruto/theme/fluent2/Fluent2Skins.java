@@ -15,6 +15,7 @@ import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.ProgressRingWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RatingWidget;
 import org.glavo.oruto.widgets.ScrollBarWidget;
@@ -29,7 +30,7 @@ import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Immutable registry wiring all 26 lookless Microsoft Fluent 2 control skins.
+/// Immutable registry wiring all 27 lookless Microsoft Fluent 2 control skins.
 @NotNullByDefault
 final class Fluent2Skins {
     /// Shared skin registry across all Fluent 2 theme presets.
@@ -46,6 +47,7 @@ final class Fluent2Skins {
             .with(SliderWidget.class, Fluent2SliderSkin::new)
             .with(RangeSlider.class, Fluent2RangeSliderSkin::new)
             .with(ProgressBarWidget.class, Fluent2ProgressBarSkin::new)
+            .with(ProgressRingWidget.class, Fluent2ProgressRingSkin::new)
             .with(SpinnerWidget.class, Fluent2SpinnerSkin::new)
             .with(TextInput.class, Fluent2TextInputSkin::new)
             .withBase(MultilineEditorControl.class, Fluent2TextEditorSkin::new)
