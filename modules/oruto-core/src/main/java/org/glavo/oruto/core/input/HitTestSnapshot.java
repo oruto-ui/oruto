@@ -465,10 +465,30 @@ public final class HitTestSnapshot {
         return geometry == null ? bounds : geometry.project(bounds, false, pose);
     }
 
-    /// Returns visual bounds or null when the owner or part was not projected.
+    /// Returns the visual bounds or null when the owner or part was not projected.
     public @Nullable Rect visualBounds(Widget widget, @Nullable PartId part, @Nullable EvaluatedPose pose) {
         int index = position(widget, part);
         return index < 0 ? null : visualBounds(index, pose);
+    }
+
+    /// Returns the affine transform mapping the widget or part's local origin `(0, 0)`
+    /// into viewport world coordinates at {@code pose}, or {@code null} if not projected.
+    public @Nullable org.glavo.oruto.base.geometry.Affine visualTransform(
+            Widget widget, @Nullable PartId part, @Nullable EvaluatedPose pose) {
+        int index = position(widget, part);
+        if (index < 0) return null;
+        var bounds = entries.get(index).worldBounds();
+        @Nullable var geometry = visual(index);
+        var translate = org.glavo.oruto.base.geometry.Affine.translate(bounds.x(), bounds.y());
+        return geometry == null ? translate : geometry.worldTransform(pose).multiply(translate);
+    }
+
+    /// Returns `(0, 0, width, height)` for the projected widget or part, or {@code null} if absent.
+    public @Nullable Rect targetLocalBounds(Widget widget, @Nullable PartId part) {
+        int index = position(widget, part);
+        if (index < 0) return null;
+        var bounds = entries.get(index).worldBounds();
+        return new Rect(0f, 0f, bounds.width(), bounds.height());
     }
 
     /// Intersects visual bounds with each enclosing clip's projected envelope.

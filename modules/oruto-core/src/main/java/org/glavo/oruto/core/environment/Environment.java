@@ -12,6 +12,7 @@ import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
+import org.glavo.oruto.core.adorner.AdornerHostController;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.interaction.Indication;
@@ -107,6 +108,9 @@ public final class Environment {
             EnvironmentKey.of(() -> RedactionReasons.NONE);
     /// Nearest enclosing {@link SuspenseTracker}, or {@code null} outside a {@code Suspense} boundary.
     public static final EnvironmentKey<@Nullable SuspenseTracker> SUSPENSE_TRACKER =
+            EnvironmentKey.of(() -> null);
+    /// Nearest enclosing {@link AdornerHostController} supporting interactive anchored adorners.
+    public static final EnvironmentKey<@Nullable AdornerHostController> ADORNER_HOST =
             EnvironmentKey.of(() -> null);
     /// Active {@link SaveableStateRegistry} for the enclosing branch or navigation entry, or {@code null} if none.
     public static final EnvironmentKey<@Nullable SaveableStateRegistry> SAVEABLE_STATE_REGISTRY =

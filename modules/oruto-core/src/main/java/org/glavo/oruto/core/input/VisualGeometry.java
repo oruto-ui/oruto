@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.input;
 
+import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.Widget;
@@ -129,8 +130,39 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
     /// Second coordinate or upper edge.
     static float y(long pair) { return Float.intBitsToFloat((int) pair); }
 
-    /// Composes the parent matrices onto the child's left. A nonnegative width requests one projected
-    /// axis interval. Otherwise the result is a forward or inverse point, with NaN for a singular inverse.
+    /// Composes the parent matrices onto the child's left, returning the full viewport-space affine transform.
+    Affine worldTransform(@Nullable EvaluatedPose pose) {
+        if (transform == null) return Affine.IDENTITY;
+        float a = 1, b = 0, c = 0, d = 0, e = 1, f = 0;
+        for (@Nullable var current = transform; current != null; current = current.parent) {
+            var value = current.value;
+            var m = value.matrix();
+            int i = pose == null || value.slot() == 0 ? -1 : pose.indexOf(value.slot());
+            float aa, ab, ac, ad, ae, af;
+            if (i >= 0 && pose != null && pose.isTransform(i)) {
+                aa = pose.m00(i); ab = pose.m01(i); ac = pose.m02(i);
+                ad = pose.m10(i); ae = pose.m11(i); af = pose.m12(i);
+            } else {
+                if (m.isIdentity()) continue;
+                aa = m.m00(); ab = m.m01(); ac = m.m02();
+                ad = m.m10(); ae = m.m11(); af = m.m12();
+            }
+            // World rectangles already include scrolling, so conjugate each local matrix by its origin.
+            ac += (1 - aa) * current.dx - ab * current.dy;
+            af += (1 - ae) * current.dy - ad * current.dx;
+            float na = aa * a + ab * d, nb = aa * b + ab * e, nc = aa * c + ab * f + ac;
+            d = ad * a + ae * d;
+            e = ad * b + ae * e;
+            f = ad * c + ae * f + af;
+            a = na;
+            b = nb;
+            c = nc;
+        }
+        return new Affine(a, b, c, d, e, f);
+    }
+
+    /// Composes the parent matrices onto the child's left without allocating. A nonnegative width requests one
+    /// projected axis interval. Otherwise the result is a forward or inverse point, with NaN for a singular inverse.
     private static long map(@Nullable Transform scope, @Nullable EvaluatedPose pose,
                             float x, float y, boolean inverse, float width, float height, boolean vertical) {
         float a = 1, b = 0, c = 0, d = 0, e = 1, f = 0;

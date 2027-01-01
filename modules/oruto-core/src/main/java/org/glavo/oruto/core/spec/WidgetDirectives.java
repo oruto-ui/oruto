@@ -3,6 +3,7 @@ package org.glavo.oruto.core.spec;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
@@ -14,7 +15,12 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.adorner.AdornerGeometry;
+import org.glavo.oruto.core.adorner.AdornerVisibility;
+import org.glavo.oruto.core.adorner.PaintAdorner;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSource;
+import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -595,6 +601,41 @@ public final class WidgetDirectives {
             widget.onSlotRecycle(() -> state.cancel(false, true));
             widget.whenActive(activeScope -> activeScope.onDispose(() -> state.cancel(false, true)));
         };
+    }
+
+    /// Attaches a zero-node non-interactive {@link PaintAdorner} active while the widget is foregrounded.
+    public static WidgetDirective paintAdorner(PaintAdorner painter) {
+        return paintAdorner(null, 0, AdornerVisibility.WHEN_TARGET_VISIBLE, painter);
+    }
+
+    /// Attaches a zero-node {@link PaintAdorner} bound to an optional {@code part}, z-priority, and visibility rule.
+    public static WidgetDirective paintAdorner(@Nullable PartId part, int priority,
+                                               AdornerVisibility visibility, PaintAdorner painter) {
+        Objects.requireNonNull(visibility, "visibility");
+        Objects.requireNonNull(painter, "painter");
+        return widget -> widget.whenActive(activeScope -> {
+            var handle = widget.runtime().adorners().attachPaint(widget, part, priority, visibility, activeScope, painter);
+            activeScope.onDispose(handle::close);
+        });
+    }
+
+    /// Attaches an interactive hit-testable adorner into the nearest enclosing {@link Environment#ADORNER_HOST}.
+    public static WidgetDirective widgetAdorner(Function<ReadableSignal<AdornerGeometry>, WidgetSource> builder) {
+        return widgetAdorner(null, AdornerVisibility.WHEN_TARGET_VISIBLE, builder);
+    }
+
+    /// Attaches an interactive adorner bound to an optional {@code part} and visibility rule inside
+    /// the nearest enclosing {@link Environment#ADORNER_HOST}.
+    public static WidgetDirective widgetAdorner(@Nullable PartId part, AdornerVisibility visibility,
+                                                Function<ReadableSignal<AdornerGeometry>, WidgetSource> builder) {
+        Objects.requireNonNull(visibility, "visibility");
+        Objects.requireNonNull(builder, "builder");
+        return widget -> widget.whenActive(activeScope -> {
+            @Nullable var host = widget.environment().get(Environment.ADORNER_HOST);
+            if (host == null) return;
+            var handle = host.attachWidget(widget, part, visibility, builder);
+            activeScope.onDispose(handle::close);
+        });
     }
 
     /// Compares two sizes using a {@code 1e-2} logical pixel tolerance to suppress float jitter.

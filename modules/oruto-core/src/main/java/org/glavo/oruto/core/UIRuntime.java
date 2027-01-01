@@ -17,6 +17,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReactiveContext;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.adorner.AdornerRegistry;
 import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.MovableContent;
@@ -99,6 +100,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     private final SemanticsBus semantics = new SemanticsBus(this);
     /// Manages standalone-Alt KeyTip discovery mode and collision-avoided badge rects.
     private final AccessKeyManager accessKeys = new AccessKeyManager(this);
+    /// Manages zero-node paint adorners and interactive adorner host synchronization.
+    private final AdornerRegistry adorners = new AdornerRegistry(this);
     /// Borrowed event batch. The writer cannot be reentered.
     private @Nullable Runnable event;
     /// Stable adapter avoids a fresh closure on every pointer sample.
@@ -399,6 +402,12 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         return focus;
     }
 
+    /// Registry coordinating zero-node paint adorners and interactive adorner hosts.
+    public AdornerRegistry adorners() {
+        checkThread();
+        return adorners;
+    }
+
     /// Optional semantic tree and action registry.
     public SemanticsBus semanticsBus() {
         checkThread();
@@ -664,7 +673,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
             walk();
             if (size != null) {
                 rebuiltHits = frames.projectAndStage(this, size, scale, background, compositionTimeNanos,
-                        pending, isHitGeometryDirty(), engine, focus, accessKeys, drag, semantics);
+                        pending, isHitGeometryDirty(), engine, focus, accessKeys, drag, adorners, semantics);
             }
             enter(ATOMIC_PUBLISH);
             publishTree();
@@ -689,6 +698,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
             enter(POST_COMMIT_EFFECTS);
             semantics.notifySubscribers();
             snapshotter.notifyEffectiveViewports(frames.hits, this::visualPose);
+            adorners.notifyHosts(frames.hits, this::visualPose);
             for (int i = 0; i < count; i++) after.removeFirst().run();
         });
     }

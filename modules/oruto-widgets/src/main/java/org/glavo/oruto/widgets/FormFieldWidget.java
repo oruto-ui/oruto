@@ -21,6 +21,7 @@ public final class FormFieldWidget extends Component {
     private @Nullable Widget trailing;
     private @Nullable Supplier<String> description;
     private ReadableSignal<@Nullable String> error = Signal.of(null);
+    private boolean adornerErrors;
 
     private FormFieldWidget(String label, Widget control) {
         this.label = label;
@@ -42,6 +43,10 @@ public final class FormFieldWidget extends Component {
     public FormFieldWidget error(@Nullable String message) { return error(Signal.of(message)); }
     /// Binds a reactive validation error signal before mounting.
     public FormFieldWidget error(ReadableSignal<@Nullable String> message) { checkBeforeMount(); error = message; return this; }
+    /// Renders validation errors as a non-layout-shifting top-level {@link ValidationAdorner} instead of inline text.
+    public FormFieldWidget adornerErrors(boolean enabled) { checkBeforeMount(); adornerErrors = enabled; return this; }
+    /// Returns whether validation errors render as an unclipped overlay adorner.
+    public boolean usesAdornerErrors() { return adornerErrors; }
 
     /// Keeps form labels accessible on hosts without installed fonts.
     public static Widget caption(Environment env, Supplier<String> text) {
@@ -86,7 +91,14 @@ public final class FormFieldWidget extends Component {
                 .children(title, required ? note(() -> "*", true) : BoxWidget.create(),
                         FlexLayoutData.grow(1).applyTo(BoxWidget.create()),
                         trailing == null ? BoxWidget.create() : new ContentSlotWidget(trailing));
+        var controlSlot = new ContentSlotWidget(control);
+        if (adornerErrors) {
+            control.use(ValidationAdorner.directive(error));
+            var help = description;
+            return FlexWidget.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(row, controlSlot, help == null ? BoxWidget.create() : note(help, false));
+        }
         return FlexWidget.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row, new ContentSlotWidget(control), SwitchWidget.of(error, this::feedback));
+                .children(row, controlSlot, SwitchWidget.of(error, this::feedback));
     }
 }

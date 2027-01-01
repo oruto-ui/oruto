@@ -1,8 +1,11 @@
 package org.glavo.oruto.core;
 
 import java.util.ArrayDeque;
+import java.util.List;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.adorner.AdornerRegistry;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.dnd.DragManager;
 import org.glavo.oruto.core.focus.FocusManager;
@@ -13,6 +16,10 @@ import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.layout.LayoutEngine;
 import org.glavo.oruto.core.scene.SceneProjector;
 import org.glavo.oruto.core.semantics.SemanticsBus;
+import org.glavo.oruto.scene.DisplayList;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.glavo.oruto.scene.tree.DisplayListNode;
+import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -69,19 +76,14 @@ final class PublishedFrameState {
     boolean projectAndStage(UIRuntime runtime, Size size, float scale, Color background, long compositionTimeNanos,
                             int pending, boolean hitGeometryDirty, LayoutEngine engine,
                             FocusManager focus, AccessKeyManager accessKeys, DragManager drag,
-                            SemanticsBus semantics) {
+                            AdornerRegistry adorners, SemanticsBus semantics) {
         boolean rebuiltHits;
         while (true) {
             @Nullable Widget activeRoot = runtime.root();
             try {
                 var order = CoreInternalAccess.buildPaintOrder(runtime);
-                var topOverlay = TopLevelOverlayPainters.combine(
-                        TopLevelOverlayPainters.combine(
-                                TopLevelOverlayPainters.focusOverlay(focus, hits, size),
-                                TopLevelOverlayPainters.keyTipOverlay(accessKeys)),
-                        drag.overlayPainter());
                 @Nullable Scene candidate = CoreInternalAccess.stageScene(projector, activeRoot,
-                        commitVersion() + 1, size, scale, background, topOverlay,
+                        commitVersion() + 1, size, scale, background, null,
                         drag.overlayNode(), drag.overlayOffset(), compositionTimeNanos, order);
                 boolean reuseHits = hits != null && !hitGeometryDirty && !projector.transformsChanged()
                         && hits.surfaceGeneration() == surfaceGeneration
@@ -94,6 +96,31 @@ final class PublishedFrameState {
                         : CoreInternalAccess.createHitTestSnapshot(commitVersion() + 1, surfaceGeneration,
                                 size, scale, activeRoot, hits, order,
                                 CoreInternalAccess.projectedTransforms(projector), compositionTimeNanos);
+                // Record top-level overlays against the freshly staged snapshot so focus rings, KeyTips,
+                // and adorners stay frame-locked without lagging one frame behind scrolls or transforms.
+                boolean needsPose = (focus.isFocusVisible() || !focus.activeGroupOverlays().isEmpty()
+                        || accessKeys.isActive() || adorners.hasActivePaintAdorners())
+                        && !candidate.compositionTracks().isEmpty();
+                EvaluatedPose pose = needsPose
+                        ? EvaluatedPose.sample(candidate, compositionTimeNanos)
+                        : EvaluatedPose.EMPTY;
+                var topOverlay = TopLevelOverlayPainters.combine(
+                        TopLevelOverlayPainters.combine(
+                                TopLevelOverlayPainters.focusOverlay(focus, geometry, pose, size),
+                                TopLevelOverlayPainters.keyTipOverlay(accessKeys, geometry, pose)),
+                        TopLevelOverlayPainters.combine(
+                                drag.overlayPainter(),
+                                adorners.overlayPainter(geometry, pose)));
+                if (topOverlay != null) {
+                    var overlayList = DisplayList.record(topOverlay);
+                    if (!overlayList.isEmpty()) {
+                        var wrapped = new GroupNode(Long.MAX_VALUE - 1, List.of(candidate.root(),
+                                new DisplayListNode(Long.MAX_VALUE, new Point(0, 0), overlayList)));
+                        candidate = Scene.of(candidate.commitVersion(), candidate.viewportSize(),
+                                candidate.scaleFactor(), candidate.backgroundColor(), wrapped,
+                                candidate.compositionTracks());
+                    }
+                }
                 stagedScene = candidate;
                 stagedHits = geometry;
                 break;

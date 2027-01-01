@@ -16,6 +16,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -225,14 +226,18 @@ public final class AccessKeyManager {
 
     /// Computes collision-avoided badge rectangles clamped within the current viewport.
     public void refreshTips() {
-        @Nullable HitTestSnapshot hits = runtime.lastHitTestSnapshot();
-        @Nullable Size viewport = runtime.viewportSize();
+        refreshTips(runtime.lastHitTestSnapshot(), runtime.visualPose());
+    }
+
+    /// Computes collision-avoided badge rectangles against the supplied snapshot and pose.
+    public void refreshTips(@Nullable HitTestSnapshot hits, @Nullable EvaluatedPose pose) {
+        @Nullable Size viewport = hits != null ? hits.viewportSize() : runtime.viewportSize();
         if (hits == null || viewport == null) {
             tips = List.of();
             return;
         }
         String curPrefix = prefix.peek();
-        var raw = visibleTipsInScope();
+        var raw = visibleTipsInScope(hits, pose);
         var placed = new ArrayList<Rect>(raw.size());
         var result = new ArrayList<KeyTipEntry>(raw.size());
         float textScale = runtime.root() == null ? 1f : runtime.root().environment().get(Environment.TEXT_SCALE);
@@ -251,21 +256,24 @@ public final class AccessKeyManager {
         tips = List.copyOf(result);
     }
 
-    /// Collects mounted, active, unblocked widgets carrying access keys inside the current scope.
+    /// Collects mounted, active, unblocked widgets carrying access keys using the latest snapshot.
     private List<KeyTipEntry> visibleTipsInScope() {
         @Nullable HitTestSnapshot hits = runtime.lastHitTestSnapshot();
-        if (hits == null) return List.of();
+        return hits == null ? List.of() : visibleTipsInScope(hits, runtime.visualPose());
+    }
+
+    /// Collects mounted, active, unblocked widgets carrying access keys inside the current scope.
+    private List<KeyTipEntry> visibleTipsInScope(HitTestSnapshot hits, @Nullable EvaluatedPose pose) {
         @Nullable Widget scope = scopeStack.isEmpty() ? null : scopeStack.peekLast();
         var list = new ArrayList<KeyTipEntry>();
-        var pose = runtime.visualPose();
         for (var widget : registered.keySet()) {
             @Nullable String seq = widget.accessKey();
             if (seq == null || !widget.isMounted() || widget.isDisabled()) continue;
             if (scope != null && (!isDescendant(widget, scope) || widget == scope)) continue;
             if (scope == null && isInsideNestedScope(widget)) continue;
-            @Nullable var hit = hits.entry(widget, null);
-            if (hit == null || hits.isBlocked(widget, null, pose)) continue;
-            list.add(new KeyTipEntry(widget, seq, hit.worldBounds(), Rect.EMPTY, true));
+            @Nullable Rect visualBounds = hits.visualBounds(widget, null, pose);
+            if (visualBounds == null || hits.isBlocked(widget, null, pose)) continue;
+            list.add(new KeyTipEntry(widget, seq, visualBounds, Rect.EMPTY, true));
         }
         return list;
     }
