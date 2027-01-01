@@ -9,7 +9,7 @@ val mongolianFont = configurations.create("mongolianFont") {
 dependencies {
     api(project(":oruto-base"))
     api(project(":oruto-font"))
-    mongolianFont(project(path = ":examples:common", configuration = "mongolianFontAsset"))
+    mongolianFont(project(path = ":oruto-font", configuration = "mongolianFontAsset"))
     testImplementation(project(":oruto-scene"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-image"))

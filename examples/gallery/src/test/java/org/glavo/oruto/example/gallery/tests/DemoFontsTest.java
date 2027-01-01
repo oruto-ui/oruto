@@ -179,7 +179,7 @@ final class DemoFontsTest {
         assertEquals(BaselineTag.IDEOGRAPHIC, cjkFace.defaultBaseline("hani", false));
 
         byte[] mongolianBytes = Files.readAllBytes(Path.of(
-                "../common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf"));
+                "../../modules/oruto-font/src/test/resources/org/glavo/oruto/font/tests/fonts/NotoSansMongolian-Regular.ttf"));
         var mongolianFace = FontFace.parse(MemorySegment.ofArray(mongolianBytes));
 
         var engine = new TextLayoutEngine();

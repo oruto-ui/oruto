@@ -68,8 +68,12 @@ final class HostAccessibility implements AccessibilityBridgeHandler, AutoCloseab
         for (var flag : SemanticFlag.values()) {
             if (n.hasFlag(flag)) flags |= A11yFlag.valueOf(flag.name()).mask();
         }
+        var customActions = n.customActions().isEmpty()
+                ? java.util.List.<String>of()
+                : n.customActions().stream().map(a -> a.label()).toList();
         return new A11yNodeSnapshot(n.semanticId(), A11yRole.valueOf(n.role().name()), n.name(),
-                n.value(), bounds, flags, n.childIds(), n.valueMin(), n.valueMax(), n.valueNow());
+                n.value(), bounds, flags, n.childIds(), n.valueMin(), n.valueMax(), n.valueNow(),
+                n.description(), n.acceleratorKey(), customActions);
     }
 
     /// Current root.

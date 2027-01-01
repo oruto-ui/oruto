@@ -42,7 +42,7 @@ class D3D11CPUParityTest extends CPUParitySuite {
         try (var manager = new FontManager(new DirectorySystemFontProvider()); var device = open(0)) {
             var face = org.glavo.oruto.font.FontFace.parse(MemorySegment.ofArray(java.nio.file.Files.readAllBytes(
                     java.nio.file.Path.of(System.getProperty("oruto.mongolianFont",
-                            "../../examples/common/src/main/resources/org/glavo/oruto/example/common/fonts/NotoSansMongolian-Regular.ttf")))));
+                            "../oruto-font/src/test/resources/org/glavo/oruto/font/tests/fonts/NotoSansMongolian-Regular.ttf")))));
             var id = manager.registerFace(face);
             var style = TextStyle.builder(FontFallbackChain.of(new FontEntry(id, face)), 32).build();
             var layout = new TextLayoutEngine().layout(TextParagraph.of("ᠮᠣᠩᠭᠣᠯ", style),

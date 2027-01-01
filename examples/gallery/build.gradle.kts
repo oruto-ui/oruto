@@ -38,8 +38,8 @@ val mongolianFontLicense = configurations.create("mongolianFontLicense") {
 }
 
 dependencies {
-    mongolianFontAsset(project(path = ":examples:common", configuration = "mongolianFontAsset"))
-    mongolianFontLicense(project(path = ":examples:common", configuration = "mongolianFontLicense"))
+    mongolianFontAsset(project(path = ":oruto-font", configuration = "mongolianFontAsset"))
+    mongolianFontLicense(project(path = ":oruto-font", configuration = "mongolianFontLicense"))
 }
 
 tasks.processResources {

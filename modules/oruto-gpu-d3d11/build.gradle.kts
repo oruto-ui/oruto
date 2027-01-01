@@ -11,7 +11,7 @@ dependencies {
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-shader"))
-    mongolianFont(project(path = ":examples:common", configuration = "mongolianFontAsset"))
+    mongolianFont(project(path = ":oruto-font", configuration = "mongolianFontAsset"))
     testImplementation(project(":oruto-platform-win32"))
 }
 
