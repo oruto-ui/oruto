@@ -21,6 +21,7 @@ import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.internal.TransitionCoordinator.Arrival;
 import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.core.component.CompositionBinding;
+import org.glavo.oruto.core.component.ContentClipHost;
 import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
@@ -420,6 +421,7 @@ public final class SceneProjector {
         }
 
         @Nullable List<Elevated> childElevated = order.hasElevated(widget) ? new ArrayList<>() : null;
+        @Nullable ClipShape customContentClip = null;
         @Nullable ClipShape controlClip = null;
         SceneNode result;
         if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
@@ -433,6 +435,9 @@ public final class SceneProjector {
                 result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
             }
         } else {
+            if (widget instanceof ContentClipHost host && !widget.children().isEmpty()) {
+                customContentClip = host.resolveContentClip(bounds, scale);
+            }
             if (widget instanceof Control<?, ?> control && !widget.children().isEmpty()) {
                 controlClip = resolveControlContentClip(control, bounds, scale);
             }
@@ -449,6 +454,8 @@ public final class SceneProjector {
                 content = new ScrollNode(id, bounds, viewport.scrollTranslationX(), viewport.scrollTranslationY(), content);
             } else if (widget.isViewportClipBoundary()) {
                 content = new ScrollNode(id, bounds, 0, 0, content);
+            } else if (customContentClip != null) {
+                content = new ClipNode(id, customContentClip, content);
             } else if (widget instanceof BoxWidget box && box.clipContent()) {
                 content = new ClipNode(id, PaintOrder.contentClip(box, bounds, scale), content);
             } else if (controlClip != null) {
@@ -519,8 +526,8 @@ public final class SceneProjector {
         boolean hasTransformOrClip = projected != null
                 || (flip != null && (flip.transform() != null || flip.clip() != null))
                 || arrival != null;
-        boolean clips = widget.isViewportClipBoundary() || widget instanceof BoxWidget box && box.clipContent()
-                || controlClip != null;
+        boolean clips = widget.isViewportClipBoundary() || customContentClip != null
+                || widget instanceof BoxWidget box && box.clipContent() || controlClip != null;
         RasterCachePolicy cachePolicy = widget.rasterCachePolicy();
         boolean hasRasterCache = cachePolicy != RasterCachePolicy.NONE;
         boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer
@@ -554,6 +561,10 @@ public final class SceneProjector {
                                 new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
                         result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedScroll));
                     }
+                } else if (customContentClip != null) {
+                    var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), customContentClip,
+                            new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));
+                    result = new GroupNode(taggedId(id, ROLE_ELEVATED_GROUP), List.of(result, elevatedClip));
                 } else if (widget instanceof BoxWidget box && box.clipContent()) {
                     var elevatedClip = new ClipNode(taggedId(id, ROLE_ELEVATED_VIEWPORT), PaintOrder.contentClip(box, bounds, scale),
                             new GroupNode(taggedId(id, ROLE_ELEVATED_CONTENT), elevatedNodes));

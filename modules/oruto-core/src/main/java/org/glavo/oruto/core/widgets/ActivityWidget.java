@@ -42,6 +42,14 @@ public final class ActivityWidget extends ContainerWidget {
     private boolean restoreFocus = true;
     /// Saved descendant focus target captured prior to hibernation.
     private @Nullable SavedFocus lastFocused;
+    /// When true, layout and intrinsic queries still measure the child while keeping it hibernated.
+    private boolean measureWhenHidden;
+
+    /// Package-private option used by {@link IndexedStackWidget} to preserve max bounding boxes across switches.
+    ActivityWidget measureWhenHidden(boolean enabled) {
+        this.measureWhenHidden = enabled;
+        return this;
+    }
 
     /// Constructs a retained activity boundary around {@code child}.
     private ActivityWidget(@Nullable ReadableSignal<ActivityMode> modeSignal,
@@ -74,6 +82,11 @@ public final class ActivityWidget extends ContainerWidget {
     /// Returns the current {@link ActivityMode}.
     public ActivityMode mode() {
         return currentMode;
+    }
+
+    /// Package-private helper used by {@link IndexedStackWidget} during reactive propagation.
+    void setModeInternal(ActivityMode mode) {
+        applyMode(Objects.requireNonNull(mode, "mode"));
     }
 
     /// Updates the activity mode imperatively, hibernating or reactivating descendants immediately.
@@ -152,10 +165,10 @@ public final class ActivityWidget extends ContainerWidget {
         return currentMode == ActivityMode.VISIBLE ? super.activeChildren() : List.of();
     }
 
-    /// Skips measuring hidden descendants while retaining their mounted state.
+    /// Skips measuring hidden descendants unless {@link #measureWhenHidden} is enabled.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        if (currentMode == ActivityMode.HIDDEN || children().isEmpty()) {
+        if ((currentMode == ActivityMode.HIDDEN && !measureWhenHidden) || children().isEmpty()) {
             return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
         }
         var child = children().getFirst();
@@ -164,10 +177,10 @@ public final class ActivityWidget extends ContainerWidget {
         return metrics;
     }
 
-    /// Reports zero intrinsic extent while hidden.
+    /// Reports zero intrinsic extent while hidden unless {@link #measureWhenHidden} is enabled.
     @Override
     public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-        if (currentMode == ActivityMode.HIDDEN || children().isEmpty()) {
+        if ((currentMode == ActivityMode.HIDDEN && !measureWhenHidden) || children().isEmpty()) {
             return 0f;
         }
         return cx.intrinsic(children().getFirst());

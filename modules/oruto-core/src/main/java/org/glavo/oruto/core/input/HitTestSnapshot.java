@@ -8,6 +8,7 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.component.ContentClipHost;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
@@ -15,6 +16,7 @@ import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
+import org.glavo.oruto.scene.ClipShape;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -130,10 +132,12 @@ public final class HitTestSnapshot {
         if (root != null) {
             if (precomputedOrder == null) order.index(root);
             var viewport = new Rect(0, 0, viewportSize.width(), viewportSize.height());
-            if (transforms == null || !transforms.isEmpty()) scopes = new ArrayList<>();
-            @Nullable Map<Widget, Rect> clipWorldBounds = scopes == null ? null : new IdentityHashMap<>();
+            // Keep scopes allocated so custom PathClip hosts enforce exact containment on static trees;
+            // visuals remains null below when no transform or custom clip is encountered.
+            scopes = new ArrayList<>();
+            Map<Widget, Rect> clipWorldBounds = new IdentityHashMap<>();
             collect(root, 0, 0, viewport, false, null, list, descriptors, index, order, transforms,
-                    scopes, scopes == null ? null : VisualGeometry.viewport(viewport), scaleFactor,
+                    scopes, VisualGeometry.viewport(viewport), scaleFactor,
                     nowNanos, clipWorldBounds, null, extracted);
             if (extracted[0]) {
                 for (int i = 0; i < list.size(); i++) {
@@ -254,12 +258,7 @@ public final class HitTestSnapshot {
                     visual = visual.viewportOnly();
                 } else if (!visual.transformed()) {
                     // Materialize outer clips only for branches that actually enter a visual space.
-                    for (@Nullable var ancestor = widget.parent(); ancestor != null; ancestor = ancestor.parent()) {
-                        if (!clipsChildren(ancestor)) continue;
-                        @Nullable var ancestorBounds = clipWorldBounds == null ? null : clipWorldBounds.get(ancestor);
-                        if (ancestorBounds == null) break;
-                        visual = visual.clipped(ancestor, ancestorBounds, scale);
-                    }
+                    visual = materializeAncestorClips(visual, widget, clipWorldBounds, scale);
                 }
                 visual = visual.transformed(transform, (float) dx, (float) dy);
             }
@@ -311,8 +310,21 @@ public final class HitTestSnapshot {
         boolean clips = clipsChildren(widget);
         if (clips) {
             if (clipWorldBounds != null) clipWorldBounds.put(widget, world);
-            clip = clip.intersect(world);
-            if (visual != null && visual.transformed()) visual = visual.clipped(widget, world, scale);
+            if (widget instanceof ContentClipHost host) {
+                @Nullable ClipShape customClip = host.resolveContentClip(world, scale);
+                if (customClip != null) {
+                    clip = clip.intersect(customClip.bounds());
+                    if (visual != null) {
+                        if (!visual.transformed()) {
+                            visual = materializeAncestorClips(visual, widget, clipWorldBounds, scale);
+                        }
+                        visual = visual.clipped(customClip);
+                    }
+                }
+            } else {
+                clip = clip.intersect(world);
+                if (visual != null && visual.transformed()) visual = visual.clipped(widget, world, scale);
+            }
         }
         @Nullable List<ExtractedEntries> childBucket = order.hasElevated(widget) ? new ArrayList<>() : null;
         for (var child : order.children(widget)) {
@@ -350,10 +362,23 @@ public final class HitTestSnapshot {
         }
     }
 
-    /// Matches the viewport, box, and hybrid control content boundaries in the scene.
+    /// Materializes enclosing clip shapes onto {@code visual} when a branch first enters visual space.
+    private static VisualGeometry materializeAncestorClips(VisualGeometry visual, Widget widget,
+                                                           @Nullable Map<Widget, Rect> clipWorldBounds, float scale) {
+        for (@Nullable var ancestor = widget.parent(); ancestor != null; ancestor = ancestor.parent()) {
+            if (!clipsChildren(ancestor)) continue;
+            @Nullable var ancestorBounds = clipWorldBounds == null ? null : clipWorldBounds.get(ancestor);
+            if (ancestorBounds == null) break;
+            visual = visual.clipped(ancestor, ancestorBounds, scale);
+        }
+        return visual;
+    }
+
+    /// Matches the viewport, box, custom clip host, and hybrid control content boundaries in the scene.
     private static boolean clipsChildren(Widget widget) {
         return widget.isViewportClipBoundary()
                 || widget instanceof BoxWidget box && box.clipContent()
+                || widget instanceof ContentClipHost host && host.clipsContentHitTest()
                 || widget instanceof Control<?, ?> control && !control.children().isEmpty()
                         && control.clipsContentChildren();
     }

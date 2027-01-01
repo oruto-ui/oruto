@@ -3,11 +3,14 @@ package org.glavo.oruto.core.input;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.component.ContentClipHost;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.internal.ProjectedTransform;
 import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.scene.ClipShape;
+import org.glavo.oruto.scene.PathClip;
 import org.glavo.oruto.scene.RoundedRectClip;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -22,8 +25,8 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
 
     /// One child clip, expressed before applying its enclosing visual transforms.
     @NotNullByDefault
-    private record Clip(Rect bounds, CornerRadii radii, @Nullable Transform transform, @Nullable Clip parent,
-                        long slot, float dx, float dy) {
+    private record Clip(Rect bounds, CornerRadii radii, @Nullable PathClip pathClip, @Nullable Transform transform,
+                        @Nullable Clip parent, long slot, float dx, float dy) {
         /// Missing samples retain the same fallback shape as the scene.
         private int sample(@Nullable EvaluatedPose pose) {
             if (slot == 0 || pose == null) return -1;
@@ -58,6 +61,7 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
                 return corner(Math.min(u, w - u), Math.min(v, h - v), r);
             }
             if (!bounds.contains(x, y)) return false;
+            if (pathClip != null) return pathClip.contains(x, y);
             if (radii.isZero()) return true;
             float left = x - bounds.x(), right = bounds.maxX() - x;
             float top = y - bounds.y(), bottom = bounds.maxY() - y;
@@ -75,7 +79,7 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
 
     /// The viewport clips all visual motion in screen space.
     static VisualGeometry viewport(Rect bounds) {
-        return new VisualGeometry(null, new Clip(bounds, CornerRadii.ZERO, null, null, 0, 0, 0), false);
+        return new VisualGeometry(null, new Clip(bounds, CornerRadii.ZERO, null, null, null, 0, 0, 0), false);
     }
 
     /// Adds a visual decorator outside the widget's content clip.
@@ -84,12 +88,13 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
         @Nullable var next = transform;
         if (value.layout() != null) next = new Transform(value.layout(), dx, dy, next);
         if (value.layoutClip() != null) {
-            outer = new Clip(value.layoutClip(), CornerRadii.ZERO, next, outer, value.layoutClipSlot(), dx, dy);
+            outer = new Clip(value.layoutClip(), CornerRadii.ZERO, null, next, outer, value.layoutClipSlot(), dx, dy);
         }
         @Nullable var shape = value.clip();
         if (shape != null) {
             var radii = shape instanceof RoundedRectClip r ? r.roundedRect().normalizedRadii() : CornerRadii.ZERO;
-            outer = new Clip(shape.bounds(), radii, next, outer, value.clipSlot(), dx, dy);
+            @Nullable PathClip path = shape instanceof PathClip pc ? pc : null;
+            outer = new Clip(shape.bounds(), radii, path, next, outer, value.clipSlot(), dx, dy);
         }
         if (value.transform() != null) next = new Transform(value.transform(), dx, dy, next);
         if (value.style() != null) next = new Transform(value.style(), dx, dy, next);
@@ -104,8 +109,19 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
         return new VisualGeometry(null, root, true);
     }
 
-    /// Captures a scroll viewport or the exact inner shape of a clipping box.
+    /// Captures an arbitrary resolved {@link ClipShape} (including exact {@link PathClip} containment).
+    VisualGeometry clipped(ClipShape shape) {
+        var radii = shape instanceof RoundedRectClip rounded ? rounded.roundedRect().normalizedRadii() : CornerRadii.ZERO;
+        @Nullable PathClip path = shape instanceof PathClip pc ? pc : null;
+        return new VisualGeometry(transform, new Clip(shape.bounds(), radii, path, transform, clip, 0, 0, 0), elevated);
+    }
+
+    /// Captures a scroll viewport or the exact inner shape of a clipping box or custom clip host.
     VisualGeometry clipped(Widget widget, Rect world, float scale) {
+        if (!widget.isViewportClipBoundary() && widget instanceof ContentClipHost host) {
+            @Nullable var shape = host.resolveContentClip(world, scale);
+            if (shape != null) return clipped(shape);
+        }
         var bounds = world;
         var radii = CornerRadii.ZERO;
         if (!widget.isViewportClipBoundary() && widget instanceof BoxWidget box) {
@@ -113,7 +129,7 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
             bounds = shape.bounds();
             if (shape instanceof RoundedRectClip rounded) radii = rounded.roundedRect().normalizedRadii();
         }
-        return new VisualGeometry(transform, new Clip(bounds, radii, transform, clip, 0, 0, 0), elevated);
+        return new VisualGeometry(transform, new Clip(bounds, radii, null, transform, clip, 0, 0, 0), elevated);
     }
 
     /// Distinguishes static sibling branches from visually transformed branches.

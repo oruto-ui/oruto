@@ -18,4 +18,9 @@ public record PathClip(Path path, FillRule fillRule) implements ClipShape {
     public Rect bounds() {
         return path.controlBounds();
     }
+
+    /// Reports whether {@code (x, y)} lies inside this path clip under {@link #fillRule}.
+    public boolean contains(float x, float y) {
+        return PathGeometry.contains(path, x, y, fillRule);
+    }
 }

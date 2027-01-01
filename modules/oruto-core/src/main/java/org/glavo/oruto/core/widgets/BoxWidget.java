@@ -194,6 +194,14 @@ public final class BoxWidget extends ContainerWidget {
     private float width = Float.NaN;
     /// Preferred logical height or NaN for content sizing.
     private float height = Float.NaN;
+    /// Optional minimum logical outer width or NaN when unset.
+    private float minWidth = Float.NaN;
+    /// Optional maximum logical outer width or NaN when unset.
+    private float maxWidth = Float.NaN;
+    /// Optional minimum logical outer height or NaN when unset.
+    private float minHeight = Float.NaN;
+    /// Optional maximum logical outer height or NaN when unset.
+    private float maxHeight = Float.NaN;
     /// Optional override of the styled logical border.
     private @Nullable BorderWidth border;
     /// Whether the child is clipped to this box's rounded outline.
@@ -210,6 +218,13 @@ public final class BoxWidget extends ContainerWidget {
     /// Rejects invalid explicit extents.
     private static float extent(float value) {
         if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid box extent");
+        return value;
+    }
+
+    /// Accepts a nonnegative finite bound or {@code Float.NaN} to unset.
+    private static float optionalBound(float value) {
+        if (Float.isNaN(value)) return Float.NaN;
+        if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid box constraint bound");
         return value;
     }
 
@@ -233,6 +248,49 @@ public final class BoxWidget extends ContainerWidget {
     public BoxWidget size(float width, float height) {
         extent(height);
         return width(width).height(height);
+    }
+
+    /// Sets the optional minimum logical outer width (`Float.NaN` unsets).
+    public BoxWidget minWidth(float value) {
+        checkMutation();
+        minWidth = optionalBound(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets the optional maximum logical outer width (`Float.NaN` unsets).
+    public BoxWidget maxWidth(float value) {
+        checkMutation();
+        maxWidth = optionalBound(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets the optional minimum logical outer height (`Float.NaN` unsets).
+    public BoxWidget minHeight(float value) {
+        checkMutation();
+        minHeight = optionalBound(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets the optional maximum logical outer height (`Float.NaN` unsets).
+    public BoxWidget maxHeight(float value) {
+        checkMutation();
+        maxHeight = optionalBound(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Configures all four optional outer range bounds atomically (`Float.NaN` unsets an axis bound).
+    public BoxWidget constraints(float minW, float maxW, float minH, float maxH) {
+        checkMutation();
+        minWidth = optionalBound(minW);
+        maxWidth = optionalBound(maxW);
+        minHeight = optionalBound(minH);
+        maxHeight = optionalBound(maxH);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
     }
 
     /// Overrides the styled border with a logical or physical width.
@@ -292,12 +350,27 @@ public final class BoxWidget extends ContainerWidget {
         return this;
     }
 
-    /// Tightens only explicitly sized dimensions within the parent's range.
+    /// Tightens explicit dimensions and optional min/max bounds within the parent's range.
     private BoxConstraints outer(BoxConstraints limits) {
-        float w = Math.clamp(width, limits.minWidth(), limits.maxWidth());
-        float h = Math.clamp(height, limits.minHeight(), limits.maxHeight());
-        return new BoxConstraints(Float.isNaN(w) ? limits.minWidth() : w, Float.isNaN(w) ? limits.maxWidth() : w,
-                Float.isNaN(h) ? limits.minHeight() : h, Float.isNaN(h) ? limits.maxHeight() : h);
+        float minW = limits.minWidth();
+        float maxW = limits.maxWidth();
+        if (!Float.isNaN(width)) {
+            float w = Math.clamp(width, minW, maxW);
+            minW = maxW = w;
+        } else {
+            if (!Float.isNaN(minWidth)) minW = Math.clamp(minWidth, minW, maxW);
+            if (!Float.isNaN(maxWidth)) maxW = Math.clamp(maxWidth, minW, maxW);
+        }
+        float minH = limits.minHeight();
+        float maxH = limits.maxHeight();
+        if (!Float.isNaN(height)) {
+            float h = Math.clamp(height, minH, maxH);
+            minH = maxH = h;
+        } else {
+            if (!Float.isNaN(minHeight)) minH = Math.clamp(minHeight, minH, maxH);
+            if (!Float.isNaN(maxHeight)) maxH = Math.clamp(maxHeight, minH, maxH);
+        }
+        return new BoxConstraints(minW, maxW, minH, maxH);
     }
 
     /// One side of the logical padding, including the entire stroke.
@@ -323,13 +396,19 @@ public final class BoxWidget extends ContainerWidget {
                 y + childMetrics.alphabeticBaseline(), x + childMetrics.centralBaseline());
     }
 
-    /// Explicit outer dimensions take precedence over the child's contribution.
+    /// Explicit outer dimensions take precedence; optional min/max bounds clamp natural content size.
     @Override
     public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
         boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-        float requested = inline != cx.writingMode().isVertical() ? width : height;
+        boolean horizontal = inline != cx.writingMode().isVertical();
+        float requested = horizontal ? width : height;
         if (!Float.isNaN(requested)) return requested;
-        return 2 * inset(inline, cx.scaleFactor()) + (children().isEmpty() ? 0 : cx.intrinsic(children().getFirst()));
+        float natural = 2 * inset(inline, cx.scaleFactor()) + (children().isEmpty() ? 0 : cx.intrinsic(children().getFirst()));
+        float lo = horizontal ? minWidth : minHeight;
+        float hi = horizontal ? maxWidth : maxHeight;
+        if (!Float.isNaN(lo)) natural = Math.max(lo, natural);
+        if (!Float.isNaN(hi)) natural = Math.min(hi, Math.max(Float.isNaN(lo) ? 0f : lo, natural));
+        return natural;
     }
 
     /// A present child can shift its baseline inside a fixed outer extent.

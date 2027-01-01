@@ -44,6 +44,14 @@ public final class Box extends AbstractWidgetSpec<Box> {
     private final @Nullable FloatProp width;
     /// Optional explicit height slot.
     private final @Nullable FloatProp height;
+    /// Optional minimum width constraint slot.
+    private final @Nullable FloatProp minWidth;
+    /// Optional maximum width constraint slot.
+    private final @Nullable FloatProp maxWidth;
+    /// Optional minimum height constraint slot.
+    private final @Nullable FloatProp minHeight;
+    /// Optional maximum height constraint slot.
+    private final @Nullable FloatProp maxHeight;
     /// Optional background brush slot.
     private final @Nullable Prop<Brush> background;
     /// Optional corner radii slot.
@@ -82,6 +90,14 @@ public final class Box extends AbstractWidgetSpec<Box> {
         @Nullable FloatProp width;
         /// Optional explicit height slot.
         @Nullable FloatProp height;
+        /// Optional minimum width constraint slot.
+        @Nullable FloatProp minWidth;
+        /// Optional maximum width constraint slot.
+        @Nullable FloatProp maxWidth;
+        /// Optional minimum height constraint slot.
+        @Nullable FloatProp minHeight;
+        /// Optional maximum height constraint slot.
+        @Nullable FloatProp maxHeight;
         /// Optional background brush slot.
         @Nullable Prop<Brush> background;
         /// Optional corner radii slot.
@@ -121,6 +137,10 @@ public final class Box extends AbstractWidgetSpec<Box> {
         this.child = b.child;
         this.width = b.width;
         this.height = b.height;
+        this.minWidth = b.minWidth;
+        this.maxWidth = b.maxWidth;
+        this.minHeight = b.minHeight;
+        this.maxHeight = b.maxHeight;
         this.background = b.background;
         this.cornerRadii = b.cornerRadii;
         this.concentricCorners = b.concentricCorners;
@@ -143,6 +163,10 @@ public final class Box extends AbstractWidgetSpec<Box> {
         b.child = child;
         b.width = width;
         b.height = height;
+        b.minWidth = minWidth;
+        b.maxWidth = maxWidth;
+        b.minHeight = minHeight;
+        b.maxHeight = maxHeight;
         b.background = background;
         b.cornerRadii = cornerRadii;
         b.concentricCorners = concentricCorners;
@@ -213,6 +237,72 @@ public final class Box extends AbstractWidgetSpec<Box> {
         var b = toBuilder();
         b.width = FloatProp.of(width);
         b.height = FloatProp.of(height);
+        return b.build();
+    }
+
+    /// Returns a copy setting optional minimum outer width (`Float.NaN` unsets).
+    public Box minWidth(float value) {
+        var b = toBuilder();
+        b.minWidth = FloatProp.of(value);
+        return b.build();
+    }
+
+    /// Returns a copy binding reactive minimum outer width.
+    public Box minWidth(ReadableFloatSignal signal) {
+        var b = toBuilder();
+        b.minWidth = FloatProp.bind(signal);
+        return b.build();
+    }
+
+    /// Returns a copy setting optional maximum outer width (`Float.NaN` unsets).
+    public Box maxWidth(float value) {
+        var b = toBuilder();
+        b.maxWidth = FloatProp.of(value);
+        return b.build();
+    }
+
+    /// Returns a copy binding reactive maximum outer width.
+    public Box maxWidth(ReadableFloatSignal signal) {
+        var b = toBuilder();
+        b.maxWidth = FloatProp.bind(signal);
+        return b.build();
+    }
+
+    /// Returns a copy setting optional minimum outer height (`Float.NaN` unsets).
+    public Box minHeight(float value) {
+        var b = toBuilder();
+        b.minHeight = FloatProp.of(value);
+        return b.build();
+    }
+
+    /// Returns a copy binding reactive minimum outer height.
+    public Box minHeight(ReadableFloatSignal signal) {
+        var b = toBuilder();
+        b.minHeight = FloatProp.bind(signal);
+        return b.build();
+    }
+
+    /// Returns a copy setting optional maximum outer height (`Float.NaN` unsets).
+    public Box maxHeight(float value) {
+        var b = toBuilder();
+        b.maxHeight = FloatProp.of(value);
+        return b.build();
+    }
+
+    /// Returns a copy binding reactive maximum outer height.
+    public Box maxHeight(ReadableFloatSignal signal) {
+        var b = toBuilder();
+        b.maxHeight = FloatProp.bind(signal);
+        return b.build();
+    }
+
+    /// Returns a copy configuring all four outer constraint bounds atomically (`Float.NaN` unsets).
+    public Box constraints(float minW, float maxW, float minH, float maxH) {
+        var b = toBuilder();
+        b.minWidth = FloatProp.of(minW);
+        b.maxWidth = FloatProp.of(maxW);
+        b.minHeight = FloatProp.of(minH);
+        b.maxHeight = FloatProp.of(maxH);
         return b.build();
     }
 
@@ -427,6 +517,10 @@ public final class Box extends AbstractWidgetSpec<Box> {
         }
         if (width != null) width.apply(box, box::width);
         if (height != null) height.apply(box, box::height);
+        if (minWidth != null) minWidth.apply(box, box::minWidth);
+        if (maxWidth != null) maxWidth.apply(box, box::maxWidth);
+        if (minHeight != null) minHeight.apply(box, box::minHeight);
+        if (maxHeight != null) maxHeight.apply(box, box::maxHeight);
         if (concentricCorners != null) concentricCorners.apply(box, box::concentricCorners);
         if (borderWidth != null) {
             borderWidth.apply(box, value -> {
