@@ -41,7 +41,8 @@ final class DeclarativePruningGuardrailsTest {
             "org/glavo/oruto/theme/material3/component",
             "org/glavo/oruto/theme/fluent2/component",
             "org/glavo/oruto/widgets/osk",
-            "org/glavo/oruto/widgets/icon"
+            "org/glavo/oruto/widgets/icon",
+            "org/glavo/oruto/widgets/filechooser"
     );
 
     /// Umbrella facade class names forbidden across all published modules.
