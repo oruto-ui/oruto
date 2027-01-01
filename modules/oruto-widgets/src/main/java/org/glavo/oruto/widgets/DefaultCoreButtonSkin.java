@@ -53,7 +53,7 @@ final class DefaultCoreButtonSkin implements ControlSkin<Button> {
         var theme = Theme.from(c.environment());
         var p = theme.palette();
         int mask = c.pseudoStateMask();
-        boolean disabled = c.isDisabled();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
         boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
         boolean hovered = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
         boolean focused = !disabled && (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;

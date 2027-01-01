@@ -51,9 +51,9 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
         input.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
         style(s -> s.borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().fieldRadius()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || SkinDrawing.isEffectivelyDisabled(this)
                         ? palette().surfaceSubtle() : palette().surface()))
-                .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
+                .bind(StyleKey.FOREGROUND, () -> SkinDrawing.isEffectivelyDisabled(this) ? palette().textDisabled() : palette().textPrimary())
                 .bind(StyleKey.BORDER_COLOR, () -> invalid.getAsBoolean() ? palette().negative() : palette().border())
                 .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BORDER_COLOR,
                         () -> invalid.getAsBoolean() ? palette().negative() : palette().borderStrong()))
@@ -176,7 +176,7 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     void accessory(Widget widget) { accessory = widget; }
 
     private void focusPadding(RoutedEventContext<PointerEvent> cx) {
-        if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1 && !isDisabled()) {
+        if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1 && !SkinDrawing.isEffectivelyDisabled(this)) {
             focusEditor();
             cx.preventDefault();
         }

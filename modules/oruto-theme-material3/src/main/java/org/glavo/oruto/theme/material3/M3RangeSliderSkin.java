@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.material3;
 
 import java.math.BigDecimal;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.widgets.SkinDrawing;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
@@ -58,7 +59,7 @@ final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> implements 
         var high = geometry.upper();
         int lowMask = c.partPseudoStateMask(LOWER_THUMB);
         int highMask = c.partPseudoStateMask(UPPER_THUMB);
-        boolean disabled = c.isDisabled();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
         boolean lowDisabled = disabled || c.isPartDisabled(LOWER_THUMB)
                 || (lowMask & PseudoState.DISABLED.mask()) != 0;
         boolean highDisabled = disabled || c.isPartDisabled(UPPER_THUMB)

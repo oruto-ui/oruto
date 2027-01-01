@@ -1,6 +1,7 @@
 package org.glavo.oruto.theme.material3;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.widgets.SkinDrawing;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -65,7 +66,7 @@ final class M3CoreButtonSkin extends M3InteractiveSkin<Button> {
         var colors = tokens.colors();
         boolean expressive = tokens.motion().expressive();
         int mask = c.pseudoStateMask();
-        boolean disabled = c.isDisabled();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
         boolean hovered = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
         boolean focused = !disabled && (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;
         boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;

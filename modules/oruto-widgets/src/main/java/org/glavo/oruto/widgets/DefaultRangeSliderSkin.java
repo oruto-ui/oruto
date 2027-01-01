@@ -28,7 +28,7 @@ final class DefaultRangeSliderSkin implements RangeSliderSkinLayout {
         if (area.isEmpty()) return;
         var theme = Theme.from(c.environment());
         var p = theme.palette();
-        boolean disabled = c.isDisabled();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
         var geometry = geometry(c, area);
         var rail = geometry.track();
         var low = geometry.lower();

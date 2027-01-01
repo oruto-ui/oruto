@@ -217,7 +217,7 @@ public final class TimePickerWidget extends Component implements FocusEditable {
 
     /// Opens the selector popup and seeds the draft from the committed value.
     public void open() {
-        if (inline || isDisabled() || open.peek()) return;
+        if (inline || SkinDrawing.isEffectivelyDisabled(this) || open.peek()) return;
         draft.set(normalize(source.peek()));
         open.set(true);
     }
@@ -283,7 +283,7 @@ public final class TimePickerWidget extends Component implements FocusEditable {
 
     @Override
     public boolean supportsEditMode(@Nullable PartId part) {
-        return !isDisabled();
+        return !SkinDrawing.isEffectivelyDisabled(this);
     }
 
     @Override

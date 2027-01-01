@@ -1,6 +1,7 @@
 package org.glavo.oruto.theme.fluent2;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.widgets.SkinDrawing;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -51,7 +52,7 @@ final class Fluent2CoreButtonSkin implements ControlSkin<Button> {
         boolean dark = theme.appearance() == ThemeAppearance.DARK;
         boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
         int mask = c.pseudoStateMask();
-        boolean disabled = c.isDisabled();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
         boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
         boolean hovered = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
         boolean focused = !disabled && (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;

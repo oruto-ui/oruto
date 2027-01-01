@@ -1,6 +1,7 @@
 package org.glavo.oruto.theme.fluent2;
 
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.widgets.SkinDrawing;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.control.PartId;
@@ -29,7 +30,7 @@ final class Fluent2RangeSliderSkin implements RangeSliderSkinLayout {
         var p = theme.palette();
         boolean dark = theme.appearance() == ThemeAppearance.DARK;
         boolean hc = theme.appearance() == ThemeAppearance.HIGH_CONTRAST;
-        boolean disabled = c.isDisabled();
+        boolean disabled = SkinDrawing.isEffectivelyDisabled(c);
         var geometry = geometry(c, area);
         var rail = geometry.track();
         var low = geometry.lower();

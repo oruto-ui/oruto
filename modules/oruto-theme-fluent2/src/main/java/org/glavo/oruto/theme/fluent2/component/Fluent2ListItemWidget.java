@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.fluent2.component;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.widgets.SkinDrawing;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -159,7 +160,7 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
         public void pointer(Fluent2ListItemWidget c,
                             org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.PointerEvent> cx) {
             var e = cx.event();
-            if (c.isDisabled() || e.button() > 1) return;
+            if (SkinDrawing.isEffectivelyDisabled(c) || e.button() > 1) return;
             if (e.action() == PointerAction.UP && c.onClick != null) {
                 c.onClick.run();
                 cx.preventDefault();
@@ -170,7 +171,7 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
         public void key(Fluent2ListItemWidget c,
                         org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> cx) {
             var e = cx.event();
-            if (c.isDisabled() || e.action() != KeyAction.DOWN) return;
+            if (SkinDrawing.isEffectivelyDisabled(c) || e.action() != KeyAction.DOWN) return;
             if ((e.physicalKey() == PhysicalKey.ENTER || e.physicalKey() == PhysicalKey.SPACE) && c.onClick != null) {
                 c.onClick.run();
                 cx.preventDefault();
@@ -179,7 +180,7 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
 
         @Override
         public boolean perform(Fluent2ListItemWidget c, @Nullable PartId part, SemanticAction action, @Nullable Object value) {
-            if (action != SemanticAction.CLICK || c.isDisabled() || c.onClick == null) return false;
+            if (action != SemanticAction.CLICK || SkinDrawing.isEffectivelyDisabled(c) || c.onClick == null) return false;
             c.onClick.run();
             return true;
         }
@@ -233,14 +234,14 @@ public final class Fluent2ListItemWidget extends Control<Fluent2ListItemWidget, 
                     canvas.strokeRoundedRect(pill, 1f, Brush.solid(p.accent()));
                 }
             }
-            if (isSelected && !c.isDisabled()) {
+            if (isSelected && !SkinDrawing.isEffectivelyDisabled(c)) {
                 float ph = Math.min(16f, Math.max(6f, box.height() - 12f));
                 float px = rtl ? box.maxX() - 7f : box.x() + 4f;
                 canvas.fillRoundedRect(RoundedRect.of(px, box.centerY() - ph * 0.5f, 3f, ph, 1.5f),
                         Brush.solid(p.accent()));
             }
             if (c.customContent == null) {
-                Color ink = c.isDisabled() ? p.textDisabled() : p.textPrimary();
+                Color ink = SkinDrawing.isEffectivelyDisabled(c) ? p.textDisabled() : p.textPrimary();
                 float start = 14f + c.depth * 16f;
                 if (c.icon != null) {
                     float ix = rtl ? box.maxX() - start - 16f : box.x() + start;

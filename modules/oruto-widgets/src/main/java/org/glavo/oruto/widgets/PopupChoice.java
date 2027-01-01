@@ -205,7 +205,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     /// Opens without committing the initial highlight.
     final void open(boolean last, boolean keyboard, @Nullable Point origin) {
         checkMutation();
-        if (expanded || !isMounted() || isDisabled()) return;
+        if (expanded || !isMounted() || SkinDrawing.isEffectivelyDisabled(this)) return;
         int index = selectedIndex();
         active = index >= 0 ? index : next(last ? 0 : -1, last ? -1 : 1);
         if (active < 0) return;
@@ -350,7 +350,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     /// Re-opens the popup at a new contextual origin while retaining the original focus target.
     final void reshowAt(Point origin) {
         checkMutation();
-        if (!isMounted() || isDisabled()) return;
+        if (!isMounted() || SkinDrawing.isEffectivelyDisabled(this)) return;
         @Nullable var kept = focusRestorer.snapshot();
         if (expanded) dismiss(false);
         focusRestorer.resume(kept);
