@@ -15,22 +15,13 @@ Wasm, pause with the UI. The regular desktop launch keeps its inline scheduling 
 
 ## Terminal
 
-Open **Hybrid & Platform → Terminal** and type `help` for the offline command list. Try `progress 75` to update the header,
-`styles` for colored underlines and `chart` for box drawing. Ctrl/Cmd-click the link printed by `links` to
-preview its destination. Switching palettes keeps the scrollback.
+Open **Hybrid & Platform → Terminal**. On desktop hosts and enabled JVM Web sessions, the workspace starts the host system shell (ConPTY on Windows or POSIX PTY on macOS/Linux) automatically and closes the process when you leave the room. When a host PTY is unavailable or disabled (including browser-local Wasm and headless previews), it falls back transparently to the offline `DemoTerminalShell` (try `help`, `progress 75`, `styles`, `chart`, or Ctrl/Cmd-clicking `links`). Switching color palettes preserves scrollback.
 
-On supported hosts, click **Native shell (PTY)** to start a shell with the JVM user's permissions.
-Returning to **Demo shell** or leaving the room closes the process.
+The desktop Gallery, JVM Web Gallery and mirrored windows enable the local host shell by default with the standard launch settings. Web and mirror listeners default to loopback TCP with token authentication. A mirror in observe mode can see the terminal but cannot send input.
 
-The desktop Gallery, JVM Web Gallery and mirrored windows offer the same shell action by default
-with the standard launch settings. Web and mirror listeners default to loopback TCP with token
-authentication. A mirror in observe mode can see the terminal but cannot send input.
+For a non-loopback listener, a Unix socket or a Web session without token authentication, launching the local host shell requires `--enable-local-terminal`. Only enable it for trusted clients. Anyone with input access can run commands on the host. Keep the Gallery and mirror URLs private.
 
-For a non-loopback listener, a Unix socket or a Web session without token authentication, the shell
-action requires `--enable-local-terminal`. Only enable it for trusted clients. Anyone with input access
-can run commands on the host. Keep the Gallery and mirror URLs private.
-
-Browser-local Wasm and headless previews use only the offline demo.
+Browser-local Wasm and headless previews always use the offline demo shell.
 
 ## Browser-Local WebAssembly
 
@@ -46,6 +37,10 @@ jwebserver -p 8000 -d "$PWD/examples/gallery/build/web"
 ```
 
 Open [localhost:8000](http://localhost:8000/) in a desktop browser supporting WasmGC and WebAssembly exception handling. Serve `build/web` over HTTPS or localhost with `.js.wasm` as `application/wasm` and JS modules as `text/javascript`.
+
+### Progressive Web App (Offline & Installable)
+
+`webDist` automatically generates `manifest.webmanifest`, multi-size/maskable icons, and a content-hashed offline Service Worker (`sw.js`) alongside the regular static bundle (`GenerateWasmPwaTask`). The same static directory works as an ordinary web page in any browser and upgrades to an installable standalone offline PWA when served over HTTPS or `localhost`, using relative `./` paths so subpath deployments work out of the box.
 
 Desktop and Wasm share the same seven rooms (**Overview**, **Controls & Forms**, **Typography & i18n**, **Data & Editing**, **Graphics & Motion**, **Hybrid & Platform**, and **Widget Catalog**). Both use a responsive wide-rail/compact-drawer layout (collapsing below 900 px physical width), Appearance Studio popover, menus, command palette (`Ctrl+K`), theme/density switcher, and language selector (**View → Language → Automatic (System)** follows the browser).
 
