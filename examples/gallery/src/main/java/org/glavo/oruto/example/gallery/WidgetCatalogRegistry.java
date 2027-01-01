@@ -141,7 +141,7 @@ public final class WidgetCatalogRegistry {
         }
     }
 
-    /// Immutable ordered list of all 81 catalog entries.
+    /// Immutable ordered list of all 94 catalog entries.
     private static final @Unmodifiable List<CatalogEntry> ENTRIES = buildEntries();
 
     /// Utility container only.
@@ -221,10 +221,10 @@ public final class WidgetCatalogRegistry {
                 Objects.requireNonNull(card, "card"), Objects.requireNonNull(detail, "detail"));
     }
 
-    /// Builds the full 81-entry catalog matrix.
+    /// Builds the full 94-entry catalog matrix.
     private static @Unmodifiable List<CatalogEntry> buildEntries() {
         return List.of(
-                // --- ACTIONS (7) ---
+                // --- ACTIONS (10) ---
                 entry("action-button", CatalogCategory.ACTIONS, "ActionButton", "Action Button",
                         "Primary, accent, outline, quiet, and destructive push buttons across sizes.",
                         List.of("button", "cta", "variant", "size", "click"), ALL_PACKS,
@@ -233,6 +233,18 @@ public final class WidgetCatalogRegistry {
                         "Compact circular and rounded vector icon actions with toggle and badge states.",
                         List.of("icon", "circle", "rounded", "toggle", "badge"), ALL_PACKS,
                         CatalogActionPreviews::iconButtonCard, CatalogActionPreviews::iconButtonDetail),
+                entry("toggle-button", CatalogCategory.ACTIONS, "ToggleButton", "Toggle Button",
+                        "Checkable action button supporting boolean, tri-state, and themed toggle styles.",
+                        List.of("toggle", "checkable", "pressed", "button"), ALL_PACKS,
+                        CatalogActionPreviews::toggleButtonCard, CatalogActionPreviews::toggleButtonDetail),
+                entry("hyperlink-button", CatalogCategory.ACTIONS, "HyperlinkButton", "Hyperlink Button",
+                        "Accessible inline hyperlink button supporting URI launch and visited states.",
+                        List.of("link", "hyperlink", "url", "visited", "button"), ALL_PACKS,
+                        CatalogActionPreviews::hyperlinkButtonCard, CatalogActionPreviews::hyperlinkButtonDetail),
+                entry("split-button", CatalogCategory.ACTIONS, "SplitButton", "Split Button",
+                        "Primary action paired with a trailing dropdown menu trigger.",
+                        List.of("split", "dropdown", "menu", "button"), ALL_PACKS,
+                        CatalogActionPreviews::splitButtonCard, CatalogActionPreviews::splitButtonDetail),
                 entry("segmented-control", CatalogCategory.ACTIONS, "SegmentedControl", "Segmented Control",
                         "Mutually exclusive pill selector supporting Auto, Equal, and Proportional sizing.",
                         List.of("segment", "toggle", "group", "sizing"), ALL_PACKS,
@@ -292,7 +304,7 @@ public final class WidgetCatalogRegistry {
                         List.of("osk", "keyboard", "virtual", "touch", "qwerty"), ALL_PACKS,
                         CatalogInputPreviews::oskKeyboardCard, CatalogInputPreviews::oskKeyboardDetail),
 
-                // --- SELECTION (8) ---
+                // --- SELECTION (10) ---
                 entry("checkbox", CatalogCategory.SELECTION, "Checkbox", "Checkbox",
                         "Tri-state selection box supporting Unchecked, Checked, Indeterminate, and Disabled.",
                         List.of("check", "indeterminate", "boolean", "toggle"), ALL_PACKS,
@@ -321,12 +333,20 @@ public final class WidgetCatalogRegistry {
                         "Compact date input trigger opening a themed calendar popover.",
                         List.of("date", "picker", "calendar", "popover"), ALL_PACKS,
                         CatalogSelectionPreviews::datePickerCard, CatalogSelectionPreviews::datePickerDetail),
+                entry("time-picker", CatalogCategory.SELECTION, "TimePicker", "Time Picker",
+                        "12h/24h desktop column time picker with wheel, drag-snap, and inline modes.",
+                        List.of("time", "picker", "clock", "hour", "minute"), ALL_PACKS,
+                        CatalogSelectionPreviews::timePickerCard, CatalogSelectionPreviews::timePickerDetail),
+                entry("rating", CatalogCategory.SELECTION, "Rating", "Rating",
+                        "Star-rating control supporting half stars, hover preview, placeholders, and RTL.",
+                        List.of("rating", "stars", "review", "score"), ALL_PACKS,
+                        CatalogSelectionPreviews::ratingCard, CatalogSelectionPreviews::ratingDetail),
                 entry("color-picker", CatalogCategory.SELECTION, "ColorPicker", "Color Picker",
                         "Swatch trigger and full interactive sRGB/OKLCH color picker panel with presets.",
                         List.of("color", "oklch", "swatch", "alpha", "palette"), ALL_PACKS,
                         CatalogSelectionPreviews::colorPickerCard, CatalogSelectionPreviews::colorPickerDetail),
 
-                // --- NAVIGATION (9) ---
+                // --- NAVIGATION (11) ---
                 entry("tabs", CatalogCategory.NAVIGATION, "Tabs", "Tabs",
                         "Tab strip with spring indicator, icons, closable tabs, and switched content pane.",
                         List.of("tabs", "tabbar", "switch", "closable"), ALL_PACKS,
@@ -363,8 +383,16 @@ public final class WidgetCatalogRegistry {
                         "Type-safe push/pop/popToRoot route stack with RTL-aware transitions.",
                         List.of("navigation", "stack", "route", "push", "pop"), ALL_PACKS,
                         CatalogNavigationPreviews::navigationStackCard, CatalogNavigationPreviews::navigationStackDetail),
+                entry("pips-pager", CatalogCategory.NAVIGATION, "PipsPager", "Pips Pager",
+                        "Compact dot page indicator with shrinking overflow window and arrow stepping.",
+                        List.of("pips", "pager", "dots", "pages", "indicator"), ALL_PACKS,
+                        CatalogNavigationPreviews::pipsPagerCard, CatalogNavigationPreviews::pipsPagerDetail),
+                entry("flip-view", CatalogCategory.NAVIGATION, "FlipView", "Flip View",
+                        "Lightweight snapped page viewer with drag threshold, chevrons, and integrated pager.",
+                        List.of("flip", "pager", "carousel", "slides", "swipe"), ALL_PACKS,
+                        CatalogNavigationPreviews::flipViewCard, CatalogNavigationPreviews::flipViewDetail),
 
-                // --- FEEDBACK (10) ---
+                // --- FEEDBACK (11) ---
                 entry("badge", CatalogCategory.FEEDBACK, "Badge", "Badge",
                         "Semantic Tone × BadgeVariant pills alongside numeric count and dot indicators.",
                         List.of("badge", "pill", "count", "dot", "status"), ALL_PACKS,
@@ -405,6 +433,10 @@ public final class WidgetCatalogRegistry {
                         "Vector controller glyphs across Xbox, PlayStation, Switch, and contextual prompt bar.",
                         List.of("gamepad", "controller", "glyph", "xbox", "playstation", "nintendo"), ALL_PACKS,
                         CatalogFeedbackPreviews::gamepadPromptBarCard, CatalogFeedbackPreviews::gamepadPromptBarDetail),
+                entry("info-label", CatalogCategory.FEEDBACK, "InfoLabel", "Info Label",
+                        "Concise label paired with a trailing info button opening tooltip or popover help.",
+                        List.of("info", "label", "help", "tooltip", "popover"), ALL_PACKS,
+                        CatalogFeedbackPreviews::infoLabelCard, CatalogFeedbackPreviews::infoLabelDetail),
 
                 // --- OVERLAYS (11) ---
                 entry("dialog", CatalogCategory.OVERLAYS, "Dialog", "Dialog",
@@ -534,7 +566,7 @@ public final class WidgetCatalogRegistry {
                         List.of("carousel", "keyline", "hero", "browse", "m3"), ONLY_M3,
                         WidgetCatalogThemePreviews::m3CarouselCard, WidgetCatalogThemePreviews::m3CarouselDetail),
 
-                // --- FLUENT 2 (7) ---
+                // --- FLUENT 2 (12) ---
                 entry("fluent2-surface", CatalogCategory.FLUENT2, "Fluent2Surface", "Fluent 2 Surfaces",
                         "Mica, Mica Alt, Acrylic Default/Thin/Accent, Card, and Layer materials.",
                         List.of("surface", "mica", "acrylic", "layer", "fluent2"), ONLY_FLUENT2,
@@ -562,6 +594,26 @@ public final class WidgetCatalogRegistry {
                 entry("fluent2-text", CatalogCategory.FLUENT2, "Fluent2Text", "Typography Ramp",
                         "WinUI 3 Caption, Body, Subtitle, Title, Title Large, and Display type roles.",
                         List.of("text", "typography", "ramp", "scale", "fluent2"), ONLY_FLUENT2,
-                        WidgetCatalogThemePreviews::fluent2TextCard, WidgetCatalogThemePreviews::fluent2TextDetail));
+                        WidgetCatalogThemePreviews::fluent2TextCard, WidgetCatalogThemePreviews::fluent2TextDetail),
+                entry("fluent2-navigation-view", CatalogCategory.FLUENT2, "Fluent2NavigationView", "Navigation View",
+                        "Responsive WinUI 3 navigation shell with Auto/Left/Compact/Minimal/Top modes.",
+                        List.of("navigation", "shell", "pane", "hierarchy", "fluent2"), ONLY_FLUENT2,
+                        WidgetCatalogThemePreviews::fluent2NavigationViewCard, WidgetCatalogThemePreviews::fluent2NavigationViewDetail),
+                entry("fluent2-content-dialog", CatalogCategory.FLUENT2, "Fluent2ContentDialog", "Content Dialog",
+                        "Two-zone WinUI 3 modal dialog with equal-width action row and default Enter key.",
+                        List.of("dialog", "contentdialog", "modal", "confirm", "fluent2"), ONLY_FLUENT2,
+                        WidgetCatalogThemePreviews::fluent2ContentDialogCard, WidgetCatalogThemePreviews::fluent2ContentDialogDetail),
+                entry("fluent2-flyout", CatalogCategory.FLUENT2, "Fluent2Flyout", "Flyout",
+                        "Anchored 8dp Acrylic flyout and menu flyout with fade presence transition.",
+                        List.of("flyout", "popover", "menu", "acrylic", "fluent2"), ONLY_FLUENT2,
+                        WidgetCatalogThemePreviews::fluent2FlyoutCard, WidgetCatalogThemePreviews::fluent2FlyoutDetail),
+                entry("fluent2-list-item", CatalogCategory.FLUENT2, "Fluent2ListItem", "List Item",
+                        "WinUI 3 36dp selectable row with inset hover fill and vertical Accent pill.",
+                        List.of("list", "item", "row", "pill", "fluent2"), ONLY_FLUENT2,
+                        WidgetCatalogThemePreviews::fluent2ListItemCard, WidgetCatalogThemePreviews::fluent2ListItemDetail),
+                entry("fluent2-persona", CatalogCategory.FLUENT2, "Fluent2Persona", "Persona",
+                        "Contact summary combining Avatar, presence status badge, and metadata stack.",
+                        List.of("persona", "avatar", "contact", "presence", "fluent2"), ONLY_FLUENT2,
+                        WidgetCatalogThemePreviews::fluent2PersonaCard, WidgetCatalogThemePreviews::fluent2PersonaDetail));
     }
 }

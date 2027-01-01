@@ -13,8 +13,10 @@ import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
+import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
+import org.glavo.oruto.widgets.RatingWidget;
 import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
@@ -22,11 +24,12 @@ import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.SplitButtonWidget;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.TagWidget;
+import org.glavo.oruto.widgets.TimePickerWidget;
 import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Immutable registry wiring all 23 lookless Microsoft Fluent 2 control skins.
+/// Immutable registry wiring all 26 lookless Microsoft Fluent 2 control skins.
 @NotNullByDefault
 final class Fluent2Skins {
     /// Shared skin registry across all Fluent 2 theme presets.
@@ -53,7 +56,10 @@ final class Fluent2Skins {
             .withRaw(ComboBoxWidget.class, Fluent2PopupChoiceSkin::new)
             .with(MenuWidget.class, Fluent2PopupChoiceSkin<MenuWidget>::new)
             .with(ScrollBarWidget.class, Fluent2ScrollBarSkin::new)
-            .with(ButtonMatrixWidget.class, Fluent2ButtonMatrixSkin::new);
+            .with(ButtonMatrixWidget.class, Fluent2ButtonMatrixSkin::new)
+            .with(TimePickerWidget.Trigger.class, Fluent2TimePickerSkin::new)
+            .with(RatingWidget.class, Fluent2RatingSkin::new)
+            .with(PipsPagerWidget.class, Fluent2PipsPagerSkin::new);
 
     /// Static registry holder only.
     private Fluent2Skins() {}

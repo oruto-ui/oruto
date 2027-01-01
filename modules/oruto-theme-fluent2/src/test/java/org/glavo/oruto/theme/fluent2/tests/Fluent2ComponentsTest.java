@@ -24,6 +24,9 @@ import org.glavo.oruto.theme.fluent2.component.Fluent2Card;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Expander;
 import org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar;
 import org.glavo.oruto.theme.fluent2.component.Fluent2NavItem;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Persona;
+import org.glavo.oruto.theme.fluent2.component.Fluent2PersonaSize;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Presence;
 import org.glavo.oruto.theme.fluent2.component.Fluent2SettingsCard;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Text;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -111,6 +114,28 @@ final class Fluent2ComponentsTest {
                 h.mount(nav, theme.environment());
                 assertTrue(containsColor(h, theme.palette().accent(), 10),
                         "Selected Fluent2NavItem must render vertical Accent pill in " + theme.appearance());
+            }
+        }
+    }
+
+    @Test
+    void personaRendersAllSizeTiersAndPresenceStatesWithMergedSemantics() {
+        var env = Fluent2Theme.light().environment().with(TextWidget.FONTS, Fluent2TestFonts.chain());
+        try (var h = HeadlessTestPlatform.create(new Size(420, 120), 1f, Color.WHITE)) {
+            for (var size : Fluent2PersonaSize.values()) {
+                for (var presence : Fluent2Presence.values()) {
+                    var persona = Fluent2Persona.of("Ada Lovelace")
+                            .secondaryText("Engineer")
+                            .tertiaryText("UTC+0")
+                            .presence(presence)
+                            .size(size)
+                            .materialize();
+                    h.mount(persona, env);
+                    h.commit();
+                    var found = h.findAll(n -> n.name().startsWith("Ada Lovelace"));
+                    assertFalse(found.isEmpty(), "Missing semantic node for " + size + " / " + presence);
+                    assertTrue(found.getFirst().name().contains("Engineer"));
+                }
             }
         }
     }

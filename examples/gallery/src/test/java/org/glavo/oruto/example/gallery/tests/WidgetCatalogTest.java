@@ -77,13 +77,13 @@ final class WidgetCatalogTest {
 
     /// Verifies every registered control renders cleanly across all supported theme packs in Light and Dark.
     @Test void allEntriesRenderAcrossSupportedThemesAndAppearances() throws IOException {
-        assertEquals(81, WidgetCatalogRegistry.entryCount());
+        assertEquals(94, WidgetCatalogRegistry.entryCount());
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker);
              var platform = HeadlessTestPlatform.create(new Size(640f, 480f), 1f, Color.WHITE)) {
             var chain = fonts.chain(Locale.ENGLISH);
             var cases = WidgetCatalogRegistry.matrixCases(fonts);
-            assertEquals(756, cases.size());
+            assertEquals(872, cases.size());
             for (var c : cases) {
                 var root = c.spec().get().materialize();
                 var env = c.theme().environment()
@@ -157,7 +157,7 @@ final class WidgetCatalogTest {
 
     /// Verifies search filtering, exclusive category auto-switching, and in-place disabled state updates.
     @Test void searchAutoSwitchAndDisabledToggleWork() throws IOException {
-        assertEquals(List.of("split-pane", "m3-split-button"), WidgetCatalogRegistry.searchIds("Split"));
+        assertEquals(List.of("split-button", "split-pane", "m3-split-button"), WidgetCatalogRegistry.searchIds("Split"));
 
         var previousLocale = Locale.getDefault(Locale.Category.DISPLAY);
         try {

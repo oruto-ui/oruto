@@ -24,11 +24,15 @@ import org.glavo.oruto.widgets.CommandBar;
 import org.glavo.oruto.widgets.CommandBarFlyoutWidget;
 import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.CommandBarLabelPosition;
+import org.glavo.oruto.widgets.HyperlinkButton;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.IconButtonShape;
+import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentSizing;
 import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SplitButton;
+import org.glavo.oruto.widgets.ToggleButton;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogPreviewContext;
@@ -348,5 +352,88 @@ final class CatalogActionPreviews {
         var b = triggerHit.worldBounds();
         var s = stackHit.worldBounds();
         return new Rect(b.x() - s.x(), b.y() - s.y(), b.width(), b.height());
+    }
+
+    /// Card preview for ToggleButton.
+    static WidgetSpec toggleButtonCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var pinned = Signal.ofBoolean(true);
+        return wrapRow(
+                ToggleButton.controlled("Pin", pinned, next -> {
+                    pinned.set(next);
+                    ctx.onEvent().accept("ToggleButton pinned=" + next);
+                }).leadingIcon(StandardIcon.CHECK).variant(ControlVariant.ACCENT).disabled(ctx.disabled()),
+                ToggleButton.of("Italic", false, next -> ctx.onEvent().accept("Italic=" + next))
+                        .controlStyle(ControlStyle.OUTLINE).disabled(ctx.disabled()));
+    }
+
+    /// Detail preview for ToggleButton styles and sizes.
+    static WidgetSpec toggleButtonDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var bold = Signal.ofBoolean(true);
+        var mute = Signal.ofBoolean(false);
+        return col(
+                caption("Controlled & Styles"),
+                wrapRow(
+                        ToggleButton.controlled("Bold", bold, bold::set)
+                                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).disabled(ctx.disabled()),
+                        ToggleButton.controlled("Mute", mute, mute::set)
+                                .controlStyle(ControlStyle.OUTLINE).disabled(ctx.disabled()),
+                        ToggleButton.of("Quiet", true, _ -> {})
+                                .controlStyle(ControlStyle.QUIET).disabled(ctx.disabled())),
+                caption("Sizes"),
+                wrapRow(
+                        ToggleButton.of("Small", true, _ -> {}).size(ControlSize.S).disabled(ctx.disabled()),
+                        ToggleButton.of("Medium", true, _ -> {}).size(ControlSize.M).disabled(ctx.disabled()),
+                        ToggleButton.of("Large", true, _ -> {}).size(ControlSize.L).disabled(ctx.disabled())));
+    }
+
+    /// Card preview for HyperlinkButton.
+    static WidgetSpec hyperlinkButtonCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return wrapRow(
+                HyperlinkButton.of("Documentation", () -> ctx.onEvent().accept("Hyperlink: Docs"))
+                        .disabled(ctx.disabled()),
+                HyperlinkButton.of("Visited link", () -> ctx.onEvent().accept("Hyperlink: Visited"))
+                        .visited(true).disabled(ctx.disabled()));
+    }
+
+    /// Detail preview for HyperlinkButton states and underline policy.
+    static WidgetSpec hyperlinkButtonDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return col(
+                caption("Link States"),
+                wrapRow(
+                        HyperlinkButton.of("Release notes", () -> ctx.onEvent().accept("Release notes"))
+                                .leadingIcon(StandardIcon.INFO).disabled(ctx.disabled()),
+                        HyperlinkButton.of("Visited docs", () -> ctx.onEvent().accept("Visited"))
+                                .visited(true).disabled(ctx.disabled()),
+                        HyperlinkButton.of("Hover underline", () -> ctx.onEvent().accept("Hover"))
+                                .underlineOnHoverOnly(true).disabled(ctx.disabled())));
+    }
+
+    /// Card preview for SplitButton.
+    static WidgetSpec splitButtonCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return wrapRow(
+                SplitButton.of("Run", () -> ctx.onEvent().accept("SplitButton: Run"), List.of(
+                        MenuItem.of("Run with debug", () -> ctx.onEvent().accept("Debug")),
+                        MenuItem.of("Run release", () -> ctx.onEvent().accept("Release"))))
+                        .leadingIcon(StandardIcon.CHECK).variant(ControlVariant.ACCENT).disabled(ctx.disabled()),
+                SplitButton.of("Export", () -> ctx.onEvent().accept("SplitButton: Export"), List.of(
+                        MenuItem.of("PDF", () -> ctx.onEvent().accept("PDF")),
+                        MenuItem.of("PNG", () -> ctx.onEvent().accept("PNG"))))
+                        .controlStyle(ControlStyle.OUTLINE).disabled(ctx.disabled()));
+    }
+
+    /// Detail preview for SplitButton variants.
+    static WidgetSpec splitButtonDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var items = List.of(
+                MenuItem.of("Save Copy", () -> ctx.onEvent().accept("Save Copy")),
+                MenuItem.of("Export PDF", () -> ctx.onEvent().accept("Export PDF")));
+        return col(
+                caption("Variants & Styles"),
+                wrapRow(
+                        SplitButton.of("Accent", () -> ctx.onEvent().accept("Accent"), items)
+                                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).disabled(ctx.disabled()),
+                        SplitButton.of("Primary", () -> ctx.onEvent().accept("Primary"), items)
+                                .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL).disabled(ctx.disabled()),
+                        SplitButton.of("Outline", () -> ctx.onEvent().accept("Outline"), items)
+                                .controlStyle(ControlStyle.OUTLINE).disabled(ctx.disabled())));
     }
 }

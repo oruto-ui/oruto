@@ -112,6 +112,21 @@ public final class VectorIcons {
                     line(p, 8 + cos * 5.2f, 8 + sin * 5.2f, 8 + cos * 7.0f, 8 + sin * 7.0f);
                 }
             }
+            case CLOCK -> {
+                p.addCircle(8, 8, 6.5f);
+                line(p, 8, 4.2f, 8, 8.2f, 11.0f, 10.0f);
+            }
+            case STAR -> {
+                for (int i = 0; i < 10; i++) {
+                    double angle = -Math.PI / 2.0 + i * Math.PI / 5.0;
+                    float r = (i % 2 == 0) ? 6.8f : 2.9f;
+                    float x = 8f + (float) Math.cos(angle) * r;
+                    float y = 8.4f + (float) Math.sin(angle) * r;
+                    if (i == 0) p.moveTo(x, y);
+                    else p.lineTo(x, y);
+                }
+                p.closePath();
+            }
         }
         return p.build();
     }

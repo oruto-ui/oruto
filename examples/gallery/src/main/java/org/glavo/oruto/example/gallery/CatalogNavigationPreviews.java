@@ -3,6 +3,7 @@ package org.glavo.oruto.example.gallery;
 import java.util.List;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
@@ -16,10 +17,12 @@ import org.glavo.oruto.widgets.Breadcrumb;
 import org.glavo.oruto.widgets.BreadcrumbItem;
 import org.glavo.oruto.widgets.Disclosure;
 import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.FlipView;
 import org.glavo.oruto.widgets.InspectorPane;
 import org.glavo.oruto.widgets.ListDetailPane;
 import org.glavo.oruto.widgets.NavigationPath;
 import org.glavo.oruto.widgets.NavigationStack;
+import org.glavo.oruto.widgets.PipsPager;
 import org.glavo.oruto.widgets.SplitOrientation;
 import org.glavo.oruto.widgets.SplitPane;
 import org.glavo.oruto.widgets.SplitPaneItem;
@@ -269,5 +272,54 @@ final class CatalogNavigationPreviews {
                                     ActionButton.of("Pop", path::pop).controlStyle(ControlStyle.OUTLINE),
                                     ActionButton.of("Root", path::popToRoot).controlStyle(ControlStyle.QUIET))));
                 })).height(150f).clipContent(true);
+    }
+
+    /// Card preview for PipsPager.
+    static WidgetSpec pipsPagerCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var page = Signal.ofInt(2);
+        return PipsPager.of(7, page, p -> {
+            page.set(p);
+            ctx.onEvent().accept("PipsPager page=" + p);
+        }).maxVisiblePips(5).showNavigationButtons(true).disabled(ctx.disabled());
+    }
+
+    /// Detail preview for horizontal and vertical PipsPager modes.
+    static WidgetSpec pipsPagerDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var page = Signal.ofInt(3);
+        return col(
+                caption("Horizontal with Overflow Window"),
+                PipsPager.of(9, page, p -> {
+                    page.set(p);
+                    ctx.onEvent().accept("PipsPager page=" + p);
+                }).maxVisiblePips(5).showNavigationButtons(true).disabled(ctx.disabled()),
+                caption("Vertical"),
+                PipsPager.of(5, page, page::set).orientation(ScrollAxis.VERTICAL)
+                        .showNavigationButtons(true).disabled(ctx.disabled()));
+    }
+
+    /// Card preview for FlipView.
+    static WidgetSpec flipViewCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var idx = Signal.ofInt(0);
+        return Box.of(FlipView.of(List.of(
+                frame(envText("Slide 1", 13f, 600f)),
+                frame(envText("Slide 2", 13f, 600f)),
+                frame(envText("Slide 3", 13f, 600f))), idx, idx::set)
+                .showPipsPager(true)).height(82f);
+    }
+
+    /// Detail preview for FlipView with integrated PipsPager and wrap-around.
+    static WidgetSpec flipViewDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var idx = Signal.ofInt(0);
+        return col(
+                mutedText("Drag horizontally, click floating chevrons, or use Left/Right arrows."),
+                Box.of(FlipView.of(5, idx, i -> {
+                    idx.set(i);
+                    ctx.onEvent().accept("FlipView page=" + i);
+                }, i -> frame(col(
+                        envText("Banner Page " + (i + 1), 15f, 600f),
+                        mutedText("Lazy page retained via Activity hibernation."))))
+                        .showNavigationButtons(true)
+                        .showPipsPager(true)
+                        .wrapAround(true)).height(136f));
     }
 }

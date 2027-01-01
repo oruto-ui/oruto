@@ -1,11 +1,13 @@
 package org.glavo.oruto.example.gallery;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.widgets.RangeSlider;
+import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.widgets.Calendar;
 import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.Checkbox;
@@ -15,7 +17,11 @@ import org.glavo.oruto.widgets.DatePicker;
 import org.glavo.oruto.widgets.DateRange;
 import org.glavo.oruto.widgets.RadioGroup;
 import org.glavo.oruto.widgets.RadioOption;
+import org.glavo.oruto.widgets.Rating;
+import org.glavo.oruto.widgets.RatingPrecision;
 import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.TimeFormat;
+import org.glavo.oruto.widgets.TimePicker;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogPreviewContext;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -212,5 +218,53 @@ final class CatalogSelectionPreviews {
                     color.set(c);
                     ctx.onEvent().accept("Color: #" + String.format("%06X", c.toARGB8() & 0xFFFFFF));
                 }).showAlpha(true).format(ColorFormat.OKLCH).presets(GalleryState.M3_SEEDS).disabled(ctx.disabled()));
+    }
+
+    /// Card preview for TimePicker.
+    static WidgetSpec timePickerCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return TimePicker.of(LocalTime.of(9, 30))
+                .format(TimeFormat.HOUR_24)
+                .minuteStep(5)
+                .disabled(ctx.disabled());
+    }
+
+    /// Detail preview for TimePicker popup and inline column modes.
+    static WidgetSpec timePickerDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var time = Signal.of(LocalTime.of(14, 15));
+        return col(
+                caption("12h & 24h Triggers"),
+                wrapRow(
+                        TimePicker.controlled(time, t -> {
+                            time.set(t);
+                            ctx.onEvent().accept("TimePicker: " + t);
+                        }).format(TimeFormat.HOUR_12).minuteStep(5).disabled(ctx.disabled()),
+                        TimePicker.controlled(time, time::set)
+                                .format(TimeFormat.HOUR_24).showSeconds(true).disabled(ctx.disabled())),
+                caption("Inline Column Selector"),
+                TimePicker.controlled(time, time::set).format(TimeFormat.HOUR_24).minuteStep(15).inline(true));
+    }
+
+    /// Card preview for Rating.
+    static WidgetSpec ratingCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return Rating.of(3.5)
+                .precision(RatingPrecision.HALF)
+                .caption("3.5 (128)")
+                .clearable(true)
+                .disabled(ctx.disabled());
+    }
+
+    /// Detail preview for Rating precision, placeholder, and read-only states.
+    static WidgetSpec ratingDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var value = Signal.ofDouble(4.0);
+        return col(
+                caption("Interactive Full & Half Precision"),
+                wrapRow(
+                        Rating.controlled(value, v -> {
+                            value.set(v);
+                            ctx.onEvent().accept("Rating: " + v);
+                        }).precision(RatingPrecision.HALF).clearable(true).caption("Half step").disabled(ctx.disabled()),
+                        Rating.of(0.0).placeholderValue(4.2).caption("Aggregate 4.2").disabled(ctx.disabled())),
+                caption("Read-Only"),
+                Rating.of(4.5).precision(RatingPrecision.HALF).readOnly(true).size(ControlSize.L).caption("4.5 / 5"));
     }
 }

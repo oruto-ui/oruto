@@ -24,8 +24,10 @@ import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuWidget;
+import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
+import org.glavo.oruto.widgets.RatingWidget;
 import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
@@ -33,6 +35,7 @@ import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.SplitButtonWidget;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.TagWidget;
+import org.glavo.oruto.widgets.TimePickerWidget;
 import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
@@ -61,7 +64,7 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 24 Material Design 3 control skins.
+    /// Shared control skin registry containing all 27 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
             .with(HyperlinkButtonWidget.class, M3HyperlinkButtonSkin::new)
@@ -86,7 +89,10 @@ public final class Material3Theme {
             .with(MenuWidget.class, M3PopupChoiceSkin<MenuWidget>::new)
             .with(ScrollBarWidget.class, M3ScrollBarSkin::new)
             .with(DividerWidget.class, M3DividerSkin::new)
-            .with(org.glavo.oruto.widgets.ButtonMatrixWidget.class, M3ButtonMatrixSkin::new);
+            .with(org.glavo.oruto.widgets.ButtonMatrixWidget.class, M3ButtonMatrixSkin::new)
+            .with(TimePickerWidget.Trigger.class, M3TimePickerTriggerSkin::new)
+            .with(RatingWidget.class, M3RatingSkin::new)
+            .with(PipsPagerWidget.class, M3PipsPagerSkin::new);
 
     /// Factories only.
     private Material3Theme() {}

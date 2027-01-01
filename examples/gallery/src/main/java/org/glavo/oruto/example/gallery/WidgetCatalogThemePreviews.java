@@ -25,9 +25,19 @@ import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.fluent2.Fluent2TypeScale;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Card;
+import org.glavo.oruto.theme.fluent2.component.Fluent2ContentDialog;
+import org.glavo.oruto.theme.fluent2.component.Fluent2ContentDialogDefaultButton;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Expander;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Flyout;
 import org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar;
+import org.glavo.oruto.theme.fluent2.component.Fluent2ListItem;
 import org.glavo.oruto.theme.fluent2.component.Fluent2NavItem;
+import org.glavo.oruto.theme.fluent2.component.Fluent2NavigationEntry;
+import org.glavo.oruto.theme.fluent2.component.Fluent2NavigationView;
+import org.glavo.oruto.theme.fluent2.component.Fluent2PaneDisplayMode;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Persona;
+import org.glavo.oruto.theme.fluent2.component.Fluent2PersonaSize;
+import org.glavo.oruto.theme.fluent2.component.Fluent2Presence;
 import org.glavo.oruto.theme.fluent2.component.Fluent2SettingsCard;
 import org.glavo.oruto.theme.fluent2.component.Fluent2Surface;
 import org.glavo.oruto.theme.fluent2.component.Fluent2SurfaceKind;
@@ -755,5 +765,140 @@ final class WidgetCatalogThemePreviews {
                 Fluent2Text.of("Body Strong", Fluent2TypeScale.BODY_STRONG),
                 Fluent2Text.of("Body", Fluent2TypeScale.BODY),
                 Fluent2Text.of("Caption", Fluent2TypeScale.CAPTION).muted(true));
+    }
+
+    /// Card preview for Fluent2NavigationView.
+    static WidgetSpec fluent2NavigationViewCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var selected = Signal.of("home");
+        return Box.of(Fluent2NavigationView.controlled(selected, selected::set)
+                .paneDisplayMode(Fluent2PaneDisplayMode.LEFT)
+                .openPaneLength(148f)
+                .menuItems(List.of(
+                        Fluent2NavigationEntry.item("home", "Home", StandardIcon.INFO),
+                        Fluent2NavigationEntry.item("search", "Search", StandardIcon.SEARCH)))
+                .contentBuilder(key -> Box.of(Fluent2Text.of("Page: " + key, Fluent2TypeScale.SUBTITLE)).padding(8f, 8f)))
+                .height(140f);
+    }
+
+    /// Detail preview for Fluent2NavigationView with hierarchy and settings footer.
+    static WidgetSpec fluent2NavigationViewDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var selected = Signal.of("home");
+        return Box.of(Fluent2NavigationView.controlled(selected, selected::set)
+                .paneDisplayMode(Fluent2PaneDisplayMode.AUTO)
+                .openPaneLength(210f)
+                .paneTitle("Settings")
+                .showSettingsItem(true, "settings")
+                .menuItems(List.of(
+                        Fluent2NavigationEntry.item("home", "System", StandardIcon.INFO),
+                        Fluent2NavigationEntry.<String>header("Personalization"),
+                        Fluent2NavigationEntry.item("appearance", "Appearance", StandardIcon.EYE)
+                                .children(
+                                        Fluent2NavigationEntry.item("colors", "Colors"),
+                                        Fluent2NavigationEntry.item("themes", "Themes"))))
+                .contentBuilder(key -> Box.of(col(
+                        Fluent2Text.of("Destination: " + key, Fluent2TypeScale.SUBTITLE),
+                        mutedText("Resize viewport across 640dp / 1008dp to switch modes.")))
+                        .padding(12f, 10f)))
+                .height(240f);
+    }
+
+    /// Card preview for Fluent2ContentDialog.
+    static WidgetSpec fluent2ContentDialogCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return ActionButton.of("Open ContentDialog", () -> {
+            var open = Signal.ofBoolean(true);
+            ctx.openStageOverlay().accept(Fluent2ContentDialog.controlled(open, next -> {
+                        open.set(next);
+                        if (!next) ctx.closeStageOverlay().run();
+                    }, "Save changes?", Text.of("Unsaved edits will be lost if you close now."))
+                    .primaryButtonText("Save")
+                    .secondaryButtonText("Don't save")
+                    .closeButtonText("Cancel")
+                    .defaultButton(Fluent2ContentDialogDefaultButton.PRIMARY)
+                    .onResult(r -> ctx.onEvent().accept("ContentDialog: " + r)));
+        }).controlStyle(ControlStyle.OUTLINE);
+    }
+
+    /// Detail preview for Fluent2ContentDialog.
+    static WidgetSpec fluent2ContentDialogDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return col(
+                mutedText("WinUI 3 two-zone modal dialog with equal-width action row."),
+                fluent2ContentDialogCard(ctx, m));
+    }
+
+    /// Card preview for Fluent2Flyout.
+    static WidgetSpec fluent2FlyoutCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var open = Signal.ofBoolean(false);
+        return Fluent2Flyout.controlled(open, open::set,
+                ActionButton.of("Show Flyout", () -> open.set(!open.peek())).controlStyle(ControlStyle.OUTLINE),
+                () -> col(
+                        Fluent2Text.of("Quick options", Fluent2TypeScale.BODY_STRONG),
+                        mutedText("Acrylic surface with 8dp corners.")));
+    }
+
+    /// Detail preview for Fluent2Flyout and menu flyout.
+    static WidgetSpec fluent2FlyoutDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return wrapRow(
+                fluent2FlyoutCard(ctx, m),
+                Fluent2Flyout.menu(
+                        ActionButton.of("Menu Flyout", () -> {}).controlStyle(ControlStyle.OUTLINE),
+                        List.of(
+                                MenuItem.of("Rename", () -> ctx.onEvent().accept("Flyout: Rename")),
+                                MenuItem.separator(),
+                                MenuItem.of("Duplicate", () -> ctx.onEvent().accept("Flyout: Duplicate")))));
+    }
+
+    /// Card preview for Fluent2ListItem.
+    static WidgetSpec fluent2ListItemCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var selected = Signal.ofBoolean(true);
+        return col(
+                Fluent2ListItem.of("Display").icon(StandardIcon.EYE).selected(selected).onClick(() -> selected.set(true)),
+                Fluent2ListItem.of("System").icon(StandardIcon.SETTINGS).selected(Signal.ofBoolean(false))
+                        .onClick(() -> selected.set(false)));
+    }
+
+    /// Detail preview for Fluent2ListItem hierarchy depths.
+    static WidgetSpec fluent2ListItemDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var active = Signal.of("display");
+        return frame(col(
+                Fluent2ListItem.of("Display").icon(StandardIcon.EYE)
+                        .selected(Signal.computedBoolean(() -> "display".equals(active.get())))
+                        .onClick(() -> active.set("display")),
+                Fluent2ListItem.of("Night light").depth(1)
+                        .selected(Signal.computedBoolean(() -> "night".equals(active.get())))
+                        .onClick(() -> active.set("night")),
+                Fluent2ListItem.of("Scale & layout").depth(1)
+                        .selected(Signal.computedBoolean(() -> "scale".equals(active.get())))
+                        .onClick(() -> active.set("scale"))));
+    }
+
+    /// Card preview for Fluent2Persona.
+    static WidgetSpec fluent2PersonaCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return Fluent2Persona.of("Ada Lovelace")
+                .secondaryText("Principal Engineer")
+                .presence(Fluent2Presence.AVAILABLE)
+                .size(Fluent2PersonaSize.SIZE_40);
+    }
+
+    /// Detail preview for Fluent2Persona size tiers and presence indicators.
+    static WidgetSpec fluent2PersonaDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return col(
+                caption("Presence States"),
+                wrapRow(
+                        Fluent2Persona.of("Ada Lovelace").secondaryText("Available")
+                                .presence(Fluent2Presence.AVAILABLE).size(Fluent2PersonaSize.SIZE_32),
+                        Fluent2Persona.of("Grace Hopper").secondaryText("Away")
+                                .presence(Fluent2Presence.AWAY).size(Fluent2PersonaSize.SIZE_32),
+                        Fluent2Persona.of("Alan Turing").secondaryText("Busy")
+                                .presence(Fluent2Presence.BUSY).size(Fluent2PersonaSize.SIZE_32),
+                        Fluent2Persona.of("Margaret Hamilton").secondaryText("Do not disturb")
+                                .presence(Fluent2Presence.DO_NOT_DISTURB).size(Fluent2PersonaSize.SIZE_32),
+                        Fluent2Persona.of("Linus Torvalds").secondaryText("Offline")
+                                .presence(Fluent2Presence.OFFLINE).size(Fluent2PersonaSize.SIZE_32)),
+                caption("Size Tiers"),
+                wrapRow(
+                        Fluent2Persona.of("Size 24").size(Fluent2PersonaSize.SIZE_24),
+                        Fluent2Persona.of("Size 48").secondaryText("Design Systems").size(Fluent2PersonaSize.SIZE_48),
+                        Fluent2Persona.of("Size 56").secondaryText("Core UI").tertiaryText("In a call")
+                                .presence(Fluent2Presence.AVAILABLE).size(Fluent2PersonaSize.SIZE_56)));
     }
 }

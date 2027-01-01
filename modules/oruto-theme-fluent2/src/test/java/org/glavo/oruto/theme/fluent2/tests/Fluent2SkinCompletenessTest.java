@@ -112,6 +112,8 @@ final class Fluent2SkinCompletenessTest {
         assertDedicatedSkin(skins, MenuWidget.of("Menu", List.of(MenuItem.of("Open", () -> {}))));
         assertDedicatedSkin(skins, ScrollBarWidget.vertical(200.0, 100.0, org.glavo.oruto.base.reactive.Signal.of(0.0), v -> {}));
         assertDedicatedSkin(skins, ButtonMatrixWidget.of(ButtonMatrixRow.labels("1", "2")));
+        assertDedicatedSkin(skins, RatingWidget.of(3.0));
+        assertDedicatedSkin(skins, PipsPagerWidget.of(5, org.glavo.oruto.base.reactive.Signal.ofInt(1), _ -> {}));
     }
 
     @Test

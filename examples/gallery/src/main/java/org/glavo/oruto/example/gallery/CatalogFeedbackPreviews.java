@@ -22,6 +22,7 @@ import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.ControllerGlyph;
 import org.glavo.oruto.widgets.EmptyState;
 import org.glavo.oruto.widgets.GamepadPromptBar;
+import org.glavo.oruto.widgets.InfoLabel;
 import org.glavo.oruto.widgets.InlineAlert;
 import org.glavo.oruto.widgets.NumericRollDirection;
 import org.glavo.oruto.widgets.NumericText;
@@ -37,6 +38,7 @@ import org.glavo.oruto.example.gallery.WidgetCatalogRegistry.CatalogPreviewConte
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.caption;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.col;
+import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.envText;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.frame;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.motionGated;
 import static org.glavo.oruto.example.gallery.WidgetCatalogPreviews.mutedText;
@@ -263,5 +265,21 @@ final class CatalogFeedbackPreviews {
                         GamepadHint.of(UINavigationAction.CANCEL, "Cancel"),
                         GamepadHint.of(UINavigationAction.PAGE_NEXT, "Next")))
                         .autoHideWhenNotGamepad(false)));
+    }
+
+    /// Card preview for InfoLabel.
+    static WidgetSpec infoLabelCard(CatalogPreviewContext ctx, StudioMessages m) {
+        return InfoLabel.of("Display scaling", "Adjusts logical UI text and spacing across monitors.").strong(true);
+    }
+
+    /// Detail preview for tooltip and rich popover InfoLabel modes.
+    static WidgetSpec infoLabelDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        return col(
+                caption("Tooltip Help"),
+                InfoLabel.of("Hardware acceleration", "Uses GPU compositing when available."),
+                caption("Rich Popover Help"),
+                InfoLabel.ofContent("Color profile", col(
+                        envText("Display P3 / sRGB", 13f, 600f),
+                        mutedText("Click outside or press Escape to dismiss."))));
     }
 }

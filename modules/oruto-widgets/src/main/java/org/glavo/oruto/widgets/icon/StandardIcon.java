@@ -43,5 +43,9 @@ public enum StandardIcon {
     /// Close the window.
     WINDOW_CLOSE,
     /// Configuration gear.
-    SETTINGS
+    SETTINGS,
+    /// Clock face for time selection.
+    CLOCK,
+    /// Five-point star for ratings and favorites.
+    STAR
 }
