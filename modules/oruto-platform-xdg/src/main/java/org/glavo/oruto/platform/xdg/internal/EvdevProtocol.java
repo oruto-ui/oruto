@@ -2,10 +2,11 @@ package org.glavo.oruto.platform.xdg.internal;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.controller.*;
+import org.glavo.oruto.nativeinput.controller.*;
 import java.lang.foreign.MemorySegment;
 import java.util.function.BiConsumer;
 import static java.lang.foreign.ValueLayout.*;
-import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
+import static org.glavo.oruto.nativeinput.controller.LinuxEvdevProtocol.*;
 
 /// XDG force feedback, controller setup and hotplug records.
 @NotNullByDefault

@@ -4,11 +4,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.glavo.oruto.spi.controller.*;
+import org.glavo.oruto.nativeinput.controller.*;
 import org.jetbrains.annotations.Unmodifiable;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.nativeinput.input.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

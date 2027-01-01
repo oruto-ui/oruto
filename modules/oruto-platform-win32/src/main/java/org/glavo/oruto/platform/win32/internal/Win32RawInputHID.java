@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.win32.internal;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.controller.*;
+import org.glavo.oruto.nativeinput.controller.*;
 import java.lang.foreign.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;

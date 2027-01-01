@@ -1,9 +1,9 @@
 package org.glavo.oruto.platform.xdg.internal;
 
-import org.glavo.oruto.spi.host.XKBKeysymDecoder;
+import org.glavo.oruto.nativeinput.input.XKBKeysymDecoder;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
-import org.glavo.oruto.spi.surface.LinuxEvdevKeymap;
+import org.glavo.oruto.nativeinput.input.LinuxEvdevKeymap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

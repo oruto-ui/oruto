@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.xdg.internal.*;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.nativeinput.input.*;
 import java.nio.file.Path;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;

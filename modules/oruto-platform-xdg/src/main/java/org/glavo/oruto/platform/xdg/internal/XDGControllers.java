@@ -2,12 +2,13 @@ package org.glavo.oruto.platform.xdg.internal;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.controller.*;
+import org.glavo.oruto.nativeinput.controller.*;
 import java.lang.foreign.*;
 import java.nio.file.*;
 import java.util.*;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.platform.xdg.internal.EvdevProtocol.*;
-import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
+import static org.glavo.oruto.nativeinput.controller.LinuxEvdevProtocol.*;
 
 /// Nonblocking evdev subscriptions and optional Linux hotplug.
 @NotNullByDefault

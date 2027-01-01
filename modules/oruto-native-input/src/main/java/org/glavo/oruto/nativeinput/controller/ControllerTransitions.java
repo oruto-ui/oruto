@@ -1,4 +1,6 @@
-package org.glavo.oruto.spi.controller;
+package org.glavo.oruto.nativeinput.controller;
+
+import org.glavo.oruto.spi.controller.*;
 
 import org.jetbrains.annotations.*;
 

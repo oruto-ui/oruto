@@ -12,7 +12,7 @@ dependencies {
             "media", "media-ffmpeg", "media-mpv", "media-system", "audio", "audio-system", "audio-wasm", "webview", "webview-system", "test", "app", "app-wasm",
             "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android", "android-entry", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
-            "terminal", "terminal-pty", "tui", "tui-widgets", "tui-native", "win32-abi", "native-abi", "macos-objc", "output-spout"
+            "terminal", "terminal-pty", "tui", "tui-widgets", "tui-native", "win32-abi", "native-abi", "native-input", "macos-objc", "output-spout"
         )) {
             api(project(":oruto-$module"))
         }

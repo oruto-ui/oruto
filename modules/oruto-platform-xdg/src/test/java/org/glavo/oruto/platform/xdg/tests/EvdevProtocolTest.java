@@ -2,12 +2,13 @@ package org.glavo.oruto.platform.xdg.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.controller.*;
+import org.glavo.oruto.nativeinput.controller.*;
 import org.glavo.oruto.platform.xdg.internal.*;
 import java.util.*;
 import java.lang.foreign.*;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.platform.xdg.internal.EvdevProtocol.*;
-import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
+import static org.glavo.oruto.nativeinput.controller.LinuxEvdevProtocol.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 

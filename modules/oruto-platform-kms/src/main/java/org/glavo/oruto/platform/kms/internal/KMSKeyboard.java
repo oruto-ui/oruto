@@ -1,7 +1,8 @@
 package org.glavo.oruto.platform.kms.internal;
 
-import org.glavo.oruto.spi.host.XKBKeysymDecoder;
+import org.glavo.oruto.nativeinput.input.XKBKeysymDecoder;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.nativeinput.input.*;
 import java.lang.foreign.*;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;

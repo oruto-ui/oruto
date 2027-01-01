@@ -43,7 +43,7 @@ val coreModules = listOf(
     "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",
     "widgets-osk", "widgets-docking", "widgets-document", "widgets-filechooser", "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d",
     "3d", "canvas", "particles", "devtools", "audio", "audio-wasm", "media", "media-ffmpeg", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
-    "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web"
+    "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web", "native-input"
 )
 val exampleModules = listOf("common", "gallery", "chat", "launcher", "android-demo", "tui-demo", "benchmark")
 

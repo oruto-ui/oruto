@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     implementation(project(":oruto-native-abi"))
+    implementation(project(":oruto-native-input"))
     api(project(":oruto-spi"))
     implementation(project(":oruto-image"))
     implementation(project(":oruto-image-png"))

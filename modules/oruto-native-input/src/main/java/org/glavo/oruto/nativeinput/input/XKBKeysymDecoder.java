@@ -1,4 +1,4 @@
-package org.glavo.oruto.spi.host;
+package org.glavo.oruto.nativeinput.input;
 
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;

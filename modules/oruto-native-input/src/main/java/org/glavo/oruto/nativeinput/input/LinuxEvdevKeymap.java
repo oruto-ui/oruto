@@ -1,4 +1,6 @@
-package org.glavo.oruto.spi.surface;
+package org.glavo.oruto.nativeinput.input;
+
+import org.glavo.oruto.spi.surface.*;
 
 import org.jetbrains.annotations.NotNullByDefault;
 

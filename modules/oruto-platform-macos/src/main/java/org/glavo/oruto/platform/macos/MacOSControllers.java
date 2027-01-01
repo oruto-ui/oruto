@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.macos;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.controller.*;
+import org.glavo.oruto.nativeinput.controller.*;
 import java.lang.foreign.MemorySegment;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;

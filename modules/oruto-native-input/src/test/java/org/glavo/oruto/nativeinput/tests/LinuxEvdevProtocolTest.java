@@ -1,11 +1,11 @@
-package org.glavo.oruto.spi.tests;
+package org.glavo.oruto.nativeinput.tests;
 
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static java.lang.foreign.ValueLayout.*;
-import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
+import static org.glavo.oruto.nativeinput.controller.LinuxEvdevProtocol.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Binary fixtures for native-order evdev records without device access.

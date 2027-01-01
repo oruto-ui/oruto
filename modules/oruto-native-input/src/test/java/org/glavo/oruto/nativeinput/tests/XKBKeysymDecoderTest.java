@@ -1,7 +1,7 @@
-package org.glavo.oruto.spi.tests;
+package org.glavo.oruto.nativeinput.tests;
 
 import java.lang.foreign.MemorySegment;
-import org.glavo.oruto.spi.host.XKBKeysymDecoder;
+import org.glavo.oruto.nativeinput.input.XKBKeysymDecoder;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 

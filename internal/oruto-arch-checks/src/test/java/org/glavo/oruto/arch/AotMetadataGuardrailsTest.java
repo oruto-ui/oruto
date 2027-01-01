@@ -424,6 +424,7 @@ class AotMetadataGuardrailsTest {
             case "org.glavo.oruto.scene3d" -> "modules/oruto-3d";
             case "org.glavo.oruto.charts.scene3d" -> "modules/oruto-charts-3d";
             case "org.glavo.oruto.nativeabi" -> "modules/oruto-native-abi";
+            case "org.glavo.oruto.nativeinput" -> "modules/oruto-native-input";
             case "org.glavo.oruto.tui.nativeio" -> "modules/oruto-tui-native";
             default -> {
                 if (jpms.startsWith("org.glavo.oruto.example.")) {

@@ -14,17 +14,17 @@ import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.controller.ControllerInfo;
 import org.glavo.oruto.spi.controller.ControllerKind;
 import org.glavo.oruto.spi.controller.ControllerListener;
-import org.glavo.oruto.spi.controller.ControllerTransitions;
-import org.glavo.oruto.spi.controller.GameControllerDB;
-import org.glavo.oruto.spi.controller.LinuxEvdevGamepadMapper;
-import org.glavo.oruto.spi.controller.LinuxEvdevProtocol;
+import org.glavo.oruto.nativeinput.controller.ControllerTransitions;
+import org.glavo.oruto.nativeinput.controller.GameControllerDB;
+import org.glavo.oruto.nativeinput.controller.LinuxEvdevGamepadMapper;
+import org.glavo.oruto.nativeinput.controller.LinuxEvdevProtocol;
 import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static java.lang.foreign.ValueLayout.*;
-import static org.glavo.oruto.spi.controller.LinuxEvdevProtocol.*;
+import static org.glavo.oruto.nativeinput.controller.LinuxEvdevProtocol.*;
 
 /// Pure-Java FFM Linux {@code evdev} reader for gamepads, rotary encoders ({@code REL_DIAL}), and
 /// IR/Bluetooth remote controls, integrated into the KMS non-blocking {@code poll} loop.
