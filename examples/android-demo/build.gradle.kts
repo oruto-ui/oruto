@@ -18,7 +18,7 @@ dependencies {
     implementation(project(":oruto-widgets"))
     implementation(project(":oruto-widgets-editor"))
     implementation(project(":oruto-theme-material3"))
-    implementation(project(":oruto-platform-android"))
+    api(project(":oruto-platform-android"))
     androidNativeRuntime(project(":oruto-android-entry"))
     androidNativeRuntime(project(":oruto-gpu-vulkan"))
     androidNativeRuntime(project(":oruto-gpu-gl"))

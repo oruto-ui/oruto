@@ -28,15 +28,14 @@ module org.glavo.oruto.example.gallery {
     requires org.glavo.oruto.font;
     requires org.glavo.oruto.text;
     requires org.glavo.oruto.spi;
+    requires org.glavo.oruto.webview;
+    requires org.glavo.oruto.media;
+    requires transitive org.glavo.oruto.terminal;
+    requires static org.glavo.oruto.media.mpv;
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
     uses org.glavo.oruto.spi.output.SharedTextureOutputProvider;
     uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
     uses org.glavo.oruto.webview.spi.WebViewEngineProvider;
     exports org.glavo.oruto.example.gallery;
-
-    requires org.glavo.oruto.webview;
-    requires org.glavo.oruto.media;
-    requires transitive org.glavo.oruto.terminal;
-    requires static org.glavo.oruto.media.mpv;
 }
