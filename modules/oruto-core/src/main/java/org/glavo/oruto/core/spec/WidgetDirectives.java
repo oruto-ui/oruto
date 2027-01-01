@@ -24,6 +24,7 @@ import org.glavo.oruto.core.interaction.IndicationInstance;
 import org.glavo.oruto.core.interaction.InteractionSource;
 import org.glavo.oruto.core.interaction.MutableInteractionSource;
 import org.glavo.oruto.core.layout.EffectiveViewport;
+import org.glavo.oruto.core.scroll.NestedScrollConnection;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
@@ -354,6 +355,12 @@ public final class WidgetDirectives {
                 });
             });
         };
+    }
+
+    /// Installs a four-phase {@link NestedScrollConnection} on the widget for descendant scroll coordination.
+    public static WidgetDirective nestedScroll(NestedScrollConnection connection) {
+        Objects.requireNonNull(connection, "connection");
+        return widget -> widget.nestedScrollConnection(connection);
     }
 
     /// Compares two sizes using a {@code 1e-2} logical pixel tolerance to suppress float jitter.

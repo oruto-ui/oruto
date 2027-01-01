@@ -859,4 +859,99 @@ final class Material3ComponentsTest {
             assertEquals(0, h.runtime().activeTickers());
         }
     }
+
+    /// Dispatches a canonical scroll wheel sample against the current snapshot.
+    private static void sendScroll(HeadlessTestPlatform h, float x, float y, float dy, long t) {
+        var hits = h.runtime().lastHitTestSnapshot();
+        long gen = hits == null ? 1L : hits.surfaceGeneration();
+        long ver = hits == null ? 0L : hits.commitVersion();
+        h.runtime().inputDispatcher().dispatch(new org.glavo.oruto.core.input.PointerEvent(1,
+                org.glavo.oruto.core.input.PointerKind.MOUSE,
+                org.glavo.oruto.core.input.StylusTool.NONE,
+                org.glavo.oruto.core.input.PointerAction.SCROLL,
+                x, y, 0f, 0f, dy,
+                org.glavo.oruto.core.input.ScrollSource.WHEEL,
+                org.glavo.oruto.core.input.ScrollPhase.NONE,
+                true, false, 0, 0, 0, t, gen, ver, 0L, 0L, 1f, 0f));
+        h.commit();
+    }
+
+    /// Verifies pinned, enterAlways, and exitUntilCollapsed M3TopAppBarScrollBehavior modes via nested scroll.
+    @Test void topAppBarScrollBehaviorModesCoordinateWithNestedScroll() {
+        // 1. Pinned: height remains 64dp while overlappedFraction updates on scroll.
+        var pinnedState = new org.glavo.oruto.theme.material3.component.M3TopAppBarScrollState();
+        var pinnedBehavior = org.glavo.oruto.theme.material3.component.M3TopAppBarScrollBehavior.pinned(pinnedState);
+        var pinnedBar = M3TopAppBarWidget.of("Pinned").scrollBehavior(pinnedBehavior);
+        var pinnedList = ScrollViewWidget.of(BoxWidget.create().size(360, 1200));
+        var pinnedRoot = ColumnWidget.create().children(pinnedBar, pinnedList)
+                .nestedScrollConnection(pinnedBehavior.nestedScrollConnection());
+        try (var h = HeadlessTestPlatform.create(new Size(360, 400), 1f, Color.WHITE)) {
+            h.mount(pinnedRoot, env());
+            sendScroll(h, 180, 200, 64, 0L);
+            h.commit();
+            assertEquals(64f, pinnedBar.layoutGeometry().logicalBounds().height(), 0.5f);
+            assertEquals(1f, pinnedState.peekOverlappedFraction(), 0.01f);
+            assertEquals(0f, pinnedState.peekCollapsedFraction(), 0.01f);
+        }
+
+        // 2. enterAlways: collapses first on scroll down, immediately expands on scroll up mid-list, and snaps on fling.
+        var enterState = new org.glavo.oruto.theme.material3.component.M3TopAppBarScrollState();
+        var enterBehavior = org.glavo.oruto.theme.material3.component.M3TopAppBarScrollBehavior.enterAlways(enterState);
+        var enterBar = M3TopAppBarWidget.of("Enter").style(M3TopAppBarStyle.MEDIUM).scrollBehavior(enterBehavior);
+        var enterCtrl = new ScrollController();
+        var enterList = ScrollViewWidget.of(BoxWidget.create().size(360, 1200)).verticalController(enterCtrl);
+        var enterRoot = ColumnWidget.create().children(enterBar, enterList)
+                .nestedScrollConnection(enterBehavior.nestedScrollConnection());
+        try (var h = HeadlessTestPlatform.create(new Size(360, 400), 1f, Color.WHITE)) {
+            h.mount(enterRoot, env());
+            assertEquals(112f, enterBar.layoutGeometry().logicalBounds().height(), 0.5f);
+            sendScroll(h, 180, 250, 80, 0L);
+            h.commit();
+            assertEquals(-48f, enterState.peekHeightOffset(), 0.5f);
+            assertEquals(64f, enterBar.layoutGeometry().logicalBounds().height(), 0.5f);
+            assertEquals(32.0, enterCtrl.offset(), 0.5);
+
+            // Scrolling up mid-list expands bar immediately before list offset drops.
+            sendScroll(h, 180, 250, -20, 16_000_000L);
+            h.commit();
+            assertEquals(-28f, enterState.peekHeightOffset(), 0.5f);
+            assertEquals(32.0, enterCtrl.offset(), 0.5);
+
+            // Fling settlement snaps partial offset cleanly to endpoint with zero active tickers.
+            enterBehavior.nestedScrollConnection().onPostFling(
+                    org.glavo.oruto.core.scroll.NestedScrollVelocity.ZERO,
+                    org.glavo.oruto.core.scroll.NestedScrollVelocity.ZERO);
+            settle(h);
+            assertTrue(enterState.peekHeightOffset() == -48f || enterState.peekHeightOffset() == 0f);
+            assertEquals(0, h.runtime().activeTickers());
+        }
+
+        // 3. exitUntilCollapsed: collapses first, scrolls list up before expanding at offset 0.
+        var exitState = new org.glavo.oruto.theme.material3.component.M3TopAppBarScrollState();
+        var exitBehavior = org.glavo.oruto.theme.material3.component.M3TopAppBarScrollBehavior.exitUntilCollapsed(exitState);
+        var exitBar = M3TopAppBarWidget.of("Exit").style(M3TopAppBarStyle.MEDIUM).scrollBehavior(exitBehavior);
+        var exitCtrl = new ScrollController();
+        var exitList = ScrollViewWidget.of(BoxWidget.create().size(360, 1200)).verticalController(exitCtrl);
+        var exitRoot = ColumnWidget.create().children(exitBar, exitList)
+                .nestedScrollConnection(exitBehavior.nestedScrollConnection());
+        try (var h = HeadlessTestPlatform.create(new Size(360, 400), 1f, Color.WHITE)) {
+            h.mount(exitRoot, env());
+            sendScroll(h, 180, 250, 88, 0L);
+            h.commit();
+            assertEquals(-48f, exitState.peekHeightOffset(), 0.5f);
+            assertEquals(40.0, exitCtrl.offset(), 0.5);
+
+            // Scrolling up by 25 scrolls list first while keeping bar collapsed.
+            sendScroll(h, 180, 250, -25, 16_000_000L);
+            h.commit();
+            assertEquals(-48f, exitState.peekHeightOffset(), 0.5f);
+            assertEquals(15.0, exitCtrl.offset(), 0.5);
+
+            // Remaining negative delta past offset 0 expands bar via onPostScroll.
+            sendScroll(h, 180, 250, -35, 32_000_000L);
+            h.commit();
+            assertEquals(0.0, exitCtrl.offset(), 0.5);
+            assertEquals(-28f, exitState.peekHeightOffset(), 0.5f);
+        }
+    }
 }

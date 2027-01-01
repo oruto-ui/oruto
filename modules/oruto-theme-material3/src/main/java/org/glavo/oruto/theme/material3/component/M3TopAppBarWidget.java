@@ -48,17 +48,26 @@ public final class M3TopAppBarWidget extends Component {
     private final List<Widget> actions = new ArrayList<>();
     /// Optional bound scroll controller driving tonal tint and height collapse.
     private @Nullable ScrollController scrollController;
+    /// Optional nested scroll behavior superseding {@link #scrollController} when installed.
+    private @Nullable M3TopAppBarScrollBehavior scrollBehavior;
 
     /// Constructs a top app bar with the required [title].
     public M3TopAppBarWidget(String title) {
         this.title = Objects.requireNonNull(title);
         semanticName(title);
         style(s -> s.bind(StyleKey.BACKGROUND, () -> {
-            if (scrollController != null && scrollController.isAttached()) {
-                scrollController.metricsSignal().get();
+            float triggerFraction;
+            if (scrollBehavior != null) {
+                var st = scrollBehavior.state();
+                triggerFraction = Math.max(st.overlappedFraction(), st.collapsedFraction());
+            } else {
+                if (scrollController != null && scrollController.isAttached()) {
+                    scrollController.metricsSignal().get();
+                }
+                triggerFraction = scrolledFraction();
             }
             var colors = Material3Tokens.from(environment()).colors();
-            float t = tint.bind(this, scrolledFraction() > .5f / 64f ? 1f : 0f,
+            float t = tint.bind(this, triggerFraction > .5f / 64f ? 1f : 0f,
                     Material3Tokens.from(environment()).motion().defaultEffects());
             return Brush.solid(t <= 0f ? colors.surface() : colors.surface().lerpOklab(colors.surfaceContainer(), t));
         }));
@@ -71,6 +80,7 @@ public final class M3TopAppBarWidget extends Component {
     public M3TopAppBarWidget style(M3TopAppBarStyle value) {
         checkBeforeMount();
         style = Objects.requireNonNull(value);
+        syncBehaviorLimit();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -105,8 +115,39 @@ public final class M3TopAppBarWidget extends Component {
         return this;
     }
 
-    /// Current scroll-driven elevation fraction (`0.0` at top, `1.0` once scrolled past `64dp`).
+    /// Binds a nested scroll behavior driving height collapse and tonal elevation tint.
+    public M3TopAppBarWidget scrollBehavior(@Nullable M3TopAppBarScrollBehavior behavior) {
+        checkBeforeMount();
+        scrollBehavior = behavior;
+        syncBehaviorLimit();
+        markDirty(DirtyDomain.STYLE);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Synchronizes the collapse limit on any attached {@link #scrollBehavior}.
+    private void syncBehaviorLimit() {
+        if (scrollBehavior != null) {
+            scrollBehavior.state().heightOffsetLimit(
+                    (style == M3TopAppBarStyle.MEDIUM || style == M3TopAppBarStyle.LARGE)
+                            ? -(style.height - 64f)
+                            : 0f);
+        }
+    }
+
+    /// Returns the active nested scroll behavior, if any.
+    public @Nullable M3TopAppBarScrollBehavior scrollBehavior() {
+        return scrollBehavior;
+    }
+
+    /// Current scroll-driven elevation or collapse fraction (`0.0` at rest, `1.0` collapsed or scrolled past `64dp`).
     public float scrolledFraction() {
+        if (scrollBehavior != null) {
+            var st = scrollBehavior.state();
+            return (style == M3TopAppBarStyle.MEDIUM || style == M3TopAppBarStyle.LARGE)
+                    ? st.collapsedFraction()
+                    : st.overlappedFraction();
+        }
         if (scrollController == null || !scrollController.isAttached()) return 0f;
         return (float) Math.clamp(scrollController.offset() / 64.0, 0.0, 1.0);
     }
@@ -119,21 +160,25 @@ public final class M3TopAppBarWidget extends Component {
     @Override
     public boolean paintsDecoration() { return true; }
 
-    /// Repaints the tonal elevation when the bound viewport scrolls.
-    @Override protected void onMount() {
-        super.onMount();
-        var controller = scrollController;
-        if (controller != null) {
-            postEffect(() -> {
+    /// Builds either the single-row or collapsible two-row bar structure.
+    @Override
+    protected Widget build(BuildContext cx) {
+        var behavior = scrollBehavior;
+        if (behavior != null) {
+            behavior.attachOwner(this);
+            cx.scope().onDispose(() -> behavior.detachOwner(this));
+            cx.postEffect(() -> {
+                behavior.state().heightOffsetSignal().get();
+                behavior.state().contentOffsetSignal().get();
+                markDirty(DirtyDomain.PAINT);
+            });
+        } else if (scrollController != null) {
+            var controller = scrollController;
+            cx.postEffect(() -> {
                 controller.metricsSignal().get();
                 markDirty(DirtyDomain.PAINT);
             });
         }
-    }
-
-    /// Builds either the single-row or collapsible two-row bar structure.
-    @Override
-    protected Widget build(BuildContext cx) {
         var tokens = Material3Tokens.from(environment());
         boolean expressive = tokens.motion().expressive();
         if (navigationIcon != null) {
@@ -352,15 +397,16 @@ public final class M3TopAppBarWidget extends Component {
     /// Constrains expanded `MEDIUM`/`LARGE` bar height toward `64dp` as scroll offset increases.
     @NotNullByDefault
     private final class CollapsingFrame extends ContainerWidget {
-        /// Tracks bound scroll metrics to relayout collapsing bars smoothly.
+        /// Tracks bound scroll metrics or nested scroll behavior state to relayout collapsing bars smoothly.
         @Override
         protected void onMount() {
             super.onMount();
-            if (scrollController != null) {
+            if (scrollBehavior != null) {
+                var behavior = scrollBehavior;
+                watchLayout(() -> behavior.state().heightOffsetSignal().get());
+            } else if (scrollController != null) {
                 var controller = scrollController;
-                watchLayout(() -> {
-                    controller.metricsSignal().get();
-                });
+                watchLayout(() -> controller.metricsSignal().get());
             }
         }
 

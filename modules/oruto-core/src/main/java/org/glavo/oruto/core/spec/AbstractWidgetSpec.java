@@ -30,6 +30,7 @@ import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.scroll.NestedScrollConnection;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticActionHandler;
 import org.glavo.oruto.core.semantics.SemanticMergePolicy;
@@ -300,6 +301,11 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Registers a bubbling bring-into-view handler.
     public final S onBringIntoView(@Nullable Consumer<BringIntoViewEvent> handler) {
         return withModifiers(modifiers.withOnBringIntoView(handler));
+    }
+
+    /// Installs or clears a four-phase {@link NestedScrollConnection} on the materialized widget.
+    public final S nestedScroll(@Nullable NestedScrollConnection connection) {
+        return withModifiers(modifiers.withNestedScroll(connection));
     }
 
     /// Registers an effective-viewport visibility observer.

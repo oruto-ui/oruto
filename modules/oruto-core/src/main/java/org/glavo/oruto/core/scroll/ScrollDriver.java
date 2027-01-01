@@ -2,6 +2,7 @@ package org.glavo.oruto.core.scroll;
 
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.animation.SpringState;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
@@ -106,6 +107,8 @@ public final class ScrollDriver {
 
     /// Widget owning the recognizer and frame lifetime.
     private final Widget owner;
+    /// Dispatcher routing four-phase nested scroll events along logical ancestors.
+    private final NestedScrollDispatcher nested;
     /// Logical horizontal and vertical axes, absent when unsupported.
     private final @Nullable ScrollPosition horizontal, vertical;
     /// Required work for a logical offset change.
@@ -167,6 +170,7 @@ public final class ScrollDriver {
             Supplier<ScrollSnapPolicy> snapX, Supplier<ScrollSnapPolicy> snapY,
             BooleanSupplier scrollOne, OffsetWriter writer, @Nullable AxisChangeListener onAxisChanged) {
         this.owner = owner;
+        this.nested = new NestedScrollDispatcher(owner);
         this.domain = domain;
         this.overscrollDomain = overscrollDomain;
         this.onAxisChanged = onAxisChanged;
@@ -243,13 +247,14 @@ public final class ScrollDriver {
                 && (kind == PointerKind.TOUCH ? behavior.touchDragEnabled() : behavior.pointerDragEnabled());
     }
 
-    /// Whether this axis accepts logical movement or boundary stretch.
+    /// Whether this axis accepts logical movement, boundary stretch, or ancestor nested scroll.
     private boolean scrollable(@Nullable ScrollPosition position) {
         return position != null && (position.maxScrollExtent() > position.minScrollExtent()
-                || behavior.physics().allowOverscroll());
+                || behavior.physics().allowOverscroll()
+                || (behavior.scrollChaining() && nested.hasAncestorConnections()));
     }
 
-    /// Yields orthogonal gestures and lets an ancestor own a drag starting at a hard limit.
+    /// Yields orthogonal gestures and lets an ancestor viewport own a drag when no nested connection exists.
     private boolean canStart(DragStartEvent event) {
         if (!allowed(event.kind()) || dragSuppressed.test(event.pointerId())) return false;
         boolean canX = scrollable(horizontal), canY = scrollable(vertical);
@@ -261,13 +266,14 @@ public final class ScrollDriver {
         var pos = Objects.requireNonNull(useX ? horizontal : vertical);
         if (!behavior.scrollChaining() || (delta > 0 ? pos.offset() < pos.maxScrollExtent()
                 : pos.offset() > pos.minScrollExtent())) return true;
-        return !canChain(axis, delta);
+        // Retain the drag when an ancestor installs a NestedScrollConnection so it receives all four phases.
+        return nested.hasAncestorConnections() || !canChain(axis, delta);
     }
 
     /// An accepting ancestor takes precedence over local boundary stretch.
     private boolean canChain(ScrollAxis axis, double delta) {
         if (!behavior.scrollChaining()) return false;
-        for (@Nullable Widget p = owner.parent(); p != null; p = p.parent()) {
+        for (@Nullable Widget p = owner.logicalParent(); p != null; p = p.logicalParent()) {
             if (p instanceof ScrollableViewport ancestor) {
                 if (ancestor.canAcceptChainedScroll(axis, delta)) return true;
                 if (!ancestor.scrollChaining()) break;
@@ -288,48 +294,88 @@ public final class ScrollDriver {
         dragBy(-event.deltaX(), -event.deltaY());
     }
 
-    /// Passes the entire orthogonal delta through an unsupported axis.
+    /// Runs pre-scroll, local scroll/unwind, post-scroll, legacy viewport chaining, and boundary stretch.
     private void dragBy(double dx, double dy) {
-        if (dx != 0) {
-            if (horizontal == null) chain(ScrollAxis.HORIZONTAL, dx);
-            else dragAxis(horizontal, dx, overX);
+        if (dx == 0 && dy == 0) return;
+        double remX = dx;
+        double remY = dy;
+        if (behavior.scrollChaining()) {
+            var pre = nested.dispatchPreScroll(new NestedScrollDelta(remX, remY), NestedScrollSource.DRAG);
+            remX -= pre.dx();
+            remY -= pre.dy();
         }
-        if (dy != 0) {
-            if (vertical == null) chain(ScrollAxis.VERTICAL, dy);
-            else dragAxis(vertical, dy, overY);
+        double nextX = offset(horizontal);
+        double nextY = offset(vertical);
+        double stretchX = overX;
+        double stretchY = overY;
+        double usedX = 0;
+        double usedY = 0;
+        double restX = remX;
+        double restY = remY;
+        if (horizontal != null && remX != 0) {
+            double delta = remX;
+            if (stretchX * delta < 0) {
+                double unwind = Math.copySign(Math.min(Math.abs(stretchX), Math.abs(delta)), delta);
+                stretchX += unwind;
+                delta -= unwind;
+                usedX += unwind;
+            }
+            double cur = nextX;
+            nextX = clamp(horizontal, cur + delta);
+            double moved = nextX - cur;
+            usedX += moved;
+            restX = delta - moved;
+        }
+        if (vertical != null && remY != 0) {
+            double delta = remY;
+            if (stretchY * delta < 0) {
+                double unwind = Math.copySign(Math.min(Math.abs(stretchY), Math.abs(delta)), delta);
+                stretchY += unwind;
+                delta -= unwind;
+                usedY += unwind;
+            }
+            double cur = nextY;
+            nextY = clamp(vertical, cur + delta);
+            double moved = nextY - cur;
+            usedY += moved;
+            restY = delta - moved;
+        }
+        apply(nextX, nextY, stretchX, stretchY, false);
+        if (behavior.scrollChaining()) {
+            var post = nested.dispatchPostScroll(
+                    new NestedScrollDelta(usedX, usedY),
+                    new NestedScrollDelta(restX, restY),
+                    NestedScrollSource.DRAG);
+            restX -= post.dx();
+            restY -= post.dy();
+        }
+        if (restX != 0) restX = chain(ScrollAxis.HORIZONTAL, restX);
+        if (restY != 0) restY = chain(ScrollAxis.VERTICAL, restY);
+        if (behavior.physics().allowOverscroll()) {
+            double nextStretchX = overX;
+            double nextStretchY = overY;
+            if (horizontal != null && restX != 0) {
+                nextStretchX = behavior.physics().applyBoundaryOffset(horizontal.metrics(), nextStretchX, restX);
+            }
+            if (vertical != null && restY != 0) {
+                nextStretchY = behavior.physics().applyBoundaryOffset(vertical.metrics(), nextStretchY, restY);
+            }
+            if (nextStretchX != overX || nextStretchY != overY) {
+                apply(offset(horizontal), offset(vertical), nextStretchX, nextStretchY, false);
+            }
         }
     }
 
     /// Offers unused travel to enclosing viewports up to the first chaining barrier.
     private double chain(ScrollAxis axis, double rest) {
         if (!behavior.scrollChaining() || rest == 0) return rest;
-        for (@Nullable Widget p = owner.parent(); p != null; p = p.parent()) {
+        for (@Nullable Widget p = owner.logicalParent(); p != null; p = p.logicalParent()) {
             if (p instanceof ScrollableViewport ancestor) {
                 rest = ancestor.consumeChainedScroll(axis, rest);
                 if (rest == 0 || !ancestor.scrollChaining()) break;
             }
         }
         return rest;
-    }
-
-    /// Unwinds stretch, consumes local travel, chains the remainder, then stretches at the boundary.
-    private void dragAxis(ScrollPosition position, double delta, double stretch) {
-        if (stretch * delta < 0) {
-            double unwind = Math.copySign(Math.min(Math.abs(stretch), Math.abs(delta)), delta);
-            stretch += unwind;
-            delta -= unwind;
-        }
-        boolean x = position == horizontal;
-        double current = position.offset();
-        double next = clamp(position, current + delta);
-        double rest = delta - (next - current);
-        apply(x ? next : offset(horizontal), x ? offset(vertical) : next,
-                x ? stretch : overX, x ? overY : stretch, false);
-        rest = chain(position.axis(), rest);
-        if (rest != 0 && behavior.physics().allowOverscroll()) {
-            double value = behavior.physics().applyBoundaryOffset(position.metrics(), stretch, rest);
-            apply(offset(horizontal), offset(vertical), x ? value : overX, x ? overY : value, false);
-        }
     }
 
     /// Projects a release velocity before applying the axis's stop policy.
@@ -342,7 +388,7 @@ public final class ScrollDriver {
         return metrics.clamp(policy.snapTarget(metrics, origin, projected, scrollOne.getAsBoolean()));
     }
 
-    /// Releases capture and returns any stretch even when the gesture was cancelled.
+    /// Releases capture, dispatches pre-fling/post-fling velocity, and returns any boundary stretch.
     private void end(DragEndEvent event) {
         if (!dragging || pointer != event.pointerId()) return;
         dragging = false;
@@ -363,32 +409,62 @@ public final class ScrollDriver {
             }
             return;
         }
-        double vx = horizontal == null || horizontal.minScrollExtent() == horizontal.maxScrollExtent()
+        boolean allowChain = behavior.scrollChaining();
+        boolean hasNested = allowChain && nested.hasAncestorConnections();
+        double rawVx = horizontal == null || (!hasNested && horizontal.minScrollExtent() == horizontal.maxScrollExtent())
                 ? 0 : -event.velocityX();
-        double vy = vertical == null || vertical.minScrollExtent() == vertical.maxScrollExtent()
+        double rawVy = vertical == null || (!hasNested && vertical.minScrollExtent() == vertical.maxScrollExtent())
                 ? 0 : -event.velocityY();
-        double targetX = landing(horizontal, snapX.get(), startX, overX, vx);
-        double targetY = landing(vertical, snapY.get(), startY, overY, vy);
+        var preV = allowChain
+                ? nested.dispatchPreFling(new NestedScrollVelocity(rawVx, rawVy))
+                : NestedScrollVelocity.ZERO;
+        double remVx = rawVx - preV.vx();
+        double remVy = rawVy - preV.vy();
+        boolean canMoveX = horizontal != null && (overX != 0
+                || (remVx > 0 ? horizontal.offset() < horizontal.maxScrollExtent()
+                : remVx < 0 && horizontal.offset() > horizontal.minScrollExtent()));
+        boolean canMoveY = vertical != null && (overY != 0
+                || (remVy > 0 ? vertical.offset() < vertical.maxScrollExtent()
+                : remVy < 0 && vertical.offset() > vertical.minScrollExtent()));
+        double localVx = canMoveX ? remVx : 0;
+        double localVy = canMoveY ? remVy : 0;
+        double immResX = canMoveX ? 0 : remVx;
+        double immResY = canMoveY ? 0 : remVy;
+        if (localVx == 0 && localVy == 0 && overX == 0 && overY == 0) {
+            if (allowChain) {
+                nested.dispatchPostFling(preV, new NestedScrollVelocity(immResX, immResY));
+            }
+            rest();
+            return;
+        }
+        double rawProjX = horizontal == null || overX != 0 ? offset(horizontal)
+                : behavior.physics().projectLanding(horizontal.metrics(), horizontal.offset(), localVx);
+        double rawProjY = vertical == null || overY != 0 ? offset(vertical)
+                : behavior.physics().projectLanding(vertical.metrics(), vertical.offset(), localVy);
+        double targetX = landing(horizontal, snapX.get(), startX, overX, localVx);
+        double targetY = landing(vertical, snapY.get(), startY, overY, localVy);
         @Nullable SpringSpec springX = null;
         @Nullable SpringSpec springY = null;
         if (horizontal != null && inertiaX != null && overX == 0) {
-            @Nullable InertiaOutcome mod = inertiaX.modify(horizontal.metrics(), startX, targetX, vx);
+            @Nullable InertiaOutcome mod = inertiaX.modify(horizontal.metrics(), startX, targetX, localVx);
             if (mod != null) {
                 targetX = clamp(horizontal, mod.targetOffset());
                 springX = mod.spring();
             }
         }
         if (vertical != null && inertiaY != null && overY == 0) {
-            @Nullable InertiaOutcome mod = inertiaY.modify(vertical.metrics(), startY, targetY, vy);
+            @Nullable InertiaOutcome mod = inertiaY.modify(vertical.metrics(), startY, targetY, localVy);
             if (mod != null) {
                 targetY = clamp(vertical, mod.targetOffset());
                 springY = mod.spring();
             }
         }
         if (springX != null || springY != null) {
-            settleWithSpring(targetX, targetY, vx, vy, springX, springY);
+            settleWithSpring(targetX, targetY, localVx, localVy, springX, springY,
+                    allowChain, preV.vx(), preV.vy(), immResX, immResY, rawProjX, rawProjY);
         } else {
-            settle(targetX, targetY, Math.hypot(vx, vy));
+            settleWithFling(targetX, targetY, Math.hypot(localVx, localVy),
+                    allowChain, preV.vx(), preV.vy(), localVx, localVy, immResX, immResY, rawProjX, rawProjY);
         }
     }
 
@@ -428,12 +504,45 @@ public final class ScrollDriver {
         if (travel) {
             double dx = cx.remainingScrollX(), dy = cx.remainingScrollY();
             double sign = dx == 0 ? horizontalWheelSign.getAsDouble() : 0;
+            NestedScrollSource source = momentum ? NestedScrollSource.FLING
+                    : (phased ? NestedScrollSource.TRACKPAD : NestedScrollSource.WHEEL);
             if (momentum || phased) {
-                double usedX = continuousAxis(horizontal, sign == 0 ? dx : sign * dy, overX, phased);
-                double usedY = continuousAxis(vertical, sign == 0 ? dy : 0, overY, phased);
+                double rawX = sign == 0 ? dx : sign * dy;
+                double rawY = sign == 0 ? dy : 0;
+                var pre = behavior.scrollChaining()
+                        ? nested.dispatchPreScroll(new NestedScrollDelta(rawX, rawY), source)
+                        : NestedScrollDelta.ZERO;
+                double availX = rawX - pre.dx();
+                double availY = rawY - pre.dy();
+                double usedX = continuousAxis(horizontal, availX, overX, phased);
+                double usedY = continuousAxis(vertical, availY, overY, phased);
+                double restX = availX - usedX;
+                double restY = availY - usedY;
+                var post = behavior.scrollChaining()
+                        ? nested.dispatchPostScroll(new NestedScrollDelta(usedX, usedY),
+                                new NestedScrollDelta(restX, restY), source)
+                        : NestedScrollDelta.ZERO;
+                double stretchUsedX = 0;
+                double stretchUsedY = 0;
+                if (phased && behavior.physics().allowOverscroll()) {
+                    double remX = restX - post.dx();
+                    double remY = restY - post.dy();
+                    if (horizontal != null && remX != 0 && !canChain(ScrollAxis.HORIZONTAL, remX)) {
+                        double value = behavior.physics().applyBoundaryOffset(horizontal.metrics(), overX, remX);
+                        apply(offset(horizontal), offset(vertical), value, overY, false);
+                        stretchUsedX = remX;
+                    }
+                    if (vertical != null && remY != 0 && !canChain(ScrollAxis.VERTICAL, remY)) {
+                        double value = behavior.physics().applyBoundaryOffset(vertical.metrics(), overY, remY);
+                        apply(offset(horizontal), offset(vertical), overX, value, false);
+                        stretchUsedY = remY;
+                    }
+                }
+                double totalX = pre.dx() + usedX + post.dx() + stretchUsedX;
+                double totalY = pre.dy() + usedY + post.dy() + stretchUsedY;
                 if (momentum && phase == ScrollPhase.NONE && (usedX != 0 || usedY != 0)) wheelMoved();
-                if (sign != 0) cx.consumeScrollDelta(0, sign * usedX);
-                else cx.consumeScrollDelta(usedX, usedY);
+                if (sign != 0) cx.consumeScrollDelta(0, sign * totalX);
+                else cx.consumeScrollDelta(totalX, totalY);
             } else {
                 boolean scaleWheel = event.scrollSource() == ScrollSource.WHEEL && !event.preciseScroll();
                 discreteWheel(cx, dx, dy, sign, scaleWheel);
@@ -442,6 +551,10 @@ public final class ScrollDriver {
         // A frame can carry both the last movement and the finger lift.
         if (terminal) {
             finishTrackpad();
+            if (behavior.scrollChaining() && nested.hasAncestorConnections()
+                    && (motion == null || !motion.active)) {
+                nested.dispatchPostFling(NestedScrollVelocity.ZERO, NestedScrollVelocity.ZERO);
+            }
             rest();
             // Ancestors that consumed earlier samples also need the lift.
             if (behavior.scrollChaining()) return;
@@ -452,7 +565,7 @@ public final class ScrollDriver {
         }
     }
 
-    /// Consumes local stretch and travel, leaving chainable deltas for the bubbling route.
+    /// Consumes local stretch and travel without applying new boundary stretch until after post-scroll.
     private double continuousAxis(@Nullable ScrollPosition position, double delta, double stretch, boolean phased) {
         if (position == null || delta == 0) return 0;
         double unwind = stretch * delta < 0 ? Math.copySign(Math.min(Math.abs(stretch), Math.abs(delta)), delta) : 0;
@@ -460,15 +573,9 @@ public final class ScrollDriver {
         double current = position.offset();
         double next = clamp(position, current + (delta - unwind));
         double used = unwind + (next - current);
-        double rest = delta - used;
         boolean x = position == horizontal;
         apply(x ? next : offset(horizontal), x ? offset(vertical) : next,
                 x ? stretch : overX, x ? overY : stretch, false);
-        if (phased && rest != 0 && behavior.physics().allowOverscroll() && !canChain(position.axis(), rest)) {
-            double value = behavior.physics().applyBoundaryOffset(position.metrics(), stretch, rest);
-            apply(offset(horizontal), offset(vertical), x ? value : overX, x ? overY : value, false);
-            return delta;
-        }
         return used;
     }
 
@@ -518,23 +625,43 @@ public final class ScrollDriver {
                 scaleY = factor;
             }
         }
-        double x = wheelTarget(horizontal, px, effX);
-        double y = wheelTarget(vertical, py, effY);
+        var pre = behavior.scrollChaining()
+                ? nested.dispatchPreScroll(new NestedScrollDelta(effX, effY), NestedScrollSource.WHEEL)
+                : NestedScrollDelta.ZERO;
+        double availX = effX - pre.dx();
+        double availY = effY - pre.dy();
+        double x = wheelTarget(horizontal, px, availX);
+        double y = wheelTarget(vertical, py, availY);
         double movedX = x - offset(horizontal), movedY = y - offset(vertical);
         if (movedX != 0 || movedY != 0) {
             wheelMoved();
             boolean discreteX = movedX != 0 && px.isSnapping();
             boolean discreteY = movedY != 0 && py.isSnapping();
-            if (motion != null) motion.active = false;
+            if (motion != null) {
+                motion.active = false;
+                motion.postFlingDispatched = true;
+            }
             if (discreteX || discreteY) {
                 apply(offset(horizontal), offset(vertical), 0, 0, false);
                 settle(x, y, 0);
             } else {
                 apply(x, y, 0, 0, false);
             }
-            double consumedX = discreteX ? rawX : clampConsumed(movedX / scaleX, rawX);
-            double consumedY = discreteY ? rawY : clampConsumed(movedY / scaleY, rawY);
-            if (sign != 0) cx.consumeScrollDelta(0, discreteX ? dy : sign * consumedX);
+        }
+        double localUsedX = movedX != 0 && px.isSnapping() ? availX : movedX;
+        double localUsedY = movedY != 0 && py.isSnapping() ? availY : movedY;
+        var post = behavior.scrollChaining()
+                ? nested.dispatchPostScroll(
+                        new NestedScrollDelta(localUsedX, localUsedY),
+                        new NestedScrollDelta(availX - localUsedX, availY - localUsedY),
+                        NestedScrollSource.WHEEL)
+                : NestedScrollDelta.ZERO;
+        double totalX = pre.dx() + localUsedX + post.dx();
+        double totalY = pre.dy() + localUsedY + post.dy();
+        if (totalX != 0 || totalY != 0) {
+            double consumedX = clampConsumed(totalX / scaleX, rawX);
+            double consumedY = clampConsumed(totalY / scaleY, rawY);
+            if (sign != 0) cx.consumeScrollDelta(0, sign * consumedX);
             else cx.consumeScrollDelta(consumedX, consumedY);
         }
     }
@@ -559,14 +686,65 @@ public final class ScrollDriver {
         move(x, y, Math.round(seconds * 1e9));
     }
 
-    /// Drives one or both axes with an analytical spring preserving release velocity.
-    private void settleWithSpring(double x, double y, double vx, double vy,
-                                  @Nullable SpringSpec sx, @Nullable SpringSpec sy) {
+    /// Starts a ballistic settle while preserving nested post-fling residual velocity accounting.
+    private void settleWithFling(double x, double y, double speed,
+                                 boolean trackFling, double preVx, double preVy,
+                                 double localVx, double localVy, double pendingPostVx, double pendingPostVy,
+                                 double rawProjX, double rawProjY) {
         x = clamp(horizontal, x);
         y = clamp(vertical, y);
-        if (!owner.isMounted() || !owner.animationsEnabled()) {
-            if (motion != null) motion.active = false;
+        double fromX = offset(horizontal);
+        double fromY = offset(vertical);
+        double distance = Math.hypot(x - fromX, y - fromY);
+        double stretch = Math.hypot(overX, overY);
+        double seconds = stretch > 0 ? behavior.physics().bounceBackDurationSeconds(stretch)
+                : behavior.physics().ballisticDurationSeconds(distance, speed);
+        long nanos = Math.round(seconds * 1e9);
+        if (nanos <= 0 || !owner.isMounted() || !owner.animationsEnabled()
+                || distance < 0.5 && Math.hypot(overX, overY) < 0.5) {
+            if (motion != null) {
+                motion.active = false;
+                motion.postFlingDispatched = true;
+            }
             apply(x, y, 0, 0, false);
+            if (trackFling) {
+                dispatchResidualPostFling(fromX, fromY, x, y, rawProjX, rawProjY,
+                        preVx, preVy, localVx, localVy, pendingPostVx, pendingPostVy);
+            }
+            rest();
+            return;
+        }
+        if (motion == null) {
+            motion = new Motion();
+            owner.runtime().addTicker(owner.mountScope(), motion);
+        }
+        motion.start(x, y, nanos);
+        motion.configureFling(trackFling, preVx, preVy, localVx, localVy,
+                pendingPostVx, pendingPostVy, rawProjX, rawProjY);
+        activity(true);
+        owner.runtime().notifyTickerActive();
+    }
+
+    /// Drives one or both axes with an analytical spring preserving release velocity.
+    private void settleWithSpring(double x, double y, double vx, double vy,
+                                  @Nullable SpringSpec sx, @Nullable SpringSpec sy,
+                                  boolean trackFling, double preVx, double preVy,
+                                  double pendingPostVx, double pendingPostVy,
+                                  double rawProjX, double rawProjY) {
+        x = clamp(horizontal, x);
+        y = clamp(vertical, y);
+        double fromX = offset(horizontal);
+        double fromY = offset(vertical);
+        if (!owner.isMounted() || !owner.animationsEnabled()) {
+            if (motion != null) {
+                motion.active = false;
+                motion.postFlingDispatched = true;
+            }
+            apply(x, y, 0, 0, false);
+            if (trackFling) {
+                dispatchResidualPostFling(fromX, fromY, x, y, rawProjX, rawProjY,
+                        preVx, preVy, vx, vy, pendingPostVx, pendingPostVy);
+            }
             rest();
             return;
         }
@@ -575,8 +753,39 @@ public final class ScrollDriver {
             owner.runtime().addTicker(owner.mountScope(), motion);
         }
         motion.startSpring(x, y, vx, vy, sx, sy);
+        motion.configureFling(trackFling, preVx, preVy, vx, vy,
+                pendingPostVx, pendingPostVy, rawProjX, rawProjY);
         activity(true);
         owner.runtime().notifyTickerActive();
+    }
+
+    /// Dispatches boundary-impact residual velocity once when a fling ends or reaches a viewport limit.
+    private void dispatchResidualPostFling(double fromX, double fromY, double toX, double toY,
+                                           double rawProjX, double rawProjY,
+                                           double preVx, double preVy,
+                                           double localVx, double localVy,
+                                           double pendingPostVx, double pendingPostVy) {
+        double resX = residualVelocity(horizontal, fromX, toX, rawProjX, localVx);
+        double resY = residualVelocity(vertical, fromY, toY, rawProjY, localVy);
+        double consumedVx = preVx + (localVx - resX);
+        double consumedVy = preVy + (localVy - resY);
+        nested.dispatchPostFling(
+                new NestedScrollVelocity(consumedVx, consumedVy),
+                new NestedScrollVelocity(pendingPostVx + resX, pendingPostVy + resY));
+    }
+
+    /// Computes remaining velocity at boundary impact under constant-deceleration conservation.
+    private static double residualVelocity(@Nullable ScrollPosition pos, double from, double to,
+                                           double rawProjected, double initialVelocity) {
+        if (pos == null || initialVelocity == 0) return 0;
+        boolean exceeded = rawProjected < pos.minScrollExtent() - 0.5
+                || rawProjected > pos.maxScrollExtent() + 0.5;
+        if (!exceeded) return 0;
+        double unclamped = Math.abs(rawProjected - from);
+        double traveled = Math.abs(to - from);
+        if (unclamped <= 0.5) return initialVelocity;
+        double ratio = Math.max(0.0, 1.0 - traveled / unclamped);
+        return initialVelocity * Math.sqrt(ratio);
     }
 
     /// Animates one axis while preserving the other coordinate.
@@ -625,7 +834,10 @@ public final class ScrollDriver {
     private void stopMotion() {
         cancelWheelIdle();
         trackpadGestureActive = false;
-        if (motion != null) motion.active = false;
+        if (motion != null) {
+            motion.active = false;
+            motion.postFlingDispatched = true;
+        }
         if (overX != 0 || overY != 0) apply(offset(horizontal), offset(vertical), 0, 0, false);
     }
 
@@ -634,7 +846,10 @@ public final class ScrollDriver {
         cancelWheelIdle();
         scrollActive = false;
         trackpadGestureActive = false;
-        if (motion != null) motion.active = false;
+        if (motion != null) {
+            motion.active = false;
+            motion.postFlingDispatched = true;
+        }
         motion = null;
         overX = overY = 0;
         dragging = false;
@@ -651,12 +866,20 @@ public final class ScrollDriver {
         private @Nullable SpringState springX, springY;
         /// Timestamp of the previous spring tick.
         private long lastSpringNanos;
+        /// Whether this trajectory emits nested post-fling velocity on completion.
+        private boolean trackFling;
+        /// Guards against double post-fling emission or stale emission after cancellation.
+        private boolean postFlingDispatched = true;
+        /// Pre-consumed, local, immediate-residual, and unclamped landing values for post-fling accounting.
+        private double preVx, preVy, localVx, localVy, pendingPostVx, pendingPostVy, rawProjX, rawProjY;
         /// Whether another sample is needed.
         private boolean active;
 
         /// Replaces any previous trajectory at the current visible position.
         void start(double x, double y, long nanos) {
             springX = springY = null;
+            trackFling = false;
+            postFlingDispatched = true;
             fromX = offset(horizontal);
             fromY = offset(vertical);
             stretchX = overX;
@@ -671,6 +894,8 @@ public final class ScrollDriver {
         /// Replaces any previous trajectory with spring settling preserving initial velocities.
         void startSpring(double x, double y, double vx, double vy,
                          @Nullable SpringSpec sx, @Nullable SpringSpec sy) {
+            trackFling = false;
+            postFlingDispatched = true;
             fromX = offset(horizontal);
             fromY = offset(vertical);
             stretchX = overX;
@@ -681,6 +906,45 @@ public final class ScrollDriver {
             springY = new SpringState(sy != null ? sy : SpringSpec.SMOOTH, (float) fromY, (float) vy, (float) y);
             lastSpringNanos = owner.runtime().frameTimeNanos();
             active = !springX.isAtRest() || !springY.isAtRest();
+        }
+
+        /// Records nested post-fling parameters for this trajectory.
+        void configureFling(boolean enabled, double preVx, double preVy,
+                            double localVx, double localVy, double pendingPostVx, double pendingPostVy,
+                            double rawProjX, double rawProjY) {
+            this.trackFling = enabled;
+            this.postFlingDispatched = !enabled;
+            this.preVx = preVx;
+            this.preVy = preVy;
+            this.localVx = localVx;
+            this.localVy = localVy;
+            this.pendingPostVx = pendingPostVx;
+            this.pendingPostVy = pendingPostVy;
+            this.rawProjX = rawProjX;
+            this.rawProjY = rawProjY;
+        }
+
+        /// Emits post-fling once when finishing a tracked fling trajectory.
+        private void finishPostFling() {
+            if (!trackFling || postFlingDispatched) return;
+            postFlingDispatched = true;
+            double fX = fromX, fY = fromY, tX = toX, tY = toY;
+            double rpX = rawProjX, rpY = rawProjY;
+            double pVx = preVx, pVy = preVy, lVx = localVx, lVy = localVy;
+            double ppVx = pendingPostVx, ppVy = pendingPostVy;
+            var phase = owner.runtime().currentPhase();
+            if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                    || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+                dispatchResidualPostFling(fX, fY, tX, tY, rpX, rpY, pVx, pVy, lVx, lVy, ppVx, ppVy);
+            } else {
+                // FrameTicker runs during REACTIVE_PROPAGATION; defer so post-fling callbacks can update signals.
+                var guard = owner.mountGuard();
+                owner.runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive()) {
+                        dispatchResidualPostFling(fX, fY, tX, tY, rpX, rpY, pVx, pVy, lVx, lVy, ppVx, ppVy);
+                    }
+                });
+            }
         }
 
         /// Requests frames only until the final sample.
@@ -695,6 +959,7 @@ public final class ScrollDriver {
                     springX = springY = null;
                     active = false;
                     apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
+                    finishPostFling();
                     rest();
                     return;
                 }
@@ -705,13 +970,17 @@ public final class ScrollDriver {
                 double ny = clamp(vertical, active ? springY.position() : toY);
                 if (!active) springX = springY = null;
                 apply(nx, ny, 0, 0, true);
-                if (!active) rest();
+                if (!active) {
+                    finishPostFling();
+                    rest();
+                }
                 return;
             }
             double t = Math.clamp((double) (now - start) / duration, 0d, 1d);
             active = t < 1 && owner.animationsEnabled();
             if (!active) {
                 apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
+                finishPostFling();
                 rest();
                 return;
             }

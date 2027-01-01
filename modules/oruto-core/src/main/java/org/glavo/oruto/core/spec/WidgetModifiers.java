@@ -31,6 +31,7 @@ import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.scroll.NestedScrollConnection;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticActionHandler;
 import org.glavo.oruto.core.semantics.SemanticMergePolicy;
@@ -191,6 +192,8 @@ public final class WidgetModifiers {
         @Unmodifiable List<EventEntry<GamepadAxisEvent>> gamepadAxisListeners = List.of();
         /// Optional bring-into-view handler.
         @Nullable Consumer<BringIntoViewEvent> onBringIntoView;
+        /// Optional four-phase nested scroll connection.
+        @Nullable NestedScrollConnection nestedScrollConnection;
         /// Optional effective-viewport listener.
         @Nullable Consumer<EffectiveViewport> onEffectiveViewportChanged;
         /// Optional shortcut-override negotiation handler.
@@ -274,6 +277,8 @@ public final class WidgetModifiers {
     private final @Unmodifiable List<EventEntry<GamepadAxisEvent>> gamepadAxisListeners;
     /// Optional bring-into-view handler.
     private final @Nullable Consumer<BringIntoViewEvent> onBringIntoView;
+    /// Optional four-phase nested scroll connection.
+    private final @Nullable NestedScrollConnection nestedScrollConnection;
     /// Optional effective-viewport listener.
     private final @Nullable Consumer<EffectiveViewport> onEffectiveViewportChanged;
     /// Optional shortcut-override negotiation handler.
@@ -324,6 +329,7 @@ public final class WidgetModifiers {
         this.gamepadButtonListeners = builder.gamepadButtonListeners;
         this.gamepadAxisListeners = builder.gamepadAxisListeners;
         this.onBringIntoView = builder.onBringIntoView;
+        this.nestedScrollConnection = builder.nestedScrollConnection;
         this.onEffectiveViewportChanged = builder.onEffectiveViewportChanged;
         this.onShortcutOverride = builder.onShortcutOverride;
         this.fixedSize = builder.fixedSize;
@@ -367,6 +373,7 @@ public final class WidgetModifiers {
         b.gamepadButtonListeners = gamepadButtonListeners;
         b.gamepadAxisListeners = gamepadAxisListeners;
         b.onBringIntoView = onBringIntoView;
+        b.nestedScrollConnection = nestedScrollConnection;
         b.onEffectiveViewportChanged = onEffectiveViewportChanged;
         b.onShortcutOverride = onShortcutOverride;
         b.fixedSize = fixedSize;
@@ -633,6 +640,13 @@ public final class WidgetModifiers {
         return b.build();
     }
 
+    /// Returns a copy with {@code nestedScrollConnection}.
+    public WidgetModifiers withNestedScroll(@Nullable NestedScrollConnection connection) {
+        var b = toBuilder();
+        b.nestedScrollConnection = connection;
+        return b.build();
+    }
+
     /// Returns a copy with {@code onEffectiveViewportChanged}.
     public WidgetModifiers withOnEffectiveViewportChanged(@Nullable Consumer<EffectiveViewport> listener) {
         var b = toBuilder();
@@ -758,6 +772,7 @@ public final class WidgetModifiers {
         for (var b : gamepadButtonListeners) target.onGamepadButton(b.phase(), b.listener());
         for (var a : gamepadAxisListeners) target.onGamepadAxis(a.phase(), a.listener());
         if (onBringIntoView != null) target.onBringIntoView(onBringIntoView);
+        if (nestedScrollConnection != null) target.nestedScrollConnection(nestedScrollConnection);
         if (onEffectiveViewportChanged != null) target.onEffectiveViewportChanged(onEffectiveViewportChanged);
         if (onShortcutOverride != null) target.onShortcutOverride(onShortcutOverride);
         if (hitShape != null) target.hitShape(hitShape);

@@ -72,6 +72,7 @@ import org.glavo.oruto.core.layout.LayoutParticipant;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.scroll.NestedScrollConnection;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.spec.WidgetDirective;
 import org.glavo.oruto.core.style.PseudoState;
@@ -114,6 +115,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<List<Consumer<EffectScope>>> ACTIVE_HOOKS = new PropertyKey<>();
     /// Optional additive overlay painters attached by directives such as {@code WidgetDirectives.indication}.
     private static final PropertyKey<List<OverlayPainter>> OVERLAY_PAINTERS = new PropertyKey<>();
+    /// Optional four-phase nested scroll connection consulted by descendant scroll drivers.
+    private static final PropertyKey<NestedScrollConnection> NESTED_SCROLL_CONNECTION = new PropertyKey<>();
 
     /// Single keyboard accelerator binding attached to a widget.
     @NotNullByDefault
@@ -930,6 +933,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Registers a recycle hook invoked when a virtualized viewport rebinds this widget's slot.
     public final Widget onSlotRecycle(Runnable resetAction) {
         return WidgetSemanticsSupport.onSlotRecycle(this, resetAction);
+    }
+
+    /// Installs or clears a four-phase {@link NestedScrollConnection} observed by descendant scroll viewports.
+    public final Widget nestedScrollConnection(@Nullable NestedScrollConnection connection) {
+        return setProperty(NESTED_SCROLL_CONNECTION, connection);
+    }
+
+    /// Returns this widget's installed {@link NestedScrollConnection}, or {@code null} when absent.
+    public final @Nullable NestedScrollConnection nestedScrollConnection() {
+        return property(NESTED_SCROLL_CONNECTION);
     }
 
     /// Registers an additive overlay painter rendered above this widget's children without wrapper nodes.
