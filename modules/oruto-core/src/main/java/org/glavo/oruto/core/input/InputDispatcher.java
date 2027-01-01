@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -287,6 +288,12 @@ public final class InputDispatcher {
         return keys.onTransientDismiss(scope, listener);
     }
 
+    /// Registers an {@link EffectScope}-bound Escape cancellation hook consulted before drag/window fallback.
+    public Subscription subscribeEscapeCancel(EffectScope scope, BooleanSupplier handler) {
+        runtime.checkThread();
+        return keys.onEscapeCancel(scope, handler);
+    }
+
     /// Dispatches with the default focus promotion policy.
     private boolean dispatchEvent(Object event, @Nullable EvaluatedPose pose) {
         return dispatchEvent(event, pose, true);
@@ -333,18 +340,21 @@ public final class InputDispatcher {
     }
 
     /// Borrows one path for both directions; handler exceptions cannot retain the tree.
-    <E> void traverse(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver) {
+    /// Returns whether any widget along the route has registered a post-route observer.
+    <E> boolean traverse(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver) {
         int count = 0;
+        boolean anyObservers = false;
         try {
             for (@Nullable Widget widget = cx.target(); widget != null; widget = widget.parent()) {
                 if (count == path.length) path = Arrays.copyOf(path, count * 2);
                 path[count++] = widget;
+                if (widget.hasObservedListeners()) anyObservers = true;
             }
             for (int i = count - 1; i > 0; i--) {
                 var widget = Objects.requireNonNull(path[i]);
                 cx.visit(widget, EventPhase.CAPTURING);
                 deliver.accept(widget, cx);
-                if (cx.isPropagationStopped()) return;
+                if (cx.isPropagationStopped()) return anyObservers;
             }
             cx.visit(cx.target(), EventPhase.AT_TARGET);
             deliver.accept(cx.target(), cx);
@@ -353,8 +363,29 @@ public final class InputDispatcher {
                 cx.visit(widget, EventPhase.BUBBLING);
                 deliver.accept(widget, cx);
             }
+            return anyObservers;
         } finally {
             Arrays.fill(path, 0, count, null);
+        }
+    }
+
+    /// Walks target to root in read-only observation mode without allocating.
+    <E> void observe(RoutedEventContext<E> cx, BiConsumer<Widget, RoutedEventContext<E>> deliver) {
+        cx.beginObserve();
+        try {
+            @Nullable Widget widget = cx.target();
+            boolean first = true;
+            while (widget != null) {
+                @Nullable Widget next = widget.parent();
+                if (widget.hasObservedListeners()) {
+                    cx.visit(widget, first ? EventPhase.AT_TARGET : EventPhase.BUBBLING);
+                    deliver.accept(widget, cx);
+                }
+                first = false;
+                widget = next;
+            }
+        } finally {
+            cx.endObserve();
         }
     }
 }

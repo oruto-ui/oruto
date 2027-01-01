@@ -444,9 +444,10 @@ public final class LayoutEngine {
 
     /// Converts a requested physical dimension to the child's writing axes.
     private static IntrinsicKind local(Widget parent, Widget child, IntrinsicKind kind) {
+        IntrinsicKind remapped = parent.childIntrinsicKind(kind);
         boolean vertical = parent.environment().get(Environment.WRITING_MODE).isVertical();
-        if (vertical == child.environment().get(Environment.WRITING_MODE).isVertical()) return kind;
-        return switch (kind) {
+        if (vertical == child.environment().get(Environment.WRITING_MODE).isVertical()) return remapped;
+        return switch (remapped) {
             case MAX_INLINE -> IntrinsicKind.MAX_BLOCK;
             case MIN_INLINE -> IntrinsicKind.MIN_BLOCK;
             case MIN_BLOCK -> IntrinsicKind.MIN_INLINE;

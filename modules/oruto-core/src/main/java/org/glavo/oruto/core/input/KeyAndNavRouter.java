@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.Subscription;
@@ -37,6 +38,8 @@ final class KeyAndNavRouter {
     private final List<Predicate<KeyEvent>> unfocusedKeys = new ArrayList<>();
     /// Mounted non-activating hints that respond to global dismissal.
     private final ArrayList<Runnable> dismissals = new ArrayList<>();
+    /// Active direct-manipulation Escape cancellation hooks evaluated in LIFO order.
+    private final ArrayList<BooleanSupplier> escapeCancels = new ArrayList<>();
     /// Optional interceptor preceding focus resolution.
     private @Nullable Predicate<KeyEvent> keyFilter;
 
@@ -73,6 +76,20 @@ final class KeyAndNavRouter {
         return cleanup;
     }
 
+    /// Registers an Escape cancellation handler consulted before global drag cancellation.
+    Subscription onEscapeCancel(EffectScope scope, BooleanSupplier handler) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(handler, "handler");
+        if (scope.isDisposed()) throw new IllegalStateException("EffectScope is disposed");
+        BooleanSupplier entry = handler::getAsBoolean;
+        Subscription cleanup = scope.onDispose(() -> escapeCancels.remove(entry));
+        escapeCancels.add(entry);
+        return () -> {
+            escapeCancels.remove(entry);
+            cleanup.unsubscribe();
+        };
+    }
+
     /// Closes transient hints without consuming the triggering event.
     void dismissHints() {
         if (dismissals.isEmpty()) return;
@@ -91,6 +108,12 @@ final class KeyAndNavRouter {
             if (runtime.tryContinuePendingKeySequence(event, pendingFocus, validFrame)) return true;
         }
         if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) {
+            if (!escapeCancels.isEmpty()) {
+                var snapshot = List.copyOf(escapeCancels);
+                for (int i = snapshot.size() - 1; i >= 0; i--) {
+                    if (snapshot.get(i).getAsBoolean()) return true;
+                }
+            }
             if (runtime.focusManager().exitEditMode()) return true;
             dismissHints();
             if (runtime.dragManager().cancelOnEscape()) return true;
@@ -134,8 +157,11 @@ final class KeyAndNavRouter {
                     }
                 }
             }
-            dispatcher.traverse(keyboard, Widget::deliverKey);
-            if (frame.isBlocked(target, focus.partId(), pose)) return true;
+            boolean anyObservers = dispatcher.traverse(keyboard, Widget::deliverKey);
+            if (frame.isBlocked(target, focus.partId(), pose)) {
+                if (anyObservers) dispatcher.observe(keyboard, Widget::deliverKeyObserved);
+                return true;
+            }
             if (!keyboard.isDefaultPrevented() && target instanceof Control<?, ?> control) {
                 keyboard.visit(target, EventPhase.AT_TARGET);
                 control.handleKey(keyboard);
@@ -143,9 +169,11 @@ final class KeyAndNavRouter {
             if (!keyboard.isDefaultPrevented() && event.action() == KeyAction.DOWN
                     && runtime.tryDispatchAccelerator(event, focus, frame)) {
                 keyboard.preventDefault();
+                if (anyObservers) dispatcher.observe(keyboard, Widget::deliverKeyObserved);
                 return true;
             }
             if (!keyboard.isDefaultPrevented()) navigate(event);
+            if (anyObservers) dispatcher.observe(keyboard, Widget::deliverKeyObserved);
             return !requireConsumption || keyboard.isDefaultPrevented();
         } finally {
             keyboard.end();
@@ -226,7 +254,8 @@ final class KeyAndNavRouter {
         var context = new RoutedEventContext<UINavigationEvent>();
         context.begin(event, target, focus == null ? null : focus.partId());
         try {
-            dispatcher.traverse(context, Widget::deliverNavigation);
+            boolean anyObservers = dispatcher.traverse(context, Widget::deliverNavigation);
+            if (anyObservers) dispatcher.observe(context, Widget::deliverNavigationObserved);
             if (context.isDefaultPrevented()) return true;
         } finally {
             context.end();
@@ -317,7 +346,8 @@ final class KeyAndNavRouter {
         var context = new RoutedEventContext<UINavigationEvent>();
         context.begin(event, target, part);
         try {
-            dispatcher.traverse(context, Widget::deliverNavigation);
+            boolean anyObservers = dispatcher.traverse(context, Widget::deliverNavigation);
+            if (anyObservers) dispatcher.observe(context, Widget::deliverNavigationObserved);
             if (context.isDefaultPrevented()) return true;
         } finally {
             context.end();
@@ -389,10 +419,11 @@ final class KeyAndNavRouter {
         var ctx = new RoutedEventContext<KeyEvent>();
         ctx.begin(keyEvent, focus.widget(), focus.partId());
         try {
-            dispatcher.traverse(ctx, Widget::deliverKey);
+            boolean anyObservers = dispatcher.traverse(ctx, Widget::deliverKey);
             if (!ctx.isDefaultPrevented() && focus.widget() instanceof Control<?, ?> control) {
                 control.handleKey(ctx);
             }
+            if (anyObservers) dispatcher.observe(ctx, Widget::deliverKeyObserved);
             return ctx.isDefaultPrevented();
         } finally {
             ctx.end();

@@ -1,10 +1,17 @@
 package org.glavo.oruto.widgets.docking.tests;
 
+import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.docking.DockController;
 import org.glavo.oruto.widgets.docking.DockLayout;
 import org.glavo.oruto.widgets.docking.DockNode;
@@ -60,6 +67,34 @@ final class DockWorkspaceInteractionTest {
             controller.dock("c", "g1", DockZone.CENTER);
             ui.commitFrame(32_000_000L);
             assertInstanceOf(DockNode.DockSplitNode.class, controller.layout().root());
+        }
+    }
+
+    /// Clicking a TextInput that stops propagation inside an inactive dock pane still activates that pane.
+    @Test void clickInsideStoppedTextInputActivatesInactiveDockPane() {
+        var inputA = TextInput.create();
+        inputA.onPointer(EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() == PointerAction.DOWN) cx.stopPropagation();
+        });
+        var inputB = TextInput.create();
+        var controller = new DockController(DockLayout.EMPTY
+                .dockPanel("a", "g1", DockZone.CENTER)
+                .dockPanel("b", "g2", DockZone.RIGHT))
+                .registerPanel(DockPanel.of("a", "Panel A", () -> inputA))
+                .registerPanel(DockPanel.of("b", "Panel B", () -> inputB));
+        controller.activatePanel("b");
+
+        var workspace = new DockWorkspaceWidget(controller);
+        try (var host = HeadlessTestPlatform.create(new Size(800f, 600f), 1f, Color.WHITE)) {
+            host.mount(workspace);
+            var ui = host.runtime();
+            assertEquals("b", controller.activePanelIdSignal().peek());
+
+            var boundsA = Objects.requireNonNull(ui.lastHitTestSnapshot().entry(inputA, null)).worldBounds();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.DOWN,
+                    boundsA.centerX(), boundsA.centerY(), 1_000_000L, ui.surfaceGeneration(), ui.commitVersion()));
+            host.commit();
+            assertEquals("a", controller.activePanelIdSignal().peek());
         }
     }
 }

@@ -25,6 +25,8 @@ public final class RoutedEventContext<E> {
     private boolean stopped;
     /// Whether to suppress target behavior.
     private boolean prevented;
+    /// Whether this cursor is in read-only post-route observation mode.
+    private boolean observing;
 
     /// Consecutive presses on the primary hit target.
     private int clickCount;
@@ -52,7 +54,7 @@ public final class RoutedEventContext<E> {
         this.event = event;
         this.target = target;
         this.part = part;
-        stopped = prevented = false;
+        stopped = prevented = observing = false;
         if (event instanceof PointerEvent pointer && pointer.action() == PointerAction.SCROLL) {
             remainingScrollX = pointer.scrollDeltaX();
             remainingScrollY = pointer.scrollDeltaY();
@@ -76,7 +78,32 @@ public final class RoutedEventContext<E> {
         event = null;
         target = current = null;
         part = null;
+        observing = false;
         resetScroll();
+    }
+
+    /// Enters read-only post-route observation mode.
+    void beginObserve() {
+        check();
+        observing = true;
+    }
+
+    /// Leaves read-only post-route observation mode.
+    void endObserve() {
+        observing = false;
+    }
+
+    /// Restores the original event and flags after a synthetic cancellation call to a control.
+    void restoreRouteState(E originalEvent, boolean originalStopped, boolean originalPrevented) {
+        event = originalEvent;
+        stopped = originalStopped;
+        prevented = originalPrevented;
+    }
+
+    /// Whether this cursor is currently executing a read-only post-route observer.
+    public boolean isObserving() {
+        check();
+        return observing;
     }
 
     /// Counts consecutive presses, or zero outside a DOWN route.
@@ -118,6 +145,7 @@ public final class RoutedEventContext<E> {
     /// Subtracts finite travel in the original direction without crossing zero.
     public void consumeScrollDelta(double consumedX, double consumedY) {
         check();
+        if (observing) throw new IllegalStateException("Cannot modify routed event during observation");
         if (!scrollRemainderActive) throw new IllegalStateException("Not a scroll event");
         if (!Double.isFinite(consumedX) || !Double.isFinite(consumedY)) {
             throw new IllegalArgumentException("Nonfinite scroll consumption");
@@ -197,12 +225,14 @@ public final class RoutedEventContext<E> {
     /// Ends listener traversal without suppressing the default behavior.
     public void stopPropagation() {
         check();
+        if (observing) throw new IllegalStateException("Cannot modify routed event during observation");
         stopped = true;
     }
 
     /// Suppresses the default behavior without affecting listener traversal.
     public void preventDefault() {
         check();
+        if (observing) throw new IllegalStateException("Cannot modify routed event during observation");
         prevented = true;
     }
 

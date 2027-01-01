@@ -162,6 +162,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     int depth;
     /// Overlay membership independent of modal barrier rank.
     boolean overlay;
+    /// Fast flag avoiding post-route observation loops when no widget on the route opted in.
+    boolean hasObservedListeners;
     /// Pending projection along a dirty path.
     boolean subtreePaintDirty = true;
     /// Membership in the publication and style queues.
@@ -177,6 +179,11 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Invalidates hit testing without forcing layout.
     protected final void markHitGeometryDirty() {
         if (mountScope != null) host().markHitGeometryDirty();
+    }
+
+    /// Marks this node and its ancestors for scene re-projection without scheduling layout.
+    protected final void markSubtreePaintDirty() {
+        if (mountScope != null) host().markSubtreePaintDirty(this);
     }
     /// Inherited snapshot, retained for delayed callbacks.
     Environment environment = Environment.empty();
@@ -1215,6 +1222,41 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Delivers a live key cursor at this node.
     public final void deliverKey(RoutedEventContext<KeyEvent> context) {
         WidgetInputSupport.deliver(this, WidgetInputSupport.KEYBOARD, context);
+    }
+
+    /// Returns whether this widget has any read-only post-route event observers registered.
+    public final boolean hasObservedListeners() {
+        return hasObservedListeners;
+    }
+
+    /// Registers a read-only post-route pointer observer invoked even when propagation was stopped.
+    public final Widget onPointerObserved(Consumer<RoutedEventContext<PointerEvent>> listener) {
+        return WidgetInputSupport.listenObserved(this, WidgetInputSupport.POINTER_OBSERVED, listener);
+    }
+
+    /// Registers a read-only post-route key observer invoked even when propagation was stopped.
+    public final Widget onKeyObserved(Consumer<RoutedEventContext<KeyEvent>> listener) {
+        return WidgetInputSupport.listenObserved(this, WidgetInputSupport.KEYBOARD_OBSERVED, listener);
+    }
+
+    /// Registers a read-only post-route navigation observer invoked even when propagation was stopped.
+    public final Widget onNavigationObserved(Consumer<RoutedEventContext<UINavigationEvent>> listener) {
+        return WidgetInputSupport.listenObserved(this, WidgetInputSupport.NAVIGATION_OBSERVED, listener);
+    }
+
+    /// Delivers a read-only post-route pointer cursor at this node.
+    public final void deliverPointerObserved(RoutedEventContext<PointerEvent> context) {
+        WidgetInputSupport.deliverObserved(this, WidgetInputSupport.POINTER_OBSERVED, context);
+    }
+
+    /// Delivers a read-only post-route key cursor at this node.
+    public final void deliverKeyObserved(RoutedEventContext<KeyEvent> context) {
+        WidgetInputSupport.deliverObserved(this, WidgetInputSupport.KEYBOARD_OBSERVED, context);
+    }
+
+    /// Delivers a read-only post-route navigation cursor at this node.
+    public final void deliverNavigationObserved(RoutedEventContext<UINavigationEvent> context) {
+        WidgetInputSupport.deliverObserved(this, WidgetInputSupport.NAVIGATION_OBSERVED, context);
     }
 
     /// Focus restoration is private to the host's retirement path.

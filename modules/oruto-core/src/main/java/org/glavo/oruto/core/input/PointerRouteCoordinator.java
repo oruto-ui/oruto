@@ -521,7 +521,7 @@ final class PointerRouteCoordinator {
             pointer.begin(event, target, part);
         }
         try {
-            dispatcher.traverse(pointer, Widget::deliverPointer);
+            boolean anyObservers = dispatcher.traverse(pointer, Widget::deliverPointer);
             if (dragClaim != null) {
                 var receiver = dragClaim;
                 dragClaim = null;
@@ -531,6 +531,7 @@ final class PointerRouteCoordinator {
                     if (previous != null && previous.target.widget() != receiver) abort(previous);
                     dispatcher.setPointerCapture(event.pointerId(), receiver, null);
                     lastPointerDefaultPrevented = true;
+                    if (anyObservers) dispatcher.observe(pointer, Widget::deliverPointerObserved);
                     return true;
                 }
             }
@@ -538,7 +539,10 @@ final class PointerRouteCoordinator {
             if (defaults && (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP)) {
                 for (@Nullable Widget w = target; w != null; w = w.parent()) {
                     if (w.isDisabled()) {
-                        if (event.action() == PointerAction.DOWN) return true;
+                        if (event.action() == PointerAction.DOWN) {
+                            if (anyObservers) dispatcher.observe(pointer, Widget::deliverPointerObserved);
+                            return true;
+                        }
                         pointer.preventDefault();
                         break;
                     }
@@ -550,6 +554,7 @@ final class PointerRouteCoordinator {
                 if (event.action() == PointerAction.CANCEL || !pointer.isDefaultPrevented()) {
                     control.handlePointer(pointer);
                 } else if (event.action() == PointerAction.UP) {
+                    boolean wasStopped = pointer.isPropagationStopped();
                     var cancel = new PointerEvent(event.pointerId(), event.kind(), event.tool(),
                             PointerAction.CANCEL, event.x(), event.y(), 0, 0, 0, false,
                             event.button(), event.buttonsMask(), event.modifiersMask(),
@@ -558,6 +563,7 @@ final class PointerRouteCoordinator {
                             event.scrollEpoch());
                     pointer.begin(cancel, target, part);
                     control.handlePointer(pointer);
+                    pointer.restoreRouteState(event, wasStopped, true);
                 }
             } else if (defaults && event.action() == PointerAction.DOWN && event.button() <= 1) {
                 if (pointer.isDefaultPrevented() || FocusManager.isInert(target)) {
@@ -586,6 +592,7 @@ final class PointerRouteCoordinator {
                 }
             }
             lastPointerDefaultPrevented = pointer.isDefaultPrevented();
+            if (anyObservers) dispatcher.observe(pointer, Widget::deliverPointerObserved);
             return stopped || pointer.isPropagationStopped();
         } finally {
             dragClaim = null;

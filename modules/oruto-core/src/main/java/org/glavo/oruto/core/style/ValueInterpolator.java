@@ -2,6 +2,7 @@ package org.glavo.oruto.core.style;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Point;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Interpolates style values. Spring motion can extrapolate outside the unit interval.
@@ -20,6 +21,11 @@ public interface ValueInterpolator<T> {
             Math.max(0, mix(a.topRight(), b.topRight(), t)),
             Math.max(0, mix(a.bottomRight(), b.bottomRight(), t)),
             Math.max(0, mix(a.bottomLeft(), b.bottomLeft(), t)));
+
+    /// Linearly interpolates normalized or logical 2D coordinates.
+    ValueInterpolator<Point> POINT = (a, b, t) -> new Point(
+            mix(a.x(), b.x(), t),
+            mix(a.y(), b.y(), t));
 
     /// Returns the presented value at the supplied fraction.
     T interpolate(T from, T to, float fraction);

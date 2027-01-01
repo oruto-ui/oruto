@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.geometry.Insets;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.animation.LayoutAnimationSpec;
@@ -29,6 +30,7 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.input.StandardShortcut;
+import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.NestedScrollConnection;
@@ -140,6 +142,8 @@ public final class WidgetModifiers {
         @Nullable BooleanProp disabled;
         /// Optional opacity style slot.
         @Nullable FloatProp opacity;
+        /// Optional normalized transform origin for scale and rotation.
+        @Nullable Point transformOrigin;
         /// Optional accessible name slot.
         @Nullable Prop<@Nullable String> semanticName;
         /// Optional explicit semantic role override.
@@ -186,6 +190,12 @@ public final class WidgetModifiers {
         @Unmodifiable List<EventEntry<PointerEvent>> pointerListeners = List.of();
         /// Optional key event listeners.
         @Unmodifiable List<EventEntry<KeyEvent>> keyListeners = List.of();
+        /// Optional read-only post-route pointer observers.
+        @Unmodifiable List<Consumer<RoutedEventContext<PointerEvent>>> pointerObservers = List.of();
+        /// Optional read-only post-route key observers.
+        @Unmodifiable List<Consumer<RoutedEventContext<KeyEvent>>> keyObservers = List.of();
+        /// Optional read-only post-route navigation observers.
+        @Unmodifiable List<Consumer<RoutedEventContext<UINavigationEvent>>> navigationObservers = List.of();
         /// Optional raw gamepad button listeners.
         @Unmodifiable List<EventEntry<GamepadButtonEvent>> gamepadButtonListeners = List.of();
         /// Optional raw gamepad axis listeners.
@@ -225,6 +235,8 @@ public final class WidgetModifiers {
     private final @Nullable BooleanProp disabled;
     /// Optional opacity style slot.
     private final @Nullable FloatProp opacity;
+    /// Optional normalized transform origin for scale and rotation.
+    private final @Nullable Point transformOrigin;
     /// Optional accessible name slot.
     private final @Nullable Prop<@Nullable String> semanticName;
     /// Optional explicit semantic role override.
@@ -271,6 +283,12 @@ public final class WidgetModifiers {
     private final @Unmodifiable List<EventEntry<PointerEvent>> pointerListeners;
     /// Optional key event listeners.
     private final @Unmodifiable List<EventEntry<KeyEvent>> keyListeners;
+    /// Optional read-only post-route pointer observers.
+    private final @Unmodifiable List<Consumer<RoutedEventContext<PointerEvent>>> pointerObservers;
+    /// Optional read-only post-route key observers.
+    private final @Unmodifiable List<Consumer<RoutedEventContext<KeyEvent>>> keyObservers;
+    /// Optional read-only post-route navigation observers.
+    private final @Unmodifiable List<Consumer<RoutedEventContext<UINavigationEvent>>> navigationObservers;
     /// Optional raw gamepad button listeners.
     private final @Unmodifiable List<EventEntry<GamepadButtonEvent>> gamepadButtonListeners;
     /// Optional raw gamepad axis listeners.
@@ -303,6 +321,7 @@ public final class WidgetModifiers {
         this.styleSheet = builder.styleSheet;
         this.disabled = builder.disabled;
         this.opacity = builder.opacity;
+        this.transformOrigin = builder.transformOrigin;
         this.semanticName = builder.semanticName;
         this.semanticRole = builder.semanticRole;
         this.semanticDescription = builder.semanticDescription;
@@ -326,6 +345,9 @@ public final class WidgetModifiers {
         this.layoutAnimation = builder.layoutAnimation;
         this.pointerListeners = builder.pointerListeners;
         this.keyListeners = builder.keyListeners;
+        this.pointerObservers = builder.pointerObservers;
+        this.keyObservers = builder.keyObservers;
+        this.navigationObservers = builder.navigationObservers;
         this.gamepadButtonListeners = builder.gamepadButtonListeners;
         this.gamepadAxisListeners = builder.gamepadAxisListeners;
         this.onBringIntoView = builder.onBringIntoView;
@@ -347,6 +369,7 @@ public final class WidgetModifiers {
         b.styleSheet = styleSheet;
         b.disabled = disabled;
         b.opacity = opacity;
+        b.transformOrigin = transformOrigin;
         b.semanticName = semanticName;
         b.semanticRole = semanticRole;
         b.semanticDescription = semanticDescription;
@@ -370,6 +393,9 @@ public final class WidgetModifiers {
         b.layoutAnimation = layoutAnimation;
         b.pointerListeners = pointerListeners;
         b.keyListeners = keyListeners;
+        b.pointerObservers = pointerObservers;
+        b.keyObservers = keyObservers;
+        b.navigationObservers = navigationObservers;
         b.gamepadButtonListeners = gamepadButtonListeners;
         b.gamepadAxisListeners = gamepadAxisListeners;
         b.onBringIntoView = onBringIntoView;
@@ -413,6 +439,16 @@ public final class WidgetModifiers {
     public WidgetModifiers withOpacity(FloatProp opacity) {
         var b = toBuilder();
         b.opacity = Objects.requireNonNull(opacity, "opacity");
+        return b.build();
+    }
+
+    /// Returns a copy with normalized {@code transformOrigin} for scale and rotation.
+    public WidgetModifiers withTransformOrigin(@Nullable Point transformOrigin) {
+        if (transformOrigin != null && (!Float.isFinite(transformOrigin.x()) || !Float.isFinite(transformOrigin.y()))) {
+            throw new IllegalArgumentException("Non-finite transform origin");
+        }
+        var b = toBuilder();
+        b.transformOrigin = transformOrigin;
         return b.build();
     }
 
@@ -617,6 +653,30 @@ public final class WidgetModifiers {
         return b.build();
     }
 
+    /// Returns a copy appending a read-only post-route pointer observer.
+    public WidgetModifiers withPointerObserver(Consumer<RoutedEventContext<PointerEvent>> listener) {
+        Objects.requireNonNull(listener, "listener");
+        var b = toBuilder();
+        b.pointerObservers = append(pointerObservers, listener);
+        return b.build();
+    }
+
+    /// Returns a copy appending a read-only post-route key observer.
+    public WidgetModifiers withKeyObserver(Consumer<RoutedEventContext<KeyEvent>> listener) {
+        Objects.requireNonNull(listener, "listener");
+        var b = toBuilder();
+        b.keyObservers = append(keyObservers, listener);
+        return b.build();
+    }
+
+    /// Returns a copy appending a read-only post-route navigation observer.
+    public WidgetModifiers withNavigationObserver(Consumer<RoutedEventContext<UINavigationEvent>> listener) {
+        Objects.requireNonNull(listener, "listener");
+        var b = toBuilder();
+        b.navigationObservers = append(navigationObservers, listener);
+        return b.build();
+    }
+
     /// Returns a copy appending a raw gamepad button listener.
     public WidgetModifiers withGamepadButtonListener(EventPhase phase,
                                                      Consumer<RoutedEventContext<GamepadButtonEvent>> listener) {
@@ -717,15 +777,16 @@ public final class WidgetModifiers {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void applyTo(Widget target) {
         if (this == EMPTY) return;
-        if (styleSheet != null || opacity != null) {
+        if (styleSheet != null || opacity != null || transformOrigin != null) {
             var local = target.localStyle();
-            if (local == StyleSheet.EMPTY && opacity == null) {
+            if (local == StyleSheet.EMPTY && opacity == null && transformOrigin == null) {
                 target.style(styleSheet);
             } else {
                 target.style(b -> {
                     b.include(local);
                     if (styleSheet != null) b.include(styleSheet);
                     if (opacity != null) opacity.bindStyle(b, StyleKey.OPACITY);
+                    if (transformOrigin != null) b.transformOrigin(transformOrigin);
                 });
             }
         }
@@ -769,6 +830,9 @@ public final class WidgetModifiers {
         if (layoutAnimation != null) target.animateLayout(layoutAnimation);
         for (var p : pointerListeners) target.onPointer(p.phase(), p.listener());
         for (var k : keyListeners) target.onKey(k.phase(), k.listener());
+        for (var p : pointerObservers) target.onPointerObserved(p);
+        for (var k : keyObservers) target.onKeyObserved(k);
+        for (var n : navigationObservers) target.onNavigationObserved(n);
         for (var b : gamepadButtonListeners) target.onGamepadButton(b.phase(), b.listener());
         for (var a : gamepadAxisListeners) target.onGamepadAxis(a.phase(), a.listener());
         if (onBringIntoView != null) target.onBringIntoView(onBringIntoView);

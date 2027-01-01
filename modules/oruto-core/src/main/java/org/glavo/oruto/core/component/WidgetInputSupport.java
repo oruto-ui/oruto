@@ -42,6 +42,12 @@ final class WidgetInputSupport {
     static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
     /// Optional keyboard registration.
     static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<KeyEvent>>>> KEYBOARD = new PropertyKey<>();
+    /// Optional read-only post-route pointer observers.
+    static final PropertyKey<Consumer<RoutedEventContext<PointerEvent>>> POINTER_OBSERVED = new PropertyKey<>();
+    /// Optional read-only post-route keyboard observers.
+    static final PropertyKey<Consumer<RoutedEventContext<KeyEvent>>> KEYBOARD_OBSERVED = new PropertyKey<>();
+    /// Optional read-only post-route navigation observers.
+    static final PropertyKey<Consumer<RoutedEventContext<UINavigationEvent>>> NAVIGATION_OBSERVED = new PropertyKey<>();
     /// Registrations in tie-breaking order, absent on widgets without gestures.
     static final PropertyKey<ArrayList<GestureRecognizer>> RECOGNIZERS = new PropertyKey<>();
 
@@ -136,5 +142,26 @@ final class WidgetInputSupport {
             @Nullable Consumer<RoutedEventContext<E>> handler = handlers.get(context.phase());
             if (handler != null) handler.accept(context);
         }
+    }
+
+    /// Appends a read-only post-route observer and enables the widget's fast observer flag.
+    static <E> Widget listenObserved(Widget widget,
+                                     PropertyKey<Consumer<RoutedEventContext<E>>> key,
+                                     Consumer<RoutedEventContext<E>> listener) {
+        widget.checkMutation();
+        Objects.requireNonNull(listener, "listener");
+        @Nullable Consumer<RoutedEventContext<E>> existing = widget.property(key);
+        widget.store(key, existing == null ? listener : existing.andThen(listener));
+        widget.hasObservedListeners = true;
+        return widget;
+    }
+
+    /// Dispatches read-only post-route observers registered on {@code widget}, if any.
+    static <E> void deliverObserved(Widget widget,
+                                    PropertyKey<Consumer<RoutedEventContext<E>>> key,
+                                    RoutedEventContext<E> context) {
+        if (context.currentTarget() != widget) throw new IllegalArgumentException("Incorrect route target");
+        @Nullable Consumer<RoutedEventContext<E>> handler = widget.property(key);
+        if (handler != null) handler.accept(context);
     }
 }

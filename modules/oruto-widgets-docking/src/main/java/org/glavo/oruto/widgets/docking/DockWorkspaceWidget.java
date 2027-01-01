@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.MovableContent;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.dnd.DragDataKey;
 import org.glavo.oruto.core.host.WindowManager;
+import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -134,8 +135,17 @@ public final class DockWorkspaceWidget extends Component implements OverlayPaint
                         ? TabItem.closable(pid, title, builder)
                         : TabItem.of(pid, title, builder));
             }
-            return TabsWidget.of(tabs, group.activePanelId())
+            var tabsWidget = TabsWidget.of(tabs, group.activePanelId())
                     .onClose(controller::closePanel);
+            tabsWidget.onPointerObserved(cx -> {
+                if (cx.event().action() == PointerAction.DOWN) {
+                    String active = tabsWidget.selectedKey();
+                    if (!active.equals(controller.activePanelIdSignal().peek())) {
+                        controller.activatePanel(active);
+                    }
+                }
+            });
+            return tabsWidget;
         }
         var split = (DockNode.DockSplitNode) node;
         var items = new ArrayList<SplitPaneItem>(split.children().size());

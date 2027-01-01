@@ -19,4 +19,7 @@ public interface LayoutParticipant {
 
     /// Whether a finite intrinsic query needs both child axes to compute line breaks.
     default boolean needsIntrinsicLineBreaks(IntrinsicKind kind) { return false; }
+
+    /// Remaps a requested intrinsic axis before descending into children (for example across odd quarter-turns).
+    default IntrinsicKind childIntrinsicKind(IntrinsicKind kind) { return kind; }
 }

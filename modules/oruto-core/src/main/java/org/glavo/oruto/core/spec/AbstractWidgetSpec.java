@@ -3,6 +3,7 @@ package org.glavo.oruto.core.spec;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.geometry.Insets;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
@@ -28,6 +29,7 @@ import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
+import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
 import org.glavo.oruto.core.scroll.NestedScrollConnection;
@@ -274,6 +276,31 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Registers a key event listener for {@code phase}.
     public final S onKey(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
         return withModifiers(modifiers.withKeyListener(phase, listener));
+    }
+
+    /// Registers a read-only post-route pointer observer invoked even when propagation was stopped.
+    public final S onPointerObserved(Consumer<RoutedEventContext<PointerEvent>> listener) {
+        return withModifiers(modifiers.withPointerObserver(listener));
+    }
+
+    /// Registers a read-only post-route key observer invoked even when propagation was stopped.
+    public final S onKeyObserved(Consumer<RoutedEventContext<KeyEvent>> listener) {
+        return withModifiers(modifiers.withKeyObserver(listener));
+    }
+
+    /// Registers a read-only post-route navigation observer invoked even when propagation was stopped.
+    public final S onNavigationObserved(Consumer<RoutedEventContext<UINavigationEvent>> listener) {
+        return withModifiers(modifiers.withNavigationObserver(listener));
+    }
+
+    /// Sets the normalized transform origin `(0..1, 0..1)` for visual scale and rotation.
+    public final S transformOrigin(float normalizedX, float normalizedY) {
+        return transformOrigin(new Point(normalizedX, normalizedY));
+    }
+
+    /// Sets the normalized transform origin for visual scale and rotation.
+    public final S transformOrigin(@Nullable Point origin) {
+        return withModifiers(modifiers.withTransformOrigin(origin));
     }
 
     /// Registers a raw gamepad button listener for target and bubbling phases.

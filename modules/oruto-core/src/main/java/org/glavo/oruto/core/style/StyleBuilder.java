@@ -2,6 +2,7 @@ package org.glavo.oruto.core.style;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.style.StyleSheet.Layer;
 import org.glavo.oruto.core.style.StyleSheet.Rule;
@@ -260,15 +261,29 @@ public final class StyleBuilder {
         return scaleX(factor).scaleY(factor);
     }
 
-    /// Sets the rotation in radians around the widget center.
+    /// Sets the rotation in radians around the widget transform origin.
     public StyleBuilder rotation(float value) {
         if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite transform");
         return set(StyleKey.ROTATION, value);
     }
 
-    /// Binds the rotation in radians around the widget center.
+    /// Binds the rotation in radians around the widget transform origin.
     public StyleBuilder rotation(Supplier<Float> value) {
         return bind(StyleKey.ROTATION, value);
+    }
+
+    /// Sets the normalized transform origin `(0..1, 0..1)` for scale and rotation.
+    public StyleBuilder transformOrigin(float normalizedX, float normalizedY) {
+        return transformOrigin(new Point(normalizedX, normalizedY));
+    }
+
+    /// Sets the normalized transform origin for scale and rotation; coordinates must be finite.
+    public StyleBuilder transformOrigin(Point origin) {
+        Objects.requireNonNull(origin, "origin");
+        if (!Float.isFinite(origin.x()) || !Float.isFinite(origin.y())) {
+            throw new IllegalArgumentException("Non-finite transform origin");
+        }
+        return set(StyleKey.TRANSFORM_ORIGIN, origin);
     }
 
     /// Sets uniform corner radii.

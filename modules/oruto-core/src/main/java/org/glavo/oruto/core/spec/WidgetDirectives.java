@@ -11,6 +11,7 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.base.reactive.WatchOptions;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
@@ -18,9 +19,14 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
+import org.glavo.oruto.core.input.DragDeltaEvent;
+import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.LongPressEvent;
 import org.glavo.oruto.core.input.LongPressGestureRecognizer;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.interaction.DragInteraction;
 import org.glavo.oruto.core.interaction.Indication;
 import org.glavo.oruto.core.interaction.IndicationInstance;
@@ -441,6 +447,153 @@ public final class WidgetDirectives {
                     state.detach();
                 });
             });
+        };
+    }
+
+    /// Attaches exclusive pointer-capture drag-delta tracking with incremental and cumulative displacements.
+    public static WidgetDirective dragDelta(Consumer<DragDeltaEvent> onDragDelta) {
+        return dragDelta(onDragDelta, null, null, null, null);
+    }
+
+    /// Attaches exclusive pointer-capture drag-delta tracking with start/end hooks, {@code Escape} cancel-and-rollback,
+    /// optional enablement gating, and optional {@link MutableInteractionSource} emitting paired {@link DragInteraction} events.
+    public static WidgetDirective dragDelta(
+            Consumer<DragDeltaEvent> onDragDelta,
+            @Nullable Runnable onDragStart,
+            @Nullable Consumer<DragDeltaEvent> onDragEnd,
+            @Nullable ReadableBooleanSignal enabled,
+            @Nullable MutableInteractionSource interactionSource
+    ) {
+        Objects.requireNonNull(onDragDelta, "onDragDelta");
+        return widget -> {
+            final class DragState {
+                boolean active;
+                int pointerId = -1;
+                float startX, startY;
+                float lastX, lastY;
+                float totalX, totalY;
+                @Nullable DragInteraction.Start interaction;
+                @Nullable Subscription escapeSub;
+
+                void clearEscape() {
+                    if (escapeSub != null) {
+                        var sub = escapeSub;
+                        escapeSub = null;
+                        sub.unsubscribe();
+                    }
+                }
+
+                void emitCancelInteraction() {
+                    if (interactionSource != null && interaction != null) {
+                        var start = interaction;
+                        interaction = null;
+                        interactionSource.emit(new DragInteraction.Cancel(start));
+                    }
+                }
+
+                void emitStopInteraction() {
+                    if (interactionSource != null && interaction != null) {
+                        var start = interaction;
+                        interaction = null;
+                        interactionSource.emit(new DragInteraction.Stop(start));
+                    }
+                }
+
+                boolean cancel(boolean notifyEnd, boolean releaseCapture) {
+                    if (!active) return false;
+                    int pid = pointerId;
+                    float finalTotalX = totalX;
+                    float finalTotalY = totalY;
+                    active = false;
+                    pointerId = -1;
+                    totalX = 0f;
+                    totalY = 0f;
+                    clearEscape();
+                    if (releaseCapture && widget.isMounted()) {
+                        widget.runtime().inputDispatcher().releasePointerCapture(pid);
+                    }
+                    emitCancelInteraction();
+                    if (notifyEnd && onDragEnd != null) {
+                        onDragEnd.accept(new DragDeltaEvent(0f, 0f, finalTotalX, finalTotalY, pid, true));
+                    }
+                    return true;
+                }
+            }
+
+            var state = new DragState();
+            widget.onPointer(EventPhase.AT_TARGET, (RoutedEventContext<PointerEvent> cx) -> {
+                var event = cx.event();
+                switch (event.action()) {
+                    case DOWN -> {
+                        if (state.active || event.button() > 1 || widget.isDisabled()
+                                || (enabled != null && !enabled.peek())) {
+                            return;
+                        }
+                        var dispatcher = widget.runtime().inputDispatcher();
+                        dispatcher.setPointerCapture(event.pointerId(), widget, cx.targetPartId(),
+                                PointerCaptureMode.EXCLUSIVE);
+                        state.active = true;
+                        state.pointerId = event.pointerId();
+                        state.startX = event.x();
+                        state.startY = event.y();
+                        state.lastX = event.x();
+                        state.lastY = event.y();
+                        state.totalX = 0f;
+                        state.totalY = 0f;
+                        if (widget.isSubtreeActive()) {
+                            var scope = widget.activeScope();
+                            state.clearEscape();
+                            state.escapeSub = dispatcher.subscribeEscapeCancel(scope,
+                                    () -> state.cancel(true, true));
+                        }
+                        cx.preventDefault();
+                        if (interactionSource != null) {
+                            var start = new DragInteraction.Start(cx.localX(), cx.localY(), cx.targetPartId());
+                            state.interaction = start;
+                            interactionSource.emit(start);
+                        }
+                        if (onDragStart != null) onDragStart.run();
+                    }
+                    case MOVE -> {
+                        if (!state.active || event.pointerId() != state.pointerId) return;
+                        float dx = event.x() - state.lastX;
+                        float dy = event.y() - state.lastY;
+                        state.lastX = event.x();
+                        state.lastY = event.y();
+                        state.totalX = state.lastX - state.startX;
+                        state.totalY = state.lastY - state.startY;
+                        cx.preventDefault();
+                        onDragDelta.accept(new DragDeltaEvent(dx, dy, state.totalX, state.totalY,
+                                state.pointerId, false));
+                    }
+                    case UP -> {
+                        if (!state.active || event.pointerId() != state.pointerId) return;
+                        int pid = state.pointerId;
+                        float dx = event.x() - state.lastX;
+                        float dy = event.y() - state.lastY;
+                        float finalTotalX = event.x() - state.startX;
+                        float finalTotalY = event.y() - state.startY;
+                        state.active = false;
+                        state.pointerId = -1;
+                        state.totalX = 0f;
+                        state.totalY = 0f;
+                        state.clearEscape();
+                        cx.preventDefault();
+                        state.emitStopInteraction();
+                        if (onDragEnd != null) {
+                            onDragEnd.accept(new DragDeltaEvent(dx, dy, finalTotalX, finalTotalY, pid, false));
+                        }
+                    }
+                    case CANCEL -> {
+                        if (!state.active || event.pointerId() != state.pointerId) return;
+                        cx.preventDefault();
+                        state.cancel(true, false);
+                    }
+                    default -> {}
+                }
+            });
+            widget.onSlotRecycle(() -> state.cancel(false, true));
+            widget.whenActive(activeScope -> activeScope.onDispose(() -> state.cancel(false, true)));
         };
     }
 

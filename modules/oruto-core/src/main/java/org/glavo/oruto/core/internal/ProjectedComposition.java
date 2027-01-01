@@ -1,6 +1,7 @@
 package org.glavo.oruto.core.internal;
 
 import org.glavo.oruto.base.geometry.Affine;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.Widget;
@@ -62,7 +63,7 @@ public record ProjectedComposition(@Nullable ProjectedTransform layout, long lay
                 0, null, null, null, content, elevated);
     }
 
-    /// Combines independently timed style components around the snapped center.
+    /// Combines independently timed style components around the resolved transform origin.
     public static @Nullable MotionTransformTrack styleTrack(Widget widget, Rect bounds, long nowNanos) {
         if (!widget.hasTransformStyle()) return null;
         var tx = channel(widget, TRANSLATE_X, nowNanos);
@@ -73,8 +74,10 @@ public record ProjectedComposition(@Nullable ProjectedTransform layout, long lay
         if (tx.isConstant() && ty.isConstant() && sx.isConstant() && sy.isConstant() && rotation.isConstant()
                 && tx.endpointValue() == 0 && ty.endpointValue() == 0 && sx.endpointValue() == 1
                 && sy.endpointValue() == 1 && rotation.endpointValue() == 0) return null;
-        return new MotionTransformTrack(widget.styleTransformSlot(), tx, ty, sx, sy, rotation,
-                bounds.centerX(), bounds.centerY());
+        Point origin = widget.presented(TRANSFORM_ORIGIN);
+        float pivotX = bounds.x() + bounds.width() * origin.x();
+        float pivotY = bounds.y() + bounds.height() * origin.y();
+        return new MotionTransformTrack(widget.styleTransformSlot(), tx, ty, sx, sy, rotation, pivotX, pivotY);
     }
 
     /// UI-driven and static components coexist with independent motion on other axes.

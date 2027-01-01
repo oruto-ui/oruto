@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Shadow;
@@ -44,8 +45,11 @@ public final class StyleKey<T> {
     public static final StyleKey<Float> SCALE_X = new StyleKey<>(1f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
     /// Visual vertical scale around the widget center.
     public static final StyleKey<Float> SCALE_Y = new StyleKey<>(1f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
-    /// Visual rotation in radians around the widget center.
+    /// Visual rotation in radians around the widget transform origin.
     public static final StyleKey<Float> ROTATION = new StyleKey<>(0f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
+    /// Normalized pivot `(0..1, 0..1)` for visual scale and rotation, defaulting to widget center `(0.5, 0.5)`.
+    public static final StyleKey<Point> TRANSFORM_ORIGIN = new StyleKey<>(new Point(0.5f, 0.5f),
+            DirtyDomain.PAINT, ValueInterpolator.POINT);
     /// Per-corner rounding.
     public static final StyleKey<CornerRadii> CORNER_RADII = new StyleKey<>(CornerRadii.ZERO,
             DirtyDomain.PAINT, ValueInterpolator.RADII);
@@ -153,6 +157,7 @@ public final class StyleKey<T> {
         if (this == SCALE_X) return "SCALE_X";
         if (this == SCALE_Y) return "SCALE_Y";
         if (this == ROTATION) return "ROTATION";
+        if (this == TRANSFORM_ORIGIN) return "TRANSFORM_ORIGIN";
         if (this == CORNER_RADII) return "CORNER_RADII";
         if (this == BORDER_WIDTH) return "BORDER_WIDTH";
         if (this == BORDER_COLOR) return "BORDER_COLOR";
