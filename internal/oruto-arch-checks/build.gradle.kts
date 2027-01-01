@@ -35,14 +35,14 @@ val processedResources = configurations.create("processedResources") {
 val ffmBackendModules = listOf(
     "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android",
     "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv",
-    "media-system", "tui-native", "terminal-pty", "image-system"
+    "media-system", "audio-system", "tui-native", "terminal-pty", "image-system"
 )
 val ffmAbiModules = listOf("win32-abi", "native-abi", "macos-objc")
 val coreModules = listOf(
     "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "shader", "print",
     "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",
     "widgets-osk", "widgets-docking", "widgets-document", "widgets-filechooser", "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d",
-    "3d", "canvas", "particles", "devtools", "media", "media-ffmpeg", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
+    "3d", "canvas", "particles", "devtools", "audio", "media", "media-ffmpeg", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui",
     "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web"
 )
 val exampleModules = listOf("common", "gallery", "chat", "android-demo", "tui-demo", "benchmark")

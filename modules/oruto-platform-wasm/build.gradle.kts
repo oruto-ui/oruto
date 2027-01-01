@@ -8,6 +8,7 @@ val videoScriptAsset = configurations.create("videoScriptAsset") {
 
 dependencies {
     api(project(":oruto-spi"))
+    api(project(":oruto-audio"))
     implementation(project(":oruto-gpu-web"))
     compileOnly(libs.webimage.preview)
     testImplementation(project(":oruto-render-cpu"))
