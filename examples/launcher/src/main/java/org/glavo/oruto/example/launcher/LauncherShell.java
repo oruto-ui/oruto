@@ -24,6 +24,8 @@ final class LauncherShell {
     final KeepAliveController<LauncherSection> pages = new KeepAliveController<>();
     /// Retains the orbit across language changes.
     final AccountSkinView studio;
+    /// Instance content and selection.
+    final InstanceManagerView manager;
     /// Pinned procedural artwork.
     private final LauncherAssets assets;
 
@@ -32,6 +34,7 @@ final class LauncherShell {
         ui = new LauncherUI(store);
         assets = new LauncherAssets(store.context.images());
         studio = new AccountSkinView(ui, assets);
+        manager = new InstanceManagerView(ui);
     }
 
     /// Builds the window and binds the startup clock to its lifetime.
@@ -75,7 +78,7 @@ final class LauncherShell {
         var s = ui.store;
         return switch (section) {
             case HOME -> new LauncherHomeView(ui).build();
-            case INSTANCES -> page(ui.card(ui.heading(ui.m().instances()), ui.instancePicker(), ui.launchButton()));
+            case INSTANCES -> manager.build();
             case ACCOUNTS -> studio.build();
             case SETTINGS -> new LauncherSettingsView(ui).build();
             case DOWNLOAD -> page(ui.card(ui.heading(ui.m().download()), ui.note(ui.m().news()),

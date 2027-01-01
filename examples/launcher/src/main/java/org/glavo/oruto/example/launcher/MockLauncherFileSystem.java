@@ -92,6 +92,11 @@ final class MockLauncherFileSystem implements FileSystemSource {
         return List.copyOf(result);
     }
 
+    /// Virtual payload size in bytes.
+    synchronized long size(String path) {
+        return entries.getOrDefault(key(path), 0L);
+    }
+
     /// Checks the in-memory index.
     @Override
     public synchronized boolean exists(Path path) {

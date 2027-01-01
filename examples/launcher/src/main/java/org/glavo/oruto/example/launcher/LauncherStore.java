@@ -51,6 +51,15 @@ final class LauncherStore {
             new GameInstance(4, "Quiet Isles", "1.21.4", ModLoaderKind.VANILLA, "", 0, "09:32", 125, InstanceConfig.defaults())));
     /// Active installation.
     final Signal<Integer> selectedInstanceId = Signal.of(1);
+    /// Per-instance files and manifests.
+    final InstanceLibrary library = new InstanceLibrary(this);
+
+    /// Resolves an instance override or the shared library root.
+    String directory() {
+        String local = instance().config().gameDir();
+        return local.isBlank() ? settings.get().defaultGameDir() + "/" + instance().id() : local;
+    }
+
     /// Session phase for both the dock and the dashboard.
     final Signal<LaunchPhase> launchPhase = Signal.of(LaunchPhase.IDLE);
     /// Fraction of startup work completed.

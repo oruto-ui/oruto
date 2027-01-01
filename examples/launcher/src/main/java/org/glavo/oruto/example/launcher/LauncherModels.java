@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.launcher;
 
+import java.util.List;
+import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable snapshots used by the launcher and its simulations.
@@ -75,6 +77,40 @@ final class LauncherModels {
             case QUILT -> "Quilt";
         };
     }
+
+    /// Compatibility and update status for installed content.
+    @NotNullByDefault
+    enum IssueKind { NONE, MISSING_DEPENDENCY, CONFLICT, OUTDATED }
+
+    /// One mod in an instance's manifest.
+    @NotNullByDefault
+    record ModEntry(String id, String name, String author, String version, String latestVersion, ModLoaderKind loader,
+                    long fileSizeBytes, boolean enabled, IssueKind issueKind, String issueDetail, String description,
+                    @Unmodifiable List<String> dependencies) {
+        /// Preserves the original package metadata when changing state.
+        ModEntry change(boolean active, boolean upgrade) {
+            boolean update = upgrade && issueKind == IssueKind.OUTDATED;
+            return new ModEntry(id, name, author, update ? latestVersion : version, latestVersion, loader,
+                    fileSizeBytes, active, update ? IssueKind.NONE : issueKind, update ? "" : issueDetail, description, dependencies);
+        }
+    }
+
+    /// Local texture or shader archive.
+    @NotNullByDefault
+    record PackEntry(String name, long sizeBytes, boolean enabled) {}
+
+    /// One locally simulated world.
+    @NotNullByDefault
+    record WorldSaveEntry(String name, String gameMode, long seed, long sizeBytes, String lastPlayed, String nbtFileId) {}
+
+    /// Types of installable content.
+    @NotNullByDefault
+    enum Category { GAME, MOD, MODPACK, RESOURCE, SHADER }
+
+    /// A published package in the virtual catalog.
+    @NotNullByDefault
+    record CatalogItem(String id, Category category, String title, String summary, String author, int downloads,
+                       @Unmodifiable List<String> supportedVersions, ModLoaderKind loader, long sizeBytes) {}
 
     /// Visible stages of the simulated game session.
     @NotNullByDefault
