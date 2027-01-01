@@ -11,7 +11,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.PrimaryPainter;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.svg.SVGAspectFit;
@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Reactive, DisplayList-cached vector widget backed by an immutable {@link SVGDocument}.
 @NotNullByDefault
-public final class SVGWidget extends Widget implements OverlayPainter {
+public final class SVGWidget extends Widget implements PrimaryPainter {
     /// Reactive document source.
     private final ReadableSignal<@Nullable SVGDocument> documentSignal;
     /// Invalidates paint tracking when the color source switches between static, reactive, and theme modes.
@@ -151,7 +151,7 @@ public final class SVGWidget extends Widget implements OverlayPainter {
 
     /// Paints the cached DisplayList snapshot, rebuilding only when inputs change.
     @Override
-    public void paintOverlay(Canvas canvas, Rect localBounds) {
+    public void paintPrimary(Canvas canvas, Rect localBounds) {
         SVGDocument doc = documentSignal.peek();
         if (doc == null || localBounds.isEmpty()) {
             return;

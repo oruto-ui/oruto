@@ -344,6 +344,23 @@ public final class BoxWidget extends ContainerWidget implements ContentClipHost 
         return radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
     }
 
+    /// Records the box decoration directly into its base display list.
+    @Override
+    public Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(Rect localArea, float scale, boolean ePaper) {
+        boolean leaf = children().isEmpty();
+        return org.glavo.oruto.core.internal.PrimaryPainters.decoration(
+                RoundedRect.of(localArea, resolvedCornerRadii(scale)),
+                ePaper || !environment().get(Environment.TRANSPARENCY_ENABLED) ? null : opticalGlass(),
+                ePaper ? org.glavo.oruto.core.internal.PrimaryPainters.NO_SHADOW : presented(StyleKey.SHADOW),
+                presented(StyleKey.BACKGROUND),
+                ninePatchBackground(),
+                ninePatchSampling(),
+                meshGradientBackground(),
+                leaf ? borderWidth().toLogical(scale) : 0f,
+                presented(StyleKey.BORDER_COLOR),
+                leaf);
+    }
+
     /// Materializes and replaces the sole child from a {@link org.glavo.oruto.core.component.WidgetSource}.
     public BoxWidget child(org.glavo.oruto.core.component.WidgetSource source) {
         return children(source.materialize());

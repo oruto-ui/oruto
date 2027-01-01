@@ -150,6 +150,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return !children().isEmpty();
     }
 
+    /// Records the active skin directly into this control's base display list.
+    @Override
+    public java.util.function.Consumer<Canvas> recordPrimaryPaint(Rect localArea, float scale, boolean ePaper) {
+        return org.glavo.oruto.core.internal.PrimaryPainters.skin(this, localArea, scale);
+    }
+
     /// Returns the attached {@link MutableInteractionSource}, or {@code null} when unused.
     public final @Nullable MutableInteractionSource interactionSource() {
         return interactionSource;

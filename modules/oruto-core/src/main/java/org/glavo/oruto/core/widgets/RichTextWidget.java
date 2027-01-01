@@ -456,4 +456,14 @@ public final class RichTextWidget extends TextBlock {
     }
 
     private @Nullable Hyphens hyphens;
+
+    /// Records the styled paragraph, inline boxes, and highlights directly into this widget's base display list.
+    @Override
+    public java.util.function.Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(
+            Rect localArea, float scale, boolean ePaper) {
+        return org.glavo.oruto.core.internal.PrimaryPainters.text(
+                Objects.requireNonNull(lastLayoutResult()),
+                presented(StyleKey.FOREGROUND), highlights(), spanBoxes(),
+                org.glavo.oruto.core.internal.PrimaryPainters.effectiveRedaction(this));
+    }
 }

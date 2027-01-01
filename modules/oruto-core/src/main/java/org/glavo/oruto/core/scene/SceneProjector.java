@@ -17,6 +17,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.FlipLayoutTracker;
 import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.internal.PrimaryPainters;
 import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.internal.TransitionCoordinator.Arrival;
 import org.glavo.oruto.core.internal.ProjectedComposition;
@@ -413,7 +414,7 @@ public final class SceneProjector {
             if (insetShadow || hasBorder) {
                 var area = new Rect(0, 0, bounds.width(), bounds.height());
                 var shape = RoundedRect.of(area, box.presented(CORNER_RADII));
-                foregroundPaint = new SceneNodePainters.ForegroundDecoration(shape, shadow, bw, borderColor);
+                foregroundPaint = SceneNodePainters.foregroundDecoration(shape, shadow, bw, borderColor);
                 boolean repaint = (widget.dirtyMask() & DirtyDomain.PAINT.mask()) != 0;
                 foregroundTape = !repaint && prior != null && foregroundPaint.equals(prior.foregroundPaint())
                         ? prior.foregroundTape() : recordList(foregroundPaint);
@@ -703,14 +704,6 @@ public final class SceneProjector {
 
     /// Resolves the effective redaction reason for a widget, respecting {@link Widget#unredacted(boolean)}.
     static @Nullable RedactionReason effectiveRedaction(Widget widget) {
-        if (widget.isUnredacted()) return null;
-        RedactionReasons reasons = widget.environment().get(Environment.REDACTION_REASONS);
-        if (reasons.contains(RedactionReason.PRIVACY) && widget.isSensitive()) {
-            return RedactionReason.PRIVACY;
-        }
-        if (reasons.contains(RedactionReason.PLACEHOLDER)) {
-            return RedactionReason.PLACEHOLDER;
-        }
-        return null;
+        return PrimaryPainters.effectiveRedaction(widget);
     }
 }

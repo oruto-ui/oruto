@@ -1674,6 +1674,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return setProperty(WidgetPaintHintSupport.REPAINT, enabled ? Boolean.TRUE : null);
     }
 
+    /// Optional stateless painter drawing this widget's primary content directly into its base display list.
+    /// Returning a value-equal {@code record} enables display-list reuse without extra overlay wrapper layers.
+    public @Nullable Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(Rect localArea, float scale, boolean ePaper) {
+        return null;
+    }
+
     /// Whether this subtree paints above ordinary siblings within ancestor clips.
     public boolean isOverlay() {
         return false;

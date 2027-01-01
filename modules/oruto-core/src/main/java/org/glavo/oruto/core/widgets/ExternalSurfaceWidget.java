@@ -8,14 +8,14 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.environment.Environment;
 import java.util.Objects;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.PrimaryPainter;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Composites a caller-owned offscreen view and its popup.
 @NotNullByDefault
-public class ExternalSurfaceWidget extends Widget implements OverlayPainter {
+public class ExternalSurfaceWidget extends Widget implements PrimaryPainter {
     /// Producer mailbox.
     protected final ExternalSurfaceChannel channel;
     /// Session registration.
@@ -68,7 +68,7 @@ public class ExternalSurfaceWidget extends Widget implements OverlayPainter {
     }
 
     /// Popup coordinates are local to the view.
-    @Override public void paintOverlay(Canvas canvas, Rect area) {
+    @Override public void paintPrimary(Canvas canvas, Rect area) {
         long revision = channel.viewRevision();
         if (revision > 0) canvas.drawExternalSurface(channel.viewId(), revision, area, sampling, 1);
         @Nullable var popup = channel.popupFrame();

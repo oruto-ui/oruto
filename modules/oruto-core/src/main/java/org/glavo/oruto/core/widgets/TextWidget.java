@@ -615,4 +615,14 @@ public final class TextWidget extends TextBlock {
     }
 
     private @Nullable Hyphens hyphens;
+
+    /// Records the shaped paragraph directly into this widget's base display list.
+    @Override
+    public java.util.function.Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(
+            org.glavo.oruto.base.geometry.Rect localArea, float scale, boolean ePaper) {
+        return org.glavo.oruto.core.internal.PrimaryPainters.text(
+                Objects.requireNonNull(lastLayoutResult(), "Missing text layout"),
+                presented(StyleKey.FOREGROUND), null, null,
+                org.glavo.oruto.core.internal.PrimaryPainters.effectiveRedaction(this));
+    }
 }

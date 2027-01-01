@@ -5,14 +5,14 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.PrimaryPainter;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.TriangleMesh;
 import java.util.Objects;
 
 /// A mesh in local logical coordinates, clipped to its layout box.
 @NotNullByDefault
-public class MeshWidget extends Widget implements OverlayPainter {
+public class MeshWidget extends Widget implements PrimaryPainter {
     /// Immutable current geometry.
     private TriangleMesh mesh;
 
@@ -42,5 +42,5 @@ public class MeshWidget extends Widget implements OverlayPainter {
     }
 
     /// Records the current snapshot.
-    @Override public void paintOverlay(Canvas canvas, Rect area) { canvas.drawTriangleMesh(mesh); }
+    @Override public void paintPrimary(Canvas canvas, Rect area) { canvas.drawTriangleMesh(mesh); }
 }

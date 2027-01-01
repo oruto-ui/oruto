@@ -132,4 +132,17 @@ public final class ImageWidget extends Widget {
         boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
         return inline == cx.writingMode().isVertical() ? intrinsicSize.height() : intrinsicSize.width();
     }
+
+    /// Records the image, 9-patch, or redaction placeholder directly into this widget's base display list.
+    @Override
+    public java.util.function.Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(
+            org.glavo.oruto.base.geometry.Rect localArea, float scale, boolean ePaper) {
+        @Nullable var redaction = org.glavo.oruto.core.internal.PrimaryPainters.effectiveRedaction(this);
+        if (redaction != null) {
+            return org.glavo.oruto.core.internal.PrimaryPainters.redactedImage(localArea, redaction);
+        }
+        return ninePatch != null
+                ? org.glavo.oruto.core.internal.PrimaryPainters.ninePatchImage(localArea, ninePatch, sampling)
+                : org.glavo.oruto.core.internal.PrimaryPainters.image(localArea, imageId, intrinsicSize, fit, sampling);
+    }
 }

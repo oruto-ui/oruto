@@ -77,8 +77,12 @@ final class SVGWidgetTest {
         var widgetLight = SVGWidget.of(doc).size(24);
         try (var platform = HeadlessTestPlatform.create(new Size(48, 48), 1f, Color.WHITE)) {
             platform.mount(widgetLight, Environment.empty().with(Theme.KEY, light));
+            platform.commit();
+            assertInstanceOf(org.glavo.oruto.scene.tree.DisplayListNode.class,
+                    java.util.Objects.requireNonNull(platform.runtime().lastScene()).root(),
+                    "SVGWidget must project directly as a DisplayListNode without overlay wrappers");
             var fills = new ArrayList<Color>();
-            widgetLight.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            widgetLight.paintPrimary(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
             assertFalse(fills.isEmpty());
             assertEquals(light.palette().textPrimary(), fills.get(0));
         }
@@ -87,7 +91,7 @@ final class SVGWidgetTest {
         try (var platform = HeadlessTestPlatform.create(new Size(48, 48), 1f, Color.BLACK)) {
             platform.mount(widgetDark, Environment.empty().with(Theme.KEY, dark));
             var fills = new ArrayList<Color>();
-            widgetDark.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            widgetDark.paintPrimary(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
             assertFalse(fills.isEmpty());
             assertEquals(dark.palette().textPrimary(), fills.get(0));
         }
@@ -105,25 +109,25 @@ final class SVGWidgetTest {
         try (var platform = HeadlessTestPlatform.create(new Size(48, 48), 1f, Color.WHITE)) {
             platform.mount(root);
             var fills = new ArrayList<Color>();
-            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            widget.paintPrimary(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
             assertEquals(Themes.light().palette().textPrimary(), fills.getLast());
 
             platform.runtime().runEventBatch(() -> theme.set(Themes.dark()));
             platform.commit();
             fills.clear();
-            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            widget.paintPrimary(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
             assertEquals(Themes.dark().palette().textPrimary(), fills.getLast());
 
             platform.runtime().runEventBatch(() -> widget.color(tint::get));
             platform.commit();
             fills.clear();
-            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            widget.paintPrimary(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
             assertEquals(Color.argb8(0xff118833), fills.getLast());
 
             platform.runtime().runEventBatch(() -> tint.set(Color.argb8(0xffdd4422)));
             platform.commit();
             fills.clear();
-            widget.paintOverlay(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
+            widget.paintPrimary(new RecordingCanvasStub(fills), new Rect(0, 0, 24, 24));
             assertEquals(Color.argb8(0xffdd4422), fills.getLast());
         }
     }

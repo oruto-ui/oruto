@@ -58,4 +58,11 @@ public final class MeshGradientWidget extends Widget {
     public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
         return 0f;
     }
+
+    /// Records the mesh gradient directly into this widget's base display list.
+    @Override
+    public java.util.function.Consumer<org.glavo.oruto.scene.Canvas> recordPrimaryPaint(
+            org.glavo.oruto.base.geometry.Rect localArea, float scale, boolean ePaper) {
+        return org.glavo.oruto.core.internal.PrimaryPainters.meshGradient(gradient, localArea);
+    }
 }
