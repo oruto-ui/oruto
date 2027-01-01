@@ -54,7 +54,7 @@ final class DemoSmokeHarness {
     /// Utility container only.
     private DemoSmokeHarness() {}
 
-    /// Executes standard smoke verification across DevTools, all 6 rooms and sub-tabs, hibernation, and probes.
+    /// Executes standard smoke verification across DevTools, all 7 rooms and sub-tabs, hibernation, and probes.
     static void runSmoke(PlatformHost host, WindowSurface window, WindowHostSession session,
                          DemoPresenter presenter, @Nullable DevToolsSession tools, GalleryState state,
                          CaptureUtility utility, boolean browser, boolean accelerate,
@@ -89,6 +89,7 @@ final class DemoSmokeHarness {
                 {GalleryState.PAGE_TYPOGRAPHY, 0},
                 {GalleryState.PAGE_DATA, 0}, {GalleryState.PAGE_DATA, 1}, {GalleryState.PAGE_DATA, 2},
                 {GalleryState.PAGE_DATA, 3}, {GalleryState.PAGE_DATA, 4},
+                {GalleryState.PAGE_DATA, GalleryState.DATA_TAB_WRITER},
                 {GalleryState.PAGE_GRAPHICS, 0}, {GalleryState.PAGE_GRAPHICS, 1},
                 {GalleryState.PAGE_GRAPHICS, 2}, {GalleryState.PAGE_GRAPHICS, 3},
                 {GalleryState.PAGE_PLATFORM, 0}, {GalleryState.PAGE_PLATFORM, 1},
