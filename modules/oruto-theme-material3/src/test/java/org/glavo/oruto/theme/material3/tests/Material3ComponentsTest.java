@@ -19,6 +19,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
@@ -496,6 +497,33 @@ final class Material3ComponentsTest {
                                            java.util.List<org.glavo.oruto.widgets.IconButtonWidget> out) {
         if (root instanceof org.glavo.oruto.widgets.IconButtonWidget btn) out.add(btn);
         for (var child : root.children()) collectIconButtons(child, out);
+    }
+
+    /// Changing a card action updates both pointer and keyboard activation without remounting.
+    @Test void cardActivationFollowsCurrentHandler() {
+        var clicks = Signal.ofInt(0);
+        var card = M3CardWidget.filled(BoxWidget.create().size(80, 40));
+        try (var platform = HeadlessTestPlatform.create(new Size(160, 96), 1f, Color.WHITE)) {
+            platform.mount(StackWidget.create().children(card), env());
+            assertEquals(SemanticRole.GROUP, card.semanticRole());
+            card.onClick(clicks::inc);
+            platform.commit();
+            platform.click(30f, 25f);
+            assertEquals(1, clicks.peek());
+            card.onClick(() -> clicks.set(clicks.peek() + 10));
+            platform.commit();
+            var focus = platform.runtime().focusManager();
+            focus.requestFocus(new FocusTarget(card), true);
+            platform.pressKey(PhysicalKey.SPACE, 0, null);
+            assertEquals(11, clicks.peek());
+            card.onClick(null);
+            platform.commit();
+            assertEquals(SemanticRole.GROUP, card.semanticRole());
+            platform.click(30f, 25f);
+            settle(platform);
+            assertEquals(11, clicks.peek());
+            assertEquals(0, platform.runtime().activeTickers());
+        }
     }
 
     /// Verifies FAB sizes, tones, flat mode, text-only and RTL extended FAB, card hover/disabled, and list item states.

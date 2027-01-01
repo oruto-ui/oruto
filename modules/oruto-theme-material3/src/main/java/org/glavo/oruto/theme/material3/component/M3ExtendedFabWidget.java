@@ -6,7 +6,6 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
@@ -15,24 +14,19 @@ import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HoverBoundary;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.core.animation.SpringDriver;
@@ -69,22 +63,14 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     private M3FabColorTone tone = M3FabColorTone.PRIMARY_CONTAINER;
     /// Shadow elevation behavior.
     private M3FabElevationMode elevationMode = M3FabElevationMode.STANDARD;
-    /// Activation callback.
-    private final Runnable onClick;
-    /// Bounded ripple state.
-    private final M3Ripple ripple = new M3Ripple();
-    /// Fade of the hover and focus state layer.
-    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
-    /// Whether hovered.
-    private final BooleanSignal hovered = Signal.ofBoolean(false);
-    /// Whether pressed.
-    private final BooleanSignal pressed = Signal.ofBoolean(false);
+    /// Activation, hover feedback, and bounded ripple.
+    private final M3Interactions interactions;
 
     /// Constructs an extended FAB bound to [expanded] with an optional leading [icon].
     public M3ExtendedFabWidget(@Nullable Widget icon, String label, ReadableBooleanSignal expanded, Runnable onClick) {
         this.icon = icon;
         this.expanded = Objects.requireNonNull(expanded);
-        this.onClick = Objects.requireNonNull(onClick);
+        interactions = M3Interactions.rippleActivate(Objects.requireNonNull(onClick));
         if (this.icon != null) {
             this.icon.style(s -> s.bind(StyleKey.FOREGROUND, this::contentColor));
         }
@@ -98,47 +84,7 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(containerColor())));
         semanticName(label);
         focusable(true);
-        onPointer(EventPhase.AT_TARGET, cx -> {
-            if (M3Typography.isEffectivelyDisabled(this)) return;
-            var event = cx.event();
-            switch (event.action()) {
-                case ENTER -> { hovered.set(true); markDirty(DirtyDomain.PAINT); }
-                case LEAVE -> {
-                    hovered.set(false);
-                    pressed.set(false);
-                    ripple.cancel();
-                    markDirty(DirtyDomain.PAINT);
-                }
-                case DOWN -> {
-                    if (event.button() <= 1) {
-                        pressed.set(true);
-                        ripple.trigger(this, cx.localX(), cx.localY());
-                        markDirty(DirtyDomain.PAINT);
-                        cx.stopPropagation();
-                    }
-                }
-                case UP -> {
-                    if (pressed.peek() && event.button() <= 1) {
-                        pressed.set(false);
-                        ripple.release();
-                        markDirty(DirtyDomain.PAINT);
-                        this.onClick.run();
-                        cx.stopPropagation();
-                    }
-                }
-                case CANCEL -> { pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                default -> {}
-            }
-        });
-        onKey(EventPhase.AT_TARGET, cx -> {
-            if (M3Typography.isEffectivelyDisabled(this)) return;
-            var event = cx.event();
-            if (event.action() == KeyAction.DOWN
-                    && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
-                cx.preventDefault();
-                this.onClick.run();
-            }
-        });
+        use(interactions);
     }
 
     /// Creates an always-expanded extended FAB with a leading icon.
@@ -174,11 +120,7 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     /// Tracks pointer hover across the extended FAB and its children for MD3 elevation and state layers.
     @Override
     public void onHoverWithin(boolean inside) {
-        boolean next = inside && !M3Typography.isEffectivelyDisabled(this);
-        if (hovered.peek() != next) {
-            hovered.set(next);
-            markDirty(DirtyDomain.PAINT);
-        }
+        interactions.hover(this, inside);
     }
 
     /// Exposes `BUTTON` semantic role.
@@ -193,13 +135,11 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
         boolean disabled = M3Typography.isEffectivelyDisabled(this);
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         var shape = RoundedRect.of(bounds, radii);
-        M3FabWidget.paintElevation(this, lift, elevationMode, hovered.peek() && !disabled, pressed.peek(),
+        M3FabWidget.paintElevation(this, lift, elevationMode, interactions.hovered() && !disabled, interactions.pressed(),
                 canvas, shape, tokens);
         canvas.fillRoundedRect(shape, presented(StyleKey.BACKGROUND));
         if (!disabled) {
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, contentColor(),
-                    hovered.peek(), focused, pressed.peek(), stateAlpha, ripple, tokens);
+            interactions.paint(this, canvas, bounds, shape, contentColor(), tokens);
         }
     }
 

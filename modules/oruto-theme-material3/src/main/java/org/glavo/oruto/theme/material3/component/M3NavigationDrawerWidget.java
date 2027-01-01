@@ -12,7 +12,6 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -50,13 +49,10 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.core.animation.SpringDriver;
-import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -345,26 +341,15 @@ public final class M3NavigationDrawerWidget extends Component {
         private final M3NavigationItem item;
         /// Selection flag.
         private final ReadableSignal<Boolean> selected;
-        /// Activation handler.
-        private final Runnable activate;
-        /// Arrow-key traversal handler.
-        private final Consumer<Integer> moveFocus;
-        /// Bounded ripple state.
-        private final M3Ripple ripple = new M3Ripple();
-        /// Fade of the hover and focus state layer.
-        private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
-        /// Reactive hover flag updated via [HoverBoundary].
-        private final BooleanSignal hovered = Signal.ofBoolean(false);
-        /// Reactive press flag.
-        private final BooleanSignal pressed = Signal.ofBoolean(false);
+        /// Activation, hover feedback, and bounded ripple.
+        private final M3Interactions interactions;
 
         /// Constructs one drawer row.
         DrawerRow(M3NavigationItem item, ReadableSignal<Boolean> selected,
                   Runnable activate, Consumer<Integer> moveFocus) {
             this.item = item;
             this.selected = selected;
-            this.activate = activate;
-            this.moveFocus = moveFocus;
+            interactions = M3Interactions.rippleActivate(activate);
             semanticName(item.label());
             focusable(true);
             style(s -> s
@@ -372,46 +357,11 @@ public final class M3NavigationDrawerWidget extends Component {
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(selected.get()
                             ? Material3Tokens.from(environment()).colors().secondaryContainer()
                             : Color.TRANSPARENT)));
-            onPointer(EventPhase.AT_TARGET, cx -> {
-                var e = cx.event();
-                switch (e.action()) {
-                    case ENTER -> { hovered.set(true); markDirty(DirtyDomain.PAINT); }
-                    case LEAVE -> {
-                        hovered.set(false);
-                        pressed.set(false);
-                        ripple.cancel();
-                        markDirty(DirtyDomain.PAINT);
-                    }
-                    case DOWN -> {
-                        if (e.button() <= 1) {
-                            pressed.set(true);
-                            ripple.trigger(this, cx.localX(), cx.localY());
-                            markDirty(DirtyDomain.PAINT);
-                            cx.stopPropagation();
-                        }
-                    }
-                    case UP -> {
-                        if (pressed.peek() && e.button() <= 1) {
-                            pressed.set(false);
-                            ripple.release();
-                            markDirty(DirtyDomain.PAINT);
-                            activate.run();
-                            cx.stopPropagation();
-                        }
-                    }
-                    case CANCEL -> {
-                        pressed.set(false);
-                        ripple.cancel();
-                        markDirty(DirtyDomain.PAINT);
-                    }
-                    default -> {}
-                }
-            });
+            use(interactions);
             onKey(EventPhase.AT_TARGET, cx -> {
                 var e = cx.event();
                 if (e.action() != KeyAction.DOWN) return;
                 switch (e.physicalKey()) {
-                    case ENTER, SPACE -> { cx.preventDefault(); activate.run(); }
                     case UP -> { cx.preventDefault(); moveFocus.accept(-1); }
                     case DOWN -> { cx.preventDefault(); moveFocus.accept(1); }
                     default -> {}
@@ -422,10 +372,7 @@ public final class M3NavigationDrawerWidget extends Component {
         /// Tracks pointer hover across the drawer row and its icon/label children.
         @Override
         public void onHoverWithin(boolean inside) {
-            if (hovered.peek() != inside) {
-                hovered.set(inside);
-                markDirty(DirtyDomain.PAINT);
-            }
+            interactions.hover(this, inside);
         }
 
         /// Exposes `TAB` role.
@@ -448,7 +395,7 @@ public final class M3NavigationDrawerWidget extends Component {
                     .bind(StyleKey.FOREGROUND, () -> {
                         var colors = Material3Tokens.from(environment()).colors();
                         if (selected.get()) return colors.onSecondaryContainer();
-                        boolean engaged = hovered.get() || pressed.get()
+                        boolean engaged = interactions.engaged()
                                 || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                         return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                     }));
@@ -462,7 +409,7 @@ public final class M3NavigationDrawerWidget extends Component {
                 baseIcon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
                     var colors = Material3Tokens.from(environment()).colors();
                     if (selected.get()) return colors.onSecondaryContainer();
-                    boolean engaged = hovered.get() || pressed.get()
+                    boolean engaged = interactions.engaged()
                             || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                     return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                 }));
@@ -502,11 +449,12 @@ public final class M3NavigationDrawerWidget extends Component {
             boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             var stateTint = active ? colors.onSecondaryContainer() : colors.onSurface();
             var pressTint = colors.onSecondaryContainer();
+            var ripple = interactions.ripple;
             boolean splashVisible = ripple.isVisible();
             boolean splashActive = splashVisible && ripple.isPressed();
             float target = splashActive ? 0f
-                    : M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !splashVisible, false);
-            float alpha = stateAlpha.animateTo(this, target, tokens.motion().fastEffects());
+                    : M3StateLayer.alpha(interactions.hovered(), focused, interactions.pressed() && !splashVisible, false);
+            float alpha = interactions.stateAlpha.animateTo(this, target, tokens.motion().fastEffects());
             if (splashVisible) {
                 alpha *= 1f - ripple.fadeAlpha();
             }

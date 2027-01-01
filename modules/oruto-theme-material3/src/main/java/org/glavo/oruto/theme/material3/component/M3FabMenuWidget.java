@@ -38,7 +38,6 @@ import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.spec.WidgetDirectives;
-import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
@@ -49,7 +48,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.ThemeContrast;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
@@ -315,60 +313,20 @@ public final class M3FabMenuWidget extends ContainerWidget {
     private static final class ToggleFab extends ContainerWidget implements UnderlayPainter, OverlayPainter, HoverBoundary {
         /// Owning menu.
         private final M3FabMenuWidget owner;
-        /// Hover/press ripple state.
-        private final M3Ripple ripple = new M3Ripple();
+        /// Activation, hover feedback, and bounded ripple.
+        private final M3Interactions interactions;
         /// Spring morphing corner radius from FAB rounded square to full circle.
         private final SpringDriver radiusSpring = Material3MotionScheme.springDriver();
-        /// Spring animating state-layer overlay opacity.
-        private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
         /// Spring animating hover elevation lift.
         private final SpringDriver lift = Material3MotionScheme.springDriver();
-        /// Pointer hover state.
-        private final BooleanSignal hovered = Signal.ofBoolean(false);
-        /// Pointer press state.
-        private final BooleanSignal pressed = Signal.ofBoolean(false);
 
         ToggleFab(M3FabMenuWidget owner) {
             this.owner = owner;
             focusable(true);
             semanticName(owner.toggleName);
             children(owner.icon);
-            onPointer(EventPhase.AT_TARGET, cx -> {
-                if (M3Typography.isEffectivelyDisabled(this)) return;
-                var e = cx.event();
-                switch (e.action()) {
-                    case ENTER -> { hovered.set(true); markDirty(DirtyDomain.PAINT); }
-                    case LEAVE -> { hovered.set(false); pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                    case DOWN -> {
-                        if (e.button() <= 1) {
-                            pressed.set(true);
-                            ripple.trigger(this, cx.localX(), cx.localY());
-                            markDirty(DirtyDomain.PAINT);
-                            cx.stopPropagation();
-                        }
-                    }
-                    case UP -> {
-                        if (pressed.peek() && e.button() <= 1) {
-                            pressed.set(false);
-                            ripple.release();
-                            markDirty(DirtyDomain.PAINT);
-                            owner.toggle(false);
-                            cx.stopPropagation();
-                        }
-                    }
-                    case CANCEL -> { pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                    default -> {}
-                }
-            });
-            onKey(EventPhase.AT_TARGET, cx -> {
-                if (M3Typography.isEffectivelyDisabled(this)) return;
-                var e = cx.event();
-                if (e.action() == KeyAction.DOWN
-                        && (e.physicalKey() == PhysicalKey.ENTER || e.physicalKey() == PhysicalKey.SPACE)) {
-                    cx.preventDefault();
-                    owner.toggle(true);
-                }
-            });
+            interactions = M3Interactions.rippleActivate(owner::toggle);
+            use(interactions);
         }
 
         @Override public SemanticRole semanticRole() { return SemanticRole.BUTTON; }
@@ -376,8 +334,7 @@ public final class M3FabMenuWidget extends ContainerWidget {
             return owner.isExpanded() ? SemanticFlag.EXPANDED.mask() : 0;
         }
         @Override public void onHoverWithin(boolean inside) {
-            hovered.set(inside && !M3Typography.isEffectivelyDisabled(this));
-            markDirty(DirtyDomain.PAINT);
+            interactions.hover(this, inside);
         }
 
         @Override
@@ -399,11 +356,9 @@ public final class M3FabMenuWidget extends ContainerWidget {
             Color bg = M3FabWidget.containerColor(activeTone, colors);
             Color fg = M3FabWidget.contentColor(activeTone, colors);
             M3FabWidget.paintElevation(this, lift, M3FabElevationMode.STANDARD,
-                    hovered.peek(), pressed.peek(), canvas, shape, tokens);
+                    interactions.hovered(), interactions.pressed(), canvas, shape, tokens);
             canvas.fillRoundedRect(shape, Brush.solid(bg));
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, fg,
-                    hovered.peek(), focused, pressed.peek(), stateAlpha, ripple, tokens);
+            interactions.paint(this, canvas, bounds, shape, fg, tokens);
         }
 
         @Override
@@ -438,24 +393,12 @@ public final class M3FabMenuWidget extends ContainerWidget {
     /// `56dp` full-pill floating action menu item with icon, `titleMedium` label, elevation, and ripple.
     @NotNullByDefault
     private static final class MenuItemButton extends ContainerWidget implements UnderlayPainter, OverlayPainter, HoverBoundary {
-        /// Owning menu.
-        private final M3FabMenuWidget owner;
-        /// Item descriptor.
-        private final M3FabMenuItem item;
         /// Disabled flag cached for keyboard skip.
         final boolean disabled;
-        /// Ripple feedback.
-        private final M3Ripple ripple = new M3Ripple();
-        /// State layer alpha spring.
-        private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
-        /// Hover flag.
-        private final BooleanSignal hovered = Signal.ofBoolean(false);
-        /// Press flag.
-        private final BooleanSignal pressed = Signal.ofBoolean(false);
+        /// Activation, hover feedback, and bounded ripple.
+        private final M3Interactions interactions;
 
         MenuItemButton(M3FabMenuWidget owner, M3FabMenuItem item) {
-            this.owner = owner;
-            this.item = item;
             this.disabled = item.disabled();
             if (disabled) disabled(true);
             focusable(!disabled);
@@ -470,44 +413,11 @@ public final class M3FabMenuWidget extends ContainerWidget {
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(iconNode, labelNode);
             children(row);
-            onPointer(EventPhase.AT_TARGET, cx -> {
-                if (disabled) return;
-                var e = cx.event();
-                switch (e.action()) {
-                    case ENTER -> { hovered.set(true); markDirty(DirtyDomain.PAINT); }
-                    case LEAVE -> { hovered.set(false); pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                    case DOWN -> {
-                        if (e.button() <= 1) {
-                            pressed.set(true);
-                            ripple.trigger(this, cx.localX(), cx.localY());
-                            markDirty(DirtyDomain.PAINT);
-                            cx.stopPropagation();
-                        }
-                    }
-                    case UP -> {
-                        if (pressed.peek() && e.button() <= 1) {
-                            pressed.set(false);
-                            ripple.release();
-                            markDirty(DirtyDomain.PAINT);
-                            item.onClick().run();
-                            owner.collapse(false);
-                            cx.stopPropagation();
-                        }
-                    }
-                    case CANCEL -> { pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                    default -> {}
-                }
+            interactions = M3Interactions.rippleActivate(keyboard -> {
+                item.onClick().run();
+                owner.collapse(keyboard);
             });
-            onKey(EventPhase.AT_TARGET, cx -> {
-                if (disabled) return;
-                var e = cx.event();
-                if (e.action() == KeyAction.DOWN
-                        && (e.physicalKey() == PhysicalKey.ENTER || e.physicalKey() == PhysicalKey.SPACE)) {
-                    cx.preventDefault();
-                    item.onClick().run();
-                    owner.collapse(true);
-                }
-            });
+            use(interactions);
         }
 
         private Color contentColor() {
@@ -519,8 +429,7 @@ public final class M3FabMenuWidget extends ContainerWidget {
 
         @Override public SemanticRole semanticRole() { return SemanticRole.MENU_ITEM; }
         @Override public void onHoverWithin(boolean inside) {
-            hovered.set(inside && !disabled);
-            markDirty(DirtyDomain.PAINT);
+            interactions.hover(this, inside);
         }
 
         @Override
@@ -535,9 +444,7 @@ public final class M3FabMenuWidget extends ContainerWidget {
                     : colors.primaryContainer();
             canvas.fillRoundedRect(shape, Brush.solid(bg));
             if (!disabled) {
-                boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-                M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, colors.onPrimaryContainer(),
-                        hovered.peek(), focused, pressed.peek(), stateAlpha, ripple, tokens);
+                interactions.paint(this, canvas, bounds, shape, colors.onPrimaryContainer(), tokens);
             }
         }
 

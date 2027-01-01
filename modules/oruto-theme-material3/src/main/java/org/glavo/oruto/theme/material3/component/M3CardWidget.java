@@ -6,17 +6,12 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.BooleanSignal;
-import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HoverBoundary;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -27,7 +22,6 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
@@ -45,22 +39,14 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     private final M3CardVariant variant;
     /// Optional content child placed inside card padding.
     private final @Nullable Widget content;
-    /// Optional click handler enabling focus, keyboard activation, state layer, and ripple.
-    private @Nullable Runnable onClick;
-    /// Bounded ripple state used when the card is interactive.
-    private final M3Ripple ripple = new M3Ripple();
-    /// Fade of the hover and focus state layer.
-    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
+    /// Activation, hover feedback, and bounded ripple.
+    private final M3Interactions interactions = new M3Interactions();
     /// Horizontal inner padding in logical units.
     private float paddingX = 16f;
     /// Vertical inner padding in logical units.
     private float paddingY = 16f;
     /// Explicit corner radius override, or negative to use `shapes.medium()`.
     private float cornerRadius = -1f;
-    /// Whether the pointer is currently hovered over the card.
-    private final BooleanSignal hovered = Signal.ofBoolean(false);
-    /// Whether the pointer is currently pressed down.
-    private final BooleanSignal pressed = Signal.ofBoolean(false);
 
     /// Constructs a card with the given [variant] and optional content child.
     public M3CardWidget(M3CardVariant variant, @Nullable Widget content) {
@@ -89,59 +75,12 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
                     if (M3Typography.isEffectivelyDisabled(this)) {
                         return M3StateLayer.overlayColor(colors.outline(), M3StateLayer.DISABLED_CONTAINER_ALPHA);
                     }
-                    if (onClick != null && (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
+                    if (interactions.interactive() && (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
                         return colors.onSurface();
                     }
                     return colors.outlineVariant();
                 }));
-        onPointer(EventPhase.AT_TARGET, cx -> {
-            if (onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
-            var event = cx.event();
-            switch (event.action()) {
-                case ENTER -> {
-                    hovered.set(true);
-                    markDirty(DirtyDomain.PAINT);
-                }
-                case LEAVE -> {
-                    hovered.set(false);
-                    pressed.set(false);
-                    ripple.cancel();
-                    markDirty(DirtyDomain.PAINT);
-                }
-                case DOWN -> {
-                    if (event.button() <= 1) {
-                        pressed.set(true);
-                        ripple.trigger(this, cx.localX(), cx.localY());
-                        markDirty(DirtyDomain.PAINT);
-                        cx.stopPropagation();
-                    }
-                }
-                case UP -> {
-                    if (pressed.peek() && event.button() <= 1) {
-                        pressed.set(false);
-                        ripple.release();
-                        markDirty(DirtyDomain.PAINT);
-                        onClick.run();
-                        cx.stopPropagation();
-                    }
-                }
-                case CANCEL -> {
-                    pressed.set(false);
-                    ripple.cancel();
-                    markDirty(DirtyDomain.PAINT);
-                }
-                default -> {}
-            }
-        });
-        onKey(EventPhase.AT_TARGET, cx -> {
-            if (onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
-            var event = cx.event();
-            if (event.action() == KeyAction.DOWN
-                    && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
-                cx.preventDefault();
-                onClick.run();
-            }
-        });
+        use(interactions);
     }
 
     /// Creates an elevated MD3 card wrapping [content].
@@ -174,7 +113,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     /// Installs an activation callback making the card interactive and keyboard-focusable.
     public M3CardWidget onClick(@Nullable Runnable action) {
         checkMutation();
-        onClick = action;
+        interactions.onClick(action);
         focusable(action != null);
         markDirty(DirtyDomain.STYLE);
         markDirty(DirtyDomain.SEMANTICS);
@@ -193,17 +132,13 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     /// Tracks pointer hover across the card and its descendants for MD3 elevation and state layers.
     @Override
     public void onHoverWithin(boolean inside) {
-        boolean next = inside && onClick != null && !M3Typography.isEffectivelyDisabled(this);
-        if (hovered.peek() != next) {
-            hovered.set(next);
-            markDirty(DirtyDomain.PAINT);
-        }
+        interactions.hover(this, inside);
     }
 
     /// Exposes `BUTTON` role only when clickable, else `GROUP`.
     @Override
     public @Nullable SemanticRole semanticRole() {
-        return onClick != null ? SemanticRole.BUTTON : SemanticRole.GROUP;
+        return interactions.interactive() ? SemanticRole.BUTTON : SemanticRole.GROUP;
     }
 
     /// Draws shadow, container fill, state layer, ripple, and border behind children.
@@ -216,26 +151,24 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         var shape = RoundedRect.of(bounds, radii);
         if (variant == M3CardVariant.ELEVATED) {
-            if (disabled || onClick == null) {
+            if (disabled || !interactions.interactive()) {
                 Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_1, 1f);
             } else {
                 float maxDp = Material3Elevation.dp(Material3Elevation.LEVEL_2);
-                float targetDp = hovered.peek() && !pressed.peek()
+                float targetDp = interactions.hovered() && !interactions.pressed()
                         ? maxDp : Material3Elevation.dp(Material3Elevation.LEVEL_1);
                 float depth = lift.animateTo(this, targetDp, tokens.motion().fastEffects());
                 Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_2, depth / maxDp);
             }
-        } else if (!disabled && onClick != null) {
+        } else if (!disabled && interactions.interactive()) {
             float maxDp = Material3Elevation.dp(Material3Elevation.LEVEL_1);
-            float targetDp = hovered.peek() && !pressed.peek() ? maxDp : 0f;
+            float targetDp = interactions.hovered() && !interactions.pressed() ? maxDp : 0f;
             float depth = lift.animateTo(this, targetDp, tokens.motion().fastEffects());
             Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_1, depth / maxDp);
         }
         canvas.fillRoundedRect(shape, presented(StyleKey.BACKGROUND));
-        if (onClick != null && !disabled) {
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, colors.onSurface(),
-                    hovered.peek(), focused, pressed.peek(), stateAlpha, ripple, tokens);
+        if (interactions.interactive() && !disabled) {
+            interactions.paint(this, canvas, bounds, shape, colors.onSurface(), tokens);
         }
         float borderWidth = presented(StyleKey.BORDER_WIDTH);
         Color borderColor = presented(StyleKey.BORDER_COLOR);
@@ -266,7 +199,7 @@ public final class M3CardWidget extends Component implements OverlayPainter, Und
     /// Paints the MD3 outer keyboard focus ring above children when interactive and focus-visible.
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty() || onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
+        if (bounds.isEmpty() || !interactions.interactive() || M3Typography.isEffectivelyDisabled(this)) return;
         var radii = M3FabWidget.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
         M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, radii);
     }

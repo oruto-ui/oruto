@@ -6,11 +6,9 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
@@ -24,7 +22,6 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexDirection;
@@ -35,9 +32,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.Material3Elevation;
-import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -51,8 +46,6 @@ import org.jetbrains.annotations.Nullable;
 public final class M3SearchBarWidget extends ContainerWidget implements UnderlayPainter, OverlayPainter, HoverBoundary {
     /// Whether this bar is inline-editable or a clickable trigger bar.
     private final boolean editable;
-    /// Optional click handler fired when activating a trigger bar.
-    private final @Nullable Runnable onActivate;
     /// Controlled query signal (used when editable).
     private final ReadableSignal<String> query;
     /// Query update handler.
@@ -69,62 +62,21 @@ public final class M3SearchBarWidget extends ContainerWidget implements Underlay
     private boolean elevated;
     /// Optional inline editor when editable.
     private @Nullable TextInput input;
-    /// Hover/press ripple state for trigger mode.
-    private final M3Ripple ripple = new M3Ripple();
-    /// State-layer alpha spring.
-    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
-    /// Hover state.
-    private final BooleanSignal hovered = Signal.ofBoolean(false);
-    /// Press state.
-    private final BooleanSignal pressed = Signal.ofBoolean(false);
+    /// Activation, hover feedback, and bounded ripple.
+    private final M3Interactions interactions;
 
     /// Constructs a trigger or inline-editable search bar.
     private M3SearchBarWidget(boolean editable, String placeholder, @Nullable Runnable onActivate,
                               ReadableSignal<String> query, Consumer<String> onQueryChange) {
         this.editable = editable;
         this.placeholder = Objects.requireNonNull(placeholder, "placeholder");
-        this.onActivate = onActivate;
+        interactions = M3Interactions.rippleActivate(onActivate);
         this.query = Objects.requireNonNull(query, "query");
         this.onQueryChange = Objects.requireNonNull(onQueryChange, "onQueryChange");
         semanticName(placeholder);
         if (!editable) {
             focusable(true);
-            onPointer(EventPhase.AT_TARGET, cx -> {
-                if (M3Typography.isEffectivelyDisabled(this)) return;
-                var e = cx.event();
-                switch (e.action()) {
-                    case ENTER -> { hovered.set(true); markDirty(DirtyDomain.PAINT); }
-                    case LEAVE -> { hovered.set(false); pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                    case DOWN -> {
-                        if (e.button() <= 1) {
-                            pressed.set(true);
-                            ripple.trigger(this, cx.localX(), cx.localY());
-                            markDirty(DirtyDomain.PAINT);
-                            cx.stopPropagation();
-                        }
-                    }
-                    case UP -> {
-                        if (pressed.peek() && e.button() <= 1) {
-                            pressed.set(false);
-                            ripple.release();
-                            markDirty(DirtyDomain.PAINT);
-                            if (this.onActivate != null) this.onActivate.run();
-                            cx.stopPropagation();
-                        }
-                    }
-                    case CANCEL -> { pressed.set(false); ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                    default -> {}
-                }
-            });
-            onKey(EventPhase.AT_TARGET, cx -> {
-                if (M3Typography.isEffectivelyDisabled(this)) return;
-                var e = cx.event();
-                if (e.action() == KeyAction.DOWN
-                        && (e.physicalKey() == PhysicalKey.ENTER || e.physicalKey() == PhysicalKey.SPACE)) {
-                    cx.preventDefault();
-                    if (this.onActivate != null) this.onActivate.run();
-                }
-            });
+            use(interactions);
         }
         rebuild();
     }
@@ -243,10 +195,7 @@ public final class M3SearchBarWidget extends ContainerWidget implements Underlay
 
     @Override
     public void onHoverWithin(boolean inside) {
-        if (!editable) {
-            hovered.set(inside && !M3Typography.isEffectivelyDisabled(this));
-            markDirty(DirtyDomain.PAINT);
-        }
+        interactions.hover(this, inside);
     }
 
     @Override
@@ -260,9 +209,7 @@ public final class M3SearchBarWidget extends ContainerWidget implements Underlay
         }
         canvas.fillRoundedRect(shape, Brush.solid(colors.surfaceContainerHigh()));
         if (!editable && !M3Typography.isEffectivelyDisabled(this)) {
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, colors.onSurface(),
-                    hovered.peek(), focused, pressed.peek(), stateAlpha, ripple, tokens);
+            interactions.paint(this, canvas, bounds, shape, colors.onSurface(), tokens);
         }
     }
 

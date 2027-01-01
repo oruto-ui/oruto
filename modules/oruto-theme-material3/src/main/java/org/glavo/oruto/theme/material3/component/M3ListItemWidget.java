@@ -14,10 +14,7 @@ import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
-import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HoverBoundary;
-import org.glavo.oruto.core.input.KeyAction;
-import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -25,7 +22,6 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ColumnWidget;
@@ -35,12 +31,9 @@ import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.core.animation.SpringDriver;
-import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -63,16 +56,8 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     private boolean insetDivider;
     /// Reactive holder for the controlled selection state so replacing the signal stays reactive after mount.
     private final Signal<ReadableBooleanSignal> selected = Signal.of(Signal.ofBoolean(false));
-    /// Optional click handler enabling interactive state layer and ripple.
-    private @Nullable Runnable onClick;
-    /// Bounded ripple state.
-    private final M3Ripple ripple = new M3Ripple();
-    /// Fade of the hover and focus state layer.
-    private final SpringDriver stateAlpha = Material3MotionScheme.springDriver();
-    /// Whether the pointer is hovering over the row.
-    private boolean hovered;
-    /// Whether the pointer is currently pressed down.
-    private boolean pressed;
+    /// Activation, hover feedback, and bounded ripple.
+    private final M3Interactions interactions = new M3Interactions();
 
     /// Creates a list item with the required [headline] text.
     public M3ListItemWidget(String headline) {
@@ -82,42 +67,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
             var colors = Material3Tokens.from(environment()).colors();
             return Brush.solid(selected.get().get() ? colors.secondaryContainer() : colors.surface());
         }));
-        onPointer(EventPhase.AT_TARGET, cx -> {
-            if (onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
-            var event = cx.event();
-            switch (event.action()) {
-                case ENTER -> { hovered = true; markDirty(DirtyDomain.PAINT); }
-                case LEAVE -> { hovered = false; pressed = false; ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                case DOWN -> {
-                    if (event.button() <= 1) {
-                        pressed = true;
-                        ripple.trigger(this, cx.localX(), cx.localY());
-                        markDirty(DirtyDomain.PAINT);
-                        cx.stopPropagation();
-                    }
-                }
-                case UP -> {
-                    if (pressed && event.button() <= 1) {
-                        pressed = false;
-                        ripple.release();
-                        markDirty(DirtyDomain.PAINT);
-                        onClick.run();
-                        cx.stopPropagation();
-                    }
-                }
-                case CANCEL -> { pressed = false; ripple.cancel(); markDirty(DirtyDomain.PAINT); }
-                default -> {}
-            }
-        });
-        onKey(EventPhase.AT_TARGET, cx -> {
-            if (onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
-            var event = cx.event();
-            if (event.action() == KeyAction.DOWN
-                    && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
-                cx.preventDefault();
-                onClick.run();
-            }
-        });
+        use(interactions);
     }
 
     /// Creates a 1-line MD3 list item.
@@ -182,7 +132,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
 
     /// Makes the row clickable with ripple and keyboard activation.
     public M3ListItemWidget onClick(@Nullable Runnable action) {
-        onClick = action;
+        interactions.onClick(action);
         focusable(action != null);
         markDirty(DirtyDomain.SEMANTICS);
         markDirty(DirtyDomain.PAINT);
@@ -192,11 +142,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     /// Tracks pointer hover across the list item and its slot children for MD3 state layers.
     @Override
     public void onHoverWithin(boolean inside) {
-        boolean next = inside && onClick != null && !M3Typography.isEffectivelyDisabled(this);
-        if (hovered != next) {
-            hovered = next;
-            markDirty(DirtyDomain.PAINT);
-        }
+        interactions.hover(this, inside);
     }
 
     /// Exposes `LIST_ITEM` semantic role.
@@ -299,12 +245,10 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
         var tokens = Material3Tokens.from(environment());
         var colors = tokens.colors();
         canvas.fillRect(bounds, presented(StyleKey.BACKGROUND));
-        if (onClick != null && !M3Typography.isEffectivelyDisabled(this)) {
+        if (interactions.interactive() && !M3Typography.isEffectivelyDisabled(this)) {
             var shape = RoundedRect.of(bounds, CornerRadii.ZERO);
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             Color ink = selected.peek().peek() ? colors.onSecondaryContainer() : colors.onSurface();
-            M3FabWidget.paintStateAndRipple(this, canvas, bounds, shape, ink,
-                    hovered, focused, pressed, stateAlpha, ripple, tokens);
+            interactions.paint(this, canvas, bounds, shape, ink, tokens);
         }
     }
 
@@ -312,7 +256,7 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty()) return;
-        if (onClick != null && !M3Typography.isEffectivelyDisabled(this)) {
+        if (interactions.interactive() && !M3Typography.isEffectivelyDisabled(this)) {
             M3Typography.innerFocusRing(this, canvas, bounds, CornerRadii.ZERO);
         }
         if (showDivider) {
