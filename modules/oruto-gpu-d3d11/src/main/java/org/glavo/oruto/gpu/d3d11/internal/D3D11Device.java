@@ -269,6 +269,6 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
         return ImportedTexture.of(source, openShared(source.handleValue(), source.width(), source.height(), source.format()));
     }
 
-    /// Diagnostic counter for validating packaged bytecode.
-    public static int runtimeCompilations() { return Pipelines.compilations; }
+    /// No built-in shader requires a native compiler.
+    public static int runtimeCompilations() { return 0; }
 }

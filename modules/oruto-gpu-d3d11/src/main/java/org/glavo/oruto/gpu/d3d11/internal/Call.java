@@ -4,7 +4,6 @@ import org.glavo.oruto.nativeabi.ForeignMetadataJSON;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
-import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -22,8 +21,6 @@ public enum Call {
     EnumAdapters1(12, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// IDXGIAdapter1::GetDesc1.
     GetDesc1(10, JAVA_INT, ADDRESS, ADDRESS),
-    /// d3dcompiler_47.dll export.
-    D3DCompile("d3dcompiler_47.dll", JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
     /// IUnknown interface query.
     QueryInterface(0, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// IDXGIResource legacy handle.
@@ -32,10 +29,6 @@ public enum Call {
     OpenSharedResource(28, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 2.
     Release(2, JAVA_INT, ADDRESS),
-    /// COM slot 3.
-    GetBufferPointer(3, ADDRESS, ADDRESS),
-    /// COM slot 4.
-    GetBufferSize(4, JAVA_LONG, ADDRESS),
     /// COM slot 3.
     CreateBuffer(3, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 5.
@@ -192,7 +185,6 @@ public enum Call {
             Call[] calls = values();
             var handles = new MethodHandle[calls.length];
             for (Call call : calls) {
-                if (call == D3DCompile) continue;
                 if (call.binding instanceof String dll) {
                     var path = org.glavo.oruto.win32.abi.Win32Libraries.system32Dll(dll);
                     var symbol = SymbolLookup.libraryLookup(path, Arena.global()).find(call.name()).orElseThrow();
@@ -223,16 +215,6 @@ public enum Call {
             cache.owner = self;
         }
         return cache.entry;
-    }
-
-    /// The compiler is never linked when packaged bytecode is complete.
-    @NotNullByDefault
-    private static final class Compiler {
-        /// System compiler entry point.
-        @SuppressWarnings("restricted")
-        static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(SymbolLookup.libraryLookup(
-                org.glavo.oruto.win32.abi.Win32Libraries.system32Dll("d3dcompiler_47.dll"), Arena.global())
-                .find("D3DCompile").orElseThrow(), D3DCompile.signature);
     }
 
     /// Typed dispatch for D3D11CreateDevice.
@@ -269,15 +251,6 @@ public enum Call {
         }
     }
 
-    /// Typed dispatch for D3DCompile.
-    int result(MemorySegment a0, long a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5, MemorySegment a6, int a7, int a8, MemorySegment a9, MemorySegment a10) {
-        try {
-            return (int) Compiler.HANDLE.invokeExact(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-        } catch (Throwable failure) {
-            throw new IllegalStateException(name(), failure);
-        }
-    }
-
     /// Typed dispatch for QueryInterface, CreateBlendState, CreateRasterizerState, CreateSamplerState, CreateQuery.
     int result(MemorySegment a0, MemorySegment a1, MemorySegment a2) {
         try {
@@ -306,24 +279,6 @@ public enum Call {
     int result(MemorySegment a0) {
         try {
             return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0);
-        } catch (Throwable failure) {
-            throw new IllegalStateException(name(), failure);
-        }
-    }
-
-    /// Typed dispatch for GetBufferPointer.
-    MemorySegment pointer(MemorySegment a0) {
-        try {
-            return (MemorySegment) Native.handles[ordinal()].invokeExact(fn(a0), a0);
-        } catch (Throwable failure) {
-            throw new IllegalStateException(name(), failure);
-        }
-    }
-
-    /// Typed dispatch for GetBufferSize.
-    long size(MemorySegment a0) {
-        try {
-            return (long) Native.handles[ordinal()].invokeExact(fn(a0), a0);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
         }
@@ -609,17 +564,10 @@ public enum Call {
         throw new IllegalStateException(name() + " failed: 0x" + Integer.toHexString(hr));
     }
 
-    /// Borrows a blob's storage while its COM reference remains live.
-    @SuppressWarnings("restricted")
-    static MemorySegment blob(MemorySegment pointer) {
-        return GetBufferPointer.pointer(pointer).reinterpret(GetBufferSize.size(pointer));
-    }
-
     /// Canonical metadata generated from the actual argument layouts.
     public static String metadata() {
         var signatures = new LinkedHashSet<String>();
         for (var call : values()) signatures.add(ForeignMetadataJSON.formatDowncall(call.signature));
-        return "{\n" + ForeignMetadataJSON.foreign(signatures, java.util.List.of()) + ",\n"
-                + "  \"resources\": [\n    {\"glob\": \"org/glavo/oruto/gpu/d3d11/shaders/**\"}\n  ]\n}\n";
+        return "{\n" + ForeignMetadataJSON.foreign(signatures, java.util.List.of()) + "\n}\n";
     }
 }

@@ -5,6 +5,7 @@ import org.glavo.oruto.gpu.d3d11.D3D11GPUBackendProvider;
 import org.glavo.oruto.gpu.d3d11.internal.Call;
 import org.glavo.oruto.gpu.d3d11.internal.DXGIAdapters;
 import org.glavo.oruto.parity.AdapterChecks;
+import org.glavo.oruto.shader.ui.Oruto3DShaders;
 import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
@@ -64,20 +65,23 @@ class D3D11MetadataAndShaderTest {
         var json = resource("META-INF/native-image/org.glavo.oruto/oruto-gpu-d3d11/reachability-metadata.json");
         assertEquals(Call.metadata(), json);
         assertFalse(json.contains("reflection"));
+        assertFalse(json.contains("shaders/"));
+        assertFalse(json.contains("d3dcompiler"));
+        assertThrows(IllegalArgumentException.class, () -> Call.valueOf("D3DCompile"));
     }
 
     /// All built-in pipelines share a multi-entry IR module.
     @Test void entries() {
-        var shader = OrutoUIShaders.hlslSource();
         assertEquals(22, OrutoUIShaders.compileBundle().entries().size());
+        assertEquals(4, Oruto3DShaders.compileBundle().entries().size());
         for (var kind : GPUPipelineKind.values()) {
             var name = kind.name().toLowerCase(Locale.ROOT);
-            assertTrue(shader.contains("vs_" + name + "("));
-            assertTrue(shader.contains("ps_" + name + "("));
+            assertTrue(OrutoUIShaders.dxbcBytes("vs_" + name).length > 0);
+            assertTrue(OrutoUIShaders.dxbcBytes("ps_" + name).length > 0);
         }
     }
 
-    /// Eager creation requires every shader to compile and link without warnings.
+    /// WARP validates the UI shaders and instance layout during device creation.
     @Test void compileWarp() {
         if (!System.getProperty("os.name").startsWith("Windows")) {
             assertThrows(UnsupportedOperationException.class, D3D11GPUBackend::createWarp);

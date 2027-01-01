@@ -4,12 +4,9 @@
       {"returnType": "int", "parameterTypes": ["void*", "int", "void*", "int", "void*", "int", "int", "void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "int", "void*"]},
-      {"returnType": "int", "parameterTypes": ["void*", "long long", "void*", "void*", "void*", "void*", "void*", "int", "int", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*"]},
-      {"returnType": "void*", "parameterTypes": ["void*"]},
-      {"returnType": "long long", "parameterTypes": ["void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*", "long long", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "long long", "void*", "void*"]},
       {"returnType": "void", "parameterTypes": ["void*", "int", "int", "void*"]},
@@ -38,8 +35,5 @@
       {"returnType": "int", "parameterTypes": ["void*", "int", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "int"]}
     ]
-  },
-  "resources": [
-    {"glob": "org/glavo/oruto/gpu/d3d11/shaders/**"}
-  ]
+  }
 }
