@@ -6,4 +6,7 @@ module org.glavo.oruto.widgets {
 
     exports org.glavo.oruto.widgets;
     exports org.glavo.oruto.widgets.icon;
+
+    provides org.glavo.oruto.theme.DefaultSkinProvider
+            with org.glavo.oruto.widgets.DefaultWidgetSkinsProvider;
 }

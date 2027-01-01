@@ -3,6 +3,9 @@ package org.glavo.oruto.theme.material3.component;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Official Material Design 3 Carousel keyline layout strategies.
+///
+/// @deprecated Use {@link org.glavo.oruto.widgets.CarouselStrategy} directly.
+@Deprecated(forRemoval = true)
 @NotNullByDefault
 public enum M3CarouselStrategy {
     /// Large focal item(s), medium transition item, and small peek item(s) dynamically resizing on scroll.

@@ -46,6 +46,17 @@ public final class SkinRegistry implements ControlSkinProvider {
         return new SkinRegistry(copy);
     }
 
+    /// Returns a registry containing all entries from this registry plus any entries from {@code overrides}
+    /// (with {@code overrides} taking precedence on duplicate keys).
+    public SkinRegistry merge(SkinRegistry overrides) {
+        Objects.requireNonNull(overrides, "overrides");
+        if (overrides.factories.isEmpty()) return this;
+        if (factories.isEmpty()) return overrides;
+        var copy = new HashMap<>(factories);
+        copy.putAll(overrides.factories);
+        return new SkinRegistry(copy);
+    }
+
     /// Creates the registered presentation or keeps the supplied fallback.
     @Override
     public <C extends Control<?, ?>> ControlSkin<C> resolve(C control, ControlSkin<C> fallback) {

@@ -10,6 +10,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Formal single-owner imperative controller for {@link M3Carousel}, delegating directly to
 /// {@link CarouselController} so state and attachment semantics are shared with zero signal copying.
+/// @deprecated Use {@link CarouselController} directly.
+@Deprecated(forRemoval = true)
 @NotNullByDefault
 public final class M3CarouselController {
     /// Mounted carousel handle executing programmatic scrolling.

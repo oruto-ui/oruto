@@ -1,5 +1,6 @@
 package org.glavo.oruto.theme;
 
+import java.util.ServiceLoader;
 import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -67,18 +68,44 @@ public final class Themes {
                 ThemeMotion.DEFAULT, SkinRegistry.EMPTY);
     }
 
+    /// Lazily discovers default control skins via {@link ServiceLoader} so theme presets avoid
+    /// leaking unstyled core fallback skins whenever {@code oruto-widgets} is present.
+    private static final class DefaultSkinsHolder {
+        /// Merged default registry contributed by all installed providers.
+        static final SkinRegistry SKINS = loadDefaultSkins();
+        static final Theme LIGHT_THEME = apply(LIGHT);
+        static final Theme DARK_THEME = apply(DARK);
+        static final Theme DARK_OLED_THEME = apply(DARK_OLED);
+        static final Theme E_PAPER_THEME = apply(E_PAPER);
+        static final Theme CONTRAST_THEME = apply(CONTRAST);
+
+        /// Loads and merges every registered {@link DefaultSkinProvider}.
+        private static SkinRegistry loadDefaultSkins() {
+            var merged = SkinRegistry.EMPTY;
+            for (var provider : ServiceLoader.load(DefaultSkinProvider.class)) {
+                merged = merged.merge(provider.skins());
+            }
+            return merged;
+        }
+
+        /// Applies discovered default skins while preserving reference identity for each preset.
+        private static Theme apply(Theme base) {
+            return SKINS == SkinRegistry.EMPTY ? base : base.withSkins(SKINS);
+        }
+    }
+
     /// Bright surfaces.
-    public static Theme light() { return LIGHT; }
+    public static Theme light() { return DefaultSkinsHolder.LIGHT_THEME; }
 
     /// Low-light surfaces.
-    public static Theme dark() { return DARK; }
+    public static Theme dark() { return DefaultSkinsHolder.DARK_THEME; }
 
     /// True-black dark surfaces tailored for OLED, AMOLED, QD-OLED, and MicroLED panels.
-    public static Theme darkOled() { return DARK_OLED; }
+    public static Theme darkOled() { return DefaultSkinsHolder.DARK_OLED_THEME; }
 
     /// High-contrast monochrome surfaces with reduced motion tailored for e-paper displays.
-    public static Theme ePaper() { return E_PAPER; }
+    public static Theme ePaper() { return DefaultSkinsHolder.E_PAPER_THEME; }
 
     /// High contrast surfaces.
-    public static Theme highContrast() { return CONTRAST; }
+    public static Theme highContrast() { return DefaultSkinsHolder.CONTRAST_THEME; }
 }

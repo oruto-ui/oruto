@@ -6,6 +6,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 ///
 /// Item builders can bind overlay opacity, parallax offsets, or badges to {@link #revealFraction()}
 /// without forcing child relayout during scroll.
+/// @deprecated Use {@link org.glavo.oruto.widgets.CarouselItemInfo} directly.
+@Deprecated(forRemoval = true)
 @NotNullByDefault
 public record M3CarouselItemInfo(
         int index,

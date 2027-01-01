@@ -4,4 +4,6 @@ module org.glavo.oruto.theme {
     requires transitive org.glavo.oruto.core;
 
     exports org.glavo.oruto.theme;
+
+    uses org.glavo.oruto.theme.DefaultSkinProvider;
 }

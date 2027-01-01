@@ -682,6 +682,11 @@ public final class RichDocumentEditorWidget
             this.lastPaintedRootBlockCount = painted;
         }
 
+        // Draw placeholder text when the document is empty (pageless or paginated).
+        if (!placeholder.isEmpty() && isDocumentEffectivelyEmpty(doc)) {
+            drawPlaceholder(canvas, bounds, theme, scrollY);
+        }
+
         // Blinking caret drawn strictly inside the active viewport clip.
         if (hasEditorFocus() && !isReadOnly()) {
             var caretRect = computeCaretLocalRect();
@@ -693,6 +698,53 @@ public final class RichDocumentEditorWidget
         } else {
             this.lastCaretRect = Rect.EMPTY;
         }
+    }
+
+    /// Cached placeholder text layout so empty-editor repaints never reshape unnecessarily.
+    private @Nullable String cachedPlaceholderText;
+    private @Nullable org.glavo.oruto.text.FontFallbackChain cachedPlaceholderFonts;
+    private float cachedPlaceholderFontSize = Float.NaN;
+    private @Nullable org.glavo.oruto.text.TextLayoutResult cachedPlaceholderLayout;
+
+    /// Reports whether the document has no visible content (single empty paragraph or no blocks).
+    private static boolean isDocumentEffectivelyEmpty(RichDocument doc) {
+        var blocks = doc.blocks();
+        if (blocks.isEmpty()) return true;
+        return blocks.size() == 1
+                && blocks.getFirst() instanceof DocumentBlock.ParagraphBlock p
+                && p.inlines().isEmpty();
+    }
+
+    /// Paints the configured placeholder inside the first line of an empty document.
+    private void drawPlaceholder(Canvas canvas, Rect bounds, Theme theme, double scrollY) {
+        var env = environment();
+        if (!env.containsLocal(Environment.FONTS)) return;
+        var fonts = env.get(Environment.FONTS);
+        float fontSize = theme.fontSize(org.glavo.oruto.theme.ControlSize.M);
+        if (!placeholder.equals(cachedPlaceholderText)
+                || fonts != cachedPlaceholderFonts
+                || Float.compare(fontSize, cachedPlaceholderFontSize) != 0) {
+            var style = org.glavo.oruto.text.TextStyle.builder(fonts, fontSize).build();
+            var limits = new org.glavo.oruto.text.TextLayoutConstraints(
+                    Math.max(24f, columnWidth),
+                    env.get(Environment.WRITING_MODE),
+                    env.get(Environment.TEXT_DIRECTION),
+                    org.glavo.oruto.text.TextAlign.START,
+                    0L, 1);
+            cachedPlaceholderLayout = runtime().textLayoutEngine()
+                    .layout(org.glavo.oruto.text.TextParagraph.of(placeholder, style), limits);
+            cachedPlaceholderText = placeholder;
+            cachedPlaceholderFonts = fonts;
+            cachedPlaceholderFontSize = fontSize;
+        }
+        @Nullable var layout = cachedPlaceholderLayout;
+        if (layout == null) return;
+        float topY = controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null
+                ? bounds.y() + PAGE_GAP * controller.zoom().peek()
+                        + paginatedDoc.setup().marginTopPx() * controller.zoom().peek() - (float) scrollY
+                : (float) (bounds.y() + paddingBlock - scrollY);
+        canvas.drawGlyphRuns(layout.glyphRuns(), bounds.x() + columnOriginX, topY,
+                Brush.solid(theme.palette().textSecondary()));
     }
 
     /// Renders only physical sheets intersecting the vertical viewport (+1 overscan).

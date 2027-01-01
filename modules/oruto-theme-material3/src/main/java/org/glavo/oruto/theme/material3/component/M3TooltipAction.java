@@ -4,6 +4,9 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable action descriptor rendered inside a Material Design 3 Rich Tooltip.
+///
+/// @deprecated Use {@link org.glavo.oruto.widgets.TooltipAction} directly.
+@Deprecated(forRemoval = true)
 @NotNullByDefault
 public record M3TooltipAction(String label, Runnable onClick) {
     /// Rejects null label or action callback.
