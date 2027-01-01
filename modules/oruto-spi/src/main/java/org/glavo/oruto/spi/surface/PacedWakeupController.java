@@ -52,14 +52,14 @@ public final class PacedWakeupController {
     ///
     /// When {@code active} is {@code false}, no paint is delivered and any pending wakeup is preserved.
     /// In {@link FramePacingMode#CAPPED} mode, paints are rate-limited to {@link FramePacingConfig#maxFps()}.
-    /// In {@link FramePacingMode#CONTINUOUS_VSYNC} mode, every active tick may paint without waiting for
-    /// {@link #requestWakeup()}.
+    /// In {@link FramePacingMode#CONTINUOUS_VSYNC} mode, paints are driven without waiting for
+    /// {@link #requestWakeup()} while still respecting one frame interval between paints.
     public boolean shouldPaintNow(long nowNanos, boolean active, long defaultIntervalNanos) {
         if (!active) return false;
         FramePacingConfig current = config;
         boolean continuous = current.mode() == FramePacingMode.CONTINUOUS_VSYNC;
         if (!continuous && !redrawPending.get()) return false;
-        if (current.mode() == FramePacingMode.CAPPED && hasPresented) {
+        if ((current.mode() == FramePacingMode.CAPPED || continuous) && hasPresented) {
             long interval = current.compositionIntervalNanos(defaultIntervalNanos);
             if (nowNanos - lastPaintNanos < interval) {
                 return false;
@@ -88,10 +88,8 @@ public final class PacedWakeupController {
     public long nextWaitTimeoutMillis(long nowNanos, boolean active, long defaultIntervalNanos) {
         if (!active) return -1L;
         FramePacingConfig current = config;
-        if (current.mode() == FramePacingMode.CONTINUOUS_VSYNC) {
-            return Math.max(0L, current.compositionIntervalNanos(defaultIntervalNanos) / 1_000_000L);
-        }
-        if (current.mode() == FramePacingMode.CAPPED && redrawPending.get()) {
+        if (current.mode() == FramePacingMode.CONTINUOUS_VSYNC
+                || (current.mode() == FramePacingMode.CAPPED && redrawPending.get())) {
             if (!hasPresented) return 0L;
             long remaining = current.compositionIntervalNanos(defaultIntervalNanos) - (nowNanos - lastPaintNanos);
             return remaining <= 0L ? 0L : Math.max(1L, (remaining + 999_999L) / 1_000_000L);

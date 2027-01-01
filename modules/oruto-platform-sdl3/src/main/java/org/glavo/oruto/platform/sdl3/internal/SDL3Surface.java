@@ -207,6 +207,11 @@ abstract class SDL3Surface implements Surface, CursorCapability, HibernationCapa
         return pacingController.compositionIntervalNanos(16_666_667L);
     }
 
+    /// Computes the remaining pacing wait timeout in milliseconds for the event loop, or {@code -1L}.
+    long nextWaitTimeoutMillis(long nowNanos) {
+        return pacingController.nextWaitTimeoutMillis(nowNanos, state == SurfaceLifecycleState.ACTIVE, 16_666_667L);
+    }
+
     /// Delivers at most one paced paint per event-loop iteration.
     void paint() {
         if (pacingController.consumeIfReady(System.nanoTime(), state == SurfaceLifecycleState.ACTIVE, 16_666_667L)

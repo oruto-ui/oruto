@@ -35,11 +35,15 @@ final class PacedWakeupAndRetainedFrameTest {
         assertTrue(controller.consumeIfReady(t0 + 40_000_000L, true, SIXTY_HZ_NS));
         assertEquals(33_333_333L, controller.compositionIntervalNanos(SIXTY_HZ_NS));
 
-        // CONTINUOUS_VSYNC paints on every active tick without explicit wakeup.
+        // CONTINUOUS_VSYNC paints on interval boundaries, deducts elapsed time, and suppresses double-paint.
         controller.setFramePacing(new FramePacingConfig(FramePacingMode.CONTINUOUS_VSYNC, 0, 2));
-        assertTrue(controller.consumeIfReady(t0 + 60_000_000L, true, SIXTY_HZ_NS));
-        assertEquals(16L, controller.nextWaitTimeoutMillis(t0 + 60_000_000L, true, SIXTY_HZ_NS));
-        assertFalse(controller.consumeIfReady(t0 + 80_000_000L, false, SIXTY_HZ_NS));
+        long c0 = t0 + 60_000_000L;
+        assertTrue(controller.consumeIfReady(c0, true, SIXTY_HZ_NS));
+        assertFalse(controller.shouldPaintNow(c0 + 5_000_000L, true, SIXTY_HZ_NS));
+        assertEquals(12L, controller.nextWaitTimeoutMillis(c0 + 5_000_000L, true, SIXTY_HZ_NS));
+        assertTrue(controller.shouldPaintNow(c0 + SIXTY_HZ_NS, true, SIXTY_HZ_NS));
+        assertEquals(0L, controller.nextWaitTimeoutMillis(c0 + SIXTY_HZ_NS, true, SIXTY_HZ_NS));
+        assertFalse(controller.consumeIfReady(c0 + 20_000_000L, false, SIXTY_HZ_NS));
     }
 
     @Test void retainedSoftwareFrameBaseEnforcesLeaseAndDirtyRects() {

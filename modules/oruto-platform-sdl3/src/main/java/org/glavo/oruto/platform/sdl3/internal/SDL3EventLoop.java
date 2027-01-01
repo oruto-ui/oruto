@@ -106,7 +106,15 @@ final class SDL3EventLoop implements HostEventLoop, AutoCloseable {
                 wakeQueued.set(false);
                 if (!exit) java.util.List.copyOf(host.windows.values()).forEach(SDL3Surface::paint);
                 if (exit || !tasks.isEmpty()) continue;
-                int timeout = alarms.limitTimeout(-1, System.nanoTime());
+                long now = System.nanoTime();
+                int timeout = alarms.limitTimeout(-1, now);
+                for (var window : host.windows.values()) {
+                    long surfaceWait = window.nextWaitTimeoutMillis(now);
+                    if (surfaceWait >= 0L) {
+                        int clamped = (int) Math.min(surfaceWait, Integer.MAX_VALUE);
+                        timeout = timeout < 0 ? clamped : Math.min(timeout, clamped);
+                    }
+                }
                 if (timeout < 0) {
                     host.sdl.check(host.sdl.waitEvent(event));
                     dispatch(event);
