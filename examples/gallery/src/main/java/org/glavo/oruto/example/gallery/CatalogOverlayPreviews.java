@@ -28,6 +28,7 @@ import org.glavo.oruto.widgets.TeachingTip;
 import org.glavo.oruto.widgets.TeachingTipController;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.TooltipAction;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.TypedDialog;
 import org.glavo.oruto.widgets.TypedDialogController;
@@ -277,13 +278,18 @@ final class CatalogOverlayPreviews {
                 "Tooltip follows local ThemeScope").shortcut("Ctrl+K");
     }
 
-    /// Detail preview for Tooltip placements.
+    /// Detail preview for Tooltip placements and rich interactive tooltip.
     static WidgetSpec tooltipDetail(CatalogPreviewContext ctx, StudioMessages m) {
         return wrapRow(
                 Tooltip.of(ActionButton.of("Top", () -> {}), "Placed above").placement(TooltipPlacement.TOP),
                 Tooltip.of(ActionButton.of("Bottom", () -> {}), "Placed below").placement(TooltipPlacement.BOTTOM),
                 Tooltip.of(ActionButton.of("Left", () -> {}), "Placed left").placement(TooltipPlacement.LEFT),
-                Tooltip.of(ActionButton.of("Right", () -> {}), "Placed right").placement(TooltipPlacement.RIGHT));
+                Tooltip.of(ActionButton.of("Right", () -> {}), "Placed right").placement(TooltipPlacement.RIGHT),
+                Tooltip.rich(ActionButton.of("Rich", () -> {}).controlStyle(ControlStyle.OUTLINE),
+                        "Move pointer into the tooltip to click its action.")
+                        .subhead("Rich Tooltip")
+                        .actions(List.of(TooltipAction.of("Learn more",
+                                () -> ctx.onEvent().accept("Tooltip action")))));
     }
 
     /// Card preview for TeachingTip.

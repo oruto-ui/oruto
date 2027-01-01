@@ -74,7 +74,7 @@ import org.glavo.oruto.theme.material3.component.M3SplitButton;
 import org.glavo.oruto.theme.material3.component.M3SplitButtonVariant;
 import org.glavo.oruto.theme.material3.component.M3TextField;
 import org.glavo.oruto.theme.material3.component.M3TextFieldVariant;
-import org.glavo.oruto.theme.material3.component.M3TimeFormat;
+import org.glavo.oruto.widgets.TimeFormat;
 import org.glavo.oruto.theme.material3.component.M3TimePicker;
 import org.glavo.oruto.theme.material3.component.M3Toolbar;
 import org.glavo.oruto.theme.material3.component.M3ToolbarColor;
@@ -543,7 +543,7 @@ final class WidgetCatalogThemePreviews {
     /// Card preview for M3TimePicker.
     static WidgetSpec m3TimePickerCard(CatalogPreviewContext ctx, StudioMessages m) {
         var time = Signal.of(LocalTime.of(9, 30));
-        return ActionButton.of("Open M3 Time Picker", () -> openM3TimePicker(ctx, time, M3TimeFormat.HOUR_12));
+        return ActionButton.of("Open M3 Time Picker", () -> openM3TimePicker(ctx, time, TimeFormat.HOUR_12));
     }
 
     /// Detail preview for 12-hour and 24-hour M3TimePicker.
@@ -553,12 +553,12 @@ final class WidgetCatalogThemePreviews {
         return col(
                 ToggleSwitch.controlled("24-hour dial", h24, h24::set),
                 ActionButton.of("Present M3TimePicker", () -> openM3TimePicker(ctx, time,
-                        h24.peek() ? M3TimeFormat.HOUR_24 : M3TimeFormat.HOUR_12)),
+                        h24.peek() ? TimeFormat.HOUR_24 : TimeFormat.HOUR_12)),
                 envText(Signal.computed(() -> "Selected time: " + time.get()), 13f, 500f));
     }
 
     /// Launches a modal M3TimePicker inside the active ThemeScope overlay host.
-    private static void openM3TimePicker(CatalogPreviewContext ctx, Signal<LocalTime> time, M3TimeFormat format) {
+    private static void openM3TimePicker(CatalogPreviewContext ctx, Signal<LocalTime> time, TimeFormat format) {
         var open = Signal.ofBoolean(true);
         ctx.openStageOverlay().accept(M3TimePicker.modal(open, v -> {
             open.set(v);

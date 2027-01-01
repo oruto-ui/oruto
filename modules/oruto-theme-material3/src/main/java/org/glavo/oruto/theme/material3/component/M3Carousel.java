@@ -10,10 +10,17 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
+import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.widgets.CarouselItemInfo;
+import org.glavo.oruto.widgets.CarouselOrientation;
+import org.glavo.oruto.widgets.CarouselStrategy;
+import org.glavo.oruto.widgets.CarouselWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable declarative specification for {@link M3CarouselWidget}.
+/// Thin Material Design 3 preset factory delegating to {@link CarouselWidget} with MD3
+/// `extraLarge` corner radii and spatial spring motion defaults.
 @NotNullByDefault
 public final class M3Carousel<T> extends AbstractWidgetSpec<M3Carousel<T>> {
     /// Reactive item list signal.
@@ -141,18 +148,34 @@ public final class M3Carousel<T> extends AbstractWidgetSpec<M3Carousel<T>> {
                 preferredItemExtent, itemSpacing, itemCornerRadius, snapEnabled, viewportHeight);
     }
 
+    private static CarouselStrategy mapStrategy(M3CarouselStrategy s) {
+        return CarouselStrategy.valueOf(s.name());
+    }
+
+    private static CarouselOrientation mapOrientation(M3CarouselOrientation o) {
+        return CarouselOrientation.valueOf(o.name());
+    }
+
+    private static M3CarouselItemInfo mapInfo(CarouselItemInfo i) {
+        return new M3CarouselItemInfo(i.index(), i.currentExtent(), i.minExtent(), i.maxExtent(),
+                i.revealFraction(), i.focal());
+    }
+
     @Override
     protected Widget createWidget() {
-        var w = new M3CarouselWidget<T>(items, keyOf,
-                (itemSig, infoSig) -> itemBuilder.apply(itemSig, infoSig).materialize())
-                .controller(controller)
-                .strategy(strategy)
-                .orientation(orientation)
+        var widget = new CarouselWidget<>(items, keyOf,
+                (itemSig, infoSig) -> itemBuilder.apply(itemSig, infoSig.map(M3Carousel::mapInfo)).materialize())
+                .controller(controller != null ? controller.asCarouselController() : null)
+                .strategy(mapStrategy(strategy))
+                .orientation(mapOrientation(orientation))
                 .preferredItemExtent(preferredItemExtent)
                 .itemSpacing(itemSpacing)
                 .itemCornerRadius(itemCornerRadius)
-                .viewportHeight(viewportHeight);
-        if (snapEnabled != null) w.snapEnabled(snapEnabled);
-        return w;
+                .viewportHeight(viewportHeight)
+                .defaultCornerRadiusResolver(env -> Material3Tokens.from(env).shapes().extraLarge())
+                .reducedMotionPredicate(env -> Material3Tokens.from(env).motion() == Material3MotionScheme.REDUCED)
+                .snapSpringSpec(Material3MotionScheme.STANDARD.defaultSpatial());
+        if (snapEnabled != null) widget.snapEnabled(snapEnabled);
+        return widget;
     }
 }

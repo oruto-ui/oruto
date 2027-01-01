@@ -11,6 +11,7 @@ import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FractionallySizedBox;
 import org.glavo.oruto.core.widgets.IndexedStack;
+import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.Wrap;
 import org.glavo.oruto.theme.ControlSize;
@@ -22,6 +23,9 @@ import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.Breadcrumb;
 import org.glavo.oruto.widgets.BreadcrumbItem;
 import org.glavo.oruto.widgets.Card;
+import org.glavo.oruto.widgets.Carousel;
+import org.glavo.oruto.widgets.CarouselController;
+import org.glavo.oruto.widgets.CarouselStrategy;
 import org.glavo.oruto.widgets.Disclosure;
 import org.glavo.oruto.widgets.Divider;
 import org.glavo.oruto.widgets.FlipView;
@@ -339,6 +343,33 @@ final class CatalogNavigationPreviews {
                         .showNavigationButtons(true)
                         .showPipsPager(true)
                         .wrapAround(true)).height(136f));
+    }
+
+    /// Card preview for generic theme-neutral Carousel.
+    static WidgetSpec carouselCard(CatalogPreviewContext ctx, StudioMessages m) {
+        var items = Signal.of(List.of("One", "Two", "Three", "Four", "Five"));
+        return Carousel.of(items, s -> s, (itemSig, _) -> frame(envText(itemSig.peek(), 12.5f, 600f)))
+                .strategy(CarouselStrategy.MULTI_BROWSE)
+                .viewportHeight(84f);
+    }
+
+    /// Detail preview for generic theme-neutral Carousel with strategy switching.
+    static WidgetSpec carouselDetail(CatalogPreviewContext ctx, StudioMessages m) {
+        var items = Signal.of(List.of("Design", "Layout", "Motion", "Color", "Type", "Input"));
+        var strategy = Signal.of(CarouselStrategy.MULTI_BROWSE);
+        var controller = new CarouselController();
+        return col(
+                SegmentedControl.controlled(List.of(
+                        SegmentOption.of(CarouselStrategy.MULTI_BROWSE, "Multi-browse"),
+                        SegmentOption.of(CarouselStrategy.HERO, "Hero"),
+                        SegmentOption.of(CarouselStrategy.UNCONTAINED, "Uncontained")),
+                        strategy, strategy::set),
+                Switch.of(strategy, active -> Carousel.of(items, s -> s, (itemSig, _) -> frame(col(
+                        envText(itemSig.peek(), 14f, 600f),
+                        mutedText("Keyline-masked item"))))
+                        .controller(controller)
+                        .strategy(active)
+                        .viewportHeight(140f)));
     }
 
     /// Card preview for AspectRatio.

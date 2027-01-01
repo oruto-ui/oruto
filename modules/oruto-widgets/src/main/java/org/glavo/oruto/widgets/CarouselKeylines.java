@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.material3.component;
+package org.glavo.oruto.widgets;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Package-private pure-value keyline solver implementing Material Design 3 Carousel dynamic masking,
 /// focal/medium/small sizing, and boundary keyline shifting so both item `0` and item `N - 1` reach full focal size.
 @NotNullByDefault
-final class M3CarouselKeylines {
+final class CarouselKeylines {
     /// Default minimum small peek extent in dp.
     static final float MIN_SMALL_EXTENT = 40f;
     /// Default maximum small peek extent in dp.
@@ -50,13 +50,13 @@ final class M3CarouselKeylines {
             boolean focal) {}
 
     /// Utility only.
-    private M3CarouselKeylines() {}
+    private CarouselKeylines() {}
 
     /// Solves the canonical resting keyline state for the requested viewport and strategy.
-    static KeylineState solve(float viewportExtent, float spacing, M3CarouselStrategy strategy,
+    static KeylineState solve(float viewportExtent, float spacing, CarouselStrategy strategy,
                               float preferredItemExtent, float minSmallExtent, float maxSmallExtent) {
         float vw = Math.max(1f, viewportExtent);
-        float gap = strategy == M3CarouselStrategy.FULL_SCREEN ? Math.max(0f, spacing) : Math.max(0f, spacing);
+        float gap = strategy == CarouselStrategy.FULL_SCREEN ? Math.max(0f, spacing) : Math.max(0f, spacing);
         float minSmall = Math.min(minSmallExtent, vw);
         float maxSmall = Math.min(maxSmallExtent, vw);
 
@@ -217,14 +217,14 @@ final class M3CarouselKeylines {
     }
 
     /// Evaluates visible masked item placements in O(visible) time around `scrollOffset`.
-    static @Unmodifiable List<ItemPlacement> evaluate(KeylineState base, M3CarouselStrategy strategy,
+    static @Unmodifiable List<ItemPlacement> evaluate(KeylineState base, CarouselStrategy strategy,
                                                       int itemCount, float scrollOffset) {
         if (itemCount <= 0 || base.keylines.isEmpty()) return List.of();
         float maxScroll = maxScrollOffset(base, itemCount);
         float scroll = Math.clamp(scrollOffset, 0f, maxScroll);
         float step = base.step();
 
-        if (strategy == M3CarouselStrategy.UNCONTAINED || strategy == M3CarouselStrategy.FULL_SCREEN) {
+        if (strategy == CarouselStrategy.UNCONTAINED || strategy == CarouselStrategy.FULL_SCREEN) {
             float itemW = base.largeExtent;
             float totalW = itemCount * itemW + Math.max(0, itemCount - 1) * base.spacing;
             float effMax = Math.max(0f, totalW - base.viewportExtent);
@@ -248,7 +248,7 @@ final class M3CarouselKeylines {
         float focalSlotShift = base.focalStartIndex;
         float blendSpan = Math.min(step, maxScroll * 0.5f);
         if (maxScroll > 0f && blendSpan > 0f) {
-            if (strategy == M3CarouselStrategy.CENTER_ALIGNED_HERO && scroll < blendSpan) {
+            if (strategy == CarouselStrategy.CENTER_ALIGNED_HERO && scroll < blendSpan) {
                 float t = scroll / blendSpan;
                 active = interpolate(shiftForStart(base), base, t);
                 focalSlotShift = base.focalStartIndex * t;
@@ -323,10 +323,10 @@ final class M3CarouselKeylines {
     }
 
     /// Returns the snap scroll offset corresponding to focal item `index`.
-    static float scrollOffsetForItem(KeylineState base, M3CarouselStrategy strategy, int itemCount, int index) {
+    static float scrollOffsetForItem(KeylineState base, CarouselStrategy strategy, int itemCount, int index) {
         if (itemCount <= 1) return 0f;
         int clamped = Math.clamp(index, 0, itemCount - 1);
-        if (strategy == M3CarouselStrategy.UNCONTAINED || strategy == M3CarouselStrategy.FULL_SCREEN) {
+        if (strategy == CarouselStrategy.UNCONTAINED || strategy == CarouselStrategy.FULL_SCREEN) {
             float totalW = itemCount * base.largeExtent + Math.max(0, itemCount - 1) * base.spacing;
             float maxS = Math.max(0f, totalW - base.viewportExtent);
             return Math.clamp(clamped * base.step(), 0f, maxS);

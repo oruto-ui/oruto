@@ -26,7 +26,7 @@ import org.glavo.oruto.theme.material3.component.M3Carousel;
 import org.glavo.oruto.theme.material3.component.M3CarouselController;
 import org.glavo.oruto.theme.material3.component.M3CarouselOrientation;
 import org.glavo.oruto.theme.material3.component.M3CarouselStrategy;
-import org.glavo.oruto.theme.material3.component.M3CarouselWidget;
+import org.glavo.oruto.widgets.CarouselWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -75,7 +75,7 @@ final class Material3CarouselTest {
             p.mount(root, env(theme));
             p.advanceTime(Duration.ofMillis(16));
 
-            var carousel = find(root, M3CarouselWidget.class);
+            var carousel = find(root, CarouselWidget.class);
             assertNotNull(carousel);
             assertTrue(carousel.realizedCount() <= 12,
                     "Expected bounded virtualization, got " + carousel.realizedCount());

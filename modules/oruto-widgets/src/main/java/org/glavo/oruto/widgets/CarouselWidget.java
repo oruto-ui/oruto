@@ -1,4 +1,4 @@
-package org.glavo.oruto.theme.material3.component;
+package org.glavo.oruto.widgets;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,8 +36,9 @@ import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.theme.material3.Material3MotionScheme;
-import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.core.animation.SpringSpec;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -46,7 +47,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// (`MULTI_BROWSE`, `HERO`, `CENTER_ALIGNED_HERO`, `UNCONTAINED`, `FULL_SCREEN`), O(visible) keyed virtualization,
 /// dynamic rounded clip masks, momentum fling + snap, RTL mirroring, vertical orientation, and `BringIntoView`.
 @NotNullByDefault
-public final class M3CarouselWidget<T> extends ContainerWidget
+public final class CarouselWidget<T> extends ContainerWidget
         implements BringIntoViewParticipant, FrameTicker {
     /// Drag threshold before initiating a scroll gesture (preserves card clicks).
     private static final float DRAG_SLOP = 6f;
@@ -58,16 +59,16 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     /// Stable item identity extractor.
     private final Function<? super T, ?> keyOf;
     /// Item widget factory receiving live item signal and masked-geometry info signal.
-    private final BiFunction<ReadableSignal<T>, ReadableSignal<M3CarouselItemInfo>, ? extends Widget> itemBuilder;
+    private final BiFunction<ReadableSignal<T>, ReadableSignal<CarouselItemInfo>, ? extends Widget> itemBuilder;
 
     /// Optional formal single-owner controller.
-    private @Nullable M3CarouselController controller;
+    private @Nullable CarouselController controller;
     /// Captured attachment mount generation.
     private @Nullable MountId attachedMountId;
     /// Active keyline strategy.
-    private M3CarouselStrategy strategy = M3CarouselStrategy.MULTI_BROWSE;
+    private CarouselStrategy strategy = CarouselStrategy.MULTI_BROWSE;
     /// Main scroll axis (`HORIZONTAL` default).
-    private M3CarouselOrientation orientation = M3CarouselOrientation.HORIZONTAL;
+    private CarouselOrientation orientation = CarouselOrientation.HORIZONTAL;
     /// Preferred focal item extent in dp.
     private float preferredItemExtent = 220f;
     /// Inter-item spacing in dp.
@@ -90,7 +91,15 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     /// Target scroll offset for spring snap / programmatic scroll.
     private float snapTarget;
     /// Spatial snap spring driver.
-    private final SpringDriver snapSpring = Material3MotionScheme.springDriver();
+    /// Spring animation driver for snapping back to keylines.
+    private final SpringDriver snapSpring = new SpringDriver(
+            DirtyDomain.PAINT, env -> Theme.from(env).motion() == ThemeMotion.REDUCED);
+    /// Optional theme-provided spring specification override for keyline snapping.
+    private @Nullable SpringSpec snapSpringSpec;
+    /// Optional theme-provided default corner radius resolver (in dp) when {@link #itemCornerRadius} is negative.
+    private @Nullable java.util.function.Function<Environment, Float> defaultCornerRadiusResolver;
+    /// Optional theme-provided reduced-motion predicate overriding {@link ThemeMotion#REDUCED}.
+    private @Nullable java.util.function.Predicate<Environment> reducedMotionPredicate;
     /// Timestamp of last active ticker frame.
     private long lastTickNanos;
     /// Current focal item index signal.
@@ -107,9 +116,9 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     /// Realized item slot pool keyed by {@link #keyOf}.
     private final Map<Object, RealizedSlot<T>> realized = new HashMap<>();
     /// Last computed keyline state from layout pass.
-    private M3CarouselKeylines.KeylineState lastKeylines =
-            M3CarouselKeylines.solve(600f, 8f, M3CarouselStrategy.MULTI_BROWSE, 220f,
-                    M3CarouselKeylines.MIN_SMALL_EXTENT, M3CarouselKeylines.MAX_SMALL_EXTENT);
+    private CarouselKeylines.KeylineState lastKeylines =
+            CarouselKeylines.solve(600f, 8f, CarouselStrategy.MULTI_BROWSE, 220f,
+                    CarouselKeylines.MIN_SMALL_EXTENT, CarouselKeylines.MAX_SMALL_EXTENT);
     /// Last measured viewport bounds along main & cross axes.
     private float lastMainExtent = 600f;
     private float lastCrossExtent = 220f;
@@ -124,10 +133,10 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     };
 
     /// Constructs a virtualized MD3 carousel widget.
-    public M3CarouselWidget(
+    public CarouselWidget(
             ReadableSignal<List<T>> items,
             Function<? super T, ?> keyOf,
-            BiFunction<ReadableSignal<T>, ReadableSignal<M3CarouselItemInfo>, ? extends Widget> itemBuilder) {
+            BiFunction<ReadableSignal<T>, ReadableSignal<CarouselItemInfo>, ? extends Widget> itemBuilder) {
         this.items = Objects.requireNonNull(items, "items");
         this.keyOf = Objects.requireNonNull(keyOf, "keyOf");
         this.itemBuilder = Objects.requireNonNull(itemBuilder, "itemBuilder");
@@ -138,19 +147,19 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         reconcileVisibleSlots();
     }
 
-    /// Binds an optional formal {@link M3CarouselController}.
-    public M3CarouselWidget<T> controller(@Nullable M3CarouselController value) {
+    /// Binds an optional formal {@link CarouselController}.
+    public CarouselWidget<T> controller(@Nullable CarouselController value) {
         checkBeforeMount();
         controller = value;
         return this;
     }
 
     /// Selects the MD3 keyline layout strategy.
-    public M3CarouselWidget<T> strategy(M3CarouselStrategy value) {
+    public CarouselWidget<T> strategy(CarouselStrategy value) {
         checkMutation();
         strategy = Objects.requireNonNull(value, "value");
         if (!snapExplicit) {
-            snapEnabled = value != M3CarouselStrategy.UNCONTAINED;
+            snapEnabled = value != CarouselStrategy.UNCONTAINED;
         }
         scrollOffset = Math.clamp(scrollOffset, 0f, maxScrollOffset());
         velocity = 0f;
@@ -162,7 +171,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     }
 
     /// Selects horizontal or vertical orientation.
-    public M3CarouselWidget<T> orientation(M3CarouselOrientation value) {
+    public CarouselWidget<T> orientation(CarouselOrientation value) {
         checkMutation();
         orientation = Objects.requireNonNull(value, "value");
         reconcileVisibleSlots();
@@ -172,7 +181,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     }
 
     /// Sets the preferred focal item extent in dp.
-    public M3CarouselWidget<T> preferredItemExtent(float dp) {
+    public CarouselWidget<T> preferredItemExtent(float dp) {
         checkMutation();
         preferredItemExtent = Math.max(48f, dp);
         reconcileVisibleSlots();
@@ -181,7 +190,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     }
 
     /// Sets inter-item spacing in dp.
-    public M3CarouselWidget<T> itemSpacing(float dp) {
+    public CarouselWidget<T> itemSpacing(float dp) {
         checkMutation();
         itemSpacing = Math.max(0f, dp);
         reconcileVisibleSlots();
@@ -190,15 +199,44 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     }
 
     /// Overrides the item clip corner radius (`< 0f` uses MD3 default `28dp`, or `0dp` for `FULL_SCREEN`).
-    public M3CarouselWidget<T> itemCornerRadius(float dp) {
+    public CarouselWidget<T> itemCornerRadius(float dp) {
         checkMutation();
         itemCornerRadius = dp;
         markDirty(DirtyDomain.PAINT);
         return this;
     }
 
+    /// Overrides the snap spring specification used by themed presets.
+    public CarouselWidget<T> snapSpringSpec(@Nullable SpringSpec spec) {
+        checkMutation();
+        snapSpringSpec = spec;
+        return this;
+    }
+
+    /// Overrides the default corner radius resolver used when {@link #itemCornerRadius(float)} is negative.
+    public CarouselWidget<T> defaultCornerRadiusResolver(@Nullable java.util.function.Function<Environment, Float> resolver) {
+        checkMutation();
+        defaultCornerRadiusResolver = resolver;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Overrides the reduced-motion check used for snap and scroll animations.
+    public CarouselWidget<T> reducedMotionPredicate(@Nullable java.util.function.Predicate<Environment> predicate) {
+        checkMutation();
+        reducedMotionPredicate = predicate;
+        return this;
+    }
+
+    private boolean isReducedMotion() {
+        if (!isMounted()) return false;
+        var env = environment();
+        return (reducedMotionPredicate != null && reducedMotionPredicate.test(env))
+                || Theme.from(env).motion() == ThemeMotion.REDUCED;
+    }
+
     /// Enables or disables snapping to the nearest focal keyline after drag/wheel.
-    public M3CarouselWidget<T> snapEnabled(boolean value) {
+    public CarouselWidget<T> snapEnabled(boolean value) {
         checkMutation();
         snapEnabled = value;
         snapExplicit = true;
@@ -206,7 +244,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     }
 
     /// Sets the preferred height in dp for horizontal carousels.
-    public M3CarouselWidget<T> viewportHeight(float dp) {
+    public CarouselWidget<T> viewportHeight(float dp) {
         checkMutation();
         viewportHeight = Math.max(64f, dp);
         markDirty(DirtyDomain.LAYOUT);
@@ -234,24 +272,29 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     }
 
     /// Returns the active keyline strategy.
-    public M3CarouselStrategy strategy() {
+    public CarouselStrategy strategy() {
         return strategy;
+    }
+
+    /// Returns the total item count in the current data list.
+    public int itemCount() {
+        return items.peek().size();
     }
 
     /// Returns the max scroll offset for the current item list and keylines.
     private float maxScrollOffset() {
         int count = items.peek().size();
         if (count <= 1) return 0f;
-        if (strategy == M3CarouselStrategy.UNCONTAINED || strategy == M3CarouselStrategy.FULL_SCREEN) {
+        if (strategy == CarouselStrategy.UNCONTAINED || strategy == CarouselStrategy.FULL_SCREEN) {
             float total = count * lastKeylines.largeExtent() + (count - 1) * lastKeylines.spacing();
             return Math.max(0f, total - lastKeylines.viewportExtent());
         }
-        return M3CarouselKeylines.maxScrollOffset(lastKeylines, count);
+        return CarouselKeylines.maxScrollOffset(lastKeylines, count);
     }
 
     /// Checks whether RTL horizontal reversal applies.
     private boolean isRtlHorizontal() {
-        return orientation == M3CarouselOrientation.HORIZONTAL
+        return orientation == CarouselOrientation.HORIZONTAL
                 && isMounted()
                 && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
     }
@@ -260,8 +303,8 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     public void scrollToItem(int index, boolean animated) {
         int count = items.peek().size();
         if (count <= 0) return;
-        float target = M3CarouselKeylines.scrollOffsetForItem(lastKeylines, strategy, count, index);
-        if (!animated || (isMounted() && Material3Tokens.from(environment()).motion() == Material3MotionScheme.REDUCED)) {
+        float target = CarouselKeylines.scrollOffsetForItem(lastKeylines, strategy, count, index);
+        if (!animated || isReducedMotion()) {
             velocity = 0f;
             snapping = false;
             lastTickNanos = 0L;
@@ -284,7 +327,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         float clamped = Math.clamp(next, 0f, maxScrollOffset());
         if (Float.compare(clamped, scrollOffset) != 0) {
             scrollOffset = clamped;
-            int idx = M3CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), clamped);
+            int idx = CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), clamped);
             if (activeIndexSignal.peek() != idx) activeIndexSignal.set(idx);
             if (controller != null) controller.sync(idx, clamped);
             reconcileVisibleSlots();
@@ -293,7 +336,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
                 markDirty(DirtyDomain.PAINT);
             }
         } else {
-            int idx = M3CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), clamped);
+            int idx = CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), clamped);
             if (activeIndexSignal.peek() != idx) activeIndexSignal.set(idx);
             if (controller != null) controller.sync(idx, clamped);
         }
@@ -304,7 +347,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         onPointer(EventPhase.CAPTURING, cx -> {
             var e = cx.event();
             if (e.action() == PointerAction.SCROLL) {
-                float rawDelta = orientation == M3CarouselOrientation.HORIZONTAL
+                float rawDelta = orientation == CarouselOrientation.HORIZONTAL
                         ? (Math.abs(e.scrollDeltaX()) >= Math.abs(e.scrollDeltaY()) ? e.scrollDeltaX() : e.scrollDeltaY())
                         : e.scrollDeltaY();
                 if (rawDelta != 0f) {
@@ -317,7 +360,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
                 return;
             }
             if (e.button() > 1) return;
-            float mainCoord = orientation == M3CarouselOrientation.HORIZONTAL ? cx.localX() : cx.localY();
+            float mainCoord = orientation == CarouselOrientation.HORIZONTAL ? cx.localX() : cx.localY();
             switch (e.action()) {
                 case DOWN -> {
                     pointerDown = true;
@@ -384,12 +427,12 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             if (count <= 0) return;
             boolean rtl = isRtlHorizontal();
             int nextIdx = switch (e.physicalKey()) {
-                case LEFT -> orientation == M3CarouselOrientation.HORIZONTAL
+                case LEFT -> orientation == CarouselOrientation.HORIZONTAL
                         ? activeIndex() + (rtl ? 1 : -1) : -1;
-                case RIGHT -> orientation == M3CarouselOrientation.HORIZONTAL
+                case RIGHT -> orientation == CarouselOrientation.HORIZONTAL
                         ? activeIndex() + (rtl ? -1 : 1) : -1;
-                case UP -> orientation == M3CarouselOrientation.VERTICAL ? activeIndex() - 1 : -1;
-                case DOWN -> orientation == M3CarouselOrientation.VERTICAL ? activeIndex() + 1 : -1;
+                case UP -> orientation == CarouselOrientation.VERTICAL ? activeIndex() - 1 : -1;
+                case DOWN -> orientation == CarouselOrientation.VERTICAL ? activeIndex() + 1 : -1;
                 case HOME -> 0;
                 case END -> count - 1;
                 default -> -1;
@@ -404,13 +447,13 @@ public final class M3CarouselWidget<T> extends ContainerWidget
 
     /// Starts momentum fling or immediate focal snap when a pointer drag finishes.
     private void finishDrag() {
-        boolean reduced = isMounted() && Material3Tokens.from(environment()).motion() == Material3MotionScheme.REDUCED;
+        boolean reduced = isReducedMotion();
         if (reduced) {
             velocity = 0f;
             snapping = false;
             if (snapEnabled) {
-                int idx = M3CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
-                setScrollOffset(M3CarouselKeylines.scrollOffsetForItem(lastKeylines, strategy, items.peek().size(), idx));
+                int idx = CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
+                setScrollOffset(CarouselKeylines.scrollOffsetForItem(lastKeylines, strategy, items.peek().size(), idx));
             }
             return;
         }
@@ -418,7 +461,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             lastTickNanos = 0L;
             if (isMounted()) runtime().notifyTickerActive();
         } else if (snapEnabled) {
-            int idx = M3CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
+            int idx = CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
             scrollToItem(idx, true);
         }
     }
@@ -426,7 +469,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
     /// Checks whether a tap landed on a non-focal peek item and returns its index, or `-1`.
     private int findPeekItemAt(float mainCoord) {
         boolean rtl = isRtlHorizontal();
-        var placements = M3CarouselKeylines.evaluate(lastKeylines, strategy, items.peek().size(), scrollOffset);
+        var placements = CarouselKeylines.evaluate(lastKeylines, strategy, items.peek().size(), scrollOffset);
         for (var p : placements) {
             float start = rtl ? lastMainExtent - p.maskedStart() - p.maskedExtent() : p.maskedStart();
             if (mainCoord >= start && mainCoord <= start + p.maskedExtent() && !p.focal()) {
@@ -441,9 +484,9 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         super.onMount();
         runtime().addTicker(mountScope(), this);
         if (controller != null) {
-            attachedMountId = controller.attach(this, new M3CarouselController.CarouselHandle() {
+            attachedMountId = controller.attach(this, new CarouselController.CarouselHandle() {
                 @Override public void scrollToItem(int index, boolean animated) {
-                    M3CarouselWidget.this.scrollToItem(index, animated);
+                    CarouselWidget.this.scrollToItem(index, animated);
                 }
 
                 @Override public int itemCount() {
@@ -500,13 +543,14 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             changed = true;
             if (Math.abs(velocity) <= 80f && snapEnabled) {
                 velocity = 0f;
-                int idx = M3CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
-                snapTarget = M3CarouselKeylines.scrollOffsetForItem(lastKeylines, strategy, items.peek().size(), idx);
+                int idx = CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
+                snapTarget = CarouselKeylines.scrollOffsetForItem(lastKeylines, strategy, items.peek().size(), idx);
                 snapSpring.snap(scrollOffset);
                 snapping = true;
             }
         } else if (snapping) {
-            float next = snapSpring.animateTo(this, snapTarget, Material3Tokens.from(environment()).motion().defaultSpatial());
+            float next = snapSpring.animateTo(this, snapTarget,
+                    snapSpringSpec != null ? snapSpringSpec : SpringSpec.SMOOTH);
             if (Math.abs(next - snapTarget) < 0.25f) {
                 scrollOffset = snapTarget;
                 snapping = false;
@@ -517,7 +561,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             changed = true;
         }
         if (changed) {
-            int idx = M3CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
+            int idx = CarouselKeylines.activeIndex(lastKeylines, items.peek().size(), scrollOffset);
             runtime().scheduleAfterCommit(() -> {
                 if (!isMounted()) return;
                 if (activeIndexSignal.peek() != idx) activeIndexSignal.set(idx);
@@ -557,20 +601,23 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         return activeOrdered;
     }
 
-    /// Resolves effective rounded clip radius (`0dp` for `FULL_SCREEN`, else `shapes.extraLarge()` = `28dp`).
+    /// Resolves effective rounded clip radius (`0dp` for `FULL_SCREEN`, else theme default).
     private float resolveCornerRadius() {
         if (itemCornerRadius >= 0f) return itemCornerRadius;
-        if (strategy == M3CarouselStrategy.FULL_SCREEN) return 0f;
-        return isMounted() ? Material3Tokens.from(environment()).shapes().extraLarge() : 28f;
+        if (strategy == CarouselStrategy.FULL_SCREEN) return 0f;
+        if (!isMounted()) return 28f;
+        return defaultCornerRadiusResolver != null
+                ? defaultCornerRadiusResolver.apply(environment())
+                : Theme.from(environment()).metrics().radiusLg();
     }
 
     /// Reconciles the realized keyed item slot pool outside of `LAYOUT_AND_SNAP`.
     private void reconcileVisibleSlots() {
-        lastKeylines = M3CarouselKeylines.solve(lastMainExtent, itemSpacing, strategy, preferredItemExtent,
-                M3CarouselKeylines.MIN_SMALL_EXTENT, M3CarouselKeylines.MAX_SMALL_EXTENT);
+        lastKeylines = CarouselKeylines.solve(lastMainExtent, itemSpacing, strategy, preferredItemExtent,
+                CarouselKeylines.MIN_SMALL_EXTENT, CarouselKeylines.MAX_SMALL_EXTENT);
         scrollOffset = Math.clamp(scrollOffset, 0f, maxScrollOffset());
         var list = items.peek();
-        var placements = M3CarouselKeylines.evaluate(lastKeylines, strategy, list.size(), scrollOffset);
+        var placements = CarouselKeylines.evaluate(lastKeylines, strategy, list.size(), scrollOffset);
         var keepKeys = new HashSet<Object>(placements.size() * 2);
         var nextOrdered = new ArrayList<Widget>(placements.size());
         boolean structureChanged = placements.size() != activeOrdered.size();
@@ -579,7 +626,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             T item = list.get(p.index());
             Object key = keyOf.apply(item);
             keepKeys.add(key);
-            var info = new M3CarouselItemInfo(p.index(), p.maskedExtent(),
+            var info = new CarouselItemInfo(p.index(), p.maskedExtent(),
                     lastKeylines.smallExtent(), lastKeylines.largeExtent(), p.revealFraction(), p.focal());
             var slot = realized.get(key);
             if (slot == null) {
@@ -604,7 +651,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
 
     @Override
     public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-        boolean horiz = orientation == M3CarouselOrientation.HORIZONTAL;
+        boolean horiz = orientation == CarouselOrientation.HORIZONTAL;
         boolean inlineKind = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
         boolean widthQuery = inlineKind != cx.writingMode().isVertical();
         if (widthQuery) {
@@ -615,7 +662,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
 
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        boolean horiz = orientation == M3CarouselOrientation.HORIZONTAL;
+        boolean horiz = orientation == CarouselOrientation.HORIZONTAL;
         float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 600f;
         float h = horiz ? (Float.isFinite(limits.maxHeight()) ? Math.min(viewportHeight, limits.maxHeight()) : viewportHeight)
                 : (Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 400f);
@@ -623,12 +670,12 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         lastMainExtent = horiz ? total.width() : total.height();
         lastCrossExtent = horiz ? total.height() : total.width();
 
-        lastKeylines = M3CarouselKeylines.solve(lastMainExtent, itemSpacing, strategy, preferredItemExtent,
-                M3CarouselKeylines.MIN_SMALL_EXTENT, M3CarouselKeylines.MAX_SMALL_EXTENT);
+        lastKeylines = CarouselKeylines.solve(lastMainExtent, itemSpacing, strategy, preferredItemExtent,
+                CarouselKeylines.MIN_SMALL_EXTENT, CarouselKeylines.MAX_SMALL_EXTENT);
         scrollOffset = Math.clamp(scrollOffset, 0f, maxScrollOffset());
 
         var list = items.peek();
-        var placements = M3CarouselKeylines.evaluate(lastKeylines, strategy, list.size(), scrollOffset);
+        var placements = CarouselKeylines.evaluate(lastKeylines, strategy, list.size(), scrollOffset);
         boolean rtl = isRtlHorizontal();
         float cornerR = resolveCornerRadius();
         boolean needsReconcile = false;
@@ -681,7 +728,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         /// Reactive item value signal.
         private final Signal<T> item;
         /// Reactive masked geometry telemetry signal.
-        private final Signal<M3CarouselItemInfo> info;
+        private final Signal<CarouselItemInfo> info;
         /// Rounded clipping container wrapping the centered unmasked content.
         private final BoxWidget clipBox = BoxWidget.create().clipContent(true);
         /// Inner centering host allowing content to retain unmasked focal width/height.
@@ -695,7 +742,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
         /// Dynamic rounded mask radius.
         private float cornerRadius = 28f;
 
-        RealizedSlot(Signal<T> item, Signal<M3CarouselItemInfo> info, Widget content) {
+        RealizedSlot(Signal<T> item, Signal<CarouselItemInfo> info, Widget content) {
             this.item = item;
             this.info = info;
             this.host = new UnmaskedHost(Objects.requireNonNull(content, "content"));
@@ -705,7 +752,7 @@ public final class M3CarouselWidget<T> extends ContainerWidget
             hitTestPolicy(HitTestPolicy.OPAQUE);
         }
 
-        void updateIfChanged(T nextItem, M3CarouselItemInfo nextInfo) {
+        void updateIfChanged(T nextItem, CarouselItemInfo nextInfo) {
             if (!Objects.equals(item.peek(), nextItem)) item.set(nextItem);
             if (!Objects.equals(info.peek(), nextInfo)) info.set(nextInfo);
         }

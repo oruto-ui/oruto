@@ -73,7 +73,7 @@ import org.glavo.oruto.theme.material3.component.M3SplitButton;
 import org.glavo.oruto.theme.material3.component.M3SplitButtonVariant;
 import org.glavo.oruto.theme.material3.component.M3TextField;
 import org.glavo.oruto.theme.material3.component.M3TextFieldVariant;
-import org.glavo.oruto.theme.material3.component.M3TimeFormat;
+import org.glavo.oruto.widgets.TimeFormat;
 import org.glavo.oruto.theme.material3.component.M3TimePicker;
 import org.glavo.oruto.theme.material3.component.M3Toolbar;
 import org.glavo.oruto.theme.material3.component.M3ToolbarColor;
@@ -620,7 +620,7 @@ final class Material3Page {
                                 state.m3SelectedTime, t -> {
                                     state.m3SelectedTime.set(t);
                                     notice.set("Time: " + t);
-                                }).format(h24 ? M3TimeFormat.HOUR_24 : M3TimeFormat.HOUR_12)),
+                                }).format(h24 ? TimeFormat.HOUR_24 : TimeFormat.HOUR_12)),
                 M3SideSheet.modal("Modal side sheet", state.m3ModalSideSheetOpen, state.m3ModalSideSheetOpen::set,
                         Box.of(GalleryComponents.text(state.theme,
                                 "Modal side sheet content with scrim & Escape.", 13f, 400, true))
