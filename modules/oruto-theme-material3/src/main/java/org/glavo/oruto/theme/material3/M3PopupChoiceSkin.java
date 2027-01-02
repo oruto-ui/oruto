@@ -1,6 +1,9 @@
 package org.glavo.oruto.theme.material3;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -18,6 +21,7 @@ import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.theme.ThemeContrast.withAlpha;
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
@@ -111,15 +115,15 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
         });
     }
 
-    /// Uses MD3 `8dp` vertical panel padding.
-    @Override protected float panelPadding(C c) { return 8f; }
+    /// Uses MD3 `8dp` vertical panel padding (or `4dp` card padding when grouped).
+    @Override protected float panelPadding(C c) { return M3Styles.menuGrouped(c) ? 4f : 8f; }
 
-    /// Uses MD3 `17dp` divider slot height.
-    @Override protected float separatorExtent(C c) { return 17f; }
+    /// Uses MD3 `17dp` divider slot height (or `12dp` = `4dp` pad + `4dp` gap + `4dp` pad when grouped).
+    @Override protected float separatorExtent(C c) { return M3Styles.menuGrouped(c) ? 12f : 17f; }
 
-    /// Uses MD3 `48dp` (`44dp` expressive) menu row height and `17dp` separator slots, expanding for custom content.
+    /// Uses MD3 `48dp` (`44dp` expressive) menu row height and separator slot heights, expanding for custom content.
     @Override protected float rowExtent(C c, int index) {
-        if (isSeparatorItem(c, index)) return 17f;
+        if (isSeparatorItem(c, index)) return separatorExtent(c);
         float base = tokens(c).motion().expressive() ? 44f : 48f;
         float custom = super.rowExtent(c, index);
         return Math.max(base, custom);
@@ -131,6 +135,10 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
     /// Returns MD3 contrasting foreground ink for custom popup row content.
     @Override protected Color rowInk(C c, int index, boolean active, boolean selected, boolean disabled) {
         var colors = tokens(c).colors();
+        if (M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT) {
+            if (disabled) return withAlpha(colors.onTertiaryContainer(), M3StateLayer.DISABLED_CONTENT_ALPHA);
+            return (selected || active) ? colors.onTertiary() : colors.onTertiaryContainer();
+        }
         return disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
                 : selected ? colors.onSecondaryContainer() : colors.onSurface();
     }
@@ -161,25 +169,35 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
         return label(c, text, tokens(c).typography().labelLarge());
     }
 
-    /// Paints a full-width `1dp` `outlineVariant` menu divider centered inside the `17dp` slot.
+    /// Paints a full-width `1dp` `outlineVariant` menu divider centered inside the `17dp` slot (omitted when grouped).
     @Override protected void paintSeparator(C c, Canvas canvas, Rect r, boolean vertical) {
-        var color = tokens(c).colors().outlineVariant();
+        if (M3Styles.menuGrouped(c)) return;
+        var colors = tokens(c).colors();
+        var color = M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT
+                ? withAlpha(colors.onTertiaryContainer(), 0.24f)
+                : colors.outlineVariant();
         var line = vertical ? new Rect(r.centerX() - 0.5f, r.y(), 1f, r.height())
                 : new Rect(r.x(), r.centerY() - 0.5f, r.width(), 1f);
         canvas.fillRect(line, Brush.solid(color));
     }
 
-    /// Keeps row clipping aligned with the four-unit menu corners.
+    /// Keeps row clipping aligned with the four-unit menu corners (or `16dp` for Vibrant/grouped menus).
     @Override protected RoundedRect panelShape(C c, Rect panel) {
-        return rounded(panel, tokens(c).shapes().extraSmall());
+        var tokens = tokens(c);
+        boolean expressiveRadius = M3Styles.menuGrouped(c) || M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT;
+        float r = expressiveRadius ? tokens.shapes().large() : tokens.shapes().extraSmall();
+        return rounded(panel, r);
     }
 
-    /// Elevated tonal menu surface.
+    /// Elevated tonal menu surface (`surfaceContainer` for Standard, `tertiaryContainer` for Vibrant).
     @Override protected void paintPanelBackground(C c, Canvas canvas, Rect panel) {
         var colors = tokens(c).colors();
         var shape = panelShape(c, panel);
         Material3Elevation.drawElevation(canvas, shape, colors, 2, 1f);
-        canvas.fillRoundedRect(shape, Brush.solid(colors.surfaceContainer()));
+        Color fill = M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT
+                ? colors.tertiaryContainer()
+                : colors.surfaceContainer();
+        canvas.fillRoundedRect(shape, Brush.solid(fill));
     }
 
     /// Retains an explicit outline in high contrast.
@@ -189,13 +207,30 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
         }
     }
 
-    /// Keeps accepted selection distinct from hover/focus state layers and draws `3dp` inner focus ring.
+    /// Keeps accepted selection distinct from hover/focus state layers and renders Vibrant `12dp` inset pills.
     @Override protected void paintRowBackground(C c, Canvas canvas, Rect row, int itemIndex,
                                                  boolean active, boolean selected, boolean disabled) {
         var tokens = tokens(c);
         var colors = tokens.colors();
-        if (selected) canvas.fillRect(row, Brush.solid(colors.secondaryContainer()));
+        boolean vibrant = M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT;
         boolean keyboardFocus = active && !disabled && c.hasPseudoState(PseudoState.FOCUS_VISIBLE);
+        if (vibrant) {
+            var pill = RoundedRect.of(row.inset(4f, 1f), CornerRadii.all(tokens.shapes().medium()));
+            if ((selected || active) && !disabled) {
+                canvas.fillRoundedRect(pill, Brush.solid(colors.tertiary()));
+            }
+            float target = active && !disabled
+                    ? (keyboardFocus ? M3StateLayer.FOCUS_ALPHA : M3StateLayer.HOVER_ALPHA) : 0f;
+            float alpha = feedback.spring(itemIndex).animateTo(c, target, tokens.motion().fastEffects());
+            if (alpha > 0f && !selected && !active) {
+                canvas.fillRoundedRect(pill, Brush.solid(withAlpha(colors.onTertiaryContainer(), alpha)));
+            }
+            if (keyboardFocus) {
+                canvas.strokeRoundedRect(pill, 2f, Brush.solid(colors.onTertiary()));
+            }
+            return;
+        }
+        if (selected) canvas.fillRect(row, Brush.solid(colors.secondaryContainer()));
         float target = active && !disabled
                 ? (keyboardFocus ? M3StateLayer.FOCUS_ALPHA : M3StateLayer.HOVER_ALPHA) : 0f;
         float alpha = feedback.spring(itemIndex).animateTo(c, target, tokens.motion().fastEffects());
@@ -209,11 +244,16 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
                                               float lead, boolean active, boolean selected, boolean disabled) {
         var tokens = tokens(c);
         var colors = tokens.colors();
+        boolean vibrant = M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT;
         float iconEdge = tokens.motion().expressive() ? 20f : 24f;
-        var ink = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
-                : selected ? colors.onSecondaryContainer() : colors.onSurface();
-        var secondaryInk = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
-                : selected ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
+        var ink = vibrant
+                ? (disabled ? withAlpha(colors.onTertiaryContainer(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                        : (selected || active) ? colors.onTertiary() : colors.onTertiaryContainer())
+                : (disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                        : selected ? colors.onSecondaryContainer() : colors.onSurface());
+        var secondaryInk = vibrant ? ink
+                : (disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                        : selected ? colors.onSecondaryContainer() : colors.onSurfaceVariant());
         if (isBranchItem(c, i)) {
             var arrow = vertical ? StandardIcon.CHEVRON_DOWN
                     : rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT;
@@ -245,6 +285,71 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
                     : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
                             Math.max(0f, r.width() - lead - trailing), r.height());
             drawStartText(canvas, labelArea, measureItemLabel(c, itemLabel(c, i)), ink, vertical, rtl);
+        }
+    }
+
+    /// Partitions menu rows at separators into separate rounded group cards (`16dp` outer / `4dp` facing,
+    /// `4dp` transparent gap, per-group Level 2 shadow) when {@link M3Styles#menuGrouped(Widget)} is enabled.
+    @Override
+    protected void paintPanel(C c, Canvas canvas, Rect box, @Unmodifiable List<PanelRow> rows,
+                              int parent, float lead, boolean vertical, boolean rtl,
+                              boolean reverse, float pad, float scale) {
+        if (!M3Styles.menuGrouped(c)) {
+            super.paintPanel(c, canvas, box, rows, parent, lead, vertical, rtl, reverse, pad, scale);
+            return;
+        }
+        var groups = new ArrayList<List<PanelRow>>();
+        var current = new ArrayList<PanelRow>();
+        for (var slot : rows) {
+            if (isSeparatorItem(c, slot.index())) {
+                if (!current.isEmpty()) {
+                    groups.add(current);
+                    current = new ArrayList<>();
+                }
+            } else {
+                current.add(slot);
+            }
+        }
+        if (!current.isEmpty()) groups.add(current);
+        if (groups.isEmpty()) return;
+
+        var tokens = tokens(c);
+        var colors = tokens.colors();
+        Color cardFill = M3Styles.menuStyle(c) == M3MenuStyle.VIBRANT
+                ? colors.tertiaryContainer()
+                : colors.surfaceContainer();
+        float outer = tokens.shapes().large();
+        float inner = tokens.shapes().extraSmall();
+
+        for (int g = 0; g < groups.size(); g++) {
+            var group = groups.get(g);
+            Rect first = group.getFirst().rect();
+            Rect last = group.getLast().rect();
+            Rect cardRect = vertical
+                    ? new Rect(Math.min(first.x(), last.x()) - pad, box.y(),
+                            Math.max(first.maxX(), last.maxX()) - Math.min(first.x(), last.x()) + pad * 2f,
+                            box.height())
+                    : new Rect(box.x(), first.y() - pad, box.width(), (last.maxY() - first.y()) + pad * 2f);
+            float startR = g == 0 ? outer : inner;
+            float endR = g == groups.size() - 1 ? outer : inner;
+            CornerRadii radii = vertical
+                    ? (reverse ? new CornerRadii(endR, startR, startR, endR) : new CornerRadii(startR, endR, endR, startR))
+                    : new CornerRadii(startR, startR, endR, endR);
+            var cardShape = RoundedRect.of(cardRect, radii);
+            Material3Elevation.drawElevation(canvas, cardShape, colors, 2, 1f);
+            canvas.fillRoundedRect(cardShape, Brush.solid(cardFill));
+            canvas.withClip(cardShape, clip -> {
+                for (var slot : group) {
+                    int itemIndex = slot.index();
+                    Rect r = slot.rect();
+                    boolean active = isActiveItem(c, itemIndex);
+                    boolean selected = isSelectedItem(c, itemIndex);
+                    boolean disabled = isDisabledItem(c, itemIndex);
+                    paintRowBackground(c, clip, r, itemIndex, active, selected, disabled);
+                    paintRowContent(c, clip, r, itemIndex, vertical, rtl, lead, active, selected, disabled);
+                }
+            });
+            paintPanelBorder(c, canvas, cardShape, scale);
         }
     }
 }

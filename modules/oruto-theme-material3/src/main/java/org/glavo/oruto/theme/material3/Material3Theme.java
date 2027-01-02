@@ -26,9 +26,11 @@ import org.glavo.oruto.widgets.HyperlinkButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.ListItemSkin;
 import org.glavo.oruto.widgets.MenuWidget;
+import org.glavo.oruto.widgets.PickerPopupSkin;
 import org.glavo.oruto.widgets.PipsPagerWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.ProgressRingWidget;
+import org.glavo.oruto.widgets.PullToRefreshIndicatorSkin;
 import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RatingWidget;
 import org.glavo.oruto.widgets.ScrollBarWidget;
@@ -233,6 +235,8 @@ public final class Material3Theme {
                 .withExtension(Indication.class, M3Indication.INSTANCE)
                 .withExtension(CardSkin.class, M3CardSkin.INSTANCE)
                 .withExtension(ListItemSkin.class, M3ListItemSkin.INSTANCE)
+                .withExtension(PickerPopupSkin.class, M3PickerPopupSkin.INSTANCE)
+                .withExtension(PullToRefreshIndicatorSkin.class, M3PullToRefreshIndicatorSkin.INSTANCE)
                 .withExtension(Material3Tokens.class, tokens);
         return theme.withAppearanceResolver(next -> buildTheme(
                 next,

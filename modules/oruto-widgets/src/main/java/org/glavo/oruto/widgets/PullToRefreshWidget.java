@@ -25,6 +25,7 @@ import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -59,6 +60,8 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
     private float pullDistance;
     /// Current indeterminate spinner rotation angle in radians.
     private float spinAngle;
+    /// Cumulative elapsed nanoseconds while actively refreshing, forwarded to {@link PullToRefreshIndicatorSkin}.
+    private long refreshElapsedNanos;
     /// Single lazily registered ticker driving pull settle and indeterminate spinner frames.
     private @Nullable RefreshTicker ticker;
 
@@ -77,6 +80,7 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
                 if (isRefreshing) {
                     animatePullTo(restingHeight(), 0f);
                 } else {
+                    refreshElapsedNanos = 0L;
                     animatePullTo(0f, 0f);
                 }
             }, WatchOptions.IMMEDIATE);
@@ -190,10 +194,15 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
         return ticker;
     }
 
+    /// Reports whether both widget animation policy and active theme motion allow animation.
+    private boolean canAnimate() {
+        return animationsEnabled() && Theme.from(environment()).motion() != ThemeMotion.REDUCED;
+    }
+
     /// Animates {@link #pullDistance} toward {@code target} (or snaps immediately when reduced motion applies).
     private void animatePullTo(float target, float initialVelocity) {
-        boolean shouldSpin = refreshing.peek() && isMounted() && animationsEnabled();
-        if (!isMounted() || !animationsEnabled()) {
+        boolean shouldSpin = refreshing.peek() && isMounted() && canAnimate();
+        if (!isMounted() || !canAnimate()) {
             if (ticker != null) ticker.stop();
             if (pullDistance != target) {
                 pullDistance = target;
@@ -227,12 +236,19 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
     @Override
     public void paintOverlay(Canvas canvas, Rect localBounds) {
         if (localBounds.isEmpty() || (pullDistance <= 0.5f && !refreshing.peek())) return;
+        var theme = Theme.from(environment());
+        @Nullable var indicatorSkin = theme.extension(PullToRefreshIndicatorSkin.class);
+        if (indicatorSkin != null) {
+            indicatorSkin.paintIndicator(canvas, localBounds, theme, pullDistance, threshold, maxPull,
+                    refreshing.peek(), spinAngle, refreshElapsedNanos, canAnimate());
+            return;
+        }
         float radius = INDICATOR_SIZE * 0.5f;
         float cx = localBounds.centerX();
         float cy = Math.max(radius + 4f, Math.min(pullDistance, maxPull) - radius);
         var badgeRect = new Rect(cx - radius, cy - radius, INDICATOR_SIZE, INDICATOR_SIZE);
         var badgeShape = RoundedRect.of(badgeRect, org.glavo.oruto.base.geometry.CornerRadii.all(radius));
-        var palette = Theme.from(environment()).palette();
+        var palette = theme.palette();
         canvas.drawShadow(badgeShape, INDICATOR_SHADOW);
         canvas.fillCircle(cx, cy, radius, Brush.solid(palette.surface()));
         canvas.strokeCircle(cx, cy, radius - 0.5f, 1f, Brush.solid(palette.border()));
@@ -351,13 +367,13 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
         /// Requests frames only while settling or actively spinning with animations enabled.
         @Override
         public boolean isActive() {
-            return isMounted() && animationsEnabled() && (spring != null || spinning);
+            return isMounted() && canAnimate() && (spring != null || spinning);
         }
 
         /// Advances active spring and/or spinner rotation and stops immediately when idle.
         @Override
         public void tick(long now) {
-            if (!isMounted() || !animationsEnabled()) {
+            if (!isMounted() || !canAnimate()) {
                 stop();
                 pullDistance = refreshing.peek() ? restingHeight() : 0f;
                 runtime().invalidateTickerOwner(PullToRefreshWidget.this, DirtyDomain.PAINT);
@@ -379,7 +395,9 @@ public final class PullToRefreshWidget extends ContainerWidget implements Overla
             if (spinning) {
                 if (!refreshing.peek()) {
                     spinning = false;
+                    refreshElapsedNanos = 0L;
                 } else {
+                    refreshElapsedNanos += Math.max(0L, Math.round(dt * 1_000_000_000d));
                     spinAngle = (spinAngle + dt * (float) (Math.PI * 2.4)) % (float) Math.TAU;
                     changed = true;
                 }

@@ -35,6 +35,8 @@ public final class PopoverWidget extends ContainerWidget {
     /// Focus held before the overlay opened.
     private final OverlayFocusRestorer focusRestorer = new OverlayFocusRestorer();
     private boolean shown, outsideDismiss, firstPlacement;
+    /// Whether the panel delegates surface, corners, border, padding, and shadow to {@link PickerPopupSkin}.
+    private boolean usePickerPopupSkin;
 
     private PopoverWidget(Widget anchor, Supplier<Widget> content) {
         this.anchor = anchor;
@@ -75,6 +77,13 @@ public final class PopoverWidget extends ContainerWidget {
     public PopoverWidget restoreFocusOnClose(boolean enabled) { checkMutation(); restore = enabled; return this; }
     public PopoverWidget opticalGlass(@Nullable OpticalGlassSpec spec) { checkBeforeMount(); glass = spec; return this; }
 
+    /// Delegates panel container chrome to the active theme's {@link PickerPopupSkin}.
+    PopoverWidget usePickerPopupSkin(boolean enabled) {
+        checkBeforeMount();
+        usePickerPopupSkin = enabled;
+        return this;
+    }
+
     public void open() { if (!isOpen()) change.accept(true); }
     public void close() { dismiss(true); }
     public void toggle() { if (isOpen()) close(); else open(); }
@@ -96,6 +105,38 @@ public final class PopoverWidget extends ContainerWidget {
         card.focusScope(FocusScopeConfig.DEFAULT.withRememberLastFocus(true));
         card.hitTestPolicy(HitTestPolicy.OPAQUE);
         card.style(s -> {
+            if (usePickerPopupSkin) {
+                s.bind(StyleKey.PADDING_INLINE, () -> {
+                            var t = Theme.from(environment());
+                            return PickerPopupSkin.resolve(t).horizontalPadding(t);
+                        })
+                        .bind(StyleKey.PADDING_BLOCK, () -> {
+                            var t = Theme.from(environment());
+                            return PickerPopupSkin.resolve(t).verticalPadding(t);
+                        })
+                        .bind(StyleKey.BORDER_WIDTH, () -> {
+                            var t = Theme.from(environment());
+                            return PickerPopupSkin.resolve(t).borderWidth(t);
+                        })
+                        .bind(StyleKey.CORNER_RADII, () -> {
+                            var t = Theme.from(environment());
+                            return PickerPopupSkin.resolve(t).cornerRadii(t);
+                        })
+                        .bind(StyleKey.SHADOW, () -> {
+                            var t = Theme.from(environment());
+                            return PickerPopupSkin.resolve(t).shadow(t);
+                        })
+                        .bind(StyleKey.BORDER_COLOR, () -> {
+                            var t = Theme.from(environment());
+                            return PickerPopupSkin.resolve(t).borderColor(t);
+                        });
+                if (glass != null) s.set(StyleKey.OPTICAL_GLASS, Optional.of(glass));
+                else s.bind(StyleKey.BACKGROUND, () -> {
+                    var t = Theme.from(environment());
+                    return Brush.solid(PickerPopupSkin.resolve(t).containerBackground(t));
+                });
+                return;
+            }
             s.paddingInline(inline).paddingBlock(block).borderWidth(1)
                     .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().popoverRadius()))
                     .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationMd())

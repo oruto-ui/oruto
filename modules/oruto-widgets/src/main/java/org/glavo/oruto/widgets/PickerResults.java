@@ -41,6 +41,8 @@ final class PickerResults<T> {
     private final IntSignal active;
     /// Row offsets including preceding headers.
     private final float[] offsets;
+    /// Cached row height from the active {@link PickerPopupSkin}.
+    private final float rowHeight;
     /// Current scrolling surface.
     private final ScrollViewWidget scroll;
     /// Bounded list view.
@@ -51,6 +53,10 @@ final class PickerResults<T> {
                   float limit, @Nullable Function<T, Widget> custom) {
         this.rows = rows;
         this.choose = choose;
+        var initialTheme = Theme.from(env);
+        var initialSkin = PickerPopupSkin.resolve(initialTheme);
+        this.rowHeight = initialSkin.rowHeight(initialTheme);
+        float headerHeight = initialSkin.groupHeaderHeight(initialTheme);
         offsets = new float[rows.size()];
         int initial = 0;
         while (initial < rows.size() && rows.get(initial).disabled()) initial++;
@@ -62,20 +68,34 @@ final class PickerResults<T> {
             var item = rows.get(i);
             if (item.group() != null && !item.group().equals(group)) {
                 var heading = FormFieldWidget.caption(env, item::group);
-                heading.style(s -> s.fontSize(11).fontWeight(600).bind(StyleKey.FOREGROUND,
-                        () -> Theme.from(heading.environment()).palette().textSecondary()));
-                children.add(BoxWidget.create().height(24).style(s -> s.paddingInline(8)).child(heading));
-                y += 24;
+                heading.style(s -> s
+                        .bind(StyleKey.FONT_SIZE, () -> {
+                            var t = Theme.from(heading.environment());
+                            return PickerPopupSkin.resolve(t).groupHeaderFontSize(t);
+                        })
+                        .bind(StyleKey.FONT_WEIGHT, () -> {
+                            var t = Theme.from(heading.environment());
+                            return PickerPopupSkin.resolve(t).groupHeaderFontWeight(t);
+                        })
+                        .bind(StyleKey.FOREGROUND, () -> {
+                            var t = Theme.from(heading.environment());
+                            return PickerPopupSkin.resolve(t).groupHeaderColor(t);
+                        }));
+                children.add(BoxWidget.create().height(headerHeight)
+                        .style(s -> s.paddingInline(initialSkin.rowHorizontalPadding(initialTheme))).child(heading));
+                y += headerHeight;
             }
             group = item.group();
             offsets[i] = y;
             var body = custom == null ? label(env, item) : custom.apply(item.value());
-            children.add(new Entry<>(this, i, body));
-            y += 36;
+            children.add(new Entry<>(this, i, body, rowHeight));
+            y += rowHeight;
         }
         if (children.isEmpty()) {
-            children.add(FormFieldWidget.caption(env, () -> empty));
-            y = 36;
+            children.add(BoxWidget.create().height(rowHeight)
+                    .style(s -> s.paddingInline(initialSkin.rowHorizontalPadding(initialTheme)))
+                    .child(FormFieldWidget.caption(env, () -> empty)));
+            y = rowHeight;
         }
         var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
@@ -93,7 +113,7 @@ final class PickerResults<T> {
         }
         active.set(index);
         float top = offsets[index];
-        double bottom = top + 36 - scroll.viewportHeight();
+        double bottom = top + rowHeight - scroll.viewportHeight();
         scroll.scrollTo(0, Math.max(0, Math.min(top, Math.max(scroll.scrollY(), bottom))));
     }
 
@@ -124,7 +144,7 @@ final class PickerResults<T> {
             if (index > start) spans.add(TextSpan.of(label.substring(start, index)));
             start = index + Character.charCount(label.codePointAt(index));
             spans.add(TextSpan.builder(label.substring(index, start)).fontWeight(600)
-                    .foreground(theme.palette().accent()).build());
+                    .foreground(PickerPopupSkin.resolve(theme).accentColor(theme)).build());
         }
         if (start < label.length()) spans.add(TextSpan.of(label.substring(start)));
         return List.copyOf(spans);
@@ -156,7 +176,10 @@ final class PickerResults<T> {
         }
         if (row.checked()) {
             var check = IconWidget.of(StandardIcon.CHECK).size(14);
-            check.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(check.environment()).palette().accent()));
+            check.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
+                var t = Theme.from(check.environment());
+                return PickerPopupSkin.resolve(t).accentColor(t);
+            }));
             parts.add(check);
         }
         return FlexWidget.create(FlexDirection.INLINE).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
@@ -170,17 +193,32 @@ final class PickerResults<T> {
         private final Widget child;
 
         /// Creates a non-tab-stop result.
-        Entry(PickerResults<T> list, int index, Widget content) {
+        Entry(PickerResults<T> list, int index, Widget content, float rowHeight) {
             var item = list.rows.get(index);
             semanticName(item.label());
-            child = BoxWidget.create().height(36).clipContent(true).child(content)
-                    .style(s -> s.paddingInline(8).rounded(5)
-                            .bind(StyleKey.FOREGROUND, () -> item.disabled()
-                                    ? Theme.from(environment()).palette().textDisabled()
-                                    : Theme.from(environment()).palette().textPrimary())
-                            .bind(StyleKey.BACKGROUND, () -> Brush.solid(list.active.get() == index
-                                    ? Theme.from(environment()).palette().selectionFill()
-                                    : org.glavo.oruto.base.color.Color.TRANSPARENT)));
+            child = BoxWidget.create().height(rowHeight).clipContent(true).child(content)
+                    .style(s -> s
+                            .bind(StyleKey.PADDING_INLINE, () -> {
+                                var t = Theme.from(environment());
+                                return PickerPopupSkin.resolve(t).rowHorizontalPadding(t);
+                            })
+                            .bind(StyleKey.CORNER_RADII, () -> {
+                                var t = Theme.from(environment());
+                                return PickerPopupSkin.resolve(t).rowCornerRadii(t);
+                            })
+                            .bind(StyleKey.FOREGROUND, () -> {
+                                var t = Theme.from(environment());
+                                boolean isActive = list.active.get() == index;
+                                return PickerPopupSkin.resolve(t).rowForeground(t, isActive, item.checked(), item.disabled());
+                            })
+                            .bind(StyleKey.BACKGROUND, () -> {
+                                var t = Theme.from(environment());
+                                var skin = PickerPopupSkin.resolve(t);
+                                boolean isActive = list.active.get() == index;
+                                if (isActive) return Brush.solid(skin.activeRowBackground(t));
+                                if (item.checked()) return Brush.solid(skin.selectedRowBackground(t));
+                                return Brush.solid(org.glavo.oruto.base.color.Color.TRANSPARENT);
+                            }));
             Consumer<RoutedEventContext<PointerEvent>> activate = cx -> {
                 var event = cx.event();
                 if (event.action() == PointerAction.MOVE && !item.disabled()) list.active.set(index);

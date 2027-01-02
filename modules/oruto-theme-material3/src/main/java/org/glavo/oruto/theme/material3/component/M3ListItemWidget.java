@@ -29,9 +29,12 @@ import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexLayoutData;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.core.animation.SpringDriver;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.theme.material3.M3ListSegmentPosition;
 import org.glavo.oruto.theme.material3.M3StateLayer;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -58,6 +61,8 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     private final Signal<ReadableBooleanSignal> selected = Signal.of(Signal.ofBoolean(false));
     /// Activation, hover feedback, and bounded ripple.
     private final M3Interactions interactions = new M3Interactions();
+    /// Spring animating corner morphing inside Expressive segmented lists.
+    private final SpringDriver cornerMorph = Material3MotionScheme.springDriver();
 
     /// Creates a list item with the required [headline] text.
     public M3ListItemWidget(String headline) {
@@ -66,7 +71,9 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
         mergeSemantics();
         style(s -> s.bind(StyleKey.BACKGROUND, () -> {
             var colors = Material3Tokens.from(environment()).colors();
-            return Brush.solid(selected.get().get() ? colors.secondaryContainer() : colors.surface());
+            if (selected.get().get()) return Brush.solid(colors.secondaryContainer());
+            return Brush.solid(M3ListSegmentPosition.of(this) != null
+                    ? colors.surfaceContainerLow() : colors.surface());
         }));
         use(interactions);
     }
@@ -255,15 +262,37 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
         return minHeight;
     }
 
+    /// Computes resting or Expressive-morphed corner radii honoring {@link M3ListSegmentPosition}.
+    private CornerRadii resolveCornerRadii(Material3Tokens tokens) {
+        @Nullable M3ListSegmentPosition pos = M3ListSegmentPosition.of(this);
+        if (pos == null) return CornerRadii.ZERO;
+        float outer = tokens.shapes().large();
+        float inner = tokens.shapes().extraSmall();
+        boolean pressed = (pseudoStateMask() & org.glavo.oruto.core.style.PseudoState.PRESSED.mask()) != 0;
+        boolean morphed = tokens.motion().expressive() && (selected.peek().peek() || pressed);
+        float t = Math.clamp(cornerMorph.animateTo(this, morphed ? 1f : 0f, tokens.motion().fastSpatial()), 0f, 1f);
+        return switch (pos) {
+            case ONLY -> CornerRadii.all(outer);
+            case FIRST -> new CornerRadii(outer, outer, inner + (outer - inner) * t, inner + (outer - inner) * t);
+            case MIDDLE -> CornerRadii.all(inner + (outer - inner) * t);
+            case LAST -> new CornerRadii(inner + (outer - inner) * t, inner + (outer - inner) * t, outer, outer);
+        };
+    }
+
     /// Paints the row background, interactive state layer, and bounded ripple behind children.
     @Override
     public void paintUnderlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty()) return;
         var tokens = Material3Tokens.from(environment());
         var colors = tokens.colors();
-        canvas.fillRect(bounds, presented(StyleKey.BACKGROUND));
+        var radii = resolveCornerRadii(tokens);
+        var shape = RoundedRect.of(bounds, radii);
+        if (radii.equals(CornerRadii.ZERO)) {
+            canvas.fillRect(bounds, presented(StyleKey.BACKGROUND));
+        } else {
+            canvas.fillRoundedRect(shape, presented(StyleKey.BACKGROUND));
+        }
         if (interactions.interactive() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
-            var shape = RoundedRect.of(bounds, CornerRadii.ZERO);
             Color ink = selected.peek().peek() ? colors.onSecondaryContainer() : colors.onSurface();
             interactions.paint(this, canvas, bounds, shape, ink, tokens);
         }
@@ -273,11 +302,13 @@ public final class M3ListItemWidget extends Component implements OverlayPainter,
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty()) return;
+        var tokens = Material3Tokens.from(environment());
+        var radii = resolveCornerRadii(tokens);
         if (interactions.interactive() && !org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)) {
-            M3Typography.innerFocusRing(this, canvas, bounds, CornerRadii.ZERO);
+            M3Typography.innerFocusRing(this, canvas, bounds, radii);
         }
-        if (showDivider) {
-            var colors = Material3Tokens.from(environment()).colors();
+        if (showDivider && M3ListSegmentPosition.of(this) == null) {
+            var colors = tokens.colors();
             float inset = insetDivider ? 16f : 0f;
             canvas.fillRect(new Rect(bounds.x() + inset, bounds.maxY() - 1f,
                             Math.max(0f, bounds.width() - inset * 2f), 1f),

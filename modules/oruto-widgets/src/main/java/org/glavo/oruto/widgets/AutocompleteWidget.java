@@ -269,6 +269,6 @@ public final class AutocompleteWidget<T> extends Component {
             field.tokens(tags);
         }
         return PopoverWidget.controlled(field, open, show -> { if (show) open.set(true); else dismiss(); }, this::popup)
-                .padding(4, 4).maxHeight(height).autoFocus(false).restoreFocusOnClose(false).dismissOnEscape(false);
+                .usePickerPopupSkin(true).maxHeight(height).autoFocus(false).restoreFocusOnClose(false).dismissOnEscape(false);
     }
 }

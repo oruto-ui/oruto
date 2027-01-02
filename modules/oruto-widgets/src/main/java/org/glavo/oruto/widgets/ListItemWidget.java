@@ -238,12 +238,15 @@ public final class ListItemWidget extends ContainerWidget {
         var theme = activeTheme();
         boolean sel = (mode == Mode.SELECTABLE || mode == Mode.CLICKABLE || mode == Mode.PASSIVE)
                 && activeState.get();
-        return Brush.solid(ListItemSkin.resolve(theme).background(theme, sel));
+        return Brush.solid(ListItemSkin.resolve(theme).background(this, theme, sel));
     }
 
     private CornerRadii resolveCornerRadii() {
         var theme = activeTheme();
-        return ListItemSkin.resolve(theme).cornerRadii(theme);
+        boolean sel = (mode == Mode.SELECTABLE || mode == Mode.CLICKABLE || mode == Mode.PASSIVE)
+                && activeState.get();
+        boolean pressed = interactionSource != null && interactionSource.isPressed().get();
+        return ListItemSkin.resolve(theme).cornerRadii(this, theme, sel, pressed);
     }
 
     @Override
@@ -349,11 +352,14 @@ public final class ListItemWidget extends ContainerWidget {
             }
         }
 
-        if (dividerWidget != null) {
+        if (dividerWidget != null && !skin.suppressesDivider(this, activeTheme())) {
             float divStart = insetDivider ? (leadingWidget != null ? padX + leadW + gap : padX) : 0f;
             float divW = Math.max(0f, size.width() - divStart);
             dm = cx.layout(dividerWidget, BoxConstraints.loose(new Size(divW, size.height())), false);
             cx.place(dividerWidget, rtl ? 0f : divStart, size.height() - dm.height());
+        } else if (dividerWidget != null) {
+            cx.layout(dividerWidget, BoxConstraints.tight(Size.ZERO), false);
+            cx.place(dividerWidget, 0f, 0f);
         }
 
         if (leadingWidget != null) {

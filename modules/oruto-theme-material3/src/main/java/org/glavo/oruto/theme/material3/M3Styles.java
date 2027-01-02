@@ -30,6 +30,10 @@ public final class M3Styles {
     static final PropertyKey<Float> PROGRESS_WAVELENGTH = new PropertyKey<>();
     /// Sparse key for wavy progress peak amplitude in logical dp.
     static final PropertyKey<Float> PROGRESS_AMPLITUDE = new PropertyKey<>();
+    /// Sparse key for menu color presentation style (`STANDARD` or `VIBRANT`).
+    static final PropertyKey<M3MenuStyle> MENU_STYLE = new PropertyKey<>();
+    /// Sparse key toggling Expressive grouped card rendering for menus.
+    static final PropertyKey<Boolean> MENU_GROUPED = new PropertyKey<>();
 
     /// Static facade only.
     private M3Styles() {}
@@ -84,6 +88,17 @@ public final class M3Styles {
         return widget -> applyProperty(widget, PROGRESS_AMPLITUDE, amplitude, true);
     }
 
+    /// Attaches a menu color presentation style (`STANDARD` or `VIBRANT`) to menus and exposed dropdowns.
+    public static WidgetDirective menuStyle(M3MenuStyle style) {
+        Objects.requireNonNull(style, "style");
+        return widget -> applyProperty(widget, MENU_STYLE, style == M3MenuStyle.STANDARD ? null : style, false);
+    }
+
+    /// Enables or disables Expressive grouped card rendering for menus partitioned at separators.
+    public static WidgetDirective menuGrouped(boolean grouped) {
+        return widget -> applyProperty(widget, MENU_GROUPED, grouped ? Boolean.TRUE : null, true);
+    }
+
     /// Reads the configured button shape, defaulting to {@link M3ButtonShape#ROUND} with zero allocations.
     public static M3ButtonShape buttonShape(Widget widget) {
         @Nullable M3ButtonShape value = widget.property(BUTTON_SHAPE);
@@ -122,6 +137,17 @@ public final class M3Styles {
     public static float progressAmplitude(Widget widget, float defaultValue) {
         @Nullable Float value = widget.property(PROGRESS_AMPLITUDE);
         return value != null ? value : defaultValue;
+    }
+
+    /// Reads the configured menu color style, defaulting to {@link M3MenuStyle#STANDARD}.
+    public static M3MenuStyle menuStyle(Widget widget) {
+        @Nullable M3MenuStyle value = widget.property(MENU_STYLE);
+        return value != null ? value : M3MenuStyle.STANDARD;
+    }
+
+    /// Reads whether Expressive grouped card rendering is enabled on {@code widget}.
+    public static boolean menuGrouped(Widget widget) {
+        return Boolean.TRUE.equals(widget.property(MENU_GROUPED));
     }
 
     /// Synchronizes an icon button's hit mask with its active width tier and shape silhouette.

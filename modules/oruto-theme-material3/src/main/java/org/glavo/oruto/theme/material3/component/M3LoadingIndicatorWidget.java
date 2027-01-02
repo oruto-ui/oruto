@@ -44,6 +44,8 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
             M3LoadingShape.SUNNY,
             M3LoadingShape.COOKIE_4,
             M3LoadingShape.OVAL);
+    /// Length of the reusable scratch contour array passed to {@link #evalMorphPath}.
+    public static final int MORPH_SCRATCH_LENGTH = M3MorphShapes.PACKED_LENGTH;
     /// Duration per shape morph step (`650ms`).
     static final long STEP_NANOS = 650_000_000L;
     /// Underdamped M3 Expressive morph spring (`stiffness = 200`, `dampingRatio = 0.6`).
@@ -154,6 +156,43 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
     /// Returns the active shape sequence.
     public @Unmodifiable List<M3LoadingShape> shapes() { return shapes; }
 
+    /// Evaluates a morphed and rotated M3 Expressive polygon path centered at {@code (cx, cy)}.
+    /// Reuses {@code scratch} (must have length at least {@link #MORPH_SCRATCH_LENGTH}) for zero per-frame allocations.
+    public static org.glavo.oruto.scene.Path evalMorphPath(List<M3LoadingShape> shapes, long elapsedNanos,
+                                                           boolean animate, float cx, float cy,
+                                                           float shapeRadius, float extraAngleRad,
+                                                           float[] scratch) {
+        if (shapes.isEmpty()) {
+            throw new IllegalArgumentException("shapes must not be empty");
+        }
+        float[] from;
+        float[] to;
+        float morphT;
+        float angleRad;
+        if (!animate || shapes.size() == 1) {
+            from = M3MorphShapes.of(shapes.getFirst());
+            to = from;
+            morphT = 0f;
+            angleRad = extraAngleRad;
+        } else {
+            long stepIndex = Math.max(0L, elapsedNanos) / STEP_NANOS;
+            long stepElapsed = Math.max(0L, elapsedNanos) % STEP_NANOS;
+            double seconds = stepElapsed * 1e-9;
+            float rawSpring = MORPH_SPRING.evaluatePosition(0f, 1f, 0f, seconds);
+            morphT = Math.clamp(rawSpring, -0.15f, 1.15f);
+            int count = shapes.size();
+            from = M3MorphShapes.of(shapes.get((int) (stepIndex % count)));
+            to = M3MorphShapes.of(shapes.get((int) ((stepIndex + 1L) % count)));
+            float stepFrac = stepElapsed / (float) STEP_NANOS;
+            angleRad = extraAngleRad + (float) (stepIndex * (Math.PI * 0.75)
+                    + stepFrac * (Math.PI * 0.25)
+                    + morphT * (Math.PI * 0.5));
+        }
+        return M3MorphShapes.buildMorphedPath(
+                from, to, morphT, cx, cy, shapeRadius,
+                (float) Math.cos(angleRad), (float) Math.sin(angleRad), scratch);
+    }
+
     /// Returns the current elapsed active animation time in nanoseconds.
     public long elapsedNanos() { return elapsedNanos; }
 
@@ -253,33 +292,7 @@ public final class M3LoadingIndicatorWidget extends Widget implements OverlayPai
                 : (contained ? colors.onPrimaryContainer() : colors.primary()));
 
         float shapeRadius = dim * (contained ? (32f / 48f) : (38f / 48f)) * 0.5f;
-        float[] from;
-        float[] to;
-        float morphT;
-        float angleRad;
-        if (!shouldAnimate()) {
-            from = M3MorphShapes.of(shapes.getFirst());
-            to = from;
-            morphT = 0f;
-            angleRad = 0f;
-        } else {
-            long stepIndex = elapsedNanos / STEP_NANOS;
-            long stepElapsed = elapsedNanos % STEP_NANOS;
-            double seconds = stepElapsed * 1e-9;
-            float rawSpring = MORPH_SPRING.evaluatePosition(0f, 1f, 0f, seconds);
-            morphT = Math.clamp(rawSpring, -0.15f, 1.15f);
-            int count = shapes.size();
-            from = M3MorphShapes.of(shapes.get((int) (stepIndex % count)));
-            to = M3MorphShapes.of(shapes.get((int) ((stepIndex + 1L) % count)));
-            float stepFrac = stepElapsed / (float) STEP_NANOS;
-            // Stepped +90 deg impulse along the morph curve + +45 deg continuous base drift per step.
-            angleRad = (float) (stepIndex * (Math.PI * 0.75)
-                    + stepFrac * (Math.PI * 0.25)
-                    + morphT * (Math.PI * 0.5));
-        }
-        var path = M3MorphShapes.buildMorphedPath(
-                from, to, morphT, cx, cy, shapeRadius,
-                (float) Math.cos(angleRad), (float) Math.sin(angleRad), scratch);
+        var path = evalMorphPath(shapes, elapsedNanos, shouldAnimate(), cx, cy, shapeRadius, 0f, scratch);
         canvas.fillPath(path, org.glavo.oruto.scene.FillRule.NON_ZERO, Brush.solid(fg));
     }
 }

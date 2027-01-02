@@ -42,6 +42,7 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.material3.M3ButtonShape;
 import org.glavo.oruto.theme.material3.M3IconButtonWidth;
+import org.glavo.oruto.theme.material3.M3MenuStyle;
 import org.glavo.oruto.theme.material3.M3ProgressStyle;
 import org.glavo.oruto.theme.material3.M3SliderTrackSize;
 import org.glavo.oruto.theme.material3.M3Styles;
@@ -62,6 +63,7 @@ import org.glavo.oruto.theme.material3.component.M3CarouselStrategy;
 import org.glavo.oruto.theme.material3.component.M3DatePicker;
 import org.glavo.oruto.theme.material3.component.M3Dialog;
 import org.glavo.oruto.theme.material3.component.M3Divider;
+import org.glavo.oruto.theme.material3.component.M3ExposedDropdownMenu;
 import org.glavo.oruto.theme.material3.component.M3ExtendedFab;
 import org.glavo.oruto.theme.material3.component.M3Fab;
 import org.glavo.oruto.theme.material3.component.M3FabMenu;
@@ -73,6 +75,7 @@ import org.glavo.oruto.theme.material3.component.M3SearchBar;
 import org.glavo.oruto.theme.material3.component.M3SearchSuggestion;
 import org.glavo.oruto.theme.material3.component.M3SearchView;
 import org.glavo.oruto.theme.material3.component.M3SearchViewWidget;
+import org.glavo.oruto.theme.material3.component.M3SegmentedList;
 import org.glavo.oruto.theme.material3.component.M3SideSheet;
 import org.glavo.oruto.theme.material3.component.M3SideSheetController;
 import org.glavo.oruto.theme.material3.component.M3Snackbar;
@@ -97,7 +100,9 @@ import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.DateRange;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.ListItem;
 import org.glavo.oruto.widgets.MenuItem;
+import org.glavo.oruto.widgets.PullToRefresh;
 import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.widgets.ProgressBar;
 import org.glavo.oruto.widgets.ProgressRing;
@@ -219,6 +224,7 @@ final class Material3Page {
                 .testTag("gallery.material3.hero");
         return column().children(hero, controlsAndChipsCard(state), expressiveAndMotionCard(state),
                 expressiveButtonsSlidersProgressCard(state),
+                inputsMenusSegmentedPullCard(state),
                 searchAndPickersCard(state), chromeTooltipsSheetsCard(state), carouselShowcaseCard(state),
                 signatureComponentsCard(state), adaptivePreviewCard(state), colorRolesCard(state));
     }
@@ -495,6 +501,92 @@ final class Material3Page {
                 sliderSection,
                 wavyToggle,
                 progressRow));
+    }
+
+    /// Showcases prefix/suffix & multiline text fields, exposed dropdowns, grouped/vibrant menus,
+    /// segmented lists, and M3 Expressive pull-to-refresh.
+    private static WidgetSpec inputsMenusSegmentedPullCard(GalleryState state) {
+        var notice = state.m3SnackbarMessage;
+        var priceField = M3TextField.of(M3TextFieldVariant.OUTLINED, "Amount")
+                .prefixText("$").suffixText("USD").supportingText("Prefix/suffix appear when elevated");
+        var notesField = M3TextField.multiline(M3TextFieldVariant.FILLED, "Notes", 2, 5)
+                .leadingIcon(StandardIcon.INFO).supportingText("Auto-grows across 2..5 lines").maxLength(240);
+
+        record RegionOption(String id, String label, String group) {}
+        var regions = List.of(
+                new RegionOption("us-west", "US West", "Americas"),
+                new RegionOption("us-east", "US East", "Americas"),
+                new RegionOption("eu-cent", "EU Central", "Europe"),
+                new RegionOption("ap-east", "Asia East", "Asia-Pacific"));
+        var selectedRegion = Signal.<@Nullable RegionOption>of(regions.getFirst());
+        var selectedFilter = Signal.<@Nullable RegionOption>of(null);
+        var dropdowns = AdaptivePair.of(560f,
+                M3ExposedDropdownMenu.of(M3TextFieldVariant.OUTLINED, "Region",
+                                regions, RegionOption::label, selectedRegion, selectedRegion::set)
+                        .groupKey(RegionOption::group)
+                        .menuGrouped(true)
+                        .supportingText("Grouped non-editable exposed dropdown"),
+                M3ExposedDropdownMenu.editable(M3TextFieldVariant.FILLED, "Filter region",
+                                regions, RegionOption::label, selectedFilter, selectedFilter::set)
+                        .menuStyle(M3MenuStyle.VIBRANT)
+                        .clearable(true)
+                        .supportingText("Editable vibrant dropdown with live filter"))
+                .gap(16f);
+
+        var groupedMenu = org.glavo.oruto.widgets.Menu.of("Grouped Menu", List.of(
+                MenuItem.of("New file", () -> notice.set("New file")),
+                MenuItem.of("Duplicate", () -> notice.set("Duplicate")),
+                MenuItem.separator(),
+                MenuItem.of("Archive", () -> notice.set("Archive")),
+                MenuItem.of("Delete", () -> notice.set("Delete"))))
+                .use(M3Styles.menuGrouped(true));
+        var vibrantMenu = org.glavo.oruto.widgets.Menu.of("Vibrant Menu", List.of(
+                MenuItem.of("Standard", () -> notice.set("Standard")),
+                MenuItem.of("Expressive", () -> notice.set("Expressive")),
+                MenuItem.separator(),
+                MenuItem.of("High contrast", () -> notice.set("High contrast"))))
+                .use(M3Styles.menuStyle(M3MenuStyle.VIBRANT))
+                .use(M3Styles.menuGrouped(true));
+        var menuRow = row().gap(10f).children(groupedMenu, vibrantMenu);
+
+        var activeSeg = Signal.of("wifi");
+        var segmentedList = M3SegmentedList.of(
+                M3ListItem.of("Wi-Fi").supporting("Connected to Studio-5G")
+                        .leading(Icon.of(StandardIcon.CHECK))
+                        .selected(Signal.computedBoolean(() -> "wifi".equals(activeSeg.get())))
+                        .onClick(() -> activeSeg.set("wifi")),
+                M3ListItem.of("Bluetooth").supporting("2 devices paired")
+                        .leading(Icon.of(StandardIcon.SETTINGS))
+                        .selected(Signal.computedBoolean(() -> "bt".equals(activeSeg.get())))
+                        .onClick(() -> activeSeg.set("bt")),
+                ListItem.of("Notifications").supportingText("Neutral ListItem inside M3SegmentedList")
+                        .selected(Signal.computedBoolean(() -> "notif".equals(activeSeg.get())))
+                        .onClick(() -> activeSeg.set("notif")));
+
+        var refreshing = Signal.ofBoolean(false);
+        var pullDemo = PullToRefresh.of(refreshing, () -> {
+                    refreshing.set(true);
+                    notice.set("Refreshing feed...");
+                }, ScrollView.vertical(Box.of(column().gap(6f).children(
+                        GalleryComponents.text(state.theme, "Pull down or click Simulate Refresh.", 13f, 400, true),
+                        GalleryComponents.text(state.theme, "Expressive mode shows a morphing badge.", 12f, 400, true)))
+                        .padding(12f, 12f)))
+                .threshold(64f);
+        var pullControls = row().gap(8f).children(
+                ActionButton.of("Simulate Refresh", () -> refreshing.set(true))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE),
+                ActionButton.of("Settle", () -> refreshing.set(false))
+                        .size(ControlSize.S).controlStyle(ControlStyle.QUIET));
+
+        return GalleryComponents.surfaceCard(column().gap(12f).children(
+                title(state, "Inputs, exposed dropdowns, menus, segmented lists & pull-to-refresh",
+                        Material3TypeScale::titleLarge),
+                AdaptivePair.of(560f, priceField, notesField).gap(16f),
+                dropdowns,
+                menuRow,
+                segmentedList,
+                pullControls,
+                Box.of(pullDemo).height(110f).clipContent(true).cornerRadius(12f)));
     }
 
     /// Search bar/view, single & range date pickers, and 12h/24h time picker showcase.

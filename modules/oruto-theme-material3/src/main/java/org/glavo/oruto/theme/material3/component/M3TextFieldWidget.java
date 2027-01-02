@@ -52,8 +52,20 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     private final M3TextFieldVariant variant;
     /// Accessible name and floating caption.
     private final String label;
-    /// Native editing, selection, accessibility and IME host.
-    private final TextInput input;
+    /// Native editing, selection, accessibility and IME host (null only when backed by {@link #multilineEditor}).
+    private final @Nullable TextInput input;
+    /// Chromeless multiline editor host (null for single-line fast path).
+    private final @Nullable M3MultilineEditor multilineEditor;
+    /// Minimum visible lines when multiline is active.
+    private int minLines = 1;
+    /// Maximum visible lines when multiline is active (`0` = unbounded growth).
+    private int maxLines = 1;
+    /// Optional inline prefix text displayed before the editable value when the label is elevated.
+    private @Nullable String prefixText;
+    /// Optional inline suffix text displayed after the editable value when the label is elevated.
+    private @Nullable String suffixText;
+    /// Tracks focus within the field so prefix/suffix layout clearance updates immediately on focus changes.
+    private boolean editorFocused;
     /// Label position and type scale.
     private final SpringDriver floating = Material3MotionScheme.springDriver();
     /// Focus stroke thickness.
@@ -82,6 +94,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
         this.variant = Objects.requireNonNull(variant);
         this.label = Objects.requireNonNull(label);
         this.input = input.chromeless(true).skin(new EditorSkin());
+        this.multilineEditor = null;
         input.semanticName(label);
         input.style(s -> s
                 .bind(StyleKey.FONT_SIZE, () -> Material3Tokens.from(environment()).typography().bodyLarge().fontSize())
@@ -92,6 +105,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
                     }
                     return error.get() == null ? colors.primary() : colors.error();
                 }));
+        installFocusHooks();
         onPointer(EventPhase.AT_TARGET, cx -> {
             if (isFieldDisabled() || cx.event().action() != PointerAction.DOWN || cx.event().button() > 1) {
                 return;
@@ -104,13 +118,192 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
         children(input);
     }
 
+    /// Creates a multiline Material input backed by a chromeless {@link M3MultilineEditor}.
+    private M3TextFieldWidget(M3TextFieldVariant variant, String label, int minLines, int maxLines) {
+        validateLineRange(minLines, maxLines);
+        this.variant = Objects.requireNonNull(variant);
+        this.label = Objects.requireNonNull(label);
+        this.input = null;
+        this.multilineEditor = new M3MultilineEditor("");
+        this.minLines = minLines;
+        this.maxLines = maxLines;
+        this.multilineEditor.semanticName(label);
+        this.multilineEditor.errorSignal(error);
+        installFocusHooks();
+        onPointer(EventPhase.AT_TARGET, cx -> {
+            if (isFieldDisabled() || cx.event().action() != PointerAction.DOWN || cx.event().button() > 1) {
+                return;
+            }
+            float topOffset = variant == M3TextFieldVariant.OUTLINED ? 8f : 0f;
+            if (cx.localY() >= topOffset) {
+                focusManager().requestFocus(new FocusTarget(this.multilineEditor, null), FocusOrigin.POINTER, false);
+            }
+        });
+        children(this.multilineEditor);
+    }
+
+    /// Validates multiline line count bounds (`minLines >= 1`, `maxLines == 0 || maxLines >= minLines`).
+    private static void validateLineRange(int minLines, int maxLines) {
+        if (minLines < 1) throw new IllegalArgumentException("minLines must be >= 1: " + minLines);
+        if (maxLines != 0 && maxLines < minLines) {
+            throw new IllegalArgumentException("maxLines must be 0 (unbounded) or >= minLines: " + maxLines);
+        }
+    }
+
+    /// Re-layouts prefix/suffix clearance whenever focus enters or leaves the field.
+    private void installFocusHooks() {
+        onFocusIn(_ -> {
+            if (!editorFocused) {
+                editorFocused = true;
+                markDirty(DirtyDomain.LAYOUT);
+                markDirty(DirtyDomain.PAINT);
+            }
+        });
+        onFocusOut(_ -> {
+            if (editorFocused) {
+                editorFocused = false;
+                markDirty(DirtyDomain.LAYOUT);
+                markDirty(DirtyDomain.PAINT);
+            }
+        });
+    }
+
     /// Creates a field with local editing state.
     public static M3TextFieldWidget of(M3TextFieldVariant variant, String label) {
         return new M3TextFieldWidget(variant, label, TextInput.create());
     }
 
-    /// Returns the editor for focus, selection and change listeners.
-    public TextInput input() { return input; }
+    /// Creates a multiline field defaulting to `minLines = 3`, `maxLines = 6`.
+    public static M3TextFieldWidget multiline(M3TextFieldVariant variant, String label) {
+        return new M3TextFieldWidget(variant, label, 3, 6);
+    }
+
+    /// Creates a multiline field with explicit line bounds (`maxLines == 0` for unbounded growth).
+    public static M3TextFieldWidget multiline(M3TextFieldVariant variant, String label, int minLines, int maxLines) {
+        return new M3TextFieldWidget(variant, label, minLines, maxLines);
+    }
+
+    /// Returns the single-line editor for focus, selection and change listeners.
+    /// Throws {@link IllegalStateException} when this field is in multiline mode.
+    public TextInput input() {
+        if (input == null) {
+            throw new IllegalStateException("Multiline M3TextFieldWidget does not host a single-line TextInput");
+        }
+        return input;
+    }
+
+    /// Returns the active editor child widget (either {@link TextInput} or the multiline editor).
+    public org.glavo.oruto.core.component.Widget editorWidget() {
+        return input != null ? input : Objects.requireNonNull(multilineEditor);
+    }
+
+    /// Reports whether this field is configured for multiline editing.
+    public boolean isMultiline() {
+        return multilineEditor != null;
+    }
+
+    /// Returns the minimum visible line count (`1` for single-line fields).
+    public int minLines() {
+        return minLines;
+    }
+
+    /// Returns the maximum visible line count (`0` for unbounded multiline growth).
+    public int maxLines() {
+        return maxLines;
+    }
+
+    /// Updates line growth bounds on a multiline field (`maxLines == 0` for unbounded growth).
+    public M3TextFieldWidget multiline(int minLines, int maxLines) {
+        checkMutation();
+        validateLineRange(minLines, maxLines);
+        if (multilineEditor == null) {
+            throw new IllegalStateException("Use M3TextFieldWidget.multiline(...) to construct a multiline field");
+        }
+        this.minLines = minLines;
+        this.maxLines = maxLines;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Returns the current committed text value across single-line and multiline modes.
+    public String text() {
+        return input != null ? input.text() : Objects.requireNonNull(multilineEditor).text();
+    }
+
+    /// Replaces the committed text value across single-line and multiline modes.
+    public void requestText(String value) {
+        if (input != null) input.requestText(value);
+        else Objects.requireNonNull(multilineEditor).requestText(value);
+    }
+
+    /// Returns the reactive text signal across single-line and multiline modes.
+    public ReadableSignal<String> textSignal() {
+        return input != null ? input.textSignal() : Objects.requireNonNull(multilineEditor).textSignal();
+    }
+
+    /// Reports whether preedit IME text is active.
+    private boolean hasPreedit() {
+        return input != null && input.hasPreedit();
+    }
+
+    /// Reports whether the inner editor currently holds focus.
+    private boolean isEditorFocused() {
+        var editor = editorWidget();
+        return editorFocused || (editor.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
+    }
+
+    /// Reports whether the floating label is elevated (`focused || !text.isEmpty() || hasPreedit()`).
+    boolean isLabelRaised() {
+        return (!isFieldDisabled() && isEditorFocused()) || !text().isEmpty() || hasPreedit();
+    }
+
+    /// Reports the vertical scroll offset for multiline fields (`0` for single-line fields).
+    public double verticalScrollOffset() {
+        return multilineEditor != null ? multilineEditor.scrollY() : 0d;
+    }
+
+    /// Sets the inline prefix text shown before the editor value when the floating label is elevated.
+    public M3TextFieldWidget prefixText(@Nullable String text) {
+        checkMutation();
+        prefixText = (text == null || text.isEmpty()) ? null : text;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Returns the configured inline prefix text, or {@code null} when unset.
+    public @Nullable String prefixText() {
+        return prefixText;
+    }
+
+    /// Sets the inline suffix text shown after the editor value when the floating label is elevated.
+    public M3TextFieldWidget suffixText(@Nullable String text) {
+        checkMutation();
+        suffixText = (text == null || text.isEmpty()) ? null : text;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Returns the configured inline suffix text, or {@code null} when unset.
+    public @Nullable String suffixText() {
+        return suffixText;
+    }
+
+    /// Toggles read-only editing state on the underlying editor.
+    public M3TextFieldWidget readOnly(boolean value) {
+        checkMutation();
+        if (input != null) input.readOnly(value);
+        else Objects.requireNonNull(multilineEditor).readOnly(value);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Reports whether the underlying editor is read-only.
+    public boolean isReadOnly() {
+        return input != null ? input.isReadOnly() : Objects.requireNonNull(multilineEditor).isReadOnly();
+    }
 
     /// Sets the leading glyph.
     public M3TextFieldWidget leadingIcon(StandardIcon icon) { checkMutation(); leading = icon; markDirty(DirtyDomain.LAYOUT); markDirty(DirtyDomain.PAINT); return this; }
@@ -121,10 +314,10 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     /// Adds an accessible action that requests an empty value when text is present and enabled.
     public M3TextFieldWidget clearable() {
         checkBeforeMount();
-        clear = IconButtonWidget.of(StandardIcon.CLOSE, "Clear " + label, () -> input.requestText(""))
+        clear = IconButtonWidget.of(StandardIcon.CLOSE, "Clear " + label, () -> requestText(""))
                 .controlStyle(ControlStyle.QUIET);
         clear.focusable(false);
-        children(input, clear);
+        children(editorWidget(), clear);
         return this;
     }
 
@@ -132,7 +325,12 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     public M3TextFieldWidget supportingText(String text) { checkMutation(); support = text; markDirty(DirtyDomain.LAYOUT); markDirty(DirtyDomain.PAINT); return this; }
 
     /// Binds the validation message.
-    public M3TextFieldWidget errorText(ReadableSignal<@Nullable String> message) { checkBeforeMount(); error = message; return this; }
+    public M3TextFieldWidget errorText(ReadableSignal<@Nullable String> message) {
+        checkBeforeMount();
+        error = message;
+        if (multilineEditor != null) multilineEditor.errorSignal(message);
+        return this;
+    }
 
     /// Shows a code point count against an advisory maximum.
     public M3TextFieldWidget maxLength(int maximum) {
@@ -146,7 +344,8 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
 
     /// Returns whether the field wrapper or inner editor is effectively disabled.
     private boolean isFieldDisabled() {
-        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this) || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(input);
+        return org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(this)
+                || org.glavo.oruto.widgets.SkinDrawing.isEffectivelyDisabled(editorWidget());
     }
 
     /// Tracks pointer hover across the field container and its children.
@@ -164,41 +363,96 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
     protected void onMount() {
         super.onMount();
         watchLayout(error::get);
-        watchLayout(() -> input.textSignal().get().isEmpty());
-        watchPaint(input.textSignal()::get);
+        watchLayout(() -> textSignal().get().isEmpty());
+        if (multilineEditor != null) {
+            watchLayout(() -> {
+                textSignal().get();
+                multilineEditor.lineCount();
+            });
+        }
+        watchPaint(textSignal()::get);
     }
 
-    /// Reserves `8dp` top label clearance for Outlined, `56dp` for the field box, and `22dp` for helper/counter text.
+    /// Gap in dp between inline prefix/suffix text and the editable text slot.
+    private static final float AFFIX_GAP = 4f;
+
+    /// Measures inline width of prefix or suffix text using cached `bodyLarge` shaping.
+    private float measureAffixWidth(@Nullable String affix) {
+        if (affix == null || affix.isEmpty()) return 0f;
+        float bodySize = Material3Tokens.from(environment()).typography().bodyLarge().fontSize();
+        @Nullable var shaped = shape(affix, bodySize);
+        return shaped != null ? shaped.extent().width() : affix.length() * (bodySize * 0.52f);
+    }
+
+    /// Computes field box height (`56dp` for single-line, auto-grown across `minLines..maxLines` for multiline).
+    private float computeFieldHeight() {
+        if (multilineEditor == null) return 56f;
+        boolean filled = variant == M3TextFieldVariant.FILLED;
+        float lineH = Math.max(20f, Material3Tokens.from(environment()).typography().bodyLarge().lineHeight());
+        int contentLines = multilineEditor.lineCount();
+        int visibleLines = Math.max(minLines, maxLines > 0 ? Math.min(maxLines, contentLines) : contentLines);
+        float topPad = filled ? 24f : 16f;
+        float bottomPad = filled ? 8f : 16f;
+        return Math.max(56f, topPad + visibleLines * lineH + bottomPad);
+    }
+
+    /// Reserves `8dp` top label clearance for Outlined, field box height (auto-grown for multiline),
+    /// inline affix clearance when elevated, and `22dp` for helper/counter text.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-        float topOffset = variant == M3TextFieldVariant.OUTLINED ? 8f : 0f;
+        boolean filled = variant == M3TextFieldVariant.FILLED;
+        float topOffset = filled ? 0f : 8f;
+        float boxH = computeFieldHeight();
         float extra = limit > 0 || !support.isEmpty() || error.peek() != null ? 22f : 0f;
-        var size = limits.constrain(new Size(280f, topOffset + 56f + extra));
-        float startPad = leading == null ? 8f : 44f;
-        float endPad = clear != null || trailing != null ? 44f : 8f;
-        float inputX = rtl ? endPad : startPad;
-        float width = Math.max(0f, size.width() - startPad - endPad);
-        float h = Math.min(56f, Math.max(0f, size.height() - topOffset));
-        float inputTop = variant == M3TextFieldVariant.FILLED ? Math.min(16f, h) : topOffset;
-        float inputH = variant == M3TextFieldVariant.FILLED ? h - inputTop : h;
-        cx.layout(input, new BoxConstraints(width, width, inputH, inputH), false);
-        cx.place(input, inputX, inputTop);
+        var size = limits.constrain(new Size(280f, topOffset + boxH + extra));
+        float h = Math.max(0f, Math.min(boxH, size.height() - topOffset));
+
+        boolean showAffixes = isLabelRaised() || label.isEmpty();
+        float prefixW = showAffixes && prefixText != null ? measureAffixWidth(prefixText) : 0f;
+        float suffixW = showAffixes && suffixText != null ? measureAffixWidth(suffixText) : 0f;
+        float prefixReserve = prefixW > 0f ? prefixW + AFFIX_GAP : 0f;
+        float suffixReserve = suffixW > 0f ? suffixW + AFFIX_GAP : 0f;
+
+        if (multilineEditor != null) {
+            float startPad = (leading == null ? 16f : 52f) + prefixReserve;
+            float endPad = (clear != null || trailing != null ? 52f : 16f) + suffixReserve;
+            float inputX = rtl ? endPad : startPad;
+            float width = Math.max(0f, size.width() - startPad - endPad);
+            float topPad = filled ? 24f : 16f;
+            float bottomPad = filled ? 8f : 16f;
+            float inputTop = topOffset + Math.min(topPad, h);
+            float inputH = Math.max(0f, h - topPad - bottomPad);
+            cx.layout(multilineEditor, new BoxConstraints(width, width, inputH, inputH), false);
+            cx.place(multilineEditor, inputX, inputTop);
+        } else {
+            var singleInput = Objects.requireNonNull(input);
+            float startPad = (leading == null ? 8f : 44f) + prefixReserve;
+            float endPad = (clear != null || trailing != null ? 44f : 8f) + suffixReserve;
+            float inputX = rtl ? endPad : startPad;
+            float width = Math.max(0f, size.width() - startPad - endPad);
+            float inputTop = filled ? Math.min(16f, h) : topOffset;
+            float inputH = filled ? Math.max(0f, h - inputTop) : h;
+            cx.layout(singleInput, new BoxConstraints(width, width, inputH, inputH), false);
+            cx.place(singleInput, inputX, inputTop);
+        }
+
         if (clear != null) {
-            boolean showClear = !input.text().isEmpty() && !isFieldDisabled();
+            boolean showClear = !text().isEmpty() && !isFieldDisabled();
             lastClearVisible = showClear;
             if (clear.isFocusable() != showClear) {
                 var guard = mountGuard();
                 var button = clear;
                 runtime().scheduleAfterCommit(() -> {
                     if (guard.isAlive()) {
-                        button.focusable(!input.text().isEmpty() && !isFieldDisabled());
+                        button.focusable(!text().isEmpty() && !isFieldDisabled());
                     }
                 });
             }
             if (showClear) {
                 cx.layout(clear, new BoxConstraints(40f, 40f, 40f, 40f), false);
-                cx.place(clear, rtl ? 4f : size.width() - 44f, topOffset + (h - 40f) / 2f);
+                float clearY = multilineEditor != null ? topOffset + 8f : topOffset + (h - 40f) / 2f;
+                cx.place(clear, rtl ? 4f : size.width() - 44f, clearY);
             } else {
                 cx.layout(clear, new BoxConstraints(0f, 0f, 0f, 0f), false);
                 cx.place(clear, 0f, 0f);
@@ -263,7 +517,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
         var colors = tokens.colors();
         boolean disabled = isFieldDisabled();
         if (clear != null) {
-            boolean showClear = !input.text().isEmpty() && !disabled;
+            boolean showClear = !text().isEmpty() && !disabled;
             if (showClear != lastClearVisible) {
                 var guard = mountGuard();
                 runtime().scheduleAfterCommit(() -> {
@@ -273,16 +527,17 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
                 });
             }
         }
-        boolean focused = !disabled && (input.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
+        boolean focused = !disabled && isEditorFocused();
         boolean filled = variant == M3TextFieldVariant.FILLED;
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         float topOffset = filled ? 0f : 8f;
+        float boxH = computeFieldHeight();
         float w = bounds.width();
-        float h = Math.min(56f, Math.max(0f, bounds.height() - topOffset));
+        float h = Math.min(boxH, Math.max(0f, bounds.height() - topOffset));
         float line = stroke.animateTo(this, focused ? (filled ? 2f : 3f) : 1f, tokens.motion().fastEffects());
         if (w <= line || h <= line) return;
 
-        boolean raised = focused || !input.text().isEmpty() || input.hasPreedit();
+        boolean raised = focused || !text().isEmpty() || hasPreedit();
         float t = Math.clamp(floating.animateTo(this, raised ? 1f : 0f, tokens.motion().fastSpatial()), 0f, 1f);
         @Nullable String message = error.peek();
         boolean hasError = message != null;
@@ -344,30 +599,54 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
             }
         }
 
-        float restCenterY = topOffset + h / 2f;
+        float restCenterY = multilineEditor != null
+                ? topOffset + (filled ? 24f : 16f) + Math.max(20f, tokens.typography().bodyLarge().lineHeight()) * 0.5f
+                : topOffset + h / 2f;
         float raisedCenterY = filled ? 16f : topOffset;
         draw(canvas, caption, labelX, restCenterY + (raisedCenterY - restCenterY) * t, available, accent);
 
+        // Paint inline prefix/suffix text only when the floating label is elevated (or absent).
+        if ((raised || label.isEmpty()) && (prefixText != null || suffixText != null)) {
+            Color affixInk = disabled ? disabledContent : colors.onSurfaceVariant();
+            float affixSize = tokens.typography().bodyLarge().fontSize();
+            float affixY = multilineEditor != null
+                    ? topOffset + (filled ? 24f : 16f) + Math.max(20f, tokens.typography().bodyLarge().lineHeight()) * 0.5f
+                    : (filled ? Math.min(16f, h) + Math.max(0f, h - Math.min(16f, h)) * 0.5f : topOffset + h * 0.5f);
+            if (prefixText != null) {
+                @Nullable var prefixLayout = shape(prefixText, affixSize);
+                float pw = prefixLayout != null ? prefixLayout.extent().width() : prefixText.length() * (affixSize * 0.52f);
+                float px = rtl ? Math.max(0f, w - leadInset - pw) : leadInset;
+                draw(canvas, prefixLayout, px, affixY, pw, affixInk);
+            }
+            if (suffixText != null) {
+                @Nullable var suffixLayout = shape(suffixText, affixSize);
+                float sw = suffixLayout != null ? suffixLayout.extent().width() : suffixText.length() * (affixSize * 0.52f);
+                float sx = rtl ? trailSpace : Math.max(0f, w - trailSpace - sw);
+                draw(canvas, suffixLayout, sx, affixY, sw, affixInk);
+            }
+        }
+
         Color leadingInk = disabled ? disabledContent : colors.onSurfaceVariant();
+        float iconY = multilineEditor != null ? topOffset + 16f : topOffset + (h - 24f) / 2f;
         if (leading != null) {
             VectorIcons.paint(canvas, leading,
-                    new Rect(rtl ? w - 36f : 12f, topOffset + (h - 24f) / 2f, 24f, 24f), leadingInk, 1.8f);
+                    new Rect(rtl ? w - 36f : 12f, iconY, 24f, 24f), leadingInk, 1.8f);
         }
         if (trailing != null && clear == null) {
             Color trailingInk = disabled ? disabledContent : hasError ? errorAccent : colors.onSurfaceVariant();
             VectorIcons.paint(canvas, trailing,
-                    new Rect(rtl ? 12f : w - 36f, topOffset + (h - 24f) / 2f, 24f, 24f), trailingInk, 1.8f);
+                    new Rect(rtl ? 12f : w - 36f, iconY, 24f, 24f), trailingInk, 1.8f);
         }
 
         float hintSize = tokens.typography().bodySmall().fontSize();
         float hintY = topOffset + h + 12f;
         Color hintInk = disabled ? disabledContent : hasError ? colors.error() : colors.onSurfaceVariant();
         String helperText = hasError ? message : support;
+        String currentVal = text();
         if (rtl) {
             float left = 16f;
             if (limit > 0) {
-                String value = input.text();
-                @Nullable var counter = shape(value.codePointCount(0, value.length()) + "/" + limit, hintSize);
+                @Nullable var counter = shape(currentVal.codePointCount(0, currentVal.length()) + "/" + limit, hintSize);
                 if (counter != null) {
                     draw(canvas, counter, left, hintY, counter.extent().width(), hintInk);
                     left += counter.extent().width() + 16f;
@@ -382,8 +661,7 @@ public final class M3TextFieldWidget extends ContainerWidget implements Underlay
         } else {
             float right = w - 16f;
             if (limit > 0) {
-                String value = input.text();
-                @Nullable var counter = shape(value.codePointCount(0, value.length()) + "/" + limit, hintSize);
+                @Nullable var counter = shape(currentVal.codePointCount(0, currentVal.length()) + "/" + limit, hintSize);
                 if (counter != null) {
                     right -= counter.extent().width();
                     draw(canvas, counter, right, hintY, counter.extent().width(), hintInk);

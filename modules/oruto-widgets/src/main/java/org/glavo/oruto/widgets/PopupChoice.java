@@ -806,11 +806,49 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             }
         }
 
+        /// Visible popup row geometry passed to {@link #paintPanel}.
+        @NotNullByDefault
+        protected record PanelRow(int index, Rect rect) {}
+
+        /// Paints one popup or cascading submenu panel along with its visible rows and optional scroll thumb.
+        protected void paintPanel(C c, Canvas canvas, Rect box, @Unmodifiable List<PanelRow> rows,
+                                  int parent, float lead, boolean vertical, boolean rtl,
+                                  boolean reverse, float pad, float scale) {
+            var p = c.theme().palette();
+            var shape = panelShape(c, box);
+            paintPanelBackground(c, canvas, box);
+            canvas.withClip(shape, clip -> {
+                for (var slot : rows) {
+                    int i = slot.index();
+                    var r = slot.rect();
+                    if (c.separator(i)) {
+                        paintSeparator(c, clip, r, vertical);
+                        continue;
+                    }
+                    boolean active = c.inPath(i);
+                    boolean selected = isSelectedItem(c, i);
+                    boolean disabled = c.disabledAt(i);
+                    paintRowBackground(c, clip, r, i, active, selected, disabled);
+                    paintRowContent(c, clip, r, i, vertical, rtl, lead, active, selected, disabled);
+                }
+                if (!rows.isEmpty() && parent < 0 && c.rootCount() > rows.size()) {
+                    float total = c.rootCount();
+                    float track = Math.max(0, (vertical ? box.width() : box.height()) - 2 * pad);
+                    float thumb = Math.min(track, Math.max(18f, track * rows.size() / total));
+                    float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
+                    float pos = pad + (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
+                    var bar = vertical ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
+                            : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
+                    clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
+                }
+            });
+            paintPanelBorder(c, canvas, shape, scale);
+        }
+
         /// Context commands have only an overlay, without a permanent trigger.
         @Override public void paint(C c, Canvas canvas, Rect b, float scale) {
             if (!b.isEmpty()) trigger(c, canvas, b);
             if (!c.isExpanded()) return;
-            var p = c.theme().palette();
             var mode = c.environment().get(Environment.WRITING_MODE);
             boolean v = mode.isVertical();
             boolean rtl = !v && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
@@ -818,37 +856,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             float pad = panelPadding(c);
             for (var level : c.panels(b, c.popup(b))) {
                 var box = level.box();
-                var rows = level.rows();
-                int parent = rows.isEmpty() ? -1 : c.parentIndex(rows.getFirst().index());
+                var rawRows = level.rows();
+                int parent = rawRows.isEmpty() ? -1 : c.parentIndex(rawRows.getFirst().index());
                 float lead = leadingGutter(c, parent);
-                var shape = panelShape(c, box);
-                paintPanelBackground(c, canvas, box);
-                canvas.withClip(shape, clip -> {
-                    for (var slot : rows) {
-                        int i = slot.index();
-                        var r = slot.rect();
-                        if (c.separator(i)) {
-                            paintSeparator(c, clip, r, v);
-                            continue;
-                        }
-                        boolean active = c.inPath(i);
-                        boolean selected = isSelectedItem(c, i);
-                        boolean disabled = c.disabledAt(i);
-                        paintRowBackground(c, clip, r, i, active, selected, disabled);
-                        paintRowContent(c, clip, r, i, v, rtl, lead, active, selected, disabled);
-                    }
-                    if (!rows.isEmpty() && c.parentIndex(rows.getFirst().index()) < 0 && c.rootCount() > rows.size()) {
-                        float total = c.rootCount();
-                        float track = Math.max(0, (v ? box.width() : box.height()) - 2 * pad);
-                        float thumb = Math.min(track, Math.max(18f, track * rows.size() / total));
-                        float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
-                        float pos = pad + (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
-                        var bar = v ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
-                                : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
-                        clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
-                    }
-                });
-                paintPanelBorder(c, canvas, shape, scale);
+                var rows = new ArrayList<PanelRow>(rawRows.size());
+                for (var slot : rawRows) rows.add(new PanelRow(slot.index(), slot.rect()));
+                paintPanel(c, canvas, box, List.copyOf(rows), parent, lead, v, rtl, reverse, pad, scale);
             }
         }
     }

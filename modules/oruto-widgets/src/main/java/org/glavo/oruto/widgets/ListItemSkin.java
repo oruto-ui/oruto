@@ -25,9 +25,24 @@ public interface ListItemSkin {
         return selected ? theme.palette().selectionFill() : Color.TRANSPARENT;
     }
 
+    /// Resolves the row background fill color with access to the owning {@link ListItemWidget} instance.
+    default Color background(ListItemWidget item, Theme theme, boolean selected) {
+        return background(theme, selected);
+    }
+
     /// Resolves the rounded corner radii for the row surface and indication overlay.
     default CornerRadii cornerRadii(Theme theme) {
         return CornerRadii.all(theme.metrics().radiusSm());
+    }
+
+    /// Resolves corner radii with access to the owning {@link ListItemWidget} and interaction state.
+    default CornerRadii cornerRadii(ListItemWidget item, Theme theme, boolean selected, boolean pressed) {
+        return cornerRadii(theme);
+    }
+
+    /// Reports whether the skin suppresses the row's bottom hairline divider (for example, inside segmented lists).
+    default boolean suppressesDivider(ListItemWidget item, Theme theme) {
+        return false;
     }
 
     /// Resolves the minimum row block height in logical dp for {@code lineCount} (1..3) and density.
