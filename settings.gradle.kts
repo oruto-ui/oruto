@@ -21,7 +21,7 @@ fun includeIn(dir: String, vararg names: String) {
 includeIn(
     "modules",
     "oruto-i18n", "oruto-base", "oruto-spi", "oruto-font", "oruto-text", "oruto-image", "oruto-image-png", "oruto-image-qoi", "oruto-image-jpeg", "oruto-image-system",
-    "oruto-scene", "oruto-svg", "oruto-shader", "oruto-print", "oruto-render-cpu",
+    "oruto-scene", "oruto-svg", "oruto-shader", "oruto-print", "oruto-render-cpu", "oruto-render-cpu-simd",
     "oruto-render-gpu", "oruto-core", "oruto-theme", "oruto-widgets", "oruto-widgets-svg", "oruto-widgets-collection", "oruto-widgets-editor", "oruto-widgets-osk", "oruto-widgets-docking", "oruto-widgets-document", "oruto-widgets-filechooser",
     "oruto-theme-spectrum2", "oruto-theme-material3", "oruto-theme-fluent2",
     "oruto-charts", "oruto-charts-3d", "oruto-3d", "oruto-canvas", "oruto-particles", "oruto-devtools", "oruto-audio", "oruto-audio-system", "oruto-audio-wasm", "oruto-media", "oruto-media-ffmpeg", "oruto-media-mpv", "oruto-media-system", "oruto-webview", "oruto-webview-system",

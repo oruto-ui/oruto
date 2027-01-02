@@ -5,6 +5,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorMapping;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.render.cpu.internal.kernel.TileKernels;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.surface.SurfaceRotation;
@@ -26,6 +27,8 @@ final class TilePixelOutput {
     private byte[] rotatedTile = new byte[0];
     /// Reusable RGB triplet for zero-allocation color-managed output encoding.
     private final float[] rgbScratch = new float[3];
+    /// Reusable planar 32x32 tile buffer allocated lazily only when SIMD packing is active.
+    private float[] planarScratch = new float[0];
 
     /// Builds a zero-mean 4 by 4 Bayer matrix.
     private static float @Unmodifiable [] thresholds() {
@@ -76,9 +79,34 @@ final class TilePixelOutput {
         int end = Math.min(x + w, target.right);
         x = Math.max(x, target.left);
         if (end <= x) return;
+        int startY = Math.max(y, target.top);
+        int endY = Math.min(y + h, target.bottom);
+        if (endY <= startY) return;
+        if (bpp == 4 && !target.needsColorResolve && target.srgb
+                && target.alpha == SceneAlphaMode.PREMULTIPLIED
+                && end - x == 32 && endY - startY == 32
+                && TileKernels.isSIMDActive()) {
+            long outOff = target.offset + (long) startY * target.stride + (long) x * 4L;
+            if (outOff <= Integer.MAX_VALUE && target.stride <= Integer.MAX_VALUE) {
+                if (planarScratch.length < 4096) planarScratch = new float[4096];
+                for (int ty = 0; ty < 32; ty++) {
+                    int p = 4 * ((startY + ty - y0) * tileWidth + x - x0);
+                    int dstIdx = ty << 5;
+                    for (int tx = 0; tx < 32; tx++, p += 4, dstIdx++) {
+                        planarScratch[dstIdx] = data[p];
+                        planarScratch[dstIdx + 1024] = data[p + 1];
+                        planarScratch[dstIdx + 2048] = data[p + 2];
+                        planarScratch[dstIdx + 3072] = data[p + 3];
+                    }
+                }
+                TileKernels.active().packLinearTileToSRGB8(
+                        planarScratch, target.storage, (int) outOff, target.stride, target.red != 0);
+                return;
+            }
+        }
         int bytes = (end - x) * bpp;
         if (row.length < bytes) row = new byte[bytes];
-        for (int j = Math.max(y, target.top); j < Math.min(y + h, target.bottom); j++) {
+        for (int j = startY; j < endY; j++) {
             int p = 4 * ((j - y0) * tileWidth + x - x0);
             if (bpp == 8) encodeFloat16Row(target, data, p, bytes);
             else if (bpp == 4) encodeRow(target, data, p, bytes);

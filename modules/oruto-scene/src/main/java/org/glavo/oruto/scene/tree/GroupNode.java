@@ -32,6 +32,12 @@ public record GroupNode(long nodeId, @Unmodifiable List<SceneNode> children) imp
         final @Unmodifiable Set<FontResourceId> fonts;
         /// Whether a descendant reads its backdrop.
         final boolean glass;
+        /// Whether a descendant draws an external surface (3D viewport, video, etc.).
+        final boolean externalSurfaces;
+        /// Cumulative mesh triangle count across descendants.
+        final int meshTriangles;
+        /// Conservative cumulative backdrop-effect area in logical square units.
+        final double backdropArea;
         /// Aggregated {@link org.glavo.oruto.scene.SceneColorFlags} across descendants.
         final int colorFlags;
         /// Maximum conservative peak luminance across descendants (`>= 1.0`).
@@ -47,6 +53,9 @@ public record GroupNode(long nodeId, @Unmodifiable List<SceneNode> children) imp
             images = Set.copyOf(imageIds);
             fonts = Set.copyOf(fontIds);
             glass = acc.glass;
+            externalSurfaces = acc.externalSurfaces;
+            meshTriangles = acc.meshTriangles;
+            backdropArea = acc.backdropArea;
             colorFlags = acc.colorFlags;
             peakLuminance = acc.peakLuminance;
         }

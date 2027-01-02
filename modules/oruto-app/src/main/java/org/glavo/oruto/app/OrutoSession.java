@@ -153,10 +153,20 @@ public final class OrutoSession implements AutoCloseable {
                     @Nullable var titlebar = surface.queryCapability(TitlebarCapability.class);
                     if (titlebar != null) titlebar.setTitlebarMode(config.titlebarMode());
                     @Nullable var handles = surface.queryCapability(NativeHandleCapability.class);
-                    var selected = context.isInteractive() ? OrutoApp.selectGPUChain(config,
-                            handles == null ? null : handles.nativeSurfaceKind(), environment) : List.<GPUBackend>of();
-                    var presenter = new AppPresenter(surface, context.assets(),
-                            surface.queryCapability(RemoteGPUCapability.class), config.atlasBudgetBytes(), selected);
+                    var remoteCap = surface.queryCapability(RemoteGPUCapability.class);
+                    var hybridPolicy = config.hybridPresentation();
+                    AppPresenter presenter;
+                    if (hybridPolicy != HybridPresentationPolicy.DISABLED && remoteCap == null) {
+                        var surfaceKind = handles == null ? null : handles.nativeSurfaceKind();
+                        presenter = new AppPresenter(surface, context.assets(), config.atlasBudgetBytes(),
+                                hybridPolicy, () -> context.isInteractive()
+                                        ? OrutoApp.selectGPUChain(config, surfaceKind, environment) : List.of());
+                    } else {
+                        var selected = context.isInteractive() ? OrutoApp.selectGPUChain(config,
+                                handles == null ? null : handles.nativeSurfaceKind(), environment) : List.<GPUBackend>of();
+                        presenter = new AppPresenter(surface, context.assets(),
+                                remoteCap, config.atlasBudgetBytes(), selected);
+                    }
                     holder[0] = presenter;
                     return presenter;
                 })

@@ -39,6 +39,8 @@ public final class DisplayList {
     private final Rect lensArea;
     /// Maximum blur radius of any unclipped backdrop blur layer inside this fragment.
     private final float unboundedLensRadius;
+    /// Cumulative number of indexed mesh triangles in this fragment and nested fragments.
+    private final int meshTriangleCount;
     /// Referenced images including child fragments.
     private final @Unmodifiable Set<ImageResourceId> images;
     /// Referenced font faces including child fragments.
@@ -58,6 +60,7 @@ public final class DisplayList {
         hasExternalSurfaces = tape.hasExternalSurfaces;
         lensArea = tape.lensArea;
         unboundedLensRadius = tape.unboundedLensRadius;
+        meshTriangleCount = tape.meshTriangleCount;
         images = Set.copyOf(tape.images);
         fonts = Set.copyOf(tape.fonts);
         colorFlags = tape.colorFlags;
@@ -104,6 +107,9 @@ public final class DisplayList {
 
     /// Maximum local blur radius of any unclipped backdrop blur layer in this fragment.
     public float unboundedLensRadius() { return unboundedLensRadius; }
+
+    /// Cumulative number of indexed mesh triangles recorded in this fragment and nested fragments.
+    public int meshTriangleCount() { return meshTriangleCount; }
 
     /// All referenced image handles.
     public @Unmodifiable Set<ImageResourceId> imageDependencies() {

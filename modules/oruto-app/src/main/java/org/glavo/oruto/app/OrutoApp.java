@@ -159,7 +159,7 @@ public final class OrutoApp {
                                                             @Nullable NativeSurfaceKind kind, HostEnvironmentInfo env,
                                                             boolean firstOnly) {
         if (backend.equals("cpu")) return List.of();
-        boolean auto = backend.equals("auto") || selector != null;
+        boolean auto = backend.equals("auto") || backend.equals("hybrid") || selector != null;
         if (ServiceLoader.load(GPUSceneRendererProvider.class).findFirst().isEmpty()) {
             if (!auto) {
                 throw new IllegalStateException(

@@ -223,6 +223,7 @@ final class RecordingCanvas implements Canvas {
         check();
         include(mesh.bounds());
         if (mesh.textureId() != null) tape.images.add(mesh.textureId());
+        tape.meshTriangleCount = Math.addExact(tape.meshTriangleCount, mesh.triangleCount());
         tape.emit(MESH);
         tape.ref(mesh);
     }
@@ -327,6 +328,7 @@ final class RecordingCanvas implements Canvas {
                 tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(child.lensArea()));
             if (child.hasUnboundedLens()) includeBlur(child.unboundedLensRadius());
             if (child.hasExternalSurfaces()) tape.hasExternalSurfaces = true;
+            tape.meshTriangleCount = Math.addExact(tape.meshTriangleCount, child.meshTriangleCount());
             tape.emit(DRAW_DISPLAY_LIST);
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());

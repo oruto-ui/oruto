@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Supplier;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
@@ -99,6 +100,12 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final Signal<SwapchainColorMode> swapchainColorModeSignal = Signal.of(SwapchainColorMode.SDR_SRGB);
     /// On-demand swapchain color-space promotion and demotion hysteresis controller.
     private final SwapchainColorController colorController;
+    /// Opt-in lazy CPU-to-GPU hybrid promotion/demotion policy controller.
+    private final HybridPresentationController hybridController;
+    /// Deferred GPU candidate supplier invoked only when hybrid mode first promotes off CPU.
+    private final @Nullable Supplier<@Unmodifiable List<GPUBackend>> lazyGPUCandidates;
+    /// Whether {@link #lazyGPUCandidates} has already been evaluated.
+    private boolean lazyCandidatesResolved;
     /// Pending UI-thread one-shot deadline for swapchain demotion, or null when unarmed.
     /// Shared demotion deadline and external-3D lifecycle helper.
     private final SwapchainColorLifecycle colorLifecycle = new SwapchainColorLifecycle();
@@ -160,18 +167,60 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                         long atlasBudgetBytes, @Unmodifiable List<GPUBackend> gpuCandidates,
                         @Nullable GPUSceneRendererProvider gpuProvider,
                         @Nullable SoftwareRendererProvider cpuProvider) {
+        this(window, resources, remote, atlasBudgetBytes, gpuCandidates, gpuProvider, cpuProvider,
+                HybridPresentationPolicy.DISABLED, null, null);
+    }
+
+    /// Creates a hybrid presenter that cold-starts on CPU and resolves GPU candidates lazily upon promotion.
+    public AppPresenter(Surface window, AppAssets assets, long atlasBudgetBytes,
+                        HybridPresentationPolicy hybridPolicy,
+                        Supplier<@Unmodifiable List<GPUBackend>> lazyGPUCandidates) {
+        this(window, Objects.requireNonNull(assets, "assets").renderResources(), null, atlasBudgetBytes,
+                List.of(),
+                ServiceLoader.load(GPUSceneRendererProvider.class).findFirst().orElse(null),
+                ServiceLoader.load(SoftwareRendererProvider.class).findFirst().orElse(null),
+                hybridPolicy, Objects.requireNonNull(lazyGPUCandidates, "lazyGPUCandidates"), null);
+    }
+
+    /// Creates a hybrid presenter with explicit providers and controller (for deterministic testing).
+    public AppPresenter(Surface window, SceneRenderResources resources, long atlasBudgetBytes,
+                        HybridPresentationController hybridController,
+                        Supplier<@Unmodifiable List<GPUBackend>> lazyGPUCandidates,
+                        @Nullable GPUSceneRendererProvider gpuProvider,
+                        @Nullable SoftwareRendererProvider cpuProvider) {
+        this(window, resources, null, atlasBudgetBytes, List.of(), gpuProvider, cpuProvider,
+                Objects.requireNonNull(hybridController, "hybridController").policy(),
+                Objects.requireNonNull(lazyGPUCandidates, "lazyGPUCandidates"),
+                hybridController);
+    }
+
+    /// Full internal constructor supporting both eager GPU selection and opt-in lazy hybrid mode.
+    private AppPresenter(Surface window, SceneRenderResources resources, @Nullable RemoteGPUCapability remote,
+                         long atlasBudgetBytes, @Unmodifiable List<GPUBackend> gpuCandidates,
+                         @Nullable GPUSceneRendererProvider gpuProvider,
+                         @Nullable SoftwareRendererProvider cpuProvider,
+                         HybridPresentationPolicy hybridPolicy,
+                         @Nullable Supplier<@Unmodifiable List<GPUBackend>> lazyGPUCandidates,
+                         @Nullable HybridPresentationController explicitHybridController) {
         this.window = Objects.requireNonNull(window, "window");
         Objects.requireNonNull(resources, "resources");
+        Objects.requireNonNull(hybridPolicy, "hybridPolicy");
         if (gpuProvider == null && cpuProvider == null) {
             throw new IllegalStateException(
                     "No scene renderer module found on module path; add oruto-render-cpu or oruto-render-gpu");
         }
+        boolean hybridEnabled = hybridPolicy != HybridPresentationPolicy.DISABLED;
         this.gpuProvider = gpuProvider;
         this.cpuProvider = cpuProvider;
-        this.candidates = gpuProvider == null ? List.of() : List.copyOf(gpuCandidates);
+        this.hybridController = explicitHybridController != null
+                ? explicitHybridController
+                : new HybridPresentationController(hybridPolicy);
+        this.lazyGPUCandidates = hybridEnabled ? lazyGPUCandidates : null;
+        this.lazyCandidatesResolved = !hybridEnabled;
+        this.candidates = (gpuProvider == null || hybridEnabled) ? List.of() : List.copyOf(gpuCandidates);
         this.backendSwitcher = new AppBackendSwitcher(this.candidates);
         @Nullable var hal = this.candidates.isEmpty() ? null : this.candidates.getFirst();
-        this.remote = gpuProvider == null ? null : remote;
+        this.remote = (gpuProvider == null || hybridEnabled) ? null : remote;
         this.atlasBudgetBytes = Math.max(AppLaunchConfig.MIN_ATLAS_BUDGET_BYTES, atlasBudgetBytes);
         if (this.remote == null && hal == null && cpuProvider == null) {
             throw new IllegalStateException(
@@ -251,6 +300,26 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Returns the latest effective swapchain color mode safely from any thread.
     public SwapchainColorMode currentSwapchainColorMode() {
         return colorController.activeMode();
+    }
+
+    /// Returns the active hybrid presentation policy.
+    public HybridPresentationPolicy hybridPolicy() {
+        return hybridController.policy();
+    }
+
+    /// Returns the latest hybrid presentation decision reason safe to read from any thread.
+    public HybridPresentationController.Reason currentBackendReason() {
+        return hybridController.lastReason();
+    }
+
+    /// Returns the concise active backend mode and transition reason for DevTools HUD telemetry.
+    @Override
+    public @Nullable String activeBackendSummary() {
+        var policy = hybridController.policy();
+        if (policy == HybridPresentationPolicy.DISABLED) {
+            return activeLabel;
+        }
+        return "hybrid:" + activeId + " (" + hybridController.lastReason() + ")";
     }
 
     /// Returns true when frames are currently presented through a live GPU swapchain.
@@ -655,8 +724,68 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         if (surface != window) return presentCPU(surface, scene, pose, logicalDamage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         if (remote != null) return presentRemote(remote, scene, pose, logicalDamage, presentationId);
-        if (fallback == null) return presentCPU(surface, scene, pose, logicalDamage);
-        return fallback.present(surface, scene, pose, logicalDamage, presentationId);
+        if (fallback == null) {
+            boolean presented = presentCPU(surface, scene, pose, logicalDamage);
+            if (presented && hybridController.policy() != HybridPresentationPolicy.DISABLED) {
+                var decision = hybridController.evaluateCPUFrame(scene, metrics.get());
+                if (decision.kind() == HybridPresentationController.DecisionKind.PROMOTE_TO_GPU) {
+                    promoteHybridToGPU(decision.reason());
+                }
+            }
+            return presented;
+        }
+        boolean presented = fallback.present(surface, scene, pose, logicalDamage, presentationId);
+        if (presented && hybridController.policy() == HybridPresentationPolicy.ADAPTIVE_HYBRID && isUsingGPU()) {
+            hybridController.evaluateGPUFrame(scene, false);
+        }
+        return presented;
+    }
+
+    /// Resolves deferred GPU candidates once and promotes atomically at a frame boundary.
+    private synchronized boolean promoteHybridToGPU(HybridPresentationController.Reason reason) {
+        if (isUsingGPU()) return true;
+        if (gpuProvider == null) {
+            hybridController.onPromotionFailed();
+            return false;
+        }
+        if (!lazyCandidatesResolved) {
+            lazyCandidatesResolved = true;
+            @Nullable var supplier = lazyGPUCandidates;
+            if (supplier != null) {
+                this.candidates = List.copyOf(supplier.get());
+                this.backendSwitcher.setCandidates(this.candidates);
+                this.backendSwitcher.setCandidateIndex(0);
+            }
+        }
+        for (var candidate : this.candidates) {
+            var result = switchGPU(candidate, null);
+            if (result.switched()) {
+                hybridController.onPromoted(reason);
+                return true;
+            }
+        }
+        hybridController.onPromotionFailed();
+        return false;
+    }
+
+    /// Evaluates idle demotion under {@link HybridPresentationPolicy#ADAPTIVE_HYBRID}.
+    /// Returns {@code true} if the presenter demoted from GPU back to pure CPU.
+    public synchronized boolean evaluateHybridIdleDemotion(Scene lastScene) {
+        Objects.requireNonNull(lastScene, "lastScene");
+        if (hybridController.policy() != HybridPresentationPolicy.ADAPTIVE_HYBRID || !isUsingGPU()) {
+            return false;
+        }
+        var decision = hybridController.evaluateGPUFrame(lastScene, true);
+        if (decision.kind() != HybridPresentationController.DecisionKind.DEMOTE_TO_CPU) {
+            return false;
+        }
+        closeGPU();
+        resetSurface();
+        fallback = null;
+        targetAdapter = null;
+        publishBackend("cpu", null);
+        hybridController.onDemoted(decision.reason());
+        return true;
     }
 
     /// Presents through negotiated browser remote WebGPU/WebGL2, falling back to raster PNG on loss.
@@ -756,7 +885,15 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     @Override
     public void hibernate() {
         try {
+            var decision = hybridController.onHibernated();
             closeGPU();
+            if (decision.kind() == HybridPresentationController.DecisionKind.DEMOTE_TO_CPU) {
+                resetSurface();
+                fallback = null;
+                targetAdapter = null;
+                publishBackend("cpu", null);
+                hybridController.onDemoted(decision.reason());
+            }
         } finally {
             for (var presenter : cpus) presenter.hibernate();
         }

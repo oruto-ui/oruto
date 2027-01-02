@@ -42,7 +42,9 @@ final class ImageSampler {
     /// Fractional sample offsets for the selected columns.
     private float[] fractions = new float[32];
     /// Layout and transfer flags.
-    private boolean linear, premultiplied, opaque, nearest, cubic, fp16, extendedRange;
+    private boolean linear, premultiplied, opaque, nearest, cubic, prefilter, integerStep, fp16, extendedRange;
+    /// Exact integer box-prefilter window sizes when {@link #integerStep} is {@code true}.
+    private int intStepX, intStepY;
     /// Compact color-space conversion mode.
     private byte colorMode;
     /// Red channel bit offset.
@@ -81,11 +83,13 @@ final class ImageSampler {
         }
         nearest = t.sampling[slot] == ImageSampling.NEAREST;
         cubic = t.sampling[slot] == ImageSampling.BICUBIC;
+        prefilter = false;
+        integerStep = false;
         left = Math.clamp((int)Math.floor(sourceX), 0, source.width()-1);
         top = Math.clamp((int)Math.floor(sourceY), 0, source.height()-1);
         right = Math.clamp((int)Math.ceil(sourceX+sourceWidth)-1, left, source.width()-1);
         bottom = Math.clamp((int)Math.ceil(sourceY+sourceHeight)-1, top, source.height()-1);
-        if (cubic) {
+        if (cubic || (!nearest && t.kind(i) == CommandTable.IMAGE)) {
             gridRight = right;
             gridBottom = bottom;
             int w = right - left + 1, h = bottom - top + 1;
@@ -94,15 +98,24 @@ final class ImageSampler {
                 double dy = Math.hypot(t.yx(i), t.yy(i)) * sourceHeight / t.h[i];
                 if (dx >= 2) gridRight = left + Math.max(1, (int) Math.round(w / dx)) - 1;
                 if (dy >= 2) gridBottom = top + Math.max(1, (int) Math.round(h / dy)) - 1;
+                prefilter = !cubic && (dx >= 2 || dy >= 2);
             }
-            stepX = (double) w / (gridRight - left + 1);
-            stepY = (double) h / (gridBottom - top + 1);
-            if (boxes.length == 0) {
-                boxes = new float[256 * 4];
-                boxX = new int[256];
-                boxY = new int[256];
+            if (cubic || prefilter) {
+                stepX = (double) w / (gridRight - left + 1);
+                stepY = (double) h / (gridBottom - top + 1);
+                if (stepX == Math.rint(stepX) && stepY == Math.rint(stepY)
+                        && (w % (int) stepX == 0) && (h % (int) stepY == 0)) {
+                    integerStep = true;
+                    intStepX = (int) stepX;
+                    intStepY = (int) stepY;
+                }
+                if (boxes.length == 0) {
+                    boxes = new float[256 * 4];
+                    boxX = new int[256];
+                    boxY = new int[256];
+                }
+                Arrays.fill(boxX, -1);
             }
-            Arrays.fill(boxX, -1);
         }
     }
 
@@ -120,7 +133,7 @@ final class ImageSampler {
     /// Reuses horizontal footprints across fully covered rows of an axis-aligned image.
     boolean draw(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
         if (blit(t, i, x, y, w, h, dst, offset, stride)) return true;
-        if (cubic || !t.interior(i, x, y, x + w, y + h)) return false;
+        if (cubic || prefilter || !t.interior(i, x, y, x + w, y + h)) return false;
         if (columns.length < w) {
             columns = new int[w];
             fractions = new float[w];
@@ -294,13 +307,47 @@ final class ImageSampler {
     /// Scratch premultiplied texel used during weighted wide-gamut / HDR sampling.
     private final float[] tapScratch = new float[3];
 
-    /// A reduced texel averages its full source area, including fractional boundary pixels.
+    /// A reduced texel averages its full source area, with a fast path for exact integer downscales.
     private void reduce(int x, int y, int offset) {
+        var source = Objects.requireNonNull(view);
+        if (integerStep) {
+            int sx0 = left + (x - left) * intStepX;
+            int sy0 = top + (y - top) * intStepY;
+            int sx1 = sx0 + intStepX;
+            int sy1 = sy0 + intStepY;
+            double r = 0, g = 0, b = 0, alpha = 0;
+            for (int j = sy0; j < sy1; j++) {
+                long row = (long) j * source.strideBytes();
+                for (int i = sx0; i < sx1; i++) {
+                    if (extendedRange) {
+                        float a = readPremulLinear(i, j, tapScratch, 0);
+                        r += tapScratch[0];
+                        g += tapScratch[1];
+                        b += tapScratch[2];
+                        alpha += a;
+                        continue;
+                    }
+                    int pixel = source.segment().get(PIXEL, row + 4L * i);
+                    int a = opaque ? 255 : pixel >>> 24;
+                    if (a == 0) continue;
+                    r += a * channel(pixel >>> redShift & 255, a);
+                    g += a * channel(pixel >>> 8 & 255, a);
+                    b += a * channel(pixel >>> (16 - redShift) & 255, a);
+                    alpha += a;
+                }
+            }
+            double area = (double) intStepX * intStepY;
+            double scale = extendedRange ? 1.0 / area : 1.0 / (255.0 * area);
+            boxes[offset] = (float) (r * scale);
+            boxes[offset + 1] = (float) (g * scale);
+            boxes[offset + 2] = (float) (b * scale);
+            boxes[offset + 3] = (float) (alpha * scale);
+            return;
+        }
         double x0 = left + (x - left) * stepX, y0 = top + (y - top) * stepY;
         double x1 = Math.min(right + 1, left + (x - left + 1) * stepX);
         double y1 = Math.min(bottom + 1, top + (y - top + 1) * stepY);
         double r = 0, g = 0, b = 0, alpha = 0;
-        var source = Objects.requireNonNull(view);
         for (int j = (int) y0; j < y1; j++) {
             double height = Math.min(y1, j + 1) - Math.max(y0, j);
             long row = (long) j * source.strideBytes();
@@ -415,6 +462,18 @@ final class ImageSampler {
             double u = Math.clamp(left + (x - left) / stepX - 0.5, left, gridRight);
             double v = Math.clamp(top + (y - top) / stepY - 0.5, top, gridBottom);
             cubic((int) u, (int) v, (float) (u - (int) u), (float) (v - (int) v));
+            return;
+        }
+        if (prefilter) {
+            double u = Math.clamp(left + (x - left) / stepX - 0.5, left, gridRight);
+            double v = Math.clamp(top + (y - top) / stepY - 0.5, top, gridBottom);
+            int l = (int) u, a = (int) v;
+            int r = Math.min(gridRight, l + 1), b = Math.min(gridBottom, a + 1);
+            float fx = (float) (u - l), fy = (float) (v - a);
+            filteredTap(l, a, (1 - fx) * (1 - fy));
+            filteredTap(r, a, fx * (1 - fy));
+            filteredTap(l, b, (1 - fx) * fy);
+            filteredTap(r, b, fx * fy);
             return;
         }
         x = Math.clamp(x-0.5, left, right);

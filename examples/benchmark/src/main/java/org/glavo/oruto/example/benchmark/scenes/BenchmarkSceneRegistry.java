@@ -24,6 +24,7 @@ public final class BenchmarkSceneRegistry {
                 new CompositorZeroCommitScene(),
                 new VirtualTableScrollScene(),
                 new OpticalGlassLayersScene(),
+                new HeavyOpticalGlassScrollScene(),
                 new SparseStripsSVGScene(),
                 new ImageNinePatchMeshScene(),
                 new Viewport3DHUDScene(),

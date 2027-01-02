@@ -77,6 +77,8 @@ public final class DevToolsTelemetry {
 
     /// Latest unscaled UI time.
     private long now;
+    /// Optional active backend summary string (for example hybrid mode and transition reason).
+    private volatile @Nullable String backendSummary;
 
     /// Starts with empty histories and {@link #DEFAULT_EVENT_TRACE_CAPACITY}.
     public DevToolsTelemetry() {
@@ -228,6 +230,16 @@ public final class DevToolsTelemetry {
     /// Immediately clears all active damage highlights.
     synchronized void clearFlashes() {
         highlights.clear();
+    }
+
+    /// Records the latest active backend summary reported by the presenter.
+    public void setBackendSummary(@Nullable String summary) {
+        this.backendSummary = summary;
+    }
+
+    /// Returns the latest active backend summary, or {@code null} when unspecified.
+    public @Nullable String backendSummary() {
+        return backendSummary;
     }
 
     /// Resets all histories.

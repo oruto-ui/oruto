@@ -73,7 +73,10 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
                         ? String.format(Locale.ROOT, "  Overdraw %.1fx (max %dx)",
                         analysis.averageOverdraw(), analysis.maxOverdraw())
                         : "";
-                String label = String.format(Locale.ROOT, "%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles%s%s  Sync %s  %d nodes  %d tickers",
+                @Nullable String backend = session.telemetry().backendSummary();
+                String backendInfo = (backend == null || backend.isBlank()) ? "" : backend + "  ";
+                String label = String.format(Locale.ROOT, "%s%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles%s%s  Sync %s  %d nodes  %d tickers",
+                        backendInfo,
                         session.telemetry().fps(), last.commitMicros() / 1000d, present,
                         last.damageRatio() * 100, last.damageRects(), last.tiles(), regions, overdrawInfo, last.syncLabel(),
                         last.nodes(), last.tickers());

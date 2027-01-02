@@ -56,6 +56,9 @@ public interface SurfacePresenter {
     /// Optional counters on the presenting thread.
     default @Nullable PresentationMetrics lastPresentationMetrics() { return null; }
 
+    /// Optional concise summary of the active backend mode and transition reason for DevTools HUD telemetry.
+    default @Nullable String activeBackendSummary() { return null; }
+
     /// Adapts a backend-neutral scene presenter preserving pose, multi-rect damage, and {@code presentationId}.
     static SurfacePresenter of(SceneSurfacePresenter presenter) {
         return new SurfacePresenter() {

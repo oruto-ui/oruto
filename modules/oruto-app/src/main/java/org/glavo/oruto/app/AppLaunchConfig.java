@@ -64,8 +64,10 @@ public final class AppLaunchConfig {
     private final WindowClosePolicy closePolicy;
     /// Requested platform host identifier (`auto`, `win32`, `macos`, `xdg`, `web`, `headless`).
     private final String platform;
-    /// Requested renderer backend (`auto`, `d3d11`, `metal`, `vulkan`, `gl`, `opengl`, `gles`, `webgpu`, `webgl2`, `cpu`).
+    /// Requested renderer backend (`auto`, `d3d11`, `metal`, `vulkan`, `gl`, `opengl`, `gles`, `webgpu`, `webgl2`, `cpu`, `hybrid`).
     private final String backend;
+    /// Opt-in lazy CPU-to-GPU hybrid presentation policy.
+    private final HybridPresentationPolicy hybridPresentation;
     /// Optional override for platform discovery.
     private final @Nullable PlatformSelector platformSelector;
     /// Options for any platform host, with web options taking precedence on web hosts.
@@ -118,6 +120,7 @@ public final class AppLaunchConfig {
         this.closePolicy = builder.closePolicy;
         this.platform = builder.platform;
         this.backend = builder.backend;
+        this.hybridPresentation = builder.hybridPresentation;
         this.platformSelector = builder.platformSelector;
         this.platformOptions = Map.copyOf(builder.platformOptions);
         this.gpuSelector = builder.gpuSelector;
@@ -196,6 +199,9 @@ public final class AppLaunchConfig {
 
     /// Requested rendering backend identifier.
     public String backend() { return backend; }
+
+    /// Opt-in lazy CPU-to-GPU hybrid presentation policy.
+    public HybridPresentationPolicy hybridPresentation() { return hybridPresentation; }
 
     /// Optional override for platform discovery.
     public @Nullable PlatformSelector platformSelector() { return platformSelector; }
@@ -304,6 +310,8 @@ public final class AppLaunchConfig {
         private String platform = "auto";
         /// Requested backend identifier.
         private String backend = "auto";
+        /// Opt-in lazy CPU-to-GPU hybrid presentation policy.
+        private HybridPresentationPolicy hybridPresentation = HybridPresentationPolicy.DISABLED;
         /// Optional override for platform discovery.
         private @Nullable PlatformSelector platformSelector;
         /// Options for any platform host, with web options taking precedence on web hosts.
@@ -414,11 +422,20 @@ public final class AppLaunchConfig {
             return this;
         }
 
-        /// Sets the requested renderer backend (`auto`, `d3d11`, `metal`, `vulkan`, `gl`, `opengl`, `gles`, `webgpu`, `webgl2`, `cpu`).
+        /// Sets the requested renderer backend (`auto`, `d3d11`, `metal`, `vulkan`, `gl`, `opengl`, `gles`, `webgpu`, `webgl2`, `cpu`, `hybrid`).
         public Builder backend(String backend) {
             String normalized = Objects.requireNonNull(backend, "backend").strip().toLowerCase(Locale.ROOT);
             if (normalized.isEmpty()) throw new IllegalArgumentException("backend must not be blank");
             this.backend = normalized;
+            if (normalized.equals("hybrid") && this.hybridPresentation == HybridPresentationPolicy.DISABLED) {
+                this.hybridPresentation = HybridPresentationPolicy.ADAPTIVE_HYBRID;
+            }
+            return this;
+        }
+
+        /// Configures the opt-in lazy CPU-to-GPU hybrid presentation policy.
+        public Builder hybridPresentation(HybridPresentationPolicy policy) {
+            this.hybridPresentation = Objects.requireNonNull(policy, "policy");
             return this;
         }
 

@@ -90,9 +90,11 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.widgets.filechooser", "org.glavo.oruto.canvas", "org.glavo.oruto.particles", "org.glavo.oruto.svg",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu", "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
+        assertExcludes(closures, "org.glavo.oruto.render.cpu",
+                "org.glavo.oruto.render.cpu.simd", "jdk.incubator.vector");
         assertExcludes(closures, "org.glavo.oruto.app",
                 "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.widgets.filechooser", "org.glavo.oruto.canvas", "org.glavo.oruto.particles", "org.glavo.oruto.svg",
-                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
+                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.cpu.simd", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.shader", "org.glavo.oruto.scene3d", "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.widgets",

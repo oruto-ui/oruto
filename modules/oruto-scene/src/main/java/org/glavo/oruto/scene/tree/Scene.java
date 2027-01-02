@@ -31,6 +31,12 @@ public final class Scene {
     private final @Unmodifiable Set<ImageResourceId> imageDependencies;
     /// Enables dependency propagation only for scenes containing lenses.
     private final boolean hasGlass;
+    /// Whether any reachable display list references an external surface (for example 3D or video).
+    private final boolean hasExternalSurfaces;
+    /// Cumulative number of indexed mesh triangles across the scene tree.
+    private final int meshTriangleCount;
+    /// Conservative cumulative area of optical glass and backdrop-blur layers in logical square units.
+    private final double backdropEffectArea;
     /// Reachable font faces.
     private final @Unmodifiable Set<FontResourceId> fontDependencies;
     /// Aggregated {@link SceneColorFlags} across background and tree.
@@ -43,6 +49,12 @@ public final class Scene {
     static final class Summary {
         /// Whether any visited node reads its backdrop.
         boolean glass;
+        /// Whether any visited node draws an external surface.
+        boolean externalSurfaces;
+        /// Cumulative indexed mesh triangle count.
+        int meshTriangles;
+        /// Conservative cumulative backdrop-effect area in logical square units.
+        double backdropArea;
         /// Union of {@link SceneColorFlags}.
         int colorFlags;
         /// Maximum conservative luminance multiplier (`>= 1.0`).
@@ -73,6 +85,9 @@ public final class Scene {
         }
         collect(root, images, fonts, summary);
         hasGlass = summary.glass;
+        hasExternalSurfaces = summary.externalSurfaces;
+        meshTriangleCount = summary.meshTriangles;
+        backdropEffectArea = summary.backdropArea;
         colorFlags = summary.colorFlags;
         peakLuminance = summary.peakLuminance;
         imageDependencies = Set.copyOf(images);
@@ -87,6 +102,9 @@ public final class Scene {
                 if (!children.images.isEmpty()) images.addAll(children.images);
                 if (!children.fonts.isEmpty()) fonts.addAll(children.fonts);
                 summary.glass |= children.glass;
+                summary.externalSurfaces |= children.externalSurfaces;
+                summary.meshTriangles = saturatingAdd(summary.meshTriangles, children.meshTriangles);
+                summary.backdropArea += children.backdropArea;
                 summary.colorFlags |= children.colorFlags;
                 if (children.peakLuminance > summary.peakLuminance) summary.peakLuminance = children.peakLuminance;
             }
@@ -94,18 +112,34 @@ public final class Scene {
             case ClipNode n -> collect(n.child(), images, fonts, summary);
             case LayerNode n -> {
                 collect(n.child(), images, fonts, summary);
-                if (n.spec().backdropBlurRadius() > 0) summary.glass = true;
+                if (n.spec().backdropBlurRadius() > 0) {
+                    summary.glass = true;
+                    var b = n.localBounds();
+                    if (!b.isEmpty()) summary.backdropArea += (double) b.width() * b.height();
+                }
             }
             case ScrollNode n -> collect(n.child(), images, fonts, summary);
             case DisplayListNode leaf -> {
                 var dl = leaf.displayList();
                 if (!dl.imageDependencies().isEmpty()) images.addAll(dl.imageDependencies());
                 if (!dl.fontDependencies().isEmpty()) fonts.addAll(dl.fontDependencies());
-                if (!dl.lensArea().isEmpty() || dl.hasUnboundedLens()) summary.glass = true;
+                if (!dl.lensArea().isEmpty() || dl.hasUnboundedLens()) {
+                    summary.glass = true;
+                    var lens = dl.lensArea();
+                    if (!lens.isEmpty()) summary.backdropArea += (double) lens.width() * lens.height();
+                }
+                if (dl.hasExternalSurfaces()) summary.externalSurfaces = true;
+                summary.meshTriangles = saturatingAdd(summary.meshTriangles, dl.meshTriangleCount());
                 summary.colorFlags |= dl.colorFlags();
                 if (dl.peakLuminance() > summary.peakLuminance) summary.peakLuminance = dl.peakLuminance();
             }
         }
+    }
+
+    /// Adds two non-negative triangle counts without signed 32-bit overflow.
+    private static int saturatingAdd(int a, int b) {
+        long sum = (long) a + b;
+        return sum >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) sum;
     }
 
     /// Creates a snapshot with a positive finite scale and a nonnegative version.
@@ -158,6 +192,21 @@ public final class Scene {
     /// Whether the recorded tree contains an optical lens or backdrop blur.
     public boolean hasBackdropEffects() {
         return hasGlass;
+    }
+
+    /// Whether the recorded tree contains any external surface draw (such as 3D viewport or video).
+    public boolean hasExternalSurfaces() {
+        return hasExternalSurfaces;
+    }
+
+    /// Cumulative number of indexed mesh triangles across the recorded scene tree.
+    public int meshTriangleCount() {
+        return meshTriangleCount;
+    }
+
+    /// Conservative cumulative area of optical glass and backdrop-blur layers in logical square units.
+    public double backdropEffectArea() {
+        return backdropEffectArea;
     }
 
     /// Reachable image resources.

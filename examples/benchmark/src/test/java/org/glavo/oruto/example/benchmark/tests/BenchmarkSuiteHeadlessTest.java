@@ -29,10 +29,10 @@ final class BenchmarkSuiteHeadlessTest {
                 "--measure-frames=4"
         });
         var scenes = BenchmarkSceneRegistry.all();
-        assertEquals(12, scenes.size());
+        assertEquals(13, scenes.size());
 
         var report = BenchmarkRunner.runHeadless(config, scenes);
-        assertEquals(12, report.scenes().size());
+        assertEquals(13, report.scenes().size());
         assertTrue(report.allPassed(), () -> "Failed scenes:\n" + report.toMarkdown(null));
         assertTrue(report.weightedFps() > 0.0);
 

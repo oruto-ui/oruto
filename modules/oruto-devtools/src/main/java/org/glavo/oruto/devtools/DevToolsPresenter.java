@@ -59,6 +59,7 @@ public final class DevToolsPresenter implements SurfacePresenter {
         }
         boolean success = delegate.present(surface, scene, pose, logicalDamage, presentationId);
         if (success && enabled) {
+            telemetry.setBackendSummary(delegate.activeBackendSummary());
             telemetry.present(scene, logicalDamage, lastPresentationMetrics(), System.nanoTime() - start, flash, presentationId);
             // Dedicated presentation can finish after the UI has already gone idle.
             if (flash && telemetry.flashing()) surface.requestWakeup();

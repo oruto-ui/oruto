@@ -40,6 +40,8 @@ final class TileCompositor {
     private float[] coverage = new float[1024], scratch = new float[0];
     /// Vertical box-filter sums for a complete RGBA row.
     private double[] sums = new double[0];
+    /// Reusable per-worker scratch pyramid storage for large-radius layer backdrop blur.
+    private final Blender.BlurWorkspace blurWorkspace = new Blender.BlurWorkspace();
     /// Current work rectangle including the optional blur halo.
     private int x0, y0, width, height, pixels, channels;
     /// Stack depths.
@@ -156,10 +158,15 @@ final class TileCompositor {
                     ensure();
                     fullMask();
                     if (t.radius[i] > 0) {
-                        float[] blurScratch = ensureScratch(channels);
-                        System.arraycopy(layers[layer - 1], 0, layers[layer], 0, channels);
-                        if (sums.length < width * 4) sums = new double[width * 4];
-                        Blender.blur(layers[layer], blurScratch, sums, width, height, t.radius[i]);
+                        if (t.radius[i] > Blender.FULL_RES_BLUR_MAX_RADIUS) {
+                            Blender.blurDownsampled(blurWorkspace, layers[layer - 1], layers[layer],
+                                    x0, y0, width, height, t.width, t.height, t.radius[i], false);
+                        } else {
+                            float[] blurScratch = ensureScratch(channels);
+                            System.arraycopy(layers[layer - 1], 0, layers[layer], 0, channels);
+                            if (sums.length < width * 4) sums = new double[width * 4];
+                            Blender.blur(layers[layer], blurScratch, sums, width, height, t.radius[i]);
+                        }
                     } else {
                         Arrays.fill(layers[layer], 0, channels, 0);
                     }

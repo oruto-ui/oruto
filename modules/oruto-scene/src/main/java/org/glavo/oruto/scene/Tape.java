@@ -77,6 +77,8 @@ final class Tape {
     Rect lensArea = Rect.EMPTY;
     /// Maximum local blur radius of an unclipped backdrop blur layer, or zero if none.
     float unboundedLensRadius;
+    /// Cumulative number of indexed triangles recorded in this fragment and nested fragments.
+    int meshTriangleCount;
     /// Transitive image handles.
     final Set<ImageResourceId> images = new HashSet<>();
     /// Transitive font faces.

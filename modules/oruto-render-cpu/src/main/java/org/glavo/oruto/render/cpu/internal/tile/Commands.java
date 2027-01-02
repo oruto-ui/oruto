@@ -238,8 +238,12 @@ final class Commands extends CommandTable {
         // Each fractional pass can reach one whole texel beyond its truncated radius.
         double reach = Math.ceil((double) bend + dispersion);
         if (blur > 0.05f) {
-            for (float weight : OpticalGlassSpec.glassBlurSchedule(blur))
-                reach += Math.ceil(blur * weight);
+            if (blur > Blender.FULL_RES_BLUR_MAX_RADIUS) {
+                reach += Blender.requiredBlurHalo(blur, true);
+            } else {
+                for (float weight : OpticalGlassSpec.glassBlurSchedule(blur))
+                    reach += Math.ceil(blur * weight);
+            }
         }
         radius[i] = (int) Math.min(Math.max(width, height), reach);
     }

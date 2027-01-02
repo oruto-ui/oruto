@@ -42,6 +42,8 @@ final class TileGlassStage {
     private final Footprint tap = new Footprint();
     /// Secondary blur ping-pong buffer.
     private float[] scratch2 = new float[0];
+    /// Reusable per-worker scratch pyramid storage for large-radius downsampled glass blur.
+    private final Blender.BlurWorkspace blurWorkspace = new Blender.BlurWorkspace();
     /// Exclusive end and four horizontal tap offsets per contiguous range.
     private int[] glassRuns = new int[0];
     /// Fractional parts of the two horizontal offsets.
@@ -89,12 +91,18 @@ final class TileGlassStage {
         return count;
     }
 
-    /// Multi-pass separable [1, 2, 1] / 4 snapshot matching the GPU tent schedule.
-    private float[] snapshot(TileCompositor owner, float[] dst, int width, int height, int channels, float radius) {
+    /// Multi-pass separable [1, 2, 1] / 4 snapshot for small radii, or global phase-aligned
+    /// multi-level downsampled Gaussian blur for radii above 8 device pixels.
+    private float[] snapshot(TileCompositor owner, float[] dst, int x0, int y0,
+                             int width, int height, int imgWidth, int imgHeight, int channels, float radius) {
         float[] scratch = owner.ensureScratch(channels);
         float[] source = dst;
         if (radius <= 0.05f) {
             System.arraycopy(source, 0, scratch, 0, channels);
+            return scratch;
+        }
+        if (radius > Blender.FULL_RES_BLUR_MAX_RADIUS) {
+            Blender.blurDownsampled(blurWorkspace, dst, scratch, x0, y0, width, height, imgWidth, imgHeight, radius, true);
             return scratch;
         }
         if (scratch2.length < channels) scratch2 = new float[channels];
@@ -152,7 +160,7 @@ final class TileGlassStage {
         lensBend = t.effects[offset];
         lensDispersion = t.effects[offset + 1];
         lensBevel = Math.max(1f, t.effects[offset + 3]);
-        float[] scratch = snapshot(owner, dst, width, height, channels, t.effects[offset + 2]);
+        float[] scratch = snapshot(owner, dst, x0, y0, width, height, t.width, t.height, channels, t.effects[offset + 2]);
         for (int y = a; y < b; y++) {
             int p = (y - y0) * width + l - x0;
             double px = t.xy(i) * (y + 0.5) + t.tx[i], py = t.yy(i) * (y + 0.5) + t.ty[i];
