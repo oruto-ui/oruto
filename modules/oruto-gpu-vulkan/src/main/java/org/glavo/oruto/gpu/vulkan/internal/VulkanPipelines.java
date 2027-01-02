@@ -13,8 +13,10 @@ import org.jetbrains.annotations.Unmodifiable;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
 import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
@@ -40,6 +42,17 @@ final class VulkanPipelines implements AutoCloseable {
     @NotNullByDefault
     private record Pipeline3D(GPU3DPipelineKind kind, GPUBlendState blend, GPUDepthState depth,
                               GPUCullMode cull, GPUTopology topology, int colorFormat) {}
+
+    /// Programmable render-pass cache key covering attachment formats and load/store operations.
+    @NotNullByDefault
+    private record ProgrammablePassKey(
+            @Unmodifiable List<Integer> colorFormats,
+            int depthFormat,
+            @Unmodifiable List<Integer> colorLoadOps,
+            @Unmodifiable List<Integer> colorStoreOps,
+            int depthLoadOp,
+            int depthStoreOp
+    ) {}
 
     /// Device owning all cached handles.
     private final VulkanDevice d;
@@ -70,6 +83,10 @@ final class VulkanPipelines implements AutoCloseable {
     private final Map<String, Long> meshModules = new HashMap<>();
     private final Map<Pass3D, Long> meshPasses = new HashMap<>();
     private final Map<Pipeline3D, Long> meshPipelines = new HashMap<>();
+    /// Cached programmable render passes keyed by attachment format and load/store signature.
+    private final Map<ProgrammablePassKey, Long> programmablePasses = new HashMap<>();
+    /// Cached programmable graphics pipelines keyed by {@link GPURenderPipelineDescriptor#stateCacheKey()}.
+    private final Map<String, Long> programmablePipelines = new HashMap<>();
     long meshDescriptorLayout;
     long meshLayout;
 
@@ -452,8 +469,342 @@ final class VulkanPipelines implements AutoCloseable {
         }
     }
 
+    /// Maps portable depth/sampler compare op to {@code VkCompareOp}.
+    static int vkCompareOp(GPUCompareOp op) {
+        return switch (op) {
+            case LESS -> 1;
+            case LESS_EQUAL -> 3;
+            case GREATER -> 4;
+            case GREATER_EQUAL -> 6;
+            case ALWAYS -> 7;
+        };
+    }
+
+    /// Maps portable vertex attribute format to {@code VkFormat}.
+    static int vkVertexFormat(GPUVertexFormat format) {
+        return switch (format) {
+            case FLOAT32 -> 100;     // VK_FORMAT_R32_SFLOAT
+            case FLOAT32X2 -> 103;   // VK_FORMAT_R32G32_SFLOAT
+            case FLOAT32X3 -> 106;   // VK_FORMAT_R32G32B32_SFLOAT
+            case FLOAT32X4 -> 109;   // VK_FORMAT_R32G32B32A32_SFLOAT
+            case UINT32 -> 98;       // VK_FORMAT_R32_UINT
+            case UNORM8X4 -> 37;     // VK_FORMAT_R8G8B8A8_UNORM
+            case SINT32X4 -> 108;    // VK_FORMAT_R32G32B32A32_SINT
+        };
+    }
+
+    /// Maps a render-target or depth format to the matching {@code VkFormat} used by {@link VulkanTexture}.
+    static int vkRenderTargetFormat(GPUTextureFormat format) {
+        return switch (format) {
+            case RGBA8_UNORM -> 43;   // VK_FORMAT_R8G8B8A8_SRGB
+            case BGRA8_UNORM -> 50;   // VK_FORMAT_B8G8R8A8_SRGB
+            case R8_UNORM -> 9;       // VK_FORMAT_R8_UNORM
+            case RGBA16_FLOAT -> 97;  // VK_FORMAT_R16G16B16A16_SFLOAT
+            case RGB10A2_UNORM -> 64; // VK_FORMAT_A2B10G10R10_UNORM_PACK32
+            case DEPTH32_FLOAT -> 126; // VK_FORMAT_D32_SFLOAT
+        };
+    }
+
+    /// Maps portable load action to {@code VkAttachmentLoadOp}.
+    static int vkLoadOp(GPULoadAction action) {
+        return switch (action) {
+            case LOAD -> 0;
+            case CLEAR -> 1;
+            case DONT_CARE -> 2;
+        };
+    }
+
+    /// Maps portable store op to {@code VkAttachmentStoreOp}.
+    static int vkStoreOp(GPUStoreOp op) {
+        return switch (op) {
+            case STORE -> 0;
+            case DISCARD -> 1;
+        };
+    }
+
+    /// Returns a cached programmable {@code VkRenderPass} matching the given attachment formats and ops.
+    long programmablePass(
+            @Unmodifiable List<Integer> colorFormats,
+            int depthFormat,
+            @Unmodifiable List<Integer> colorLoadOps,
+            @Unmodifiable List<Integer> colorStoreOps,
+            int depthLoadOp,
+            int depthStoreOp
+    ) {
+        var key = new ProgrammablePassKey(colorFormats, depthFormat, colorLoadOps, colorStoreOps,
+                depthLoadOp, depthStoreOp);
+        return programmablePasses.computeIfAbsent(key, this::createProgrammablePass);
+    }
+
+    /// Returns a compatible template {@code VkRenderPass} for compiling programmable pipelines.
+    private long programmablePassTemplate(
+            @Unmodifiable List<GPUTextureFormat> colorFormats,
+            @Nullable GPUTextureFormat depthFormat
+    ) {
+        var vkColors = colorFormats.stream().map(VulkanPipelines::vkRenderTargetFormat).toList();
+        var loads = java.util.Collections.nCopies(colorFormats.size(), 0);
+        var stores = java.util.Collections.nCopies(colorFormats.size(), 0);
+        int vkDepth = depthFormat == null ? -1 : vkRenderTargetFormat(depthFormat);
+        return programmablePass(vkColors, vkDepth, loads, stores, 0, 0);
+    }
+
+    /// Creates a programmable render pass supporting color-only, color+depth, MRT, and depth-only subpasses.
+    private long createProgrammablePass(ProgrammablePassKey key) {
+        int colorCount = key.colorFormats().size();
+        boolean hasDepth = key.depthFormat() >= 0;
+        int totalAttachments = colorCount + (hasDepth ? 1 : 0);
+        try (var a = Arena.ofConfined()) {
+            var attachments = a.allocate(36L * totalAttachments, 4);
+            for (int idx = 0; idx < colorCount; idx++) {
+                int base = idx * 36;
+                i(attachments, base + 4, key.colorFormats().get(idx));
+                i(attachments, base + 8, 1); // VK_SAMPLE_COUNT_1_BIT
+                i(attachments, base + 12, key.colorLoadOps().get(idx));
+                i(attachments, base + 16, key.colorStoreOps().get(idx));
+                i(attachments, base + 20, 2); // stencilLoadOp = DONT_CARE
+                i(attachments, base + 24, 1); // stencilStoreOp = DONT_CARE
+                i(attachments, base + 28, 2); // COLOR_ATTACHMENT_OPTIMAL
+                i(attachments, base + 32, 2); // COLOR_ATTACHMENT_OPTIMAL
+            }
+            if (hasDepth) {
+                int base = colorCount * 36;
+                i(attachments, base + 4, key.depthFormat());
+                i(attachments, base + 8, 1); // VK_SAMPLE_COUNT_1_BIT
+                i(attachments, base + 12, key.depthLoadOp());
+                i(attachments, base + 16, key.depthStoreOp());
+                i(attachments, base + 20, 2); // stencilLoadOp = DONT_CARE
+                i(attachments, base + 24, 1); // stencilStoreOp = DONT_CARE
+                i(attachments, base + 28, 3); // DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                i(attachments, base + 32, 3); // DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            }
+
+            var subpass = a.allocate(72, 8);
+            i(subpass, 24, colorCount);
+            if (colorCount > 0) {
+                var colorRefs = a.allocate(8L * colorCount, 4);
+                for (int idx = 0; idx < colorCount; idx++) {
+                    i(colorRefs, idx * 8, idx);
+                    i(colorRefs, idx * 8 + 4, 2); // COLOR_ATTACHMENT_OPTIMAL
+                }
+                ptr(subpass, 32, colorRefs);
+            }
+            if (hasDepth) {
+                ptr(subpass, 48, a.allocateFrom(JAVA_INT, colorCount, 3)); // DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            }
+
+            var info = struct(a, 64, 38); // VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO
+            i(info, 20, totalAttachments);
+            ptr(info, 24, attachments);
+            i(info, 32, 1);
+            ptr(info, 40, subpass);
+            return create(a, CREATE_RENDER_PASS, info);
+        }
+    }
+
+    /// Returns a cached programmable {@code VkPipeline} keyed by {@link GPURenderPipelineDescriptor#stateCacheKey()}.
+    long programmablePipeline(GPURenderPipelineDescriptor descriptor, long pipelineLayout) {
+        String key = descriptor.stateCacheKey();
+        @Nullable Long existing = programmablePipelines.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        long created = createProgrammablePipeline(descriptor, pipelineLayout);
+        programmablePipelines.put(key, created);
+        return created;
+    }
+
+    /// Compiles a SPIR-V 1.3 programmable graphics pipeline, supporting MRT, vertex/instance rates, and depth-only passes.
+    private long createProgrammablePipeline(GPURenderPipelineDescriptor descriptor, long pipelineLayout) {
+        byte @Nullable [] vsBytes = descriptor.vertexShader().payload(GPUShaderFormat.SPIRV_1_3);
+        if (vsBytes == null) {
+            throw new IllegalArgumentException(
+                    "Vertex shader '" + descriptor.vertexShader().label() + "' is missing SPIRV_1_3 payload");
+        }
+        if ((vsBytes.length & 3) != 0) {
+            throw new IllegalArgumentException(
+                    "Vertex shader '" + descriptor.vertexShader().label() + "' SPIRV_1_3 payload length must be a multiple of 4");
+        }
+        @Nullable GPUShaderProgram fragmentProgram = descriptor.fragmentShader();
+        byte @Nullable [] fsBytes = null;
+        if (fragmentProgram != null) {
+            fsBytes = fragmentProgram.payload(GPUShaderFormat.SPIRV_1_3);
+            if (fsBytes == null) {
+                throw new IllegalArgumentException(
+                        "Fragment shader '" + fragmentProgram.label() + "' is missing SPIRV_1_3 payload");
+            }
+            if ((fsBytes.length & 3) != 0) {
+                throw new IllegalArgumentException(
+                        "Fragment shader '" + fragmentProgram.label() + "' SPIRV_1_3 payload length must be a multiple of 4");
+            }
+        }
+
+        long vsModule = 0L;
+        long fsModule = 0L;
+        try (var a = Arena.ofConfined()) {
+            vsModule = createShaderModule(a, vsBytes);
+            if (fsBytes != null) {
+                fsModule = createShaderModule(a, fsBytes);
+            }
+            int stageCount = fsModule != 0L ? 2 : 1;
+            var stages = a.allocate(48L * stageCount, 8);
+            i(stages, 0, 18); // VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO
+            i(stages, 20, 1); // VK_SHADER_STAGE_VERTEX_BIT
+            put(stages, 24, vsModule);
+            ptr(stages, 32, a.allocateFrom(descriptor.vertexShader().entryPoint()));
+            if (fsModule != 0L && fragmentProgram != null) {
+                var fsStage = stages.asSlice(48, 48);
+                i(fsStage, 0, 18);
+                i(fsStage, 20, 16); // VK_SHADER_STAGE_FRAGMENT_BIT
+                put(fsStage, 24, fsModule);
+                ptr(fsStage, 32, a.allocateFrom(fragmentProgram.entryPoint()));
+            }
+
+            var vInput = programmableVertexInput(a, descriptor.vertexLayouts());
+            var assembly = struct(a, 32, 20);
+            i(assembly, 20, descriptor.topology() == GPUTopology.LINES ? 1 : 3);
+            var viewport = struct(a, 48, 22);
+            i(viewport, 20, 1);
+            i(viewport, 32, 1);
+            var raster = struct(a, 64, 23);
+            i(raster, 32, switch (descriptor.cullMode()) {
+                case NONE -> 0;
+                case FRONT -> 1;
+                case BACK -> 2;
+            });
+            i(raster, 36, 0); // VK_FRONT_FACE_COUNTER_CLOCKWISE
+            f(raster, 56, 1.0f);
+            var multisample = struct(a, 48, 24);
+            i(multisample, 20, 1);
+            var dynamic = struct(a, 32, 27);
+            i(dynamic, 20, 2);
+            ptr(dynamic, 24, a.allocateFrom(JAVA_INT, 0, 1)); // VIEWPORT, SCISSOR
+
+            MemorySegment depthPtr = MemorySegment.NULL;
+            if (descriptor.depthFormat() != null) {
+                var depth = struct(a, 72, 25);
+                i(depth, 20, descriptor.depthState().testEnabled() ? 1 : 0);
+                i(depth, 24, descriptor.depthState().writeEnabled() ? 1 : 0);
+                i(depth, 28, vkCompareOp(descriptor.depthState().compareOp()));
+                depthPtr = depth;
+            }
+
+            MemorySegment blendPtr = MemorySegment.NULL;
+            int colorCount = descriptor.colorFormats().size();
+            if (colorCount > 0) {
+                blendPtr = blendMulti(a, descriptor.blendState(), colorCount);
+            }
+
+            var info = struct(a, 144, 28); // VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO
+            i(info, 20, stageCount);
+            ptr(info, 24, stages);
+            ptr(info, 32, vInput);
+            ptr(info, 40, assembly);
+            ptr(info, 56, viewport);
+            ptr(info, 64, raster);
+            ptr(info, 72, multisample);
+            ptr(info, 80, depthPtr);
+            ptr(info, 88, blendPtr);
+            ptr(info, 96, dynamic);
+            put(info, 104, pipelineLayout);
+            put(info, 112, programmablePassTemplate(descriptor.colorFormats(), descriptor.depthFormat()));
+            i(info, 136, -1);
+            var out = a.allocate(JAVA_LONG);
+            d.check(d.vk.call(CREATE_GRAPHICS_PIPELINES, d.handle, cache, 1, info, 0L, out));
+            return out.get(JAVA_LONG, 0);
+        } finally {
+            release(DESTROY_SHADER_MODULE, vsModule);
+            release(DESTROY_SHADER_MODULE, fsModule);
+        }
+    }
+
+    /// Creates a temporary {@code VkShaderModule} from SPIR-V bytecode.
+    private long createShaderModule(Arena a, byte[] spirv) {
+        var info = struct(a, 40, 16); // VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
+        put(info, 24, spirv.length);
+        ptr(info, 32, a.allocate(spirv.length, 4).copyFrom(MemorySegment.ofArray(spirv)));
+        return create(a, CREATE_SHADER_MODULE, info);
+    }
+
+    /// Encodes vertex binding and attribute descriptions supporting both per-vertex and per-instance step modes.
+    private static MemorySegment programmableVertexInput(
+            Arena a,
+            @Unmodifiable List<GPUVertexBufferLayout> layouts
+    ) {
+        int attrCount = 0;
+        for (var layout : layouts) {
+            attrCount += layout.attributes().size();
+        }
+        var info = struct(a, 48, 19); // VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO
+        if (layouts.isEmpty()) {
+            return info;
+        }
+        var bindings = a.allocate(12L * layouts.size(), 4);
+        MemorySegment attrs = attrCount == 0 ? MemorySegment.NULL : a.allocate(16L * attrCount, 4);
+        int attrOffset = 0;
+        for (int slot = 0; slot < layouts.size(); slot++) {
+            var layout = layouts.get(slot);
+            int bindOffset = slot * 12;
+            i(bindings, bindOffset, slot);
+            i(bindings, bindOffset + 4, layout.strideBytes());
+            i(bindings, bindOffset + 8, layout.stepMode() == GPUVertexStepMode.INSTANCE ? 1 : 0);
+            for (var attr : layout.attributes()) {
+                i(attrs, attrOffset, attr.location());
+                i(attrs, attrOffset + 4, slot);
+                i(attrs, attrOffset + 8, vkVertexFormat(attr.format()));
+                i(attrs, attrOffset + 12, attr.offsetBytes());
+                attrOffset += 16;
+            }
+        }
+        i(info, 20, layouts.size());
+        ptr(info, 24, bindings);
+        i(info, 32, attrCount);
+        ptr(info, 40, attrs);
+        return info;
+    }
+
+    /// Replicates a premultiplied blend state across {@code attachmentCount} color attachments.
+    private static MemorySegment blendMulti(Arena a, GPUBlendState mode, int attachmentCount) {
+        int zero = 0, one = 1, invColor = 3, sa = 6, invSa = 7, da = 8, invDa = 9;
+        int src = one, dst = invSa;
+        switch (mode) {
+            case SRC, MULTIPLY, OVERLAY, DARKEN, LIGHTEN -> dst = zero;
+            case CLEAR -> { src = zero; dst = zero; }
+            case DST_OVER -> { src = invDa; dst = one; }
+            case SRC_IN -> { src = da; dst = zero; }
+            case DST_IN -> { src = zero; dst = sa; }
+            case SRC_OUT -> { src = invDa; dst = zero; }
+            case DST_OUT -> src = zero;
+            case SRC_ATOP -> src = da;
+            case PLUS -> dst = one;
+            case SCREEN -> dst = invColor;
+            case DUAL_SOURCE_LCD -> dst = 16;
+            case SRC_OVER_PREMULTIPLIED -> { }
+        }
+        int dstAlpha = dst == invColor ? invSa : dst == 16 ? 18 : dst;
+        var attachments = a.allocate(32L * attachmentCount, 4);
+        for (int idx = 0; idx < attachmentCount; idx++) {
+            int base = idx * 32;
+            i(attachments, base, 1); // blendEnable
+            i(attachments, base + 4, src);
+            i(attachments, base + 8, dst);
+            i(attachments, base + 12, 0); // VK_BLEND_OP_ADD
+            i(attachments, base + 16, src);
+            i(attachments, base + 20, dstAlpha);
+            i(attachments, base + 24, 0); // VK_BLEND_OP_ADD
+            i(attachments, base + 28, 15); // RGBA write mask
+        }
+        var info = struct(a, 56, 26); // VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO
+        i(info, 28, attachmentCount);
+        ptr(info, 32, attachments);
+        return info;
+    }
+
     /// Also handles partial initialization failures.
     private void destroy() {
+        for (long p : programmablePipelines.values()) release(DESTROY_PIPELINE, p);
+        for (long p : programmablePasses.values()) release(DESTROY_RENDER_PASS, p);
+        programmablePipelines.clear();
+        programmablePasses.clear();
         for (long p : meshPipelines.values()) release(DESTROY_PIPELINE, p);
         for (long p : meshPasses.values()) release(DESTROY_RENDER_PASS, p);
         for (long m : meshModules.values()) release(DESTROY_SHADER_MODULE, m);

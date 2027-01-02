@@ -47,6 +47,10 @@ final class GLPipelines implements AutoCloseable {
     private int meshUniformBuffer;
     /// Reusable FBO for attaching a 3D color texture alongside a `DEPTH32_FLOAT` texture.
     private int depthFBO;
+    /// Reusable FBO for programmable MRT and depth-only render passes.
+    private int programmableFBO;
+    /// Dedicated VAO for programmable render passes.
+    private int programmableVAO;
     /// Lazily compiled fullscreen blit program for GLES 3.0 sRGB-safe presentation.
     private int glesBlitProgram;
     /// Dedicated empty VAO used for GLES 3.0 fullscreen triangle presentation.
@@ -88,8 +92,23 @@ final class GLPipelines implements AutoCloseable {
         if (layout == Layout.UI && binaryCache.isEnabled()) {
             cacheKey = binaryCache.programKey(name, vsSource, fsSource);
             int cached = loadProgramBinary(cacheKey);
-            if (cached != 0) return cached;
+            if (cached != 0) {
+                bindFixedLocations(cached, layout);
+                return cached;
+            }
         }
+        int program = compileAndLink(name, vsSource, fsSource, cacheKey);
+        try {
+            bindFixedLocations(program, layout);
+            return program;
+        } catch (RuntimeException | Error failure) {
+            gl.deleteProgram(program);
+            throw failure;
+        }
+    }
+
+    /// Compiles and links a GLSL vertex/fragment pair, saving the binary when {@code cacheKey} is non-null.
+    int compileAndLink(String name, String vsSource, String fsSource, @Nullable String cacheKey) {
         int program = gl.createProgram();
         int vs = 0;
         int fs = 0;
@@ -104,7 +123,6 @@ final class GLPipelines implements AutoCloseable {
             if (intScratch.get(JAVA_INT, 0) == 0) {
                 throw new IllegalStateException("Program link failed for " + name + ": " + programInfoLog(program));
             }
-            bindFixedLocations(program, layout);
             if (cacheKey != null) saveProgramBinary(program, cacheKey);
             return program;
         } catch (RuntimeException | Error failure) {
@@ -116,8 +134,13 @@ final class GLPipelines implements AutoCloseable {
         }
     }
 
+    /// Returns the program binary cache owned by this pipeline manager.
+    ProgramBinaryCache binaryCache() {
+        return binaryCache;
+    }
+
     /// Returns zero on a cache miss or driver rejection so the caller can compile from source.
-    private int loadProgramBinary(String cacheKey) {
+    int loadProgramBinary(String cacheKey) {
         @Nullable var cached = binaryCache.load(cacheKey);
         if (cached == null) return 0;
         int length = cached.bytes().length;
@@ -128,7 +151,6 @@ final class GLPipelines implements AutoCloseable {
             gl.programBinary(program, cached.format(), binary, length);
             gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
             if (intScratch.get(JAVA_INT, 0) != 0) {
-                bindFixedLocations(program, Layout.UI);
                 return program;
             }
         } catch (RuntimeException | Error failure) {
@@ -276,6 +298,28 @@ final class GLPipelines implements AutoCloseable {
     /// Framebuffer shared by depth-tested passes.
     int depthFBO() { return depthFBO; }
 
+    /// Lazily allocates the shared FBO and VAO used by programmable render passes.
+    void ensureProgrammable() {
+        if (programmableVAO != 0) return;
+        int newVAO = device.genVertexArray();
+        int newFBO = 0;
+        try {
+            newFBO = device.genFramebuffer();
+            programmableFBO = newFBO;
+            programmableVAO = newVAO;
+        } catch (RuntimeException | Error failure) {
+            if (newFBO != 0) device.deleteFramebuffer(newFBO);
+            if (newVAO != 0) device.deleteVertexArray(newVAO);
+            throw failure;
+        }
+    }
+
+    /// Framebuffer shared by programmable MRT and depth-only passes.
+    int programmableFBO() { return programmableFBO; }
+
+    /// Vertex array dedicated to programmable vertex and instance attributes.
+    int programmableVAO() { return programmableVAO; }
+
     /// Lazily creates the sRGB-encoding fullscreen program and its empty vertex array.
     int glesBlitProgram() {
         if (glesBlitProgram == 0) {
@@ -312,8 +356,10 @@ final class GLPipelines implements AutoCloseable {
         if (depthFBO != 0) device.deleteFramebuffer(depthFBO);
         if (meshUniformBuffer != 0) device.deleteBuffer(meshUniformBuffer);
         if (meshVAO != 0) device.deleteVertexArray(meshVAO);
+        if (programmableFBO != 0) device.deleteFramebuffer(programmableFBO);
+        if (programmableVAO != 0) device.deleteVertexArray(programmableVAO);
         if (glesBlitProgram != 0) gl.deleteProgram(glesBlitProgram);
         if (glesBlitVAO != 0) device.deleteVertexArray(glesBlitVAO);
-        depthFBO = meshUniformBuffer = meshVAO = glesBlitProgram = glesBlitVAO = 0;
+        depthFBO = meshUniformBuffer = meshVAO = programmableFBO = programmableVAO = glesBlitProgram = glesBlitVAO = 0;
     }
 }

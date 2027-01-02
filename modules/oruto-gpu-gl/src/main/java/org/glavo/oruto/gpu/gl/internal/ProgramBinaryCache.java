@@ -52,6 +52,11 @@ public final class ProgramBinaryCache {
                 + sha256Hex(vertexSource + "\0" + fragmentSource).substring(0, 24) + ".bin";
     }
 
+    /// Computes a deterministic cache key for a programmable render pipeline state hash.
+    public String programmableKey(String stateCacheKey) {
+        return driverKey.substring(0, 16) + "-prog-" + stateCacheKey.substring(0, 32) + ".bin";
+    }
+
     /// Whether disk caching is active for this device.
     public boolean isEnabled() {
         return directory != null;

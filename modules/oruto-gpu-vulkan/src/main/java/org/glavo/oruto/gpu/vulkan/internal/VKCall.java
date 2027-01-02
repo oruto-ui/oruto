@@ -212,7 +212,9 @@ public enum VKCall {
     /// vkCmdDraw.
     CMD_DRAW("vkCmdDraw", "vpiiii"),
     /// vkCmdDrawIndexed.
-    CMD_DRAW_INDEXED("vkCmdDrawIndexed", "vpiiiii");
+    CMD_DRAW_INDEXED("vkCmdDrawIndexed", "vpiiiii"),
+    /// vkFreeDescriptorSets.
+    FREE_DESCRIPTOR_SETS("vkFreeDescriptorSets", "ippip");
 
     /// Exported name or dispatch key.
     final String symbol;

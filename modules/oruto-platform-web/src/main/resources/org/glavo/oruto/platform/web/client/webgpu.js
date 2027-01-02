@@ -3,6 +3,13 @@ const formats = ["rgba8unorm", "bgra8unorm", "r8unorm", "rgba16float", "depth32f
 const texelBytes = [4, 4, 1, 8, 4, 4];
 const compareOps = ["always", "less", "less-equal", "greater", "greater-equal"];
 const cullModes = ["none", "back", "front"];
+const filterModes = ["nearest", "linear"];
+const addressModes = ["clamp-to-edge", "repeat", "mirror-repeat"];
+const vertexFormats = ["float32", "float32x2", "float32x3", "float32x4", "uint32", "unorm8x4", "sint32x4"];
+const stepModes = ["vertex", "instance"];
+const loadOps = ["clear", "load", "clear"];
+const storeOps = ["store", "discard"];
+const utf8Decoder = new TextDecoder("utf-8");
 const blendFactors = [
     ["one", "one-minus-src-alpha"], ["one", "zero"], ["zero", "zero"],
     ["one-minus-dst-alpha", "one"], ["dst-alpha", "zero"], ["zero", "src-alpha"],
@@ -23,14 +30,16 @@ class Reader {
     byte() { return this.view.getUint8(this.at++); }
     uint() { this.at += 4; return this.view.getUint32(this.at - 4); }
     int() { this.at += 4; return this.view.getInt32(this.at - 4); }
+    wide() { const hi = this.uint(), lo = this.uint(); return hi * 0x100000000 + lo; }
     float() { this.at += 4; return this.view.getFloat32(this.at - 4); }
     rect() { return [this.int(), this.int(), this.int(), this.int()]; }
     vec() { return [this.float(), this.float(), this.float(), this.float()]; }
     payload() {
         const n = this.uint();
         this.at += n;
-        return new Uint8Array(this.view.buffer, this.at - n, n);
+        return new Uint8Array(this.view.buffer, this.view.byteOffset + this.at - n, n);
     }
+    utf8() { return utf8Decoder.decode(this.payload()); }
 }
 
 // One renderer owns the resources of one remote device generation.
@@ -44,6 +53,10 @@ export class WebGpuRenderer {
         this.buffers = new Map();
         this.textures = new Map();
         this.pipelines = new Map();
+        this.samplersById = new Map();
+        this.bindGroupLayouts = new Map();
+        this.bindGroups = new Map();
+        this.renderPipelines = new Map();
         this.entries = init.entryNames;
         this.module = device.createShaderModule({code: init.wgsl});
         this.module3d = init.wgsl3d ? device.createShaderModule({code: init.wgsl3d}) : null;
@@ -169,6 +182,155 @@ export class WebGpuRenderer {
         return this.pipelines3d.get(key);
     }
 
+    createProgSampler(reader) {
+        const id = reader.uint();
+        const minFilter = filterModes[reader.byte()] || "nearest";
+        const magFilter = filterModes[reader.byte()] || "nearest";
+        const mipmapFilter = filterModes[reader.byte()] || "nearest";
+        const addressModeU = addressModes[reader.byte()] || "clamp-to-edge";
+        const addressModeV = addressModes[reader.byte()] || "clamp-to-edge";
+        const addressModeW = addressModes[reader.byte()] || "clamp-to-edge";
+        const compareByte = reader.byte();
+        const maxAnisotropy = reader.float();
+        const desc = {minFilter, magFilter, mipmapFilter, addressModeU, addressModeV, addressModeW, maxAnisotropy};
+        if (compareByte !== 255) {
+            desc.compare = compareOps[compareByte] || "less-equal";
+        }
+        this.samplersById.set(id, this.device.createSampler(desc));
+    }
+
+    createBindGroupLayout(reader) {
+        const id = reader.uint();
+        const entryCount = reader.uint();
+        const entries = [];
+        for (let i = 0; i < entryCount; i++) {
+            const binding = reader.uint();
+            const stageMask = reader.uint();
+            const bindingType = reader.byte();
+            reader.utf8(); // Name retained for GLSL/WebGL2 program reflection-free binding.
+            let visibility = 0;
+            if (stageMask & 1) visibility |= GPUShaderStage.VERTEX;
+            if (stageMask & 2) visibility |= GPUShaderStage.FRAGMENT;
+            if (stageMask & 4) visibility |= GPUShaderStage.COMPUTE ?? 4;
+            const entry = {binding, visibility};
+            switch (bindingType) {
+                case 0: entry.buffer = {type: "uniform", hasDynamicOffset: false}; break;
+                case 1: entry.buffer = {type: "uniform", hasDynamicOffset: true}; break;
+                case 2: entry.buffer = {type: "read-only-storage"}; break;
+                case 3: entry.buffer = {type: "storage"}; break;
+                case 4: entry.texture = {sampleType: "float"}; break;
+                case 5: entry.texture = {sampleType: "depth"}; break;
+                case 6: entry.sampler = {type: "filtering"}; break;
+                case 7: entry.sampler = {type: "comparison"}; break;
+                case 8: entry.storageTexture = {access: "write-only", format: "rgba8unorm"}; break;
+                default: throw new Error("Unknown binding type: " + bindingType);
+            }
+            entries.push(entry);
+        }
+        this.bindGroupLayouts.set(id, this.device.createBindGroupLayout({entries}));
+    }
+
+    createBindGroup(reader, resolveTexture) {
+        const id = reader.uint();
+        const layoutId = reader.uint();
+        const entryCount = reader.uint();
+        const entries = [];
+        for (let i = 0; i < entryCount; i++) {
+            const binding = reader.uint();
+            const kind = reader.byte();
+            if (kind === 0) {
+                const bufId = reader.uint();
+                const offset = reader.wide();
+                const size = reader.wide();
+                entries.push({binding, resource: {buffer: this.buffers.get(bufId).buffer, offset, size}});
+            } else if (kind === 1) {
+                const texId = reader.uint();
+                entries.push({binding, resource: resolveTexture(texId).view});
+            } else if (kind === 2) {
+                const samplerId = reader.uint();
+                entries.push({binding, resource: this.samplersById.get(samplerId)});
+            } else {
+                throw new Error("Unknown bind group entry kind: " + kind);
+            }
+        }
+        const layout = this.bindGroupLayouts.get(layoutId);
+        this.bindGroups.set(id, this.device.createBindGroup({layout, entries}));
+    }
+
+    createRenderPipeline(reader) {
+        const id = reader.uint();
+        reader.utf8(); // Deterministic cache key for native disk caches.
+        const vsEntry = reader.utf8();
+        const vsCode = reader.utf8();
+        const hasFs = !!reader.byte();
+        const fsEntry = hasFs ? reader.utf8() : null;
+        const fsCode = hasFs ? reader.utf8() : null;
+
+        const vertexLayoutCount = reader.uint();
+        const buffers = [];
+        for (let i = 0; i < vertexLayoutCount; i++) {
+            const arrayStride = reader.uint();
+            const stepMode = stepModes[reader.byte()] || "vertex";
+            const attrCount = reader.uint();
+            const attributes = [];
+            for (let j = 0; j < attrCount; j++) {
+                const shaderLocation = reader.uint();
+                const offset = reader.uint();
+                const format = vertexFormats[reader.byte()] || "float32";
+                reader.utf8(); // semanticName
+                reader.uint(); // semanticIndex
+                attributes.push({shaderLocation, offset, format});
+            }
+            buffers.push({arrayStride, stepMode, attributes});
+        }
+
+        const bindGroupLayoutCount = reader.uint();
+        const bindGroupLayouts = [];
+        for (let i = 0; i < bindGroupLayoutCount; i++) {
+            bindGroupLayouts.push(this.bindGroupLayouts.get(reader.uint()));
+        }
+
+        const topology = reader.byte() === 1 ? "line-list" : "triangle-list";
+        const cullMode = cullModes[reader.byte()] || "none";
+        const depthTest = !!reader.byte();
+        const depthWrite = !!reader.byte();
+        const depthCompare = compareOps[reader.byte()] || "less";
+
+        const colorFormatCount = reader.uint();
+        const colorFormatBytes = [];
+        for (let i = 0; i < colorFormatCount; i++) {
+            colorFormatBytes.push(reader.byte());
+        }
+        const depthFormatByte = reader.byte();
+        const blendByte = reader.byte();
+
+        const vsModule = this.device.createShaderModule({code: vsCode});
+        const desc = {
+            layout: this.device.createPipelineLayout({bindGroupLayouts}),
+            vertex: {module: vsModule, entryPoint: vsEntry, buffers},
+            primitive: {topology, frontFace: "ccw", cullMode}
+        };
+        if (hasFs) {
+            const fsModule = this.device.createShaderModule({code: fsCode});
+            const [srcFactor, dstFactor] = blendFactors[blendByte] ?? blendFactors[0];
+            const color = {srcFactor, dstFactor};
+            const alpha = {...color, dstFactor: dstFactor === "one-minus-src" ? "one-minus-src-alpha" : dstFactor};
+            const targets = colorFormatBytes.map(fmt => ({
+                format: fmt < 2 ? formats[fmt] + "-srgb" : formats[fmt],
+                blend: {color, alpha}
+            }));
+            desc.fragment = {module: fsModule, entryPoint: fsEntry, targets};
+        }
+        if (depthFormatByte !== 255) {
+            desc.depthStencil = {
+                format: formats[depthFormatByte],
+                depthWriteEnabled: depthWrite,
+                depthCompare: depthTest ? depthCompare : "always"
+            };
+        }
+        this.renderPipelines.set(id, this.device.createRenderPipeline(desc));
+    }
+
     // WebGPU writes whole words. Keep neighboring bytes intact for arbitrary byte-range updates.
     uploadBuffer(reader) {
         const {buffer, bytes} = this.buffers.get(reader.uint());
@@ -197,7 +359,7 @@ export class WebGpuRenderer {
         const commands = device.createCommandEncoder();
         const retired = [];
         const snapshots = new Map();
-        let screen, target, pass, viewport, scissor, offset = 0;
+        let screen, target, pass, viewport, scissor, progPassSize = null, offset = 0;
         this.reserve(count);
 
         const backbuffer = () => {
@@ -209,8 +371,10 @@ export class WebGpuRenderer {
             }
             return screen;
         };
+        const resolveTex = id => id === 0xffffffff ? backbuffer() : id === 0 ? null : textures.get(id);
         const clampScissor = rect => {
-            const w = target.texture.width, h = target.texture.height;
+            const w = progPassSize ? progPassSize[0] : target.texture.width;
+            const h = progPassSize ? progPassSize[1] : target.texture.height;
             const x0 = Math.max(0, Math.min(w, rect[0]));
             const y0 = Math.max(0, Math.min(h, rect[1]));
             const x1 = Math.max(x0, Math.min(w, rect[0] + rect[2]));
@@ -302,6 +466,7 @@ export class WebGpuRenderer {
                     if (usageMask & 1 || usageMask & 4) usage |= GPUBufferUsage.VERTEX;
                     if (usageMask & 2) usage |= GPUBufferUsage.INDEX;
                     if (usageMask & 8) usage |= GPUBufferUsage.UNIFORM;
+                    if ((usageMask & 16) && GPUBufferUsage.STORAGE) usage |= GPUBufferUsage.STORAGE;
                     if (usage === GPUBufferUsage.COPY_DST) usage |= GPUBufferUsage.VERTEX;
                     const buffer = device.createBuffer({size, usage});
                     buffers.set(id, {buffer, bytes: new Uint8Array(size)});
@@ -410,6 +575,127 @@ export class WebGpuRenderer {
                     screen = null;
                     break;
                 }
+                case 18: this.createProgSampler(reader); break;
+                case 19: this.samplersById.delete(reader.uint()); break;
+                case 20: this.createBindGroupLayout(reader); break;
+                case 21: this.bindGroupLayouts.delete(reader.uint()); break;
+                case 22: this.createBindGroup(reader, resolveTex); break;
+                case 23: this.bindGroups.delete(reader.uint()); break;
+                case 24: this.createRenderPipeline(reader); break;
+                case 25: this.renderPipelines.delete(reader.uint()); break;
+                case 26: {
+                    const colorCount = reader.uint();
+                    const colorSpecs = [];
+                    let needsCanvasResize = false;
+                    for (let c = 0; c < colorCount; c++) {
+                        const texId = reader.uint();
+                        const loadAction = reader.byte();
+                        const storeOp = reader.byte();
+                        const clearValue = reader.vec();
+                        if (texId === 0 && !screen) needsCanvasResize = true;
+                        colorSpecs.push({texId, loadAction, storeOp, clearValue});
+                    }
+                    const hasDepth = !!reader.byte();
+                    let depthSpec = null;
+                    if (hasDepth) {
+                        depthSpec = {
+                            texId: reader.uint(),
+                            loadAction: reader.byte(),
+                            storeOp: reader.byte(),
+                            clearDepth: reader.float()
+                        };
+                    }
+                    viewport = scissor = reader.rect();
+                    if (needsCanvasResize) {
+                        const width = present ? view.getUint32(end - 8) : viewport[2];
+                        const height = present ? view.getUint32(end - 4) : viewport[3];
+                        if (this.canvas.width !== width) this.canvas.width = width;
+                        if (this.canvas.height !== height) this.canvas.height = height;
+                    }
+                    const colorAttachments = colorSpecs.map(spec => {
+                        const att = spec.texId ? textures.get(spec.texId) : backbuffer();
+                        return {
+                            view: att.view,
+                            loadOp: loadOps[spec.loadAction] || "clear",
+                            storeOp: storeOps[spec.storeOp] || "store",
+                            clearValue: spec.clearValue
+                        };
+                    });
+                    const passDesc = {colorAttachments};
+                    let refTex = colorSpecs.length > 0
+                        ? (colorSpecs[0].texId ? textures.get(colorSpecs[0].texId) : backbuffer())
+                        : null;
+                    if (depthSpec) {
+                        const depthTex = textures.get(depthSpec.texId);
+                        passDesc.depthStencilAttachment = {
+                            view: depthTex.view,
+                            depthLoadOp: loadOps[depthSpec.loadAction] || "clear",
+                            depthStoreOp: storeOps[depthSpec.storeOp] || "store",
+                            depthClearValue: depthSpec.clearDepth
+                        };
+                        if (!refTex) refTex = depthTex;
+                    }
+                    target = refTex;
+                    progPassSize = [refTex.texture.width, refTex.texture.height];
+                    pass = commands.beginRenderPass(passDesc);
+                    pass.setViewport(...viewport, 0, 1);
+                    pass.setScissorRect(...scissor);
+                    break;
+                }
+                case 27: pass.setPipeline(this.renderPipelines.get(reader.uint())); break;
+                case 28: {
+                    const groupIndex = reader.uint();
+                    const groupId = reader.uint();
+                    const dynamicCount = reader.uint();
+                    const group = this.bindGroups.get(groupId);
+                    if (dynamicCount > 0) {
+                        const dynamicOffsets = new Array(dynamicCount);
+                        for (let d = 0; d < dynamicCount; d++) dynamicOffsets[d] = reader.uint();
+                        pass.setBindGroup(groupIndex, group, dynamicOffsets);
+                    } else {
+                        pass.setBindGroup(groupIndex, group);
+                    }
+                    break;
+                }
+                case 29: {
+                    const slot = reader.uint();
+                    const bufId = reader.uint();
+                    const bufOffset = reader.wide();
+                    pass.setVertexBuffer(slot, buffers.get(bufId).buffer, bufOffset);
+                    break;
+                }
+                case 30: {
+                    const bufId = reader.uint();
+                    const bufOffset = reader.wide();
+                    pass.setIndexBuffer(buffers.get(bufId).buffer, "uint32", bufOffset);
+                    break;
+                }
+                case 31: {
+                    const vertexCount = reader.uint();
+                    const instanceCount = reader.uint();
+                    const firstVertex = reader.uint();
+                    const firstInstance = reader.uint();
+                    if (scissor[2] > 0 && scissor[3] > 0) {
+                        pass.draw(vertexCount, instanceCount, firstVertex, firstInstance);
+                    }
+                    break;
+                }
+                case 32: {
+                    const indexCount = reader.uint();
+                    const instanceCount = reader.uint();
+                    const firstIndex = reader.uint();
+                    const baseVertex = reader.int();
+                    const firstInstance = reader.uint();
+                    if (scissor[2] > 0 && scissor[3] > 0) {
+                        pass.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+                    }
+                    break;
+                }
+                case 33:
+                    pass.end();
+                    pass = null;
+                    progPassSize = null;
+                    break;
                 default: throw new Error("Unknown GPU command");
             }
         }
@@ -427,6 +713,10 @@ export class WebGpuRenderer {
         this.uniforms?.destroy();
         this.dummy.destroy();
         this.pipelines.clear();
+        this.samplersById.clear();
+        this.bindGroupLayouts.clear();
+        this.bindGroups.clear();
+        this.renderPipelines.clear();
         this.buffers.clear();
         this.textures.clear();
     }

@@ -286,3 +286,167 @@ test("opcode 17 negotiates Display P3, extended rgba16float HDR, fallback, and S
     assert.equal(configs.at(-1).format, "bgra8unorm");
     renderer.close();
 });
+
+test("opcodes 18..33 encode programmable pipelines, bind groups, depth-only passes, and cleanup", async () => {
+    const log = [];
+    const createdPipelines = [];
+    const createdSamplers = [];
+    const context = {
+        configure(spec) {
+            this.image = {
+                width: 64, height: 64, usage: spec.usage, format: spec.format,
+                createView: (options = {}) => ({image: this.image, format: options.format ?? spec.format}),
+                destroy() {}
+            };
+        },
+        getCurrentTexture() { return this.image; },
+        unconfigure() {}
+    };
+    const device = {
+        limits: {minUniformBufferOffsetAlignment: 256},
+        createShaderModule(desc) { return desc; },
+        createBindGroupLayout(desc) { return desc; },
+        createPipelineLayout(desc) { return desc; },
+        createSampler(desc) { createdSamplers.push(desc); return desc; },
+        createRenderPipeline(desc) { createdPipelines.push(desc); return desc; },
+        createBindGroup(desc) { return desc; },
+        createCommandEncoder() {
+            return {
+                beginRenderPass(desc) {
+                    log.push(["begin", desc.colorAttachments.length, !!desc.depthStencilAttachment]);
+                    return {
+                        setViewport() {},
+                        setScissorRect(...r) { log.push(["scissor", r]); },
+                        setPipeline(p) { log.push(["pipeline", !!p.fragment]); },
+                        setBindGroup(idx, _g, dyn) { log.push(["bindGroup", idx, dyn]); },
+                        setVertexBuffer(slot, _b, off) { log.push(["vb", slot, off]); },
+                        setIndexBuffer(_b, fmt, off) { log.push(["ib", fmt, off]); },
+                        draw(...a) { log.push(["draw", a]); },
+                        drawIndexed(...a) { log.push(["drawIndexed", a]); },
+                        end() { log.push(["end"]); }
+                    };
+                },
+                copyTextureToTexture() {}, finish() {}
+            };
+        },
+        createBuffer({size}) { return {size, destroy() {}}; },
+        createTexture(spec) {
+            return {width: spec.size[0], height: spec.size[1], usage: spec.usage, format: spec.format,
+                createView: (options = {}) => ({format: options.format ?? spec.format}), destroy() {}};
+        },
+        queue: {writeBuffer() {}, writeTexture() {}, submit() {}, async onSubmittedWorkDone() {}}
+    };
+    const renderer = new WebGpuRenderer({device, preferredFormat: "rgba8unorm"},
+        {getContext: () => context}, {entryNames: ["vs", "ps"]});
+
+    const bytes = Buffer.alloc(4096);
+    let at = 21, count = 0;
+    const op = n => { bytes[at++] = n; count++; };
+    const u8 = n => { bytes[at++] = n & 0xff; };
+    const u32 = n => { at = bytes.writeUInt32BE(n >>> 0, at); };
+    const i32 = n => { at = bytes.writeInt32BE(n, at); };
+    const u64 = n => { u32(Math.floor(n / 0x100000000)); u32(n % 0x100000000); };
+    const f32 = n => { at = bytes.writeFloatBE(n, at); };
+    const utf8 = s => {
+        const b = Buffer.from(s, "utf8");
+        u32(b.length);
+        b.copy(bytes, at);
+        at += b.length;
+    };
+
+    // Resources: buf 1 (vb), buf 2 (inst), buf 3 (ib), buf 4 (ubo), tex 5 (color), tex 6 (depth)
+    op(1); u32(1); u32(256); u32(1);
+    op(1); u32(2); u32(256); u32(4);
+    op(1); u32(3); u32(64); u32(2);
+    op(1); u32(4); u32(512); u32(8);
+    op(4); u32(5); u32(64); u32(64); u8(0); u32(3);
+    op(4); u32(6); u32(64); u32(64); u8(4); u32(17);
+
+    // Opcode 18: regular sampler 7 + PCF comparison sampler 8
+    op(18); u32(7); u8(1); u8(1); u8(1); u8(1); u8(1); u8(1); u8(255); f32(1.0);
+    op(18); u32(8); u8(1); u8(1); u8(0); u8(0); u8(0); u8(0); u8(2); f32(1.0);
+
+    // Opcode 20: bind group layout 9
+    op(20); u32(9); u32(2);
+    u32(0); u32(3); u8(1); utf8("FrameUniforms");
+    u32(1); u32(2); u8(7); utf8("shadowSampler");
+
+    // Opcode 22: bind group 10
+    op(22); u32(10); u32(9); u32(2);
+    u32(0); u8(0); u32(4); u64(0); u64(64);
+    u32(1); u8(2); u32(8);
+
+    // Opcode 24: color+depth instanced pipeline 11
+    op(24); u32(11); utf8("k1"); utf8("vs_main"); utf8("@vertex fn vs_main() {}");
+    u8(1); utf8("fs_main"); utf8("@fragment fn fs_main() {}");
+    u32(2);
+    u32(16); u8(0); u32(1); u32(0); u32(0); u8(3); utf8("POSITION"); u32(0);
+    u32(16); u8(1); u32(1); u32(1); u32(0); u8(3); utf8("TEXCOORD"); u32(1);
+    u32(1); u32(9);
+    u8(0); u8(1); u8(1); u8(1); u8(1);
+    u32(1); u8(0); u8(4); u8(0);
+
+    // Opcode 24: depth-only pipeline 12
+    op(24); u32(12); utf8("k2"); utf8("vs_main"); utf8("@vertex fn vs_main() {}");
+    u8(0);
+    u32(1);
+    u32(16); u8(0); u32(1); u32(0); u32(0); u8(3); utf8("POSITION"); u32(0);
+    u32(0);
+    u8(0); u8(2); u8(1); u8(1); u8(2);
+    u32(0); u8(4); u8(1);
+
+    // Opcode 26..33: depth-only pass
+    op(26); u32(0); u8(1); u32(6); u8(0); u8(0); f32(1.0); u32(0); u32(0); u32(64); u32(64);
+    op(27); u32(12);
+    op(29); u32(0); u32(1); u64(0);
+    op(8); i32(4); i32(4); i32(32); i32(32);
+    op(31); u32(3); u32(1); u32(0); u32(0);
+    op(33);
+
+    // Opcode 26..33: color + depth instanced pass
+    op(26); u32(1); u32(5); u8(0); u8(0); f32(0); f32(0); f32(0); f32(1);
+    u8(1); u32(6); u8(1); u8(0); f32(1.0); u32(0); u32(0); u32(64); u32(64);
+    op(27); u32(11);
+    op(28); u32(0); u32(10); u32(1); u32(256);
+    op(29); u32(0); u32(1); u64(0);
+    op(29); u32(1); u32(2); u64(16);
+    op(30); u32(3); u64(4);
+    op(32); u32(6); u32(4); u32(0); i32(2); u32(1);
+    op(33);
+
+    // Close opcodes 25, 23, 21, 19
+    op(25); u32(11);
+    op(25); u32(12);
+    op(23); u32(10);
+    op(21); u32(9);
+    op(19); u32(7);
+    op(19); u32(8);
+
+    bytes[0] = 2;
+    bytes.writeUInt32BE(count, 17);
+    await renderer.batch(new DataView(bytes.buffer, bytes.byteOffset, at));
+
+    assert.equal(createdSamplers.length, 4); // 2 default + 2 programmable
+    assert.equal(createdSamplers[2].compare, undefined);
+    assert.equal(createdSamplers[2].addressModeU, "repeat");
+    assert.equal(createdSamplers[3].compare, "less-equal");
+    assert.equal(createdPipelines.length, 2);
+    assert.equal(createdPipelines[0].vertex.buffers[1].stepMode, "instance");
+    assert.equal(createdPipelines[0].fragment.targets[0].format, "rgba8unorm-srgb");
+    assert.equal(createdPipelines[1].fragment, undefined);
+    assert.equal(createdPipelines[1].depthStencil.format, "depth32float");
+    assert.deepEqual(log.filter(([k]) => k === "begin" || k === "bindGroup" || k === "draw" || k === "drawIndexed" || k === "end"), [
+        ["begin", 0, true],
+        ["draw", [3, 1, 0, 0]],
+        ["end"],
+        ["begin", 1, true],
+        ["bindGroup", 0, [256]],
+        ["drawIndexed", [6, 4, 0, 2, 1]],
+        ["end"]
+    ]);
+    assert.equal(renderer.samplersById.size, 0);
+    assert.equal(renderer.bindGroupLayouts.size, 0);
+    assert.equal(renderer.bindGroups.size, 0);
+    assert.equal(renderer.renderPipelines.size, 0);
+    renderer.close();
+});

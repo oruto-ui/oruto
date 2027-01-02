@@ -2,6 +2,7 @@
 module org.glavo.oruto.render.gpu {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.scene;
+    requires transitive org.glavo.oruto.shader;
     requires transitive org.glavo.oruto.spi;
 
     provides org.glavo.oruto.scene.GPUSceneRendererProvider

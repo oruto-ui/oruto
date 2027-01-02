@@ -1,5 +1,7 @@
 // Shared WebGL2 decoder for streamed and browser-local GPU_BATCH commands.
 const texelBytes = [4, 4, 1, 8, 4, 4];
+const utf8Decoder = new TextDecoder("utf-8");
+const EMPTY_FS = "#version 300 es\nprecision highp float;\nvoid main() {}\n";
 
 // Mirrors WebGPU/Oruto GpuBlendState ordinals 0..15.
 function resolveBlend(gl, blend) {
@@ -19,6 +21,7 @@ class Reader {
     byte() { return this.view.getUint8(this.at++); }
     uint() { this.at += 4; return this.view.getUint32(this.at - 4); }
     int() { this.at += 4; return this.view.getInt32(this.at - 4); }
+    wide() { const hi = this.uint(), lo = this.uint(); return hi * 0x100000000 + lo; }
     float() { this.at += 4; return this.view.getFloat32(this.at - 4); }
     rect() { return [this.int(), this.int(), this.int(), this.int()]; }
     vec() { return [this.float(), this.float(), this.float(), this.float()]; }
@@ -27,6 +30,7 @@ class Reader {
         this.at += n;
         return new Uint8Array(this.view.buffer, this.view.byteOffset + this.at - n, n);
     }
+    utf8() { return utf8Decoder.decode(this.payload()); }
 }
 
 // IEC 61966-2-1 linear -> sRGB transfer for GLES 3.0 / WebGL2 glClearColor on SRGB8_ALPHA8 attachments.
@@ -126,10 +130,15 @@ export class WebGl2Renderer {
         this.textures = new Map();
         this.programs = new Map();
         this.programs3d = new Map();
+        this.samplersById = new Map();
+        this.bindGroupLayouts = new Map();
+        this.bindGroups = new Map();
+        this.renderPipelines = new Map();
         this.snapshots = new Map();
         this.screen = null;
         this.blitProgram = null;
         this.uniformData = new Float32Array(8);
+        this.anisoExt = gl.getExtension("EXT_texture_filter_anisotropic");
 
         gl.getExtension("EXT_color_buffer_float");
         gl.disable(gl.CULL_FACE);
@@ -140,8 +149,10 @@ export class WebGl2Renderer {
 
         this.vao = gl.createVertexArray();
         this.meshVao = gl.createVertexArray();
+        this.progVao = gl.createVertexArray();
         this.blitVao = gl.createVertexArray();
         this.depthFbo = gl.createFramebuffer();
+        this.progFbo = gl.createFramebuffer();
         gl.bindVertexArray(this.vao);
         this.ubo = gl.createBuffer();
         gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
@@ -340,12 +351,217 @@ export class WebGl2Renderer {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, tex.format, tex.glType, data);
     }
 
+    createProgSampler(reader) {
+        const gl = this.gl;
+        const id = reader.uint();
+        const minFilter = reader.byte() === 1 ? gl.LINEAR : gl.NEAREST;
+        const magFilter = reader.byte() === 1 ? gl.LINEAR : gl.NEAREST;
+        reader.byte(); // Textures allocate base level only; mip filtering follows minFilter.
+        const wrapModes = [gl.CLAMP_TO_EDGE, gl.REPEAT, gl.MIRRORED_REPEAT];
+        const wrapS = wrapModes[reader.byte()] ?? gl.CLAMP_TO_EDGE;
+        const wrapT = wrapModes[reader.byte()] ?? gl.CLAMP_TO_EDGE;
+        const wrapR = wrapModes[reader.byte()] ?? gl.CLAMP_TO_EDGE;
+        const compareByte = reader.byte();
+        const maxAnisotropy = reader.float();
+
+        const sampler = gl.createSampler();
+        gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, minFilter);
+        gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, magFilter);
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, wrapS);
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, wrapT);
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_R, wrapR);
+        if (compareByte !== 255) {
+            const compareFuncs = [gl.ALWAYS, gl.LESS, gl.LEQUAL, gl.GREATER, gl.GEQUAL];
+            gl.samplerParameteri(sampler, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+            gl.samplerParameteri(sampler, gl.TEXTURE_COMPARE_FUNC, compareFuncs[compareByte] ?? gl.LEQUAL);
+        } else {
+            gl.samplerParameteri(sampler, gl.TEXTURE_COMPARE_MODE, gl.NONE);
+        }
+        if (this.anisoExt && maxAnisotropy > 1.0) {
+            gl.samplerParameterf(sampler, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy);
+        }
+        this.samplersById.set(id, sampler);
+    }
+
+    createBindGroupLayout(reader) {
+        const id = reader.uint();
+        const entryCount = reader.uint();
+        const entries = [];
+        const dynamicBindings = [];
+        for (let i = 0; i < entryCount; i++) {
+            const binding = reader.uint();
+            const stageMask = reader.uint();
+            const type = reader.byte();
+            const name = reader.utf8();
+            entries.push({binding, stageMask, type, name});
+            if (type === 1) dynamicBindings.push(binding);
+        }
+        dynamicBindings.sort((a, b) => a - b);
+        this.bindGroupLayouts.set(id, {entries, dynamicBindings});
+    }
+
+    createBindGroup(reader) {
+        const id = reader.uint();
+        const layoutId = reader.uint();
+        const entryCount = reader.uint();
+        const entries = [];
+        for (let i = 0; i < entryCount; i++) {
+            const binding = reader.uint();
+            const kind = reader.byte();
+            if (kind === 0) {
+                const bufferId = reader.uint();
+                const offset = reader.wide();
+                const size = reader.wide();
+                entries.push({binding, kind, bufferId, offset, size});
+            } else if (kind === 1) {
+                entries.push({binding, kind, textureId: reader.uint()});
+            } else if (kind === 2) {
+                entries.push({binding, kind, samplerId: reader.uint()});
+            } else {
+                throw new Error("Unknown bind group entry kind: " + kind);
+            }
+        }
+        this.bindGroups.set(id, {layoutId, entries});
+    }
+
+    createRenderPipeline(reader) {
+        const gl = this.gl;
+        const id = reader.uint();
+        const cacheKey = reader.utf8();
+        reader.utf8(); // GLSL ES 3.00 always enters at main().
+        const vsSource = reader.utf8();
+        const hasFs = !!reader.byte();
+        if (hasFs) reader.utf8();
+        const fsSource = hasFs ? reader.utf8() : EMPTY_FS;
+
+        const vertexLayoutCount = reader.uint();
+        const vertexLayouts = [];
+        for (let i = 0; i < vertexLayoutCount; i++) {
+            const strideBytes = reader.uint();
+            const stepMode = reader.byte();
+            const attrCount = reader.uint();
+            const attributes = [];
+            for (let j = 0; j < attrCount; j++) {
+                const location = reader.uint();
+                const offsetBytes = reader.uint();
+                const format = reader.byte();
+                reader.utf8(); // semanticName
+                reader.uint(); // semanticIndex
+                attributes.push({location, offsetBytes, format});
+            }
+            vertexLayouts.push({strideBytes, stepMode, attributes});
+        }
+
+        const bindGroupLayoutCount = reader.uint();
+        const layoutIds = [];
+        for (let i = 0; i < bindGroupLayoutCount; i++) {
+            layoutIds.push(reader.uint());
+        }
+
+        const topology = reader.byte();
+        const cullMode = reader.byte();
+        const depthTest = !!reader.byte();
+        const depthWrite = !!reader.byte();
+        const depthCompare = reader.byte();
+
+        const colorFormatCount = reader.uint();
+        for (let i = 0; i < colorFormatCount; i++) reader.byte();
+        reader.byte(); // depthFormatOrMinus1
+        const blendState = reader.byte();
+
+        const program = linkProgram(gl, vsSource, fsSource, cacheKey);
+        gl.useProgram(program);
+
+        let uboSlot = 0;
+        let texUnit = 0;
+        const samplerUnits = [];
+        const groupSlots = [];
+        for (let g = 0; g < layoutIds.length; g++) {
+            const layout = this.bindGroupLayouts.get(layoutIds[g]);
+            const sortedEntries = [...layout.entries].sort((a, b) => a.binding - b.binding);
+            const slots = new Map();
+            const groupTexUnits = [];
+            for (const entry of sortedEntries) {
+                if (entry.type === 0 || entry.type === 1) {
+                    const blockIndex = gl.getUniformBlockIndex(program, entry.name);
+                    if (blockIndex !== gl.INVALID_INDEX) {
+                        gl.uniformBlockBinding(program, blockIndex, uboSlot);
+                    }
+                    slots.set(entry.binding, {kind: "ubo", uboSlot, isDynamic: entry.type === 1});
+                    uboSlot++;
+                } else if (entry.type === 4 || entry.type === 5 || entry.type === 8) {
+                    const loc = gl.getUniformLocation(program, entry.name);
+                    if (loc !== null) gl.uniform1i(loc, texUnit);
+                    slots.set(entry.binding, {kind: "tex", texUnit});
+                    groupTexUnits.push(texUnit);
+                    samplerUnits.push(texUnit);
+                    texUnit++;
+                }
+            }
+            let localSamplerIdx = 0;
+            for (const entry of sortedEntries) {
+                if (entry.type === 6 || entry.type === 7) {
+                    const pairedUnit = groupTexUnits[localSamplerIdx] ?? samplerUnits[localSamplerIdx] ?? 0;
+                    slots.set(entry.binding, {kind: "sampler", texUnit: pairedUnit});
+                    localSamplerIdx++;
+                }
+            }
+            groupSlots.push(slots);
+        }
+
+        this.renderPipelines.set(id, {
+            program, vertexLayouts, topology, cullMode, depthTest, depthWrite,
+            depthCompare, blendState, groupSlots, maxTexUnit: texUnit
+        });
+    }
+
+    syncProgVertexAttribs(pipeline, vertexBuffers, vertexOffsetAdjust, instanceOffsetAdjust) {
+        const gl = this.gl;
+        for (let slot = 0; slot < pipeline.vertexLayouts.length; slot++) {
+            const bound = vertexBuffers.get(slot);
+            if (!bound) continue;
+            const layout = pipeline.vertexLayouts[slot];
+            const isInstance = layout.stepMode === 1;
+            const adjust = isInstance ? instanceOffsetAdjust : vertexOffsetAdjust;
+            const baseOffset = bound.offset + adjust * layout.strideBytes;
+            gl.bindBuffer(gl.ARRAY_BUFFER, bound.buffer);
+            for (const attr of layout.attributes) {
+                gl.enableVertexAttribArray(attr.location);
+                const attrOffset = baseOffset + attr.offsetBytes;
+                switch (attr.format) {
+                    case 0: case 1: case 2: case 3:
+                        gl.vertexAttribPointer(attr.location, attr.format + 1, gl.FLOAT, false,
+                            layout.strideBytes, attrOffset);
+                        break;
+                    case 4:
+                        gl.vertexAttribIPointer(attr.location, 1, gl.UNSIGNED_INT,
+                            layout.strideBytes, attrOffset);
+                        break;
+                    case 5:
+                        gl.vertexAttribPointer(attr.location, 4, gl.UNSIGNED_BYTE, true,
+                            layout.strideBytes, attrOffset);
+                        break;
+                    case 6:
+                        gl.vertexAttribIPointer(attr.location, 4, gl.INT,
+                            layout.strideBytes, attrOffset);
+                        break;
+                    default:
+                        throw new Error("Unknown vertex attribute format: " + attr.format);
+                }
+                gl.vertexAttribDivisor(attr.location, isInstance ? 1 : 0);
+            }
+        }
+    }
+
     batch(view) {
         const reader = new Reader(view);
         const count = reader.uint();
         const gl = this.gl;
         const {buffers, textures} = this;
         let target = null, viewport = null, scissor = null;
+        let activeProgPipeline = null, activeIndexBuffer = null, activeIndexOffset = 0;
+        let progColorCount = 0;
+        const activeProgVertexBuffers = new Map();
         const end = view.byteLength;
         const hasPresent = end >= 38 && view.getUint8(end - 17) === 11;
 
@@ -565,6 +781,221 @@ export class WebGl2Renderer {
                 case 17:
                     reader.byte();
                     break;
+                case 18: this.createProgSampler(reader); break;
+                case 19: {
+                    const id = reader.uint();
+                    const sampler = this.samplersById.get(id);
+                    if (sampler) gl.deleteSampler(sampler);
+                    this.samplersById.delete(id);
+                    break;
+                }
+                case 20: this.createBindGroupLayout(reader); break;
+                case 21: this.bindGroupLayouts.delete(reader.uint()); break;
+                case 22: this.createBindGroup(reader); break;
+                case 23: this.bindGroups.delete(reader.uint()); break;
+                case 24: this.createRenderPipeline(reader); break;
+                case 25: {
+                    const id = reader.uint();
+                    const pipeline = this.renderPipelines.get(id);
+                    if (pipeline) gl.deleteProgram(pipeline.program);
+                    this.renderPipelines.delete(id);
+                    break;
+                }
+                case 26: {
+                    const colorCount = reader.uint();
+                    const colorSpecs = [];
+                    let needsCanvasResize = false;
+                    for (let c = 0; c < colorCount; c++) {
+                        const texId = reader.uint();
+                        const loadAction = reader.byte();
+                        reader.byte(); // storeOp is advisory on WebGL2.
+                        const clear = reader.vec();
+                        if (texId === 0) needsCanvasResize = true;
+                        colorSpecs.push({texId, loadAction, clear});
+                    }
+                    const hasDepth = !!reader.byte();
+                    let depthSpec = null;
+                    if (hasDepth) {
+                        const texId = reader.uint();
+                        const loadAction = reader.byte();
+                        reader.byte(); // storeOp
+                        const clearDepth = reader.float();
+                        depthSpec = {texId, loadAction, clearDepth};
+                    }
+                    viewport = scissor = reader.rect();
+                    if (needsCanvasResize) {
+                        const width = hasPresent ? view.getUint32(end - 8) : viewport[2];
+                        const height = hasPresent ? view.getUint32(end - 4) : viewport[3];
+                        if (this.canvas.width !== width) this.canvas.width = width;
+                        if (this.canvas.height !== height) this.canvas.height = height;
+                    }
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, this.progFbo);
+                    for (let slot = 0; slot < 4; slot++) {
+                        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + slot, gl.TEXTURE_2D, null, 0);
+                    }
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+                    const resolvedColors = [];
+                    if (colorSpecs.length === 0) {
+                        gl.drawBuffers([gl.NONE]);
+                        gl.readBuffer(gl.NONE);
+                    } else {
+                        const drawBuffers = [];
+                        for (let c = 0; c < colorSpecs.length; c++) {
+                            const spec = colorSpecs[c];
+                            const tex = spec.texId ? textures.get(spec.texId) : this.ensureScreen(viewport[2], viewport[3]);
+                            resolvedColors.push(tex);
+                            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + c, gl.TEXTURE_2D, tex.texture, 0);
+                            drawBuffers.push(gl.COLOR_ATTACHMENT0 + c);
+                        }
+                        gl.drawBuffers(drawBuffers);
+                        gl.readBuffer(gl.COLOR_ATTACHMENT0);
+                    }
+                    if (depthSpec) {
+                        const depthTex = textures.get(depthSpec.texId);
+                        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex.texture, 0);
+                    }
+                    gl.viewport(...viewport);
+                    gl.bindVertexArray(this.progVao);
+                    gl.frontFace(gl.CW); // Match GlslEmitter top-left FBO row-0 convention.
+                    gl.disable(gl.SCISSOR_TEST);
+                    for (let c = 0; c < colorSpecs.length; c++) {
+                        const spec = colorSpecs[c];
+                        if (spec.loadAction !== 1) {
+                            const clear = spec.clear;
+                            const value = resolvedColors[c].internalFormat === gl.SRGB8_ALPHA8
+                                ? [linearToSrgb(clear[0]), linearToSrgb(clear[1]), linearToSrgb(clear[2]), clear[3]]
+                                : clear;
+                            gl.clearBufferfv(gl.COLOR, c, value);
+                        }
+                    }
+                    if (depthSpec && depthSpec.loadAction !== 1) {
+                        gl.depthMask(true);
+                        gl.clearBufferfv(gl.DEPTH, 0, [depthSpec.clearDepth]);
+                    }
+                    gl.enable(gl.SCISSOR_TEST);
+                    gl.scissor(...scissor);
+                    progColorCount = colorSpecs.length;
+                    activeProgPipeline = null;
+                    activeIndexBuffer = null;
+                    activeIndexOffset = 0;
+                    activeProgVertexBuffers.clear();
+                    break;
+                }
+                case 27: {
+                    const pipeline = this.renderPipelines.get(reader.uint());
+                    activeProgPipeline = pipeline;
+                    gl.useProgram(pipeline.program);
+                    gl.blendFuncSeparate(...resolveBlend(gl, pipeline.blendState));
+                    if (pipeline.depthTest) {
+                        gl.enable(gl.DEPTH_TEST);
+                        const funcs = [gl.ALWAYS, gl.LESS, gl.LEQUAL, gl.GREATER, gl.GEQUAL];
+                        gl.depthFunc(funcs[pipeline.depthCompare] ?? gl.LESS);
+                    } else {
+                        gl.disable(gl.DEPTH_TEST);
+                    }
+                    gl.depthMask(pipeline.depthWrite);
+                    if (pipeline.cullMode === 0) {
+                        gl.disable(gl.CULL_FACE);
+                    } else {
+                        gl.enable(gl.CULL_FACE);
+                        gl.cullFace(pipeline.cullMode === 1 ? gl.BACK : gl.FRONT);
+                    }
+                    break;
+                }
+                case 28: {
+                    const groupIndex = reader.uint();
+                    const groupId = reader.uint();
+                    const dynamicCount = reader.uint();
+                    const dynamicOffsets = new Array(dynamicCount);
+                    for (let d = 0; d < dynamicCount; d++) dynamicOffsets[d] = reader.uint();
+                    const group = this.bindGroups.get(groupId);
+                    const layout = this.bindGroupLayouts.get(group.layoutId);
+                    const dynamicOffsetByBinding = new Map();
+                    for (let d = 0; d < layout.dynamicBindings.length; d++) {
+                        dynamicOffsetByBinding.set(layout.dynamicBindings[d], dynamicOffsets[d] ?? 0);
+                    }
+                    const slots = activeProgPipeline.groupSlots[groupIndex];
+                    for (const entry of group.entries) {
+                        const slot = slots?.get(entry.binding);
+                        if (!slot) continue;
+                        if (entry.kind === 0 && slot.kind === "ubo") {
+                            const dynamicOffset = slot.isDynamic ? (dynamicOffsetByBinding.get(entry.binding) ?? 0) : 0;
+                            gl.bindBufferRange(gl.UNIFORM_BUFFER, slot.uboSlot,
+                                buffers.get(entry.bufferId).buffer, entry.offset + dynamicOffset, entry.size);
+                        } else if (entry.kind === 1 && slot.kind === "tex") {
+                            const tex = entry.textureId === 0 ? this.dummy
+                                : entry.textureId === 0xffffffff ? this.screen.texture
+                                    : textures.get(entry.textureId).texture;
+                            gl.activeTexture(gl.TEXTURE0 + slot.texUnit);
+                            gl.bindTexture(gl.TEXTURE_2D, tex);
+                        } else if (entry.kind === 2 && slot.kind === "sampler") {
+                            gl.bindSampler(slot.texUnit, this.samplersById.get(entry.samplerId));
+                        }
+                    }
+                    break;
+                }
+                case 29: {
+                    const slot = reader.uint();
+                    const bufId = reader.uint();
+                    const bufOffset = reader.wide();
+                    activeProgVertexBuffers.set(slot, {buffer: buffers.get(bufId).buffer, offset: bufOffset});
+                    break;
+                }
+                case 30: {
+                    const bufId = reader.uint();
+                    activeIndexOffset = reader.wide();
+                    activeIndexBuffer = buffers.get(bufId).buffer;
+                    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, activeIndexBuffer);
+                    break;
+                }
+                case 31: {
+                    const vertexCount = reader.uint();
+                    const instanceCount = reader.uint();
+                    const firstVertex = reader.uint();
+                    const firstInstance = reader.uint();
+                    this.syncProgVertexAttribs(activeProgPipeline, activeProgVertexBuffers, 0, firstInstance);
+                    const mode = activeProgPipeline.topology === 1 ? gl.LINES : gl.TRIANGLES;
+                    gl.drawArraysInstanced(mode, firstVertex, vertexCount, instanceCount);
+                    break;
+                }
+                case 32: {
+                    const indexCount = reader.uint();
+                    const instanceCount = reader.uint();
+                    const firstIndex = reader.uint();
+                    const baseVertex = reader.int();
+                    const firstInstance = reader.uint();
+                    this.syncProgVertexAttribs(activeProgPipeline, activeProgVertexBuffers, baseVertex, firstInstance);
+                    const mode = activeProgPipeline.topology === 1 ? gl.LINES : gl.TRIANGLES;
+                    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, activeIndexBuffer);
+                    gl.drawElementsInstanced(mode, indexCount, gl.UNSIGNED_INT,
+                        activeIndexOffset + firstIndex * 4, instanceCount);
+                    break;
+                }
+                case 33: {
+                    for (let slot = 0; slot < progColorCount; slot++) {
+                        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + slot, gl.TEXTURE_2D, null, 0);
+                    }
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+                    if (activeProgPipeline) {
+                        for (let u = 0; u < activeProgPipeline.maxTexUnit; u++) {
+                            gl.bindSampler(u, null);
+                        }
+                    }
+                    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+                    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+                    gl.bindVertexArray(this.vao);
+                    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
+                    gl.disable(gl.DEPTH_TEST);
+                    gl.disable(gl.CULL_FACE);
+                    gl.depthMask(true);
+                    gl.frontFace(gl.CCW);
+                    activeProgPipeline = null;
+                    activeIndexBuffer = null;
+                    activeIndexOffset = 0;
+                    activeProgVertexBuffers.clear();
+                    progColorCount = 0;
+                    break;
+                }
                 default: throw new Error("Unknown GPU command");
             }
         }
@@ -611,6 +1042,8 @@ export class WebGl2Renderer {
         for (const copy of this.snapshots.values()) gl.deleteTexture(copy.texture);
         for (const prog of this.programs.values()) gl.deleteProgram(prog);
         for (const prog of this.programs3d.values()) gl.deleteProgram(prog);
+        for (const sampler of this.samplersById.values()) gl.deleteSampler(sampler);
+        for (const pipeline of this.renderPipelines.values()) gl.deleteProgram(pipeline.program);
         if (this.blitProgram) gl.deleteProgram(this.blitProgram);
         if (this.screen) {
             gl.deleteFramebuffer(this.screen.fbo);
@@ -620,7 +1053,9 @@ export class WebGl2Renderer {
         gl.deleteTexture(this.dummy);
         gl.deleteBuffer(this.ubo);
         gl.deleteFramebuffer(this.depthFbo);
+        gl.deleteFramebuffer(this.progFbo);
         gl.deleteVertexArray(this.meshVao);
+        gl.deleteVertexArray(this.progVao);
         gl.deleteVertexArray(this.blitVao);
         gl.deleteVertexArray(this.vao);
         this.buffers.clear();
@@ -628,6 +1063,10 @@ export class WebGl2Renderer {
         this.snapshots.clear();
         this.programs.clear();
         this.programs3d.clear();
+        this.samplersById.clear();
+        this.bindGroupLayouts.clear();
+        this.bindGroups.clear();
+        this.renderPipelines.clear();
         this.screen = null;
     }
 }

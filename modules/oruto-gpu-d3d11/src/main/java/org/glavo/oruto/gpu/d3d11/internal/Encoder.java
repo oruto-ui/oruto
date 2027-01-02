@@ -10,21 +10,40 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Immediate-context encoder. The device permits only one active frame.
 @NotNullByDefault
-final class Encoder implements GPUCommandEncoder, GPU3DCapability {
+final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammableEncoder {
+    /// Maximum number of vertex/instance buffer slots tracked across pipeline binds.
+    private static final int MAX_VERTEX_SLOTS = 8;
     /// Owner and immutable pipeline objects.
     private final D3D11Device device;
     /// Borrowed native context.
     private final MemorySegment ctx;
     /// Lifetime of all immediate-context call arguments.
     private final Arena frame = Arena.ofShared();
-    /// D3D copies the arguments during each call. FrameUniforms is the largest payload.
-    private final MemorySegment scratch = frame.allocate(32, 8);
-    /// IASetVertexBuffers borrows these alongside the pointer at offset zero.
-    private final MemorySegment strideArg = scratch.asSlice(8, 4), offsetArg = scratch.asSlice(12, 4);
-    /// Render pass target and optional 3D depth target.
+    /// D3D copies the arguments during each call. FrameUniforms and 4 RTV pointers fit comfortably.
+    private final MemorySegment scratch = frame.allocate(64, 8);
+    /// Always-zero pointer table used to unbind SRV, CBV, and sampler slots cleanly without hazards.
+    private final MemorySegment nullSlots = frame.allocate(128, 8);
+    /// Dedicated small scalar arguments for IASetVertexBuffers and *SetConstantBuffers1.
+    private final MemorySegment strideArg = frame.allocate(4, 4),
+            offsetArg = frame.allocate(4, 4),
+            firstConstArg = frame.allocate(4, 4),
+            numConstArg = frame.allocate(4, 4);
+    /// Render pass target and optional 3D / programmable depth target.
     private @Nullable D3D11Texture target, depthTarget;
     /// True while inside a 3D depth pass.
     private boolean in3dPass;
+    /// True while inside a programmable render pass.
+    private boolean inProgPass;
+    /// Active programmable render pass descriptor.
+    private @Nullable GPURenderPassDescriptor activePass;
+    /// Active programmable render pipeline.
+    private @Nullable D3D11RenderPipeline activePipeline;
+    /// Deferred or active programmable vertex/instance buffers per slot.
+    private final @Nullable D3D11Buffer[] progVertexBuffers = new D3D11Buffer[MAX_VERTEX_SLOTS];
+    /// Byte offsets corresponding to {@link #progVertexBuffers}.
+    private final long[] progVertexOffsets = new long[MAX_VERTEX_SLOTS];
+    /// High-water marks for bound shader resources during the active programmable pass.
+    private int maxBoundVsSrv, maxBoundPsSrv, maxBoundVsCbv, maxBoundPsCbv, maxBoundVsSampler, maxBoundPsSampler;
     /// Current pixel viewport.
     private @Nullable GPUViewport viewport;
     /// Reusable copies for non-sampleable sources, auxiliary textures, and destination-dependent blends.
@@ -32,9 +51,9 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
     /// Closed or submitted state.
     private boolean closed, sealed;
 
-    /// Exposes the hardware Z-buffer 3D command capability.
+    /// Exposes the hardware Z-buffer 3D and programmable render-pass command capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPU3DCapability.class ? type.cast(this) : null;
+        return type == GPU3DCapability.class || type == GPUProgrammableEncoder.class ? type.cast(this) : null;
     }
 
     /// Reserves the immediate context.
@@ -51,7 +70,40 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Detaches read views before a texture changes role.
     private void unbindTextures() {
-        PSSetShaderResources.run(ctx, 0, 3, scratch.fill((byte) 0));
+        PSSetShaderResources.run(ctx, 0, Math.max(3, maxBoundPsSrv), nullSlots);
+        if (maxBoundVsSrv > 0) {
+            VSSetShaderResources.run(ctx, 0, maxBoundVsSrv, nullSlots);
+        }
+    }
+
+    /// Detaches all programmable shader resource, constant-buffer, and sampler bindings.
+    private void unbindProgrammableResources() {
+        unbindTextures();
+        if (maxBoundPsCbv > 0) PSSetConstantBuffers.run(ctx, 0, maxBoundPsCbv, nullSlots);
+        if (maxBoundVsCbv > 0) VSSetConstantBuffers.run(ctx, 0, maxBoundVsCbv, nullSlots);
+        if (maxBoundPsSampler > 0) PSSetSamplers.run(ctx, 0, maxBoundPsSampler, nullSlots);
+        if (maxBoundVsSampler > 0) VSSetSamplers.run(ctx, 0, maxBoundVsSampler, nullSlots);
+        maxBoundVsSrv = maxBoundPsSrv = 0;
+        maxBoundVsCbv = maxBoundPsCbv = 0;
+        maxBoundVsSampler = maxBoundPsSampler = 0;
+    }
+
+    /// Invalidates cached 2D/UI bindings so the next 2D pass rebinds cleanly.
+    private void invalidate2DCache() {
+        shader = -1;
+        blending = null;
+        sampler0 = sampler1 = null;
+        vertices = null;
+        scissorWidth = -1;
+        uniformValid = false;
+    }
+
+    /// Clears deferred vertex buffer tracking slots.
+    private void clearVertexSlots() {
+        for (int i = 0; i < MAX_VERTEX_SLOTS; i++) {
+            progVertexBuffers[i] = null;
+            progVertexOffsets[i] = 0L;
+        }
     }
 
     /// First four components of a viewport, clear color or constant buffer.
@@ -64,7 +116,9 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Binds the viewport, attachment and immutable raster state.
     @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
-        if (closed || sealed || target != null) throw new IllegalStateException("Invalid pass start");
+        if (closed || sealed || target != null || depthTarget != null || inProgPass) {
+            throw new IllegalStateException("Invalid pass start");
+        }
         var dest = device.texture(destination);
         dest.attachment();
         GPUCommandValidation.validateViewport(dest, vp);
@@ -99,8 +153,9 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Sets the physical half-open scissor clamped to the active render target.
     @Override public void setScissor(int x, int y, int width, int height) {
-        if (closed || target == null) throw new IllegalStateException("No active pass");
-        if (!GPUCommandValidation.clampScissor(x, y, width, height, target.width(), target.height(), scissorScratch)) {
+        @Nullable D3D11Texture ref = target != null ? target : depthTarget;
+        if (closed || ref == null) throw new IllegalStateException("No active pass");
+        if (!GPUCommandValidation.clampScissor(x, y, width, height, ref.width(), ref.height(), scissorScratch)) {
             scissorEmpty = true;
             sx = sy = scissorWidth = sh = 0;
             return;
@@ -215,7 +270,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Makes the attachment available for sampling.
     @Override public void endRenderPass() {
-        if (closed || target == null || in3dPass) throw new IllegalStateException("No active pass");
+        if (closed || target == null || in3dPass || inProgPass) throw new IllegalStateException("No active pass");
         unbindTextures();
         OMSetRenderTargets.run(ctx, 0, NULL, NULL);
         target = null;
@@ -225,7 +280,9 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
 
     @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depth, GPULoadOp colorLoadOp,
                                       boolean clearDepth, float clearDepthValue, GPUViewport vp) {
-        if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
+        if (closed || sealed || target != null || depthTarget != null || inProgPass) {
+            throw new IllegalStateException("Invalid 3D pass start");
+        }
         var color = device.texture(colorTarget);
         var d = device.texture(depth);
         GPUCommandValidation.validate3DPassAttachments(color, d);
@@ -348,29 +405,326 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         target = null;
         depthTarget = null;
         in3dPass = false;
-        shader = -1;
-        blending = null;
-        sampler0 = sampler1 = null;
-        vertices = null;
+        invalidate2DCache();
+    }
+
+    // --- GPUProgrammableEncoder ---
+
+    /// Starts a programmable render pass with 0..4 color attachments and an optional depth attachment.
+    @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
+        if (closed || sealed || target != null || depthTarget != null || in3dPass || inProgPass) {
+            throw new IllegalStateException("Invalid programmable pass start");
+        }
+        GPUProgrammableValidation.validateRenderPass(device.capabilities(), descriptor);
+        var colorAttachments = descriptor.colorAttachments();
+        int colorCount = colorAttachments.size();
+        for (int i = 0; i < colorCount; i++) {
+            var tex = device.texture(colorAttachments.get(i).texture());
+            scratch.setAtIndex(ADDRESS, i, tex.attachment());
+        }
+        @Nullable D3D11Texture depthTex = descriptor.depthAttachment() == null
+                ? null
+                : device.texture(descriptor.depthAttachment().texture());
+        MemorySegment dsv = depthTex == null ? NULL : depthTex.depthAttachment();
+
+        // Detach any SRVs before binding RTV/DSV targets so D3D11 never silently drops read/write hazard slots.
+        unbindProgrammableResources();
+        OMSetRenderTargets.run(ctx, colorCount, colorCount == 0 ? NULL : scratch, dsv);
+
+        for (int i = 0; i < colorCount; i++) {
+            var att = colorAttachments.get(i);
+            if (att.loadOp().action() == GPULoadAction.CLEAR) {
+                var tex = device.texture(att.texture());
+                var c = att.clearColor().toLinearSRGB();
+                float a = c.alpha();
+                floats(c.c0() * a, c.c1() * a, c.c2() * a, a);
+                ClearRenderTargetView.run(ctx, tex.attachment(), scratch);
+            }
+        }
+        if (depthTex != null && descriptor.depthAttachment() != null
+                && descriptor.depthAttachment().loadOp().action() == GPULoadAction.CLEAR) {
+            ClearDepthStencilView.run(ctx, depthTex.depthAttachment(), 1,
+                    descriptor.depthAttachment().clearDepth(), (byte) 0);
+        }
+
+        target = colorCount == 0 ? null : device.texture(colorAttachments.getFirst().texture());
+        depthTarget = depthTex;
+        inProgPass = true;
+        activePass = descriptor;
+        activePipeline = null;
+        clearVertexSlots();
+
+        var vp = descriptor.viewport();
+        viewport = vp;
+        floats(vp.x(), vp.y(), vp.width(), vp.height());
+        scratch.set(JAVA_FLOAT, 16, 0f);
+        scratch.set(JAVA_FLOAT, 20, 1f);
+        RSSetViewports.run(ctx, 1, scratch);
         scissorWidth = -1;
-        uniformValid = false;
+        setScissor(vp.x(), vp.y(), vp.width(), vp.height());
+        invalidate2DCache();
+    }
+
+    /// Binds a programmable pipeline and applies any vertex buffers previously staged via {@link #setVertexBuffer}.
+    @Override public void setPipeline(GPURenderPipeline pipeline) {
+        if (closed || !inProgPass || activePass == null) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        var p = device.renderPipeline(pipeline);
+        p.ensureOpen();
+        GPUProgrammableValidation.validatePipelineCompatibility(device.capabilities(), activePass, p.descriptor());
+        activePipeline = p;
+        IASetInputLayout.run(ctx, p.inputLayout);
+        IASetPrimitiveTopology.run(ctx, p.topology);
+        VSSetShader.run(ctx, p.vertexShader, NULL, 0);
+        PSSetShader.run(ctx, p.pixelShader, NULL, 0);
+        OMSetBlendState.run(ctx, p.blendState, NULL, -1);
+        OMSetDepthStencilState.run(ctx, p.depthState, 0);
+        RSSetState.run(ctx, p.rasterState);
+
+        var vertexLayouts = p.descriptor().vertexLayouts();
+        for (int slot = 0; slot < vertexLayouts.size() && slot < MAX_VERTEX_SLOTS; slot++) {
+            @Nullable D3D11Buffer vb = progVertexBuffers[slot];
+            if (vb != null) {
+                long off = progVertexOffsets[slot];
+                GPUProgrammableValidation.validateVertexBuffer(p.descriptor(), slot, vb, off);
+                bindVertexBufferNative(slot, vb, vertexLayouts.get(slot).strideBytes(), off);
+            }
+        }
+    }
+
+    /// Binds resources from {@code group} to the sequential HLSL register slots assigned by the active pipeline.
+    @Override public void setBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        if (closed || !inProgPass || activePipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        var g = device.bindGroup(group);
+        g.ensureOpen();
+        var pipeline = activePipeline;
+        GPUProgrammableValidation.validateBindGroup(
+                device.capabilities(), pipeline.descriptor(), groupIndex, g, dynamicOffsets);
+        int vsBit = GPUShaderStage.VERTEX_BIT;
+        int fsBit = GPUShaderStage.FRAGMENT_BIT;
+        @Nullable MemorySegment ctx1 = device.context1();
+        for (var slot : pipeline.groupSlots(groupIndex)) {
+            boolean bindVs = (slot.stageMask() & vsBit) != 0;
+            boolean bindFs = (slot.stageMask() & fsBit) != 0;
+            if (!bindVs && !bindFs) {
+                continue;
+            }
+            var entry = g.entry(slot.binding());
+            if (entry == null) {
+                throw new IllegalStateException("Missing bind group entry for binding " + slot.binding());
+            }
+            int reg = slot.register();
+            switch (slot.type()) {
+                case UNIFORM_BUFFER, DYNAMIC_UNIFORM_BUFFER -> {
+                    var bb = (GPUBindGroupEntry.BufferBinding) entry;
+                    var buf = device.buffer(bb.buffer());
+                    buf.ensureOpen();
+                    long effectiveOffset = bb.offsetBytes()
+                            + (slot.dynamicOffsetIndex() >= 0 ? dynamicOffsets[slot.dynamicOffsetIndex()] : 0L);
+                    bindConstantBuffer(reg, buf, effectiveOffset, bb.sizeBytes(), bindVs, bindFs, ctx1);
+                }
+                case SAMPLED_TEXTURE, DEPTH_TEXTURE -> {
+                    var tb = (GPUBindGroupEntry.TextureBinding) entry;
+                    var tex = device.texture(tb.texture());
+                    scratch.set(ADDRESS, 0, tex.sampled());
+                    if (bindVs) {
+                        VSSetShaderResources.run(ctx, reg, 1, scratch);
+                        maxBoundVsSrv = Math.max(maxBoundVsSrv, reg + 1);
+                    }
+                    if (bindFs) {
+                        PSSetShaderResources.run(ctx, reg, 1, scratch);
+                        maxBoundPsSrv = Math.max(maxBoundPsSrv, reg + 1);
+                    }
+                }
+                case READ_ONLY_STORAGE_BUFFER -> {
+                    var bb = (GPUBindGroupEntry.BufferBinding) entry;
+                    var buf = device.buffer(bb.buffer());
+                    buf.ensureOpen();
+                    scratch.set(ADDRESS, 0, buf.readOnlySrv(bb.offsetBytes(), bb.sizeBytes()));
+                    if (bindVs) {
+                        VSSetShaderResources.run(ctx, reg, 1, scratch);
+                        maxBoundVsSrv = Math.max(maxBoundVsSrv, reg + 1);
+                    }
+                    if (bindFs) {
+                        PSSetShaderResources.run(ctx, reg, 1, scratch);
+                        maxBoundPsSrv = Math.max(maxBoundPsSrv, reg + 1);
+                    }
+                }
+                case SAMPLER, COMPARISON_SAMPLER -> {
+                    var sb = (GPUBindGroupEntry.SamplerBinding) entry;
+                    var sampler = device.sampler(sb.sampler());
+                    scratch.set(ADDRESS, 0, sampler.ptr());
+                    if (bindVs) {
+                        VSSetSamplers.run(ctx, reg, 1, scratch);
+                        maxBoundVsSampler = Math.max(maxBoundVsSampler, reg + 1);
+                    }
+                    if (bindFs) {
+                        PSSetSamplers.run(ctx, reg, 1, scratch);
+                        maxBoundPsSampler = Math.max(maxBoundPsSampler, reg + 1);
+                    }
+                }
+                case STORAGE_BUFFER, STORAGE_TEXTURE -> throw new UnsupportedOperationException(
+                        "Writable storage binding type " + slot.type() + " is not supported");
+            }
+        }
+    }
+
+    /// Binds a constant-buffer range directly via {@code *SetConstantBuffers1} when 256-byte aligned and supported,
+    /// otherwise stages the subrange into a dedicated dynamic staging constant buffer.
+    private void bindConstantBuffer(int reg, D3D11Buffer buf, long effectiveOffset, long sizeBytes,
+                                    boolean bindVs, boolean bindFs, @Nullable MemorySegment ctx1) {
+        if (ctx1 != null && (buf.bindFlags & 4) != 0 && (effectiveOffset & 255L) == 0L) {
+            int firstConstant = Math.toIntExact(effectiveOffset / 16L);
+            int alignedSize = Math.toIntExact((sizeBytes + 255L) & ~255L);
+            int numConstants = alignedSize / 16;
+            scratch.set(ADDRESS, 0, buf.buffer.ptr());
+            firstConstArg.set(JAVA_INT, 0, firstConstant);
+            numConstArg.set(JAVA_INT, 0, numConstants);
+            if (bindVs) {
+                VSSetConstantBuffers1.run(ctx1, reg, 1, scratch, firstConstArg, numConstArg);
+                maxBoundVsCbv = Math.max(maxBoundVsCbv, reg + 1);
+            }
+            if (bindFs) {
+                PSSetConstantBuffers1.run(ctx1, reg, 1, scratch, firstConstArg, numConstArg);
+                maxBoundPsCbv = Math.max(maxBoundPsCbv, reg + 1);
+            }
+            return;
+        }
+        int copyBytes = Math.toIntExact(sizeBytes);
+        MemorySegment stagingCb = device.pipelines.stagingConstantBuffer(reg, copyBytes);
+        Map.check(ctx, stagingCb, 0, 4, 0, scratch);
+        try {
+            MemorySegment.copy(buf.cpuSlice(effectiveOffset, copyBytes), 0,
+                    COM.mapped(scratch, copyBytes), 0, copyBytes);
+        } finally {
+            Unmap.run(ctx, stagingCb, 0);
+        }
+        scratch.set(ADDRESS, 0, stagingCb);
+        if (bindVs) {
+            VSSetConstantBuffers.run(ctx, reg, 1, scratch);
+            maxBoundVsCbv = Math.max(maxBoundVsCbv, reg + 1);
+        }
+        if (bindFs) {
+            PSSetConstantBuffers.run(ctx, reg, 1, scratch);
+            maxBoundPsCbv = Math.max(maxBoundPsCbv, reg + 1);
+        }
+    }
+
+    /// Binds a vertex or instance buffer slot, deferring stride resolution when called before {@link #setPipeline}.
+    @Override public void setVertexBuffer(int slot, GPUBuffer buffer, long offsetBytes) {
+        if (closed || !inProgPass) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        var buf = device.buffer(buffer);
+        buf.ensureOpen();
+        if (activePipeline != null) {
+            GPUProgrammableValidation.validateVertexBuffer(activePipeline.descriptor(), slot, buf, offsetBytes);
+            int stride = activePipeline.descriptor().vertexLayouts().get(slot).strideBytes();
+            bindVertexBufferNative(slot, buf, stride, offsetBytes);
+            if (slot < MAX_VERTEX_SLOTS) {
+                progVertexBuffers[slot] = buf;
+                progVertexOffsets[slot] = offsetBytes;
+            }
+        } else {
+            if (slot < 0 || slot >= MAX_VERTEX_SLOTS) {
+                throw new IllegalArgumentException("Vertex buffer slot out of range [0, " + MAX_VERTEX_SLOTS + "): " + slot);
+            }
+            if (offsetBytes < 0 || offsetBytes > buf.byteSize()) {
+                throw new IllegalArgumentException(
+                        "Vertex buffer offsetBytes " + offsetBytes + " out of range [0, " + buf.byteSize() + "]");
+            }
+            progVertexBuffers[slot] = buf;
+            progVertexOffsets[slot] = offsetBytes;
+        }
+    }
+
+    /// Issues {@code IASetVertexBuffers} for one slot with validated stride and 32-bit offset.
+    private void bindVertexBufferNative(int slot, D3D11Buffer buf, int stride, long offsetBytes) {
+        int off = Math.toIntExact(offsetBytes);
+        scratch.set(ADDRESS, 0, buf.buffer.ptr());
+        strideArg.set(JAVA_INT, 0, stride);
+        offsetArg.set(JAVA_INT, 0, off);
+        IASetVertexBuffers.run(ctx, slot, 1, scratch, strideArg, offsetArg);
+    }
+
+    /// Binds a 32-bit unsigned index buffer ({@code DXGI_FORMAT_R32_UINT}).
+    @Override public void setIndexBuffer(GPUBuffer buffer, long offsetBytes) {
+        if (closed || !inProgPass) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        var buf = device.buffer(buffer);
+        buf.ensureOpen();
+        GPUProgrammableValidation.validateIndexBuffer(buf, offsetBytes);
+        // DXGI_FORMAT_R32_UINT = 42.
+        IASetIndexBuffer.run(ctx, buf.buffer.ptr(), 42, Math.toIntExact(offsetBytes));
+    }
+
+    /// Records a non-indexed instanced draw call.
+    @Override public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        if (closed || !inProgPass || activePipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        GPUProgrammableValidation.validateDraw(vertexCount, instanceCount, firstVertex, firstInstance);
+        if (vertexCount == 0 || instanceCount == 0 || scissorEmpty) {
+            return;
+        }
+        DrawInstanced.run(ctx, vertexCount, instanceCount, firstVertex, firstInstance);
+    }
+
+    /// Records a 32-bit unsigned indexed instanced draw call.
+    @Override public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
+        if (closed || !inProgPass || activePipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        GPUProgrammableValidation.validateDrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+        if (indexCount == 0 || instanceCount == 0 || scissorEmpty) {
+            return;
+        }
+        DrawIndexedInstanced.run(ctx, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+    }
+
+    /// Ends the programmable render pass and detaches bound views and targets to prevent subsequent hazards.
+    @Override public void endProgrammableRenderPass() {
+        if (closed || !inProgPass) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        unbindProgrammableResources();
+        OMSetDepthStencilState.run(ctx, NULL, 0);
+        OMSetRenderTargets.run(ctx, 0, NULL, NULL);
+        target = null;
+        depthTarget = null;
+        inProgPass = false;
+        activePass = null;
+        activePipeline = null;
+        clearVertexSlots();
+        invalidate2DCache();
     }
 
     /// Rejects incomplete and duplicate submissions.
     void seal() {
-        if (sealed || closed || target != null) throw new IllegalStateException("Invalid frame submission");
+        if (sealed || closed || target != null || depthTarget != null || inProgPass) {
+            throw new IllegalStateException("Invalid frame submission");
+        }
         sealed = true;
     }
 
     /// Starts with no state assumptions after ClearState.
     void reset() {
         closed = sealed = false;
-        shader = -1;
-        blending = null;
-        sampler0 = sampler1 = null;
-        vertices = null;
-        scissorWidth = -1;
-        uniformValid = false;
+        in3dPass = false;
+        inProgPass = false;
+        activePass = null;
+        activePipeline = null;
+        target = null;
+        depthTarget = null;
+        maxBoundVsSrv = maxBoundPsSrv = 0;
+        maxBoundVsCbv = maxBoundPsCbv = 0;
+        maxBoundVsSampler = maxBoundPsSampler = 0;
+        clearVertexSlots();
+        invalidate2DCache();
     }
 
     /// Retires temporary copies only on device shutdown.
@@ -389,6 +743,10 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         target = null;
         depthTarget = null;
         in3dPass = false;
+        inProgPass = false;
+        activePass = null;
+        activePipeline = null;
+        clearVertexSlots();
         viewport = null;
         device.finish(this);
     }

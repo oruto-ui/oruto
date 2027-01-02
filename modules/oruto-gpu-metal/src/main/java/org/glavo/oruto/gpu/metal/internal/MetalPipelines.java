@@ -4,7 +4,10 @@ import org.glavo.oruto.shader.ui.Oruto3DShaders;
 import org.glavo.oruto.spi.gpu.*;
 import java.io.IOException;
 import java.lang.foreign.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -34,6 +37,10 @@ final class MetalPipelines implements AutoCloseable {
     private final @Nullable Path file;
     /// Retained render states.
     private final Map<Key, MemorySegment> states = new HashMap<>();
+    /// Compiled programmable MSL libraries keyed by SHA-256 hex digest of the source payload bytes.
+    private final Map<String, MemorySegment> programmableLibraries = new HashMap<>();
+    /// Cached programmable {@code MTLRenderPipelineState} handles keyed by {@code descriptor.stateCacheKey()}.
+    private final Map<String, MemorySegment> programmableStates = new HashMap<>();
     /// Lazily initialized 3D MSL library, pipelines, and depth-stencil states.
     private MemorySegment library3d = NULL;
     private final Map<Key3D, MemorySegment> states3d = new HashMap<>();
@@ -316,12 +323,166 @@ final class MetalPipelines implements AutoCloseable {
         }
     }
 
+    /// Returns a cached programmable {@code MTLRenderPipelineState} keyed by {@code descriptor.stateCacheKey()}.
+    MemorySegment programmablePipeline(
+            GPURenderPipelineDescriptor descriptor,
+            MetalProgrammableMappings.PipelineSlotLayout slotLayout
+    ) {
+        String key = descriptor.stateCacheKey();
+        @Nullable MemorySegment cached = programmableStates.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        MemorySegment compiled = compileProgrammable(descriptor, slotLayout);
+        programmableStates.put(key, compiled);
+        return compiled;
+    }
+
+    /// Returns a cached {@code MTLLibrary} for an {@code MSL_2_1} UTF-8 source payload, deduplicating
+    /// identical translation units shared by vertex and fragment stages.
+    private MemorySegment programmableLibrary(GPUShaderProgram program) {
+        byte @Nullable [] payload = program.payload(GPUShaderFormat.MSL_2_1);
+        if (payload == null) {
+            throw new IllegalArgumentException(
+                    "Metal shader '" + program.label() + "' (" + program.stage() + ") is missing MSL_2_1 payload");
+        }
+        String digest = sha256Hex(payload);
+        @Nullable MemorySegment cached = programmableLibraries.get(digest);
+        if (cached != null) {
+            return cached;
+        }
+        String mslSource = new String(payload, StandardCharsets.UTF_8);
+        MemorySegment compiled = compileLibrary(mslSource, "Metal shader compilation (" + program.label() + ")");
+        programmableLibraries.put(digest, compiled);
+        return compiled;
+    }
+
+    /// Computes a deterministic SHA-256 hex digest for deduplicating identical MSL translation units.
+    private static String sha256Hex(byte[] payload) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    /// Compiles a programmable {@code MTLRenderPipelineState} with optional fragment stage, MRT color
+    /// attachments, depth attachment, vertex/instance descriptor, and binary archive integration.
+    private MemorySegment compileProgrammable(
+            GPURenderPipelineDescriptor descriptor,
+            MetalProgrammableMappings.PipelineSlotLayout slotLayout
+    ) {
+        try (var ignored = pool(); var arena = Arena.ofConfined()) {
+            var vsLib = programmableLibrary(descriptor.vertexShader());
+            @Nullable GPUShaderProgram fragmentShader = descriptor.fragmentShader();
+            @Nullable MemorySegment fsLib = fragmentShader == null ? null : programmableLibrary(fragmentShader);
+
+            var desc = descriptor("MTLRenderPipelineDescriptor");
+            @Nullable MemorySegment vDesc = null;
+            try {
+                String vsEntry = descriptor.vertexShader().entryPoint();
+                var vsFunc = ptr(vsLib, "newFunctionWithName:", string(vsEntry));
+                if (vsFunc.address() == 0) {
+                    throw new IllegalStateException(
+                            "Missing Metal vertex entry '" + vsEntry + "' in shader '" + descriptor.vertexShader().label() + "'");
+                }
+                try {
+                    send(desc, "setVertexFunction:", vsFunc);
+                } finally {
+                    release(vsFunc);
+                }
+
+                if (fragmentShader != null && fsLib != null) {
+                    String fsEntry = fragmentShader.entryPoint();
+                    var fsFunc = ptr(fsLib, "newFunctionWithName:", string(fsEntry));
+                    if (fsFunc.address() == 0) {
+                        throw new IllegalStateException(
+                                "Missing Metal fragment entry '" + fsEntry + "' in shader '" + fragmentShader.label() + "'");
+                    }
+                    try {
+                        send(desc, "setFragmentFunction:", fsFunc);
+                    } finally {
+                        release(fsFunc);
+                    }
+                }
+
+                var vertexLayouts = descriptor.vertexLayouts();
+                if (!vertexLayouts.isEmpty()) {
+                    vDesc = descriptor("MTLVertexDescriptor");
+                    var attrs = ptr(vDesc, "attributes");
+                    var layouts = ptr(vDesc, "layouts");
+                    for (int slot = 0; slot < vertexLayouts.size(); slot++) {
+                        var layout = vertexLayouts.get(slot);
+                        long bufferIndex = MetalProgrammableMappings.vertexBufferIndex(slot);
+                        for (var attr : layout.attributes()) {
+                            var attrDesc = ptr(attrs, "objectAtIndexedSubscript:", (long) attr.location());
+                            send(attrDesc, "setFormat:", (long) MetalProgrammableMappings.vertexFormat(attr.format()));
+                            send(attrDesc, "setOffset:", (long) attr.offsetBytes());
+                            send(attrDesc, "setBufferIndex:", bufferIndex);
+                        }
+                        var layoutDesc = ptr(layouts, "objectAtIndexedSubscript:", bufferIndex);
+                        send(layoutDesc, "setStride:", (long) layout.strideBytes());
+                        send(layoutDesc, "setStepFunction:", MetalProgrammableMappings.vertexStepFunction(layout.stepMode()));
+                        send(layoutDesc, "setStepRate:", 1L);
+                    }
+                    send(desc, "setVertexDescriptor:", vDesc);
+                }
+
+                var colorFormats = descriptor.colorFormats();
+                if (!colorFormats.isEmpty()) {
+                    var attachments = ptr(desc, "colorAttachments");
+                    var factors = MetalBlendMapper.factors(descriptor.blendState());
+                    for (int i = 0; i < colorFormats.size(); i++) {
+                        var attachment = ptr(attachments, "objectAtIndexedSubscript:", (long) i);
+                        long pixelFormat = MetalFormats.pixelFormat(colorFormats.get(i), GPUTextureUsage.RENDER_TARGET.mask());
+                        send(attachment, "setPixelFormat:", pixelFormat);
+                        send(attachment, "setBlendingEnabled:", (byte) 1);
+                        send(attachment, "setSourceRGBBlendFactor:", (long) factors.srcRGB());
+                        send(attachment, "setDestinationRGBBlendFactor:", (long) factors.dstRGB());
+                        send(attachment, "setSourceAlphaBlendFactor:", (long) factors.srcAlpha());
+                        send(attachment, "setDestinationAlphaBlendFactor:", (long) factors.dstAlpha());
+                    }
+                }
+
+                if (descriptor.depthFormat() != null) {
+                    send(desc, "setDepthAttachmentPixelFormat:", (long) MetalProgrammableMappings.PIXEL_FORMAT_DEPTH32_FLOAT);
+                }
+
+                if (archive.address() != 0) {
+                    dirty |= bool(archive, "addRenderPipelineFunctionsWithDescriptor:error:", desc, NULL);
+                    send(desc, "setBinaryArchives:", ptr(cls("NSArray"), "arrayWithObject:", archive));
+                }
+
+                var error = arena.allocate(ADDRESS);
+                var result = ptr(device, "newRenderPipelineStateWithDescriptor:error:", desc, error);
+                if (result.address() == 0 && archive.address() != 0) {
+                    send(desc, "setBinaryArchives:", ptr(cls("NSArray"), "array"));
+                    error.set(ADDRESS, 0, NULL);
+                    result = ptr(device, "newRenderPipelineStateWithDescriptor:error:", desc, error);
+                }
+                check(result, error, "Metal programmable pipeline '" + descriptor.label() + "' (buffers="
+                        + slotLayout.bufferCount() + ", textures=" + slotLayout.textureCount()
+                        + ", samplers=" + slotLayout.samplerCount() + ")");
+                return result;
+            } finally {
+                if (vDesc != null) {
+                    release(vDesc);
+                }
+                release(desc);
+            }
+        }
+    }
+
     /// Retires the device's states and the source library.
     @Override public void close() {
         try {
             if (dirty && file != null) save(file);
         } finally {
             dirty = false;
+            for (var state : programmableStates.values()) release(state);
+            programmableStates.clear();
+            for (var lib : programmableLibraries.values()) release(lib);
+            programmableLibraries.clear();
             for (var state : depthStates.values()) release(state);
             depthStates.clear();
             for (var state : states3d.values()) release(state);

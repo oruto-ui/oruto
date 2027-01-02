@@ -2,16 +2,17 @@ package org.glavo.oruto.gpu.metal.internal;
 
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.*;
+import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 import static java.lang.foreign.MemorySegment.NULL;
 
-/// Encodes ordered UI and hardware Z-buffered 3D passes into one retained command buffer.
+/// Encodes ordered UI, hardware Z-buffered 3D, and programmable render passes into one retained command buffer.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
+final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammableEncoder {
     /// Owning queue.
     private final MetalDevice device;
     /// Transferred to the device on submission.
@@ -22,6 +23,27 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
     private @Nullable MetalTexture target;
     /// True while encoding inside a 3D depth pass.
     private boolean in3dPass;
+    /// True while encoding inside a programmable render pass.
+    private boolean inProgrammablePass;
+    /// Active programmable render pass descriptor, or {@code null} outside a programmable pass.
+    private @Nullable GPURenderPassDescriptor programmablePass;
+    /// Active attachment dimensions for clamping scissor rects during programmable passes (including depth-only).
+    private int passWidth, passHeight;
+    /// Active programmable pipeline inside the current pass.
+    private @Nullable MetalRenderPipeline activePipeline;
+    /// Bound programmable bind groups indexed by group slot.
+    private final @Nullable MetalBindGroup[] boundGroups;
+    /// Dynamic uniform buffer offsets corresponding to {@link #boundGroups}.
+    private final int @Nullable [][] boundDynamicOffsets;
+    /// Bound programmable vertex/instance buffers indexed by logical slot.
+    private final @Nullable MetalBuffer[] boundVertexBuffers =
+            new MetalBuffer[MetalProgrammableMappings.MAX_VERTEX_BUFFER_SLOTS];
+    /// Byte offsets corresponding to {@link #boundVertexBuffers}.
+    private final long[] boundVertexOffsets = new long[MetalProgrammableMappings.MAX_VERTEX_BUFFER_SLOTS];
+    /// Active 32-bit unsigned index buffer for programmable indexed draws.
+    private @Nullable MetalBuffer activeIndexBuffer;
+    /// Byte offset into {@link #activeIndexBuffer}.
+    private long activeIndexOffset;
     /// Last requested viewport.
     private @Nullable GPUViewport viewport;
     /// Clamped, half-open scissor.
@@ -31,14 +53,17 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
     /// Lifecycle guards.
     private boolean submitted, closed;
 
-    /// Exposes the hardware Z-buffer 3D command capability.
+    /// Exposes the hardware Z-buffer 3D and programmable render pass command capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPU3DCapability.class ? type.cast(this) : null;
+        return type == GPU3DCapability.class || type == GPUProgrammableEncoder.class ? type.cast(this) : null;
     }
 
     /// Reserves an isolated set of shared buffers.
     MetalEncoder(MetalDevice device) {
         this.device = device;
+        int maxGroups = device.capabilities().maxBindGroups();
+        this.boundGroups = new MetalBindGroup[maxGroups];
+        this.boundDynamicOffsets = new int[maxGroups][];
         try (var pool = pool()) {
             slot = new MetalFrameSlot(device);
         }
@@ -46,7 +71,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Validates target usage and installs the initial viewport clip.
     @Override public void beginRenderPass(GPUTexture texture, GPULoadOp load, GPUViewport vp) {
-        if (closed || submitted || target != null) throw new IllegalStateException("Invalid pass");
+        if (closed || submitted || target != null || inProgrammablePass) throw new IllegalStateException("Invalid pass");
         var image = device.texture(texture);
         if ((image.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
             throw new IllegalArgumentException("Texture lacks RENDER_TARGET usage");
@@ -96,11 +121,21 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Intersects with the physical target using overflow-safe endpoints.
     @Override public void setScissor(int x, int y, int w, int h) {
-        if (target == null || pass.address() == 0) throw new IllegalStateException("No render pass");
-        left = Math.clamp(x, 0, target.width());
-        top = Math.clamp(y, 0, target.height());
-        width = Math.clamp((long) x + w, left, target.width()) - left;
-        height = Math.clamp((long) y + h, top, target.height()) - top;
+        int maxW;
+        int maxH;
+        if (inProgrammablePass && pass.address() != 0) {
+            maxW = passWidth;
+            maxH = passHeight;
+        } else if (target != null && pass.address() != 0) {
+            maxW = target.width();
+            maxH = target.height();
+        } else {
+            throw new IllegalStateException("No render pass");
+        }
+        left = Math.clamp(x, 0, maxW);
+        top = Math.clamp(y, 0, maxH);
+        width = Math.clamp((long) x + w, left, maxW) - left;
+        height = Math.clamp((long) y + h, top, maxH) - top;
         try (var arena = Arena.ofConfined()) {
             bindScissor(arena);
         }
@@ -161,7 +196,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void drawInstanced(GPUPipelineKind kind, GPUBlendState blend, GPUBuffer buffer,
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
-        if (target == null || pass.address() == 0) throw new IllegalStateException("No render pass");
+        if (inProgrammablePass || target == null || pass.address() == 0) throw new IllegalStateException("No render pass");
         if (!(buffer instanceof MetalBuffer data) || data.device != device || data.closed) {
             throw new IllegalArgumentException("Invalid instance buffer");
         }
@@ -211,7 +246,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Makes attachment writes visible to later passes.
     @Override public void endRenderPass() {
-        if (pass.address() == 0 || in3dPass) throw new IllegalStateException("No render pass");
+        if (pass.address() == 0 || in3dPass || inProgrammablePass) throw new IllegalStateException("No render pass");
         end();
         target = null;
         viewport = null;
@@ -221,7 +256,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depthTarget, GPULoadOp colorLoadOp,
                                       boolean clearDepth, float clearDepthValue, GPUViewport vp) {
-        if (closed || submitted || target != null) throw new IllegalStateException("Invalid 3D pass");
+        if (closed || submitted || target != null || inProgrammablePass) throw new IllegalStateException("Invalid 3D pass");
         var color = device.texture(colorTarget);
         var depth = device.texture(depthTarget);
         GPUCommandValidation.validate3DPassAttachments(color, depth);
@@ -333,9 +368,339 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         viewport = null;
     }
 
+    // --- GPUProgrammableEncoder ---
+
+    /// Starts a programmable render pass supporting MRT color attachments and/or a depth-only attachment.
+    @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
+        if (closed || submitted || target != null || inProgrammablePass) {
+            throw new IllegalStateException("Invalid programmable render pass");
+        }
+        GPUProgrammableValidation.validateRenderPass(device.capabilities(), descriptor);
+        var colorAttachments = descriptor.colorAttachments();
+        @Nullable GPUDepthAttachment depthAttachment = descriptor.depthAttachment();
+        for (var color : colorAttachments) {
+            device.texture(color.texture());
+        }
+        if (depthAttachment != null) {
+            device.texture(depthAttachment.texture());
+        }
+        var reference = colorAttachments.isEmpty()
+                ? Objects.requireNonNull(depthAttachment).texture()
+                : colorAttachments.getFirst().texture();
+        var vp = descriptor.viewport();
+        passWidth = reference.width();
+        passHeight = reference.height();
+        viewport = vp;
+        left = vp.x();
+        top = vp.y();
+        width = vp.width();
+        height = vp.height();
+        programmablePass = descriptor;
+        inProgrammablePass = true;
+        clearProgrammableBindings();
+
+        try (var arena = Arena.ofConfined(); var pool = pool()) {
+            var passDesc = ptr(cls("MTLRenderPassDescriptor"), "renderPassDescriptor");
+            var nativeColors = ptr(passDesc, "colorAttachments");
+            for (int i = 0; i < colorAttachments.size(); i++) {
+                var color = colorAttachments.get(i);
+                var nativeColor = ptr(nativeColors, "objectAtIndexedSubscript:", (long) i);
+                var tex = device.texture(color.texture());
+                send(nativeColor, "setTexture:", tex.handle);
+                send(nativeColor, "setLoadAction:", MetalProgrammableMappings.loadAction(color.loadOp().action()));
+                send(nativeColor, "setStoreAction:", MetalProgrammableMappings.storeAction(color.storeOp()));
+                if (color.loadOp().action() == GPULoadAction.CLEAR) {
+                    var c = color.clearColor().toLinearSRGB();
+                    double a = c.alpha();
+                    send(nativeColor, "setClearColor:",
+                            doubles(MetalStructs.clearColor(arena, c.c0() * a, c.c1() * a, c.c2() * a, a)));
+                }
+            }
+            if (depthAttachment != null) {
+                var nativeDepth = ptr(passDesc, "depthAttachment");
+                var depthTex = device.texture(depthAttachment.texture());
+                send(nativeDepth, "setTexture:", depthTex.handle);
+                send(nativeDepth, "setLoadAction:",
+                        MetalProgrammableMappings.loadAction(depthAttachment.loadOp().action()));
+                send(nativeDepth, "setStoreAction:", MetalProgrammableMappings.storeAction(depthAttachment.storeOp()));
+                send(nativeDepth, "setClearDepth:", (double) depthAttachment.clearDepth());
+            }
+
+            var encoder = ptr(slot.command, "renderCommandEncoderWithDescriptor:", passDesc);
+            if (encoder.address() == 0) {
+                throw device.markLost("Metal programmable render encoder unavailable");
+            }
+            pass = retain(encoder);
+            boundUniforms = NULL;
+            send(pass, "setViewport:", doubles(MetalStructs.viewport(arena, vp)));
+            send(pass, "setFrontFacingWinding:", MetalProgrammableMappings.WINDING_COUNTER_CLOCKWISE);
+            bindScissor(arena);
+        }
+    }
+
+    /// Binds a validated programmable pipeline and its matching depth-stencil and culling state.
+    @Override public void setPipeline(GPURenderPipeline pipeline) {
+        if (!inProgrammablePass || pass.address() == 0 || programmablePass == null) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        var metalPipeline = device.renderPipeline(pipeline);
+        GPUProgrammableValidation.validatePipelineCompatibility(
+                device.capabilities(), programmablePass, metalPipeline.descriptor());
+        activePipeline = metalPipeline;
+        try (var ignored = pool()) {
+            send(pass, "setRenderPipelineState:", metalPipeline.pipelineState);
+            send(pass, "setDepthStencilState:", metalPipeline.depthStencilState);
+            send(pass, "setCullMode:", MetalProgrammableMappings.cullMode(metalPipeline.descriptor().cullMode()));
+        }
+    }
+
+    /// Records a validated bind group and optional dynamic uniform buffer offsets for draw-time binding.
+    @Override public void setBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        if (!inProgrammablePass || pass.address() == 0) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        if (activePipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        var metalGroup = device.bindGroup(group);
+        GPUProgrammableValidation.validateBindGroup(
+                device.capabilities(), activePipeline.descriptor(), groupIndex, metalGroup, dynamicOffsets);
+        boundGroups[groupIndex] = metalGroup;
+        boundDynamicOffsets[groupIndex] = dynamicOffsets.length == 0 ? null : dynamicOffsets.clone();
+    }
+
+    /// Records a validated vertex or instance buffer binding at {@code slot}.
+    @Override public void setVertexBuffer(int slotIndex, GPUBuffer buffer, long offsetBytes) {
+        if (!inProgrammablePass || pass.address() == 0) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        if (activePipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        var metalBuffer = device.buffer(buffer);
+        GPUProgrammableValidation.validateVertexBuffer(activePipeline.descriptor(), slotIndex, metalBuffer, offsetBytes);
+        MetalProgrammableMappings.vertexBufferIndex(slotIndex);
+        boundVertexBuffers[slotIndex] = metalBuffer;
+        boundVertexOffsets[slotIndex] = offsetBytes;
+    }
+
+    /// Records a validated 32-bit unsigned index buffer for subsequent indexed draws.
+    @Override public void setIndexBuffer(GPUBuffer buffer, long offsetBytes) {
+        if (!inProgrammablePass || pass.address() == 0) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        var metalBuffer = device.buffer(buffer);
+        GPUProgrammableValidation.validateIndexBuffer(metalBuffer, offsetBytes);
+        activeIndexBuffer = metalBuffer;
+        activeIndexOffset = offsetBytes;
+    }
+
+    /// Encodes a non-indexed programmable draw call.
+    @Override public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        if (!inProgrammablePass || pass.address() == 0) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        var pipeline = activePipeline;
+        if (pipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        GPUProgrammableValidation.validateDraw(vertexCount, instanceCount, firstVertex, firstInstance);
+        if (vertexCount == 0 || instanceCount == 0 || width == 0 || height == 0) {
+            return;
+        }
+        try (var ignored = pool()) {
+            bindProgrammableResources(pipeline, vertexCount, instanceCount, firstVertex, firstInstance, false);
+            long prim = MetalProgrammableMappings.primitiveType(pipeline.descriptor().topology());
+            send(pass, "drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:",
+                    prim, (long) firstVertex, (long) vertexCount, (long) instanceCount, (long) firstInstance);
+        }
+    }
+
+    /// Encodes a 32-bit unsigned indexed programmable draw call.
+    @Override public void drawIndexed(
+            int indexCount,
+            int instanceCount,
+            int firstIndex,
+            int baseVertex,
+            int firstInstance
+    ) {
+        if (!inProgrammablePass || pass.address() == 0) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        var pipeline = activePipeline;
+        if (pipeline == null) {
+            throw new IllegalStateException("No active programmable pipeline");
+        }
+        GPUProgrammableValidation.validateDrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+        var indexBuffer = activeIndexBuffer;
+        if (indexBuffer == null || indexBuffer.closed) {
+            throw new IllegalStateException("No active index buffer");
+        }
+        long startByte = activeIndexOffset + (long) firstIndex * GPU3DPipelineKind.INDEX_STRIDE_BYTES;
+        long indexBytes = (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES;
+        if (startByte < 0 || indexBytes < 0 || indexBytes > indexBuffer.byteSize() - startByte) {
+            throw new IllegalArgumentException(
+                    "Index draw range [" + startByte + ", " + startByte + " + " + indexBytes
+                            + ") exceeds index buffer byteSize " + indexBuffer.byteSize());
+        }
+        if (indexCount == 0 || instanceCount == 0 || width == 0 || height == 0) {
+            return;
+        }
+        try (var ignored = pool()) {
+            bindProgrammableResources(pipeline, 0, instanceCount, 0, firstInstance, true);
+            var indexSlice = slot.instances.allocate(indexBytes, 16L);
+            MemorySegment.copy(indexBuffer.shadow, startByte, indexSlice, 0L, indexBytes);
+            long prim = MetalProgrammableMappings.primitiveType(pipeline.descriptor().topology());
+            send(pass, "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:"
+                            + "instanceCount:baseVertex:baseInstance:",
+                    prim, (long) indexCount, MetalProgrammableMappings.INDEX_TYPE_UINT32,
+                    slot.instances.buffer, slot.instances.offset,
+                    (long) instanceCount, (long) baseVertex, (long) firstInstance);
+        }
+    }
+
+    /// Ends the current programmable render pass and clears per-pass bindings.
+    @Override public void endProgrammableRenderPass() {
+        if (!inProgrammablePass || pass.address() == 0) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+        end();
+        inProgrammablePass = false;
+        programmablePass = null;
+        viewport = null;
+        passWidth = 0;
+        passHeight = 0;
+        clearProgrammableBindings();
+    }
+
+    /// Resets transient programmable pipeline, bind-group, vertex, and index state.
+    private void clearProgrammableBindings() {
+        activePipeline = null;
+        Arrays.fill(boundGroups, null);
+        Arrays.fill(boundDynamicOffsets, null);
+        Arrays.fill(boundVertexBuffers, null);
+        Arrays.fill(boundVertexOffsets, 0L);
+        activeIndexBuffer = null;
+        activeIndexOffset = 0L;
+    }
+
+    /// Uploads snapshot slices and binds all bind-group resources and vertex/instance streams for one draw.
+    private void bindProgrammableResources(
+            MetalRenderPipeline pipeline,
+            int vertexCount,
+            int instanceCount,
+            int firstVertex,
+            int firstInstance,
+            boolean indexed
+    ) {
+        var pipelineDesc = pipeline.descriptor();
+        boolean hasFragment = pipelineDesc.fragmentShader() != null;
+        var slotLayout = pipeline.slotLayout;
+        int groupCount = slotLayout.groups().size();
+        for (int g = 0; g < groupCount; g++) {
+            @Nullable MetalBindGroup group = boundGroups[g];
+            if (group == null || group.closed) {
+                throw new IllegalStateException("Bind group " + g + " is not bound or has been closed");
+            }
+            int @Nullable [] dynamicOffsets = boundDynamicOffsets[g];
+            for (var mapping : slotLayout.groups().get(g)) {
+                @Nullable GPUBindGroupEntry entry = group.entry(mapping.binding());
+                if (entry == null) {
+                    throw new IllegalStateException(
+                            "Missing binding " + mapping.binding() + " in bind group " + g);
+                }
+                boolean vertexVisible = (mapping.stageMask() & GPUShaderStage.VERTEX.mask()) != 0;
+                boolean fragmentVisible = hasFragment
+                        && (mapping.stageMask() & GPUShaderStage.FRAGMENT.mask()) != 0;
+                if (!vertexVisible && !fragmentVisible) {
+                    continue;
+                }
+                long metalIndex = mapping.metalIndex();
+                switch (entry) {
+                    case GPUBindGroupEntry.BufferBinding bb -> {
+                        var buf = device.buffer(bb.buffer());
+                        int dynOffset = mapping.dynamicOffsetIndex() >= 0
+                                && dynamicOffsets != null
+                                && mapping.dynamicOffsetIndex() < dynamicOffsets.length
+                                ? dynamicOffsets[mapping.dynamicOffsetIndex()]
+                                : 0;
+                        long effectiveOffset = bb.offsetBytes() + dynOffset;
+                        long copyLen = bb.sizeBytes();
+                        if (effectiveOffset < 0 || copyLen > buf.byteSize() - effectiveOffset) {
+                            throw new IllegalArgumentException(
+                                    "Buffer binding range [" + effectiveOffset + ", " + effectiveOffset + " + "
+                                            + copyLen + ") exceeds buffer byteSize " + buf.byteSize());
+                        }
+                        var slice = slot.uniforms.allocate(copyLen,
+                                MetalProgrammableMappings.MIN_UNIFORM_BUFFER_OFFSET_ALIGNMENT);
+                        MemorySegment.copy(buf.shadow, effectiveOffset, slice, 0L, copyLen);
+                        if (vertexVisible) {
+                            send(pass, "setVertexBuffer:offset:atIndex:",
+                                    slot.uniforms.buffer, slot.uniforms.offset, metalIndex);
+                        }
+                        if (fragmentVisible) {
+                            send(pass, "setFragmentBuffer:offset:atIndex:",
+                                    slot.uniforms.buffer, slot.uniforms.offset, metalIndex);
+                        }
+                    }
+                    case GPUBindGroupEntry.TextureBinding tb -> {
+                        var tex = device.texture(tb.texture());
+                        if (vertexVisible) {
+                            send(pass, "setVertexTexture:atIndex:", tex.handle, metalIndex);
+                        }
+                        if (fragmentVisible) {
+                            send(pass, "setFragmentTexture:atIndex:", tex.handle, metalIndex);
+                        }
+                    }
+                    case GPUBindGroupEntry.SamplerBinding sb -> {
+                        var sampler = device.sampler(sb.sampler());
+                        if (vertexVisible) {
+                            send(pass, "setVertexSamplerState:atIndex:", sampler.handle, metalIndex);
+                        }
+                        if (fragmentVisible) {
+                            send(pass, "setFragmentSamplerState:atIndex:", sampler.handle, metalIndex);
+                        }
+                    }
+                }
+            }
+        }
+
+        var vertexLayouts = pipelineDesc.vertexLayouts();
+        for (int s = 0; s < vertexLayouts.size(); s++) {
+            @Nullable MetalBuffer vb = boundVertexBuffers[s];
+            if (vb == null || vb.closed) {
+                throw new IllegalStateException("Vertex buffer slot " + s + " is not bound or has been closed");
+            }
+            var layout = vertexLayouts.get(s);
+            long offset = boundVertexOffsets[s];
+            long available = vb.byteSize() - offset;
+            long copyLen;
+            if (layout.stepMode() == GPUVertexStepMode.INSTANCE) {
+                copyLen = Math.min(available, ((long) firstInstance + instanceCount) * layout.strideBytes());
+            } else if (!indexed) {
+                copyLen = Math.min(available, ((long) firstVertex + vertexCount) * layout.strideBytes());
+            } else {
+                copyLen = available;
+            }
+            long metalIndex = MetalProgrammableMappings.vertexBufferIndex(s);
+            if (copyLen > 0) {
+                var slice = slot.instances.allocate(copyLen, 16L);
+                MemorySegment.copy(vb.shadow, offset, slice, 0L, copyLen);
+                send(pass, "setVertexBuffer:offset:atIndex:",
+                        slot.instances.buffer, slot.instances.offset, metalIndex);
+                if (s == pipeline.firstInstanceSlot) {
+                    // Bind the first INSTANCE stream at buffer(1) as well so MSLEmitter shaders work seamlessly.
+                    send(pass, "setVertexBuffer:offset:atIndex:",
+                            slot.instances.buffer, slot.instances.offset,
+                            (long) MetalProgrammableMappings.INSTANCE_DIRECT_BUFFER_INDEX);
+                }
+            }
+        }
+    }
+
     /// Transfers ownership of the frame storage to the pending queue.
     MetalFrameSlot submit() {
-        if (closed || submitted || target != null) throw new IllegalStateException("Invalid frame submission");
+        if (closed || submitted || target != null || inProgrammablePass) throw new IllegalStateException("Invalid frame submission");
         try (var pool = pool()) {
             send(slot.command, "commit");
             submitted = true;

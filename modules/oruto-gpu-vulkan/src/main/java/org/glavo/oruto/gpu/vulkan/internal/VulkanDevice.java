@@ -18,7 +18,8 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner logical device with ordered graphics and transfer submissions.
 @NotNullByDefault
-public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability,
+        SharedTextureImportCapability, GPUProgrammableDevice {
     /// Reports support for the current adapter.
     @Override public boolean supportsSharedExport() { return !isLost() && dmaBufExport && !closed; }
 
@@ -46,6 +47,10 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
     final int family;
     /// Dynamic uniform offset alignment.
     final int uniformAlignment;
+    /// Whether the device supports and enabled {@code samplerAnisotropy}.
+    final boolean anisotropyEnabled;
+    /// Maximum hardware sampler anisotropy reported by the physical device.
+    final float maxSamplerAnisotropy;
     /// Raw adapter properties retained for cache identity.
     final MemorySegment properties;
     /// Memory type flags.
@@ -60,6 +65,8 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
     private final boolean dmaBufImport;
     /// Shared pipeline state.
     final VulkanPipelines pipelines;
+    /// Growable descriptor pool allocator for programmable bind groups.
+    final VulkanDescriptorPool descriptorPool;
     /// Transparent descriptor fallback.
     final VulkanTexture dummy;
     /// Caller-owned resources.
@@ -178,12 +185,33 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
         var features = a.allocate(256, 4);
         vk.call(FEATURES, physical, features);
         int dualSource = features.get(JAVA_INT, 28);
+        int samplerAnisotropy = features.get(JAVA_INT, 76);
         features.fill((byte) 0);
         features.set(JAVA_INT, 28, dualSource);
-        // Enable dual-source blending whenever the physical device supports it.
-        caps = new GPUCapabilities(GPUBackendKind.VULKAN, properties.get(JAVA_INT, 300),
-                dualSource != 0, true, properties.getString(20), true);
-        uniformAlignment = Math.toIntExact(properties.get(JAVA_LONG, 616));
+        features.set(JAVA_INT, 76, samplerAnisotropy);
+        anisotropyEnabled = samplerAnisotropy != 0;
+        maxSamplerAnisotropy = Math.max(1.0f, properties.get(JAVA_FLOAT, 568));
+        long rawUniformAlign = properties.get(JAVA_LONG, 616);
+        uniformAlignment = (rawUniformAlign >= 1 && rawUniformAlign <= Integer.MAX_VALUE
+                && (rawUniformAlign & (rawUniformAlign - 1)) == 0)
+                ? (int) rawUniformAlign : 256;
+        int maxColorAttachments = Math.max(1, Math.min(4, properties.get(JAVA_INT, 688)));
+        int maxBindGroups = Math.max(1, Math.min(4, properties.get(JAVA_INT, 360)));
+        // Enable dual-source blending and anisotropy whenever the physical device supports them.
+        caps = new GPUCapabilities(
+                GPUBackendKind.VULKAN,
+                properties.get(JAVA_INT, 300),
+                dualSource != 0,
+                true,
+                properties.getString(20),
+                true,
+                true,
+                false,
+                true,
+                uniformAlignment,
+                maxColorAttachments,
+                maxBindGroups
+        );
         var familyInfo = struct(a, 40, 2);
         i(familyInfo, 20, family);
         i(familyInfo, 24, 1);
@@ -216,6 +244,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
         vk.call(GET_QUEUE, handle, family, 0, out);
         queue = out.get(JAVA_LONG, 0);
         pipelines = new VulkanPipelines(this);
+        descriptorPool = new VulkanDescriptorPool(this);
         try {
             dummy = new VulkanTexture(this, new GPUTextureDescriptor(1, 1, GPUTextureFormat.RGBA8_UNORM,
                     GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_DST.mask(), "Transparent"));
@@ -227,6 +256,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
             }
         } catch (RuntimeException | Error failure) {
             free.forEach(VulkanFrameSlot::close);
+            descriptorPool.close();
             pipelines.close();
             throw failure;
         }
@@ -274,10 +304,35 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
     /// Permanent generation failure.
     @Override public boolean isLost() { return lost; }
 
-    /// Exposes synchronous staging readback.
+    /// Exposes synchronous staging readback, shared texture interop, and programmable pipeline creation.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         return type == GPUReadbackCapability.class || type == SharedTextureExportCapability.class
-                || type == SharedTextureImportCapability.class ? type.cast(this) : null;
+                || type == SharedTextureImportCapability.class || type == GPUProgrammableDevice.class
+                ? type.cast(this) : null;
+    }
+
+    /// Creates a reusable sampler supporting optional hardware depth comparison.
+    @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) {
+        ensureOpen();
+        return new VulkanSampler(this, descriptor);
+    }
+
+    /// Creates a descriptor-set layout matching {@code descriptor}.
+    @Override public GPUBindGroupLayout createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor) {
+        ensureOpen();
+        return new VulkanBindGroupLayout(this, descriptor);
+    }
+
+    /// Creates a descriptor set populated from {@code descriptor}.
+    @Override public GPUBindGroup createBindGroup(GPUBindGroupDescriptor descriptor) {
+        ensureOpen();
+        return new VulkanBindGroup(this, descriptor);
+    }
+
+    /// Creates a programmable graphics pipeline backed by SPIR-V 1.3 shader payloads.
+    @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
+        ensureOpen();
+        return new VulkanRenderPipeline(this, descriptor);
     }
 
     /// Allocates caller-owned shadow storage.
@@ -307,6 +362,46 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
         if (!(value instanceof VulkanTexture t) || t.d != this || t.closed)
             throw new IllegalArgumentException("Foreign or closed texture");
         return t;
+    }
+
+    /// Verifies buffer ownership before crossing the native boundary.
+    VulkanBuffer buffer(GPUBuffer value) {
+        ensureOpen();
+        if (!(value instanceof VulkanBuffer b) || b.device != this || b.closed)
+            throw new IllegalArgumentException("Foreign or closed buffer");
+        return b;
+    }
+
+    /// Verifies sampler ownership before crossing the native boundary.
+    VulkanSampler sampler(GPUSampler value) {
+        ensureOpen();
+        if (!(value instanceof VulkanSampler s) || s.device != this || s.closed)
+            throw new IllegalArgumentException("Foreign or closed sampler");
+        return s;
+    }
+
+    /// Verifies bind-group layout ownership before crossing the native boundary.
+    VulkanBindGroupLayout bindGroupLayout(GPUBindGroupLayout value) {
+        ensureOpen();
+        if (!(value instanceof VulkanBindGroupLayout l) || l.device != this || l.closed)
+            throw new IllegalArgumentException("Foreign or closed bind group layout");
+        return l;
+    }
+
+    /// Verifies bind-group ownership before crossing the native boundary.
+    VulkanBindGroup bindGroup(GPUBindGroup value) {
+        ensureOpen();
+        if (!(value instanceof VulkanBindGroup g) || g.device != this || g.closed)
+            throw new IllegalArgumentException("Foreign or closed bind group");
+        return g;
+    }
+
+    /// Verifies render-pipeline ownership before crossing the native boundary.
+    VulkanRenderPipeline renderPipeline(GPURenderPipeline value) {
+        ensureOpen();
+        if (!(value instanceof VulkanRenderPipeline p) || p.device != this || p.closed)
+            throw new IllegalArgumentException("Foreign or closed render pipeline");
+        return p;
     }
 
     /// Reads the latest submitted pixels, preserving caller padding.
@@ -486,6 +581,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
             for (var owner : new ArrayList<>(live)) owner.close();
             dummy.close();
             pipelines.close();
+            descriptorPool.close();
             assert live.isEmpty() : "Vulkan handles retained after teardown: " + live.size();
         } catch (Exception failure) {
             throw new IllegalStateException(failure);

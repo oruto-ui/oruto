@@ -5,21 +5,51 @@ import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static org.glavo.oruto.gpu.gl.internal.GLBindings.*;
 
 /// Zero-allocation OpenGL 3.3 Core / OpenGL ES 3.0 command encoder reusing device-owned scratch state.
 @NotNullByDefault
-final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
+final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammableEncoder {
     /// Owning logical device.
     private final GLDevice device;
     /// Active render target for the open pass.
     private @Nullable GLTexture target;
     /// True while recording inside a hardware Z-buffered 3D pass.
     private boolean in3dPass;
+    /// True while recording inside a programmable render pass.
+    private boolean inProgrammablePass;
+    /// Active programmable render pass descriptor, or `null` outside a programmable pass.
+    private @Nullable GPURenderPassDescriptor programmablePass;
+    /// Currently bound programmable render pipeline, or `null` if none is bound.
+    private @Nullable GLRenderPipeline boundRenderPipeline;
+    /// Bound vertex/instance buffers indexed by slot inside a programmable pass.
+    private @Nullable GLBuffer[] progVertexBuffers = new GLBuffer[8];
+    /// Byte offsets paired with {@link #progVertexBuffers}.
+    private long[] progVertexOffsets = new long[8];
+    /// Whether programmable vertex attribute state must be rebound before the next draw.
+    private boolean progVertexDirty = true;
+    /// Attribute locations currently enabled on the programmable VAO.
+    private int[] progEnabledAttribs = new int[16];
+    /// Number of valid entries in {@link #progEnabledAttribs}.
+    private int progEnabledAttribCount;
+    /// Bound index buffer inside a programmable pass.
+    private @Nullable GLBuffer progIndexBuffer;
+    /// Starting byte offset in {@link #progIndexBuffer}.
+    private long progIndexOffset;
+    /// Highest texture unit touched during the active programmable pass.
+    private int progMaxBoundSamplerUnit = -1;
+    /// Number of color attachments bound on the programmable FBO.
+    private int progColorAttachmentCount;
+    /// Whether a depth attachment is bound on the programmable FBO.
+    private boolean progHasDepthAttachment;
 
-    /// Exposes the hardware Z-buffer 3D command capability.
+    /// Exposes the hardware Z-buffer 3D and programmable render pass capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPU3DCapability.class ? type.cast(this) : null;
+        if (type == GPU3DCapability.class) return type.cast(this);
+        if (type == GPUProgrammableEncoder.class) return type.cast(this);
+        return null;
     }
     /// Active viewport for the open pass.
     private int vpX, vpY, vpW, vpH;
@@ -47,6 +77,17 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     void reset() {
         closed = sealed = false;
         target = null;
+        in3dPass = false;
+        inProgrammablePass = false;
+        programmablePass = null;
+        boundRenderPipeline = null;
+        progIndexBuffer = null;
+        progIndexOffset = 0L;
+        progVertexDirty = true;
+        progMaxBoundSamplerUnit = -1;
+        progColorAttachmentCount = 0;
+        progHasDepthAttachment = false;
+        java.util.Arrays.fill(progVertexBuffers, null);
         boundProgram = -1;
         boundBlend = null;
         boundSampler0 = boundSampler1 = -1;
@@ -334,7 +375,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Ends the active render pass.
     @Override public void endRenderPass() {
-        if (closed || target == null || in3dPass) throw new IllegalStateException("No active pass");
+        if (closed || target == null || in3dPass || inProgrammablePass) throw new IllegalStateException("No active pass");
         target = null;
     }
 
@@ -535,12 +576,398 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         sourceCopy = auxCopy = backdropCopy = null;
     }
 
+    // --- GPUProgrammableEncoder ---
+
+    /// Starts a programmable MRT or depth-only render pass using the shared programmable framebuffer and VAO.
+    @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
+        if (closed || sealed || target != null || in3dPass || inProgrammablePass) {
+            throw new IllegalStateException("Invalid programmable render pass start");
+        }
+        GPUProgrammableValidation.validateRenderPass(device.capabilities(), descriptor);
+
+        var colorAttachments = descriptor.colorAttachments();
+        int colorCount = colorAttachments.size();
+        for (int i = 0; i < colorCount; i++) {
+            device.texture(colorAttachments.get(i).texture());
+        }
+        @Nullable GPUDepthAttachment depthAttachment = descriptor.depthAttachment();
+        @Nullable GLTexture depthTex = depthAttachment == null ? null : device.texture(depthAttachment.texture());
+
+        device.ensureCurrent();
+        device.pipelines.ensureProgrammable();
+        var gl = device.gl;
+
+        gl.bindFramebuffer(GL_FRAMEBUFFER, device.pipelines.programmableFBO());
+        for (int i = 0; i < colorCount; i++) {
+            var colorTex = device.texture(colorAttachments.get(i).texture());
+            gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, colorTex.handle, 0);
+        }
+        if (depthTex != null) {
+            gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTex.handle, 0);
+        }
+
+        if (colorCount == 0) {
+            // Desktop GL 3.3 Core requires both draw and read buffers set to GL_NONE for depth-only completeness.
+            device.drawBuffersScratch.set(JAVA_INT, 0, GL_NONE);
+            gl.drawBuffers(1, device.drawBuffersScratch);
+            gl.readBuffer(GL_NONE);
+        } else {
+            for (int i = 0; i < colorCount; i++) {
+                device.drawBuffersScratch.setAtIndex(JAVA_INT, i, GL_COLOR_ATTACHMENT0 + i);
+            }
+            gl.drawBuffers(colorCount, device.drawBuffersScratch);
+            gl.readBuffer(GL_COLOR_ATTACHMENT0);
+        }
+
+        int status = gl.checkFramebufferStatus(GL_FRAMEBUFFER);
+        if (status != GL_FRAMEBUFFER_COMPLETE) {
+            detachProgrammableAttachments(gl, colorCount, depthTex != null);
+            gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
+            throw new IllegalStateException("Incomplete programmable framebuffer: 0x" + Integer.toHexString(status));
+        }
+
+        GLTexture reference = colorCount == 0
+                ? java.util.Objects.requireNonNull(depthTex)
+                : device.texture(colorAttachments.getFirst().texture());
+        target = reference;
+        inProgrammablePass = true;
+        programmablePass = descriptor;
+        progColorAttachmentCount = colorCount;
+        progHasDepthAttachment = depthTex != null;
+        boundRenderPipeline = null;
+        progIndexBuffer = null;
+        progIndexOffset = 0L;
+        progVertexDirty = true;
+        progMaxBoundSamplerUnit = -1;
+        java.util.Arrays.fill(progVertexBuffers, null);
+
+        var vp = descriptor.viewport();
+        vpX = vp.x();
+        vpY = vp.y();
+        vpW = vp.width();
+        vpH = vp.height();
+        gl.viewport(vpX, vpY, vpW, vpH);
+        gl.bindVertexArray(device.pipelines.programmableVAO());
+        gl.enable(GL_BLEND);
+        gl.enable(GL_SCISSOR_TEST);
+        gl.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+        // GLSLEmitter flips clip-space Y into top-left FBO row 0, inverting triangle winding inside the FBO.
+        gl.frontFace(GL_CW);
+
+        gl.disable(GL_SCISSOR_TEST);
+        if (colorCount > 0) {
+            gl.colorMask(true, true, true, true);
+            for (int i = 0; i < colorCount; i++) {
+                var att = colorAttachments.get(i);
+                if (att.loadOp().action() == GPULoadAction.CLEAR) {
+                    var colorTex = device.texture(att.texture());
+                    var c = att.clearColor().toLinearSRGB();
+                    float a = c.alpha();
+                    float r = c.c0() * a;
+                    float g = c.c1() * a;
+                    float b = c.c2() * a;
+                    if (device.encodeSrgbClear && colorTex.internalFormat == GL_SRGB8_ALPHA8) {
+                        r = Color.linearToSRGB(r);
+                        g = Color.linearToSRGB(g);
+                        b = Color.linearToSRGB(b);
+                    }
+                    device.clearFloatScratch.setAtIndex(JAVA_FLOAT, 0, r);
+                    device.clearFloatScratch.setAtIndex(JAVA_FLOAT, 1, g);
+                    device.clearFloatScratch.setAtIndex(JAVA_FLOAT, 2, b);
+                    device.clearFloatScratch.setAtIndex(JAVA_FLOAT, 3, a);
+                    gl.clearBufferfv(GL_COLOR, i, device.clearFloatScratch);
+                }
+            }
+        } else {
+            gl.colorMask(false, false, false, false);
+        }
+        if (depthAttachment != null && depthAttachment.loadOp().action() == GPULoadAction.CLEAR) {
+            gl.depthMask(true);
+            device.clearFloatScratch.setAtIndex(JAVA_FLOAT, 0, depthAttachment.clearDepth());
+            gl.clearBufferfv(GL_DEPTH, 0, device.clearFloatScratch);
+        }
+        gl.enable(GL_SCISSOR_TEST);
+
+        scissorW = -1;
+        applyScissor(vpX, vpY, vpW, vpH);
+        boundProgram = -1;
+        boundBlend = null;
+        boundSampler0 = boundSampler1 = -1;
+        boundTex0 = boundTex1 = boundTex2 = -1;
+        uniformValid = false;
+    }
+
+    /// Binds a programmable pipeline and applies its raster, depth, blend, and color-write state.
+    @Override public void setPipeline(GPURenderPipeline pipeline) {
+        if (closed || !inProgrammablePass || programmablePass == null) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        var glPipeline = device.renderPipeline(pipeline);
+        var desc = glPipeline.descriptor();
+        GPUProgrammableValidation.validatePipelineCompatibility(device.capabilities(), programmablePass, desc);
+        var gl = device.gl;
+        boundRenderPipeline = glPipeline;
+        progVertexDirty = true;
+        gl.useProgram(glPipeline.program);
+
+        var cull = desc.cullMode();
+        if (cull == GPUCullMode.NONE) {
+            gl.disable(GL_CULL_FACE);
+        } else {
+            gl.enable(GL_CULL_FACE);
+            gl.cullFace(cull == GPUCullMode.BACK ? GL_BACK : GL_FRONT);
+        }
+
+        var depth = desc.depthState();
+        if (depth.testEnabled()) {
+            gl.enable(GL_DEPTH_TEST);
+            gl.depthFunc(GLSampler.compareFunc(depth.compareOp()));
+        } else {
+            gl.disable(GL_DEPTH_TEST);
+        }
+        gl.depthMask(depth.writeEnabled());
+
+        if (glPipeline.depthOnly) {
+            gl.colorMask(false, false, false, false);
+            gl.disable(GL_BLEND);
+        } else {
+            gl.colorMask(true, true, true, true);
+            gl.enable(GL_BLEND);
+            applyBlend(gl, desc.blendState());
+        }
+    }
+
+    /// Binds all uniform buffers, textures, and sampler objects declared in {@code groupIndex}.
+    @Override public void setBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        if (closed || !inProgrammablePass || boundRenderPipeline == null) {
+            throw new IllegalStateException("No active programmable pass or bound pipeline");
+        }
+        var glGroup = device.bindGroup(group);
+        GPUProgrammableValidation.validateBindGroup(
+                device.capabilities(), boundRenderPipeline.descriptor(), groupIndex, glGroup, dynamicOffsets);
+        var gl = device.gl;
+        var bindings = boundRenderPipeline.groupBindings[groupIndex];
+
+        for (var slot : bindings.uniforms()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.BufferBinding buf) {
+                var glBuf = device.buffer(buf.buffer());
+                long effectiveOffset = buf.offsetBytes()
+                        + (slot.dynamicIndex() >= 0 ? dynamicOffsets[slot.dynamicIndex()] : 0L);
+                gl.bindBufferRange(GL_UNIFORM_BUFFER, slot.uboSlot(), glBuf.handle,
+                        effectiveOffset, buf.sizeBytes());
+            }
+        }
+        for (var slot : bindings.textures()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.TextureBinding tex) {
+                var glTex = device.texture(tex.texture());
+                int unit = slot.textureUnit();
+                gl.activeTexture(GL_TEXTURE0 + unit);
+                gl.bindTexture(GL_TEXTURE_2D, glTex.handle);
+                if (unit < device.textureUnitDirty.length) {
+                    device.textureUnitDirty[unit] = true;
+                }
+                if (unit > progMaxBoundSamplerUnit) {
+                    progMaxBoundSamplerUnit = unit;
+                }
+            }
+        }
+        for (var slot : bindings.samplers()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.SamplerBinding smp) {
+                var glSmp = device.sampler(smp.sampler());
+                int unit = slot.textureUnit();
+                gl.bindSampler(unit, glSmp.handle);
+                if (unit > progMaxBoundSamplerUnit) {
+                    progMaxBoundSamplerUnit = unit;
+                }
+            }
+        }
+    }
+
+    /// Records a vertex or instance buffer binding for the active programmable pipeline.
+    @Override public void setVertexBuffer(int slot, GPUBuffer buffer, long offsetBytes) {
+        if (closed || !inProgrammablePass || boundRenderPipeline == null) {
+            throw new IllegalStateException("No active programmable pass or bound pipeline");
+        }
+        var glBuf = device.buffer(buffer);
+        GPUProgrammableValidation.validateVertexBuffer(boundRenderPipeline.descriptor(), slot, glBuf, offsetBytes);
+        if (slot >= progVertexBuffers.length) {
+            int nextLen = Math.max(progVertexBuffers.length * 2, slot + 1);
+            progVertexBuffers = java.util.Arrays.copyOf(progVertexBuffers, nextLen);
+            progVertexOffsets = java.util.Arrays.copyOf(progVertexOffsets, nextLen);
+        }
+        progVertexBuffers[slot] = glBuf;
+        progVertexOffsets[slot] = offsetBytes;
+        progVertexDirty = true;
+    }
+
+    /// Binds a 32-bit unsigned index buffer to the programmable VAO.
+    @Override public void setIndexBuffer(GPUBuffer buffer, long offsetBytes) {
+        if (closed || !inProgrammablePass) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        var glBuf = device.buffer(buffer);
+        GPUProgrammableValidation.validateIndexBuffer(glBuf, offsetBytes);
+        progIndexBuffer = glBuf;
+        progIndexOffset = offsetBytes;
+        device.gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, glBuf.handle);
+    }
+
+    /// Configures vertex and instance attribute pointers on the programmable VAO when dirty.
+    private void bindProgrammableVertexLayout(GLBindings gl, GLRenderPipeline pipeline) {
+        if (!progVertexDirty) return;
+        for (int i = 0; i < progEnabledAttribCount; i++) {
+            gl.disableVertexAttribArray(progEnabledAttribs[i]);
+        }
+        progEnabledAttribCount = 0;
+
+        var layouts = pipeline.descriptor().vertexLayouts();
+        for (int slot = 0; slot < layouts.size(); slot++) {
+            @Nullable GLBuffer vb = slot < progVertexBuffers.length ? progVertexBuffers[slot] : null;
+            if (vb == null) {
+                throw new IllegalStateException("Missing vertex buffer for slot " + slot);
+            }
+            vb = device.buffer(vb);
+            long baseOffset = progVertexOffsets[slot];
+            var layout = layouts.get(slot);
+            int stride = layout.strideBytes();
+            int divisor = layout.stepMode() == GPUVertexStepMode.INSTANCE ? 1 : 0;
+
+            gl.bindBuffer(GL_ARRAY_BUFFER, vb.handle);
+            for (var attr : layout.attributes()) {
+                int loc = attr.location();
+                long offset = baseOffset + attr.offsetBytes();
+                gl.enableVertexAttribArray(loc);
+                switch (attr.format()) {
+                    case FLOAT32 -> gl.vertexAttribPointer(loc, 1, GL_FLOAT, false, stride, offset);
+                    case FLOAT32X2 -> gl.vertexAttribPointer(loc, 2, GL_FLOAT, false, stride, offset);
+                    case FLOAT32X3 -> gl.vertexAttribPointer(loc, 3, GL_FLOAT, false, stride, offset);
+                    case FLOAT32X4 -> gl.vertexAttribPointer(loc, 4, GL_FLOAT, false, stride, offset);
+                    case UINT32 -> gl.vertexAttribIPointer(loc, 1, GL_UNSIGNED_INT, stride, offset);
+                    case UNORM8X4 -> gl.vertexAttribPointer(loc, 4, GL_UNSIGNED_BYTE, true, stride, offset);
+                    case SINT32X4 -> gl.vertexAttribIPointer(loc, 4, GL_INT, stride, offset);
+                }
+                gl.vertexAttribDivisor(loc, divisor);
+                if (progEnabledAttribCount == progEnabledAttribs.length) {
+                    progEnabledAttribs = java.util.Arrays.copyOf(progEnabledAttribs, progEnabledAttribs.length * 2);
+                }
+                progEnabledAttribs[progEnabledAttribCount++] = loc;
+            }
+        }
+        progVertexDirty = false;
+    }
+
+    /// Executes a non-indexed instanced draw against the active programmable pipeline.
+    @Override public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        if (closed || !inProgrammablePass || boundRenderPipeline == null) {
+            throw new IllegalStateException("No active programmable pass or bound pipeline");
+        }
+        GPUProgrammableValidation.validateDraw(vertexCount, instanceCount, firstVertex, firstInstance);
+        if (vertexCount == 0 || instanceCount == 0 || scissorW == 0 || scissorH == 0) return;
+        if (firstInstance != 0) {
+            throw new UnsupportedOperationException("Non-zero firstInstance is not supported on OpenGL 3.3 / GLES 3.0");
+        }
+        var gl = device.gl;
+        bindProgrammableVertexLayout(gl, boundRenderPipeline);
+        int glMode = boundRenderPipeline.descriptor().topology() == GPUTopology.LINES ? GL_LINES : GL_TRIANGLES;
+        gl.drawArraysInstanced(glMode, firstVertex, vertexCount, instanceCount);
+    }
+
+    /// Executes a 32-bit unsigned indexed instanced draw against the active programmable pipeline.
+    @Override public void drawIndexed(int indexCount, int instanceCount, int firstIndex,
+                                      int baseVertex, int firstInstance) {
+        if (closed || !inProgrammablePass || boundRenderPipeline == null) {
+            throw new IllegalStateException("No active programmable pass or bound pipeline");
+        }
+        GPUProgrammableValidation.validateDrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+        if (indexCount == 0 || instanceCount == 0 || scissorW == 0 || scissorH == 0) return;
+        if (firstInstance != 0) {
+            throw new UnsupportedOperationException("Non-zero firstInstance is not supported on OpenGL 3.3 / GLES 3.0");
+        }
+        if (progIndexBuffer == null) {
+            throw new IllegalStateException("No index buffer bound for drawIndexed");
+        }
+        var ib = device.buffer(progIndexBuffer);
+        long indexOffsetBytes = progIndexOffset + (long) firstIndex * 4L;
+        long indexBytes = (long) indexCount * 4L;
+        if (indexBytes > ib.byteSize() || indexOffsetBytes > ib.byteSize() - indexBytes) {
+            throw new IllegalArgumentException("Indexed draw range exceeds bound index buffer size");
+        }
+        var gl = device.gl;
+        bindProgrammableVertexLayout(gl, boundRenderPipeline);
+        gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib.handle);
+        int glMode = boundRenderPipeline.descriptor().topology() == GPUTopology.LINES ? GL_LINES : GL_TRIANGLES;
+        if (baseVertex == 0) {
+            gl.drawElementsInstanced(glMode, indexCount, GL_UNSIGNED_INT, indexOffsetBytes, instanceCount);
+        } else if (gl.hasDrawElementsInstancedBaseVertex()) {
+            gl.drawElementsInstancedBaseVertex(glMode, indexCount, GL_UNSIGNED_INT,
+                    indexOffsetBytes, instanceCount, baseVertex);
+        } else {
+            throw new UnsupportedOperationException("Non-zero baseVertex requires desktop OpenGL 3.3 or GLES 3.2");
+        }
+    }
+
+    /// Ends the active programmable render pass and restores default state for legacy 2D and 3D passes.
+    @Override public void endProgrammableRenderPass() {
+        if (closed || !inProgrammablePass) {
+            throw new IllegalStateException("No active programmable pass");
+        }
+        var gl = device.gl;
+        detachProgrammableAttachments(gl, progColorAttachmentCount, progHasDepthAttachment);
+        gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
+        gl.bindVertexArray(device.vao);
+        for (int unit = 0; unit <= progMaxBoundSamplerUnit; unit++) {
+            gl.bindSampler(unit, 0);
+        }
+        gl.colorMask(true, true, true, true);
+        gl.enable(GL_BLEND);
+        gl.disable(GL_DEPTH_TEST);
+        gl.disable(GL_CULL_FACE);
+        gl.depthMask(true);
+        gl.frontFace(GL_CCW);
+        device.invalidateVertexBuffer();
+        java.util.Arrays.fill(device.textureUnitDirty, true);
+        device.invalidateScissor();
+
+        target = null;
+        inProgrammablePass = false;
+        programmablePass = null;
+        boundRenderPipeline = null;
+        progIndexBuffer = null;
+        progIndexOffset = 0L;
+        progVertexDirty = true;
+        progMaxBoundSamplerUnit = -1;
+        progColorAttachmentCount = 0;
+        progHasDepthAttachment = false;
+        java.util.Arrays.fill(progVertexBuffers, null);
+        boundProgram = -1;
+        boundBlend = null;
+        boundSampler0 = boundSampler1 = -1;
+        boundTex0 = boundTex1 = boundTex2 = -1;
+        scissorW = -1;
+        uniformValid = false;
+    }
+
+    /// Detaches all color and optional depth textures from the currently bound programmable FBO.
+    private static void detachProgrammableAttachments(GLBindings gl, int colorCount, boolean hasDepth) {
+        for (int i = 0; i < colorCount; i++) {
+            gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, 0, 0);
+        }
+        if (hasDepth) {
+            gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+        }
+    }
+
     /// Closes the encoder and returns ownership to the device.
     @Override public void close() {
         if (closed) return;
         closed = true;
         target = null;
         in3dPass = false;
+        inProgrammablePass = false;
+        programmablePass = null;
+        boundRenderPipeline = null;
+        progIndexBuffer = null;
+        java.util.Arrays.fill(progVertexBuffers, null);
         device.finishEncoder(this);
     }
 }

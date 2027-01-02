@@ -1,18 +1,25 @@
 package org.glavo.oruto.gpu.web;
 
 import org.glavo.oruto.spi.gpu.*;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// One ordered sequence of browser 2D and hardware Z-buffered 3D render passes.
+/// One ordered sequence of browser 2D, hardware Z-buffered 3D, and programmable render passes.
 @NotNullByDefault
-final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
+final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammableEncoder {
     /// Generation owning every referenced handle.
     private final WebGPUDevice device;
     /// Pass nesting state.
     boolean inPass;
     /// Whether the active pass is a 3D depth pass.
     private boolean in3dPass;
+    /// Whether the active pass is a programmable render pass.
+    private boolean inProgrammablePass;
+    /// Active programmable render pass descriptor for pipeline and draw validation.
+    private @Nullable GPURenderPassDescriptor activePass;
+    /// Active programmable pipeline bound inside the current programmable render pass.
+    private @Nullable WebGPURenderPipeline activePipeline;
     /// Active render target dimensions used for scissor clamping.
     private int targetWidth, targetHeight;
     /// True when the clamped scissor rectangle is empty so draws can be skipped cleanly.
@@ -22,9 +29,12 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     /// Submission or cancellation permanently ends recording.
     boolean ended;
 
-    /// Exposes the hardware Z-buffer 3D command capability.
+    /// Exposes the hardware Z-buffer 3D and programmable render pass capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPU3DCapability.class ? type.cast(this) : null;
+        if (type == GPU3DCapability.class || type == GPUProgrammableEncoder.class) {
+            return type.cast(this);
+        }
+        return null;
     }
 
     /// Begins with no attachment bound.
@@ -77,6 +87,9 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         require(true);
+        if (inProgrammablePass) {
+            throw new IllegalStateException("Cannot call drawInstanced inside a programmable render pass");
+        }
         if (!(instances instanceof WebGPUBuffer buffer) || buffer.device != device || buffer.closed) {
             throw new IllegalArgumentException("Invalid instance span");
         }
@@ -97,6 +110,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void endRenderPass() {
         require(true);
         if (in3dPass) throw new IllegalStateException("Expected end3dPass");
+        if (inProgrammablePass) throw new IllegalStateException("Expected endProgrammableRenderPass");
         device.commands.op(10);
         inPass = false;
     }
@@ -179,6 +193,169 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
         device.commands.op(16);
         inPass = false;
         in3dPass = false;
+    }
+
+    /// Requires an active programmable render pass before encoding programmable commands.
+    private void requireProgrammablePass() {
+        require(true);
+        if (!inProgrammablePass) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+    }
+
+    /// Starts a programmable render pass with MRT color attachments and/or a depth attachment.
+    @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
+        require(false);
+        GPUProgrammableValidation.validateRenderPass(device.capabilities(), descriptor);
+        var colorAttachments = descriptor.colorAttachments();
+        int[] colorIds = new int[colorAttachments.size()];
+        for (int i = 0; i < colorAttachments.size(); i++) {
+            var tex = colorAttachments.get(i).texture();
+            if (!(tex instanceof WebGPUTexture webTexture)) {
+                throw new IllegalArgumentException("Foreign color attachment texture at index " + i);
+            }
+            colorIds[i] = webTexture.handle(device);
+        }
+        var depthAttachment = descriptor.depthAttachment();
+        int depthId = 0;
+        if (depthAttachment != null) {
+            if (!(depthAttachment.texture() instanceof WebGPUTexture webDepth)) {
+                throw new IllegalArgumentException("Foreign depth attachment texture");
+            }
+            depthId = webDepth.handle(device);
+        }
+
+        var commands = device.commands.op(26).word(colorAttachments.size());
+        for (int i = 0; i < colorAttachments.size(); i++) {
+            var attachment = colorAttachments.get(i);
+            var c = attachment.clearColor().toLinearSRGB();
+            float a = c.alpha();
+            commands.word(colorIds[i])
+                    .octet(attachment.loadOp().action().ordinal())
+                    .octet(attachment.storeOp().ordinal())
+                    .scalar(c.c0() * a)
+                    .scalar(c.c1() * a)
+                    .scalar(c.c2() * a)
+                    .scalar(a);
+        }
+        if (depthAttachment != null) {
+            commands.octet(1)
+                    .word(depthId)
+                    .octet(depthAttachment.loadOp().action().ordinal())
+                    .octet(depthAttachment.storeOp().ordinal())
+                    .scalar(depthAttachment.clearDepth());
+        } else {
+            commands.octet(0);
+        }
+        var vp = descriptor.viewport();
+        commands.word(vp.x()).word(vp.y()).word(vp.width()).word(vp.height());
+
+        GPUTexture ref = colorAttachments.isEmpty()
+                ? Objects.requireNonNull(depthAttachment).texture()
+                : colorAttachments.getFirst().texture();
+        inPass = true;
+        inProgrammablePass = true;
+        activePass = descriptor;
+        activePipeline = null;
+        targetWidth = ref.width();
+        targetHeight = ref.height();
+        scissorEmpty = vp.width() <= 0 || vp.height() <= 0;
+    }
+
+    /// Validates attachment compatibility and binds the active programmable pipeline.
+    @Override public void setPipeline(GPURenderPipeline pipeline) {
+        requireProgrammablePass();
+        Objects.requireNonNull(pipeline, "pipeline");
+        if (!(pipeline instanceof WebGPURenderPipeline webPipeline)) {
+            throw new IllegalArgumentException("Foreign render pipeline");
+        }
+        int id = webPipeline.handle(device);
+        GPUProgrammableValidation.validatePipelineCompatibility(
+                device.capabilities(), Objects.requireNonNull(activePass), webPipeline.descriptor());
+        device.commands.op(27).word(id);
+        activePipeline = webPipeline;
+    }
+
+    /// Validates layout compatibility and dynamic uniform offsets before binding a bind group.
+    @Override public void setBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        requireProgrammablePass();
+        if (activePipeline == null) {
+            throw new IllegalStateException("No programmable pipeline bound");
+        }
+        Objects.requireNonNull(group, "group");
+        Objects.requireNonNull(dynamicOffsets, "dynamicOffsets");
+        if (!(group instanceof WebGPUBindGroup webGroup)) {
+            throw new IllegalArgumentException("Foreign bind group");
+        }
+        int id = webGroup.handle(device);
+        GPUProgrammableValidation.validateBindGroup(
+                device.capabilities(), activePipeline.descriptor(), groupIndex, webGroup, dynamicOffsets);
+        var commands = device.commands.op(28).word(groupIndex).word(id).word(dynamicOffsets.length);
+        for (int offset : dynamicOffsets) {
+            commands.word(offset);
+        }
+    }
+
+    /// Validates and binds a vertex or instance buffer to {@code slot}.
+    @Override public void setVertexBuffer(int slot, GPUBuffer buffer, long offsetBytes) {
+        requireProgrammablePass();
+        if (activePipeline == null) {
+            throw new IllegalStateException("No programmable pipeline bound");
+        }
+        Objects.requireNonNull(buffer, "buffer");
+        if (!(buffer instanceof WebGPUBuffer webBuffer) || webBuffer.device != device || webBuffer.closed) {
+            throw new IllegalArgumentException("Invalid vertex buffer");
+        }
+        GPUProgrammableValidation.validateVertexBuffer(activePipeline.descriptor(), slot, webBuffer, offsetBytes);
+        device.commands.op(29).word(slot).word(webBuffer.id).wide(offsetBytes);
+    }
+
+    /// Validates and binds a 32-bit unsigned index buffer.
+    @Override public void setIndexBuffer(GPUBuffer buffer, long offsetBytes) {
+        requireProgrammablePass();
+        Objects.requireNonNull(buffer, "buffer");
+        if (!(buffer instanceof WebGPUBuffer webBuffer) || webBuffer.device != device || webBuffer.closed) {
+            throw new IllegalArgumentException("Invalid index buffer");
+        }
+        GPUProgrammableValidation.validateIndexBuffer(webBuffer, offsetBytes);
+        device.commands.op(30).word(webBuffer.id).wide(offsetBytes);
+    }
+
+    /// Encodes a non-indexed programmable draw call.
+    @Override public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        requireProgrammablePass();
+        if (activePipeline == null) {
+            throw new IllegalStateException("No programmable pipeline bound");
+        }
+        GPUProgrammableValidation.validateDraw(vertexCount, instanceCount, firstVertex, firstInstance);
+        if (vertexCount == 0 || instanceCount == 0 || scissorEmpty) {
+            return;
+        }
+        device.commands.op(31).word(vertexCount).word(instanceCount).word(firstVertex).word(firstInstance);
+    }
+
+    /// Encodes a 32-bit unsigned indexed programmable draw call.
+    @Override public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
+        requireProgrammablePass();
+        if (activePipeline == null) {
+            throw new IllegalStateException("No programmable pipeline bound");
+        }
+        GPUProgrammableValidation.validateDrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+        if (indexCount == 0 || instanceCount == 0 || scissorEmpty) {
+            return;
+        }
+        device.commands.op(32)
+                .word(indexCount).word(instanceCount).word(firstIndex).word(baseVertex).word(firstInstance);
+    }
+
+    /// Finishes the active programmable render pass.
+    @Override public void endProgrammableRenderPass() {
+        requireProgrammablePass();
+        device.commands.op(33);
+        inPass = false;
+        inProgrammablePass = false;
+        activePass = null;
+        activePipeline = null;
     }
 
     /// Cancels unfinished command streams.

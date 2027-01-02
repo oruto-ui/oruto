@@ -17,7 +17,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner OpenGL 3.3 Core / OpenGL ES 3.0 device sharing one renderer core across WGL and EGL.
 @NotNullByDefault
-public final class GLDevice implements GPUDevice, GPUReadbackCapability {
+public final class GLDevice implements GPUDevice, GPUReadbackCapability, GPUProgrammableDevice {
     /// Primary graphics queue identity.
     private final QueueKey queueKey = new QueueKey(QueueKey.nextGeneration(), 0);
     /// Selected GL API dialect.
@@ -32,6 +32,10 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     private final MemorySegment intScratch;
     /// Reusable 32-byte `FrameUniforms` upload buffer.
     final MemorySegment uniformScratch;
+    /// Reusable 16-byte float scratch buffer for `glClearBufferfv`.
+    final MemorySegment clearFloatScratch;
+    /// Reusable 16-byte integer scratch buffer for up to four `glDrawBuffers` targets.
+    final MemorySegment drawBuffersScratch;
     /// Replaceable arena owning `stagingBuffer` so growth frees prior native memory immediately.
     private @Nullable Arena stagingArena;
     /// Growable native staging buffer for heap-backed or strided texture/buffer transfers.
@@ -42,6 +46,8 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     final GLPipelines pipelines;
     /// Minimum driver alignment for `glBindBufferRange(GL_UNIFORM_BUFFER, ...)`.
     final int uboAlignment;
+    /// Maximum supported anisotropic filtering level, or `1.0f` when unsupported.
+    final float maxAnisotropy;
     /// Single VAO used for all instanced draws.
     final int vao;
     /// Persistent 32-byte UBO bound to binding point 0.
@@ -144,6 +150,8 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
         this.gl = new GLBindings(platform);
         this.intScratch = arena.allocate(JAVA_INT);
         this.uniformScratch = arena.allocate(GPUCommandValidation.FRAME_UNIFORMS_BYTES, 8);
+        this.clearFloatScratch = arena.allocate(JAVA_FLOAT, 4);
+        this.drawBuffersScratch = arena.allocate(JAVA_INT, 4);
 
         // Desktop OpenGL 3.3 Core requires GL_FRAMEBUFFER_SRGB for hardware linear->sRGB FBO encoding.
         // GLES 3.0 auto-encodes GL_SRGB8_ALPHA8 attachments and treats GL_FRAMEBUFFER_SRGB as invalid enum.
@@ -155,11 +163,26 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
         String renderer = cString(gl.getString(GL_RENDERER));
         String version = cString(gl.getString(GL_VERSION));
         boolean dualSource = !platform.isGLES() || hasExtension("GL_EXT_blend_func_extended");
+        gl.getIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, intScratch);
+        int rawUboAlign = intScratch.get(JAVA_INT, 0);
+        uboAlignment = (rawUboAlign > 0 && (rawUboAlign & (rawUboAlign - 1)) == 0) ? rawUboAlign : 256;
+        intScratch.set(JAVA_INT, 0, 1);
+        gl.getIntegerv(GL_MAX_COLOR_ATTACHMENTS, intScratch);
+        int maxColorAttachments = Math.clamp(intScratch.get(JAVA_INT, 0), 1, 4);
+        float aniso = 1.0f;
+        if (hasExtension("GL_EXT_texture_filter_anisotropic")) {
+            clearFloatScratch.set(JAVA_FLOAT, 0, 1.0f);
+            gl.getFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, clearFloatScratch);
+            float queried = clearFloatScratch.get(JAVA_FLOAT, 0);
+            if (Float.isFinite(queried) && queried > 1.0f) {
+                aniso = queried;
+            }
+        }
+        maxAnisotropy = aniso;
         capabilities = new GPUCapabilities(
                 api == GLProfile.OPENGL_3_3 ? GPUBackendKind.OPENGL : GPUBackendKind.GLES3,
-                maxTex, dualSource, true, renderer, true);
-        gl.getIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, intScratch);
-        uboAlignment = Math.max(16, intScratch.get(JAVA_INT, 0));
+                maxTex, dualSource, true, renderer, true,
+                true, false, false, uboAlignment, maxColorAttachments, 4);
 
         pipelines = new GLPipelines(this, intScratch, renderer, version);
 
@@ -320,6 +343,56 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
         gl.deleteFramebuffers(1, intScratch);
     }
 
+    /// Validates buffer ownership before native operations.
+    GLBuffer buffer(GPUBuffer value) {
+        ensureOpen();
+        if (!(value instanceof GLBuffer b) || b.device != this || b.closed) {
+            throw new IllegalArgumentException("Foreign or closed buffer");
+        }
+        return b;
+    }
+
+    /// Validates sampler ownership before native operations.
+    GLSampler sampler(GPUSampler value) {
+        ensureOpen();
+        if (!(value instanceof GLSampler s) || s.device != this || s.closed) {
+            throw new IllegalArgumentException("Foreign or closed sampler");
+        }
+        return s;
+    }
+
+    /// Validates bind-group layout ownership before native operations.
+    GLBindGroupLayout bindGroupLayout(GPUBindGroupLayout value) {
+        ensureOpen();
+        if (!(value instanceof GLBindGroupLayout l) || l.device != this || l.closed) {
+            throw new IllegalArgumentException("Foreign or closed bind group layout");
+        }
+        return l;
+    }
+
+    /// Validates bind-group ownership before native operations.
+    GLBindGroup bindGroup(GPUBindGroup value) {
+        ensureOpen();
+        if (!(value instanceof GLBindGroup g) || g.device != this || g.closed) {
+            throw new IllegalArgumentException("Foreign or closed bind group");
+        }
+        return g;
+    }
+
+    /// Validates programmable pipeline ownership before native operations.
+    GLRenderPipeline renderPipeline(GPURenderPipeline value) {
+        ensureOpen();
+        if (!(value instanceof GLRenderPipeline p) || p.device != this || p.closed) {
+            throw new IllegalArgumentException("Foreign or closed render pipeline");
+        }
+        return p;
+    }
+
+    int genSampler() {
+        gl.genSamplers(1, intScratch);
+        return intScratch.get(JAVA_INT, 0);
+    }
+
     void deleteSampler(int id) {
         intScratch.set(JAVA_INT, 0, id);
         gl.deleteSamplers(1, intScratch);
@@ -347,7 +420,29 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability {
     @Override public boolean isLost() { return false; }
 
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPUReadbackCapability.class ? type.cast(this) : null;
+        if (type == GPUReadbackCapability.class) return type.cast(this);
+        if (type == GPUProgrammableDevice.class) return type.cast(this);
+        return null;
+    }
+
+    @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) {
+        ensureOpen();
+        return new GLSampler(this, descriptor);
+    }
+
+    @Override public GPUBindGroupLayout createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor) {
+        ensureOpen();
+        return new GLBindGroupLayout(this, descriptor);
+    }
+
+    @Override public GPUBindGroup createBindGroup(GPUBindGroupDescriptor descriptor) {
+        ensureOpen();
+        return new GLBindGroup(this, descriptor);
+    }
+
+    @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
+        ensureOpen();
+        return new GLRenderPipeline(this, descriptor);
     }
 
     @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {

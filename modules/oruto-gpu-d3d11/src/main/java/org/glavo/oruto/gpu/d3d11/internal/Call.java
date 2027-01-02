@@ -89,10 +89,16 @@ public enum Call {
     IASetVertexBuffers(18, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 19.
     IASetIndexBuffer(19, null, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT),
+    /// COM slot 20.
+    DrawIndexedInstanced(20, null, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
     /// COM slot 21.
     DrawInstanced(21, null, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
     /// COM slot 24.
     IASetPrimitiveTopology(24, null, ADDRESS, JAVA_INT),
+    /// COM slot 25.
+    VSSetShaderResources(25, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// COM slot 26.
+    VSSetSamplers(26, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
     /// COM slot 28.
     End(28, null, ADDRESS, ADDRESS),
     /// COM slot 29.
@@ -123,6 +129,10 @@ public enum Call {
     ClearState(110, null, ADDRESS),
     /// COM slot 111.
     Flush(111, null, ADDRESS),
+    /// ID3D11DeviceContext1::VSSetConstantBuffers1 (slot 119).
+    VSSetConstantBuffers1(119, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// ID3D11DeviceContext1::PSSetConstantBuffers1 (slot 123).
+    PSSetConstantBuffers1(123, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// IDXGIFactory::CreateSwapChain.
     CreateSwapChain(10, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// IDXGISwapChain::Present.
@@ -445,6 +455,15 @@ public enum Call {
     void run(MemorySegment a0, int a1, int a2, int a3, int a4) {
         try {
             Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for DrawIndexedInstanced.
+    void run(MemorySegment a0, int a1, int a2, int a3, int a4, int a5) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4, a5);
         } catch (Throwable failure) {
             throw new IllegalStateException(name(), failure);
         }

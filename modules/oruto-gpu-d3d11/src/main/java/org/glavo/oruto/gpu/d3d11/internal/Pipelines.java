@@ -41,6 +41,16 @@ final class Pipelines implements AutoCloseable {
     private @Nullable MemorySegment meshUniforms;
     private final MemorySegment @Nullable [] cullRasters = new MemorySegment[GPUCullMode.values().length];
     private final Map<GPUDepthState, MemorySegment> depthStates = new HashMap<>();
+    /// Cached programmable vertex shaders keyed by {@link GPUShaderProgram#cacheKey()}.
+    private final Map<String, MemorySegment> programmableVs = new HashMap<>();
+    /// Cached programmable pixel shaders keyed by {@link GPUShaderProgram#cacheKey()}.
+    private final Map<String, MemorySegment> programmablePs = new HashMap<>();
+    /// Cached programmable input layouts keyed by vertex-layout signature plus vertex shader cache key.
+    private final Map<String, MemorySegment> programmableLayouts = new HashMap<>();
+    /// Per-slot dynamic staging constant buffers used when direct {@code VSSetConstantBuffers1} binding is bypassed.
+    private final Map<Integer, COM> stagingCbs = new HashMap<>();
+    /// Allocated byte widths for {@link #stagingCbs}.
+    private final Map<Integer, Integer> stagingCbSizes = new HashMap<>();
     /// Process-wide shader cache independent of device generations.
     private static final Map<String, MemorySegment> CACHE = new HashMap<>();
 
@@ -168,17 +178,22 @@ final class Pipelines implements AutoCloseable {
         return cached;
     }
 
-    /// Returns cached depth-stencil state matching {@code state}.
-    MemorySegment depthStateFor(GPUDepthState state) {
-        @Nullable MemorySegment cached = depthStates.get(state);
-        if (cached != null) return cached;
-        int func = switch (state.compareOp()) {
+    /// Maps portable comparison operator onto {@code D3D11_COMPARISON_FUNC}.
+    static int compareFunc(GPUCompareOp op) {
+        return switch (op) {
             case LESS -> 2;
             case LESS_EQUAL -> 4;
             case GREATER -> 5;
             case GREATER_EQUAL -> 7;
             case ALWAYS -> 8;
         };
+    }
+
+    /// Returns cached depth-stencil state matching {@code state}.
+    MemorySegment depthStateFor(GPUDepthState state) {
+        @Nullable MemorySegment cached = depthStates.get(state);
+        if (cached != null) return cached;
+        int func = compareFunc(state.compareOp());
         try (var arena = Arena.ofConfined()) {
             var desc = arena.allocate(52, 4);
             desc.set(JAVA_INT, 0, state.testEnabled() ? 1 : 0);
@@ -193,6 +208,76 @@ final class Pipelines implements AutoCloseable {
         }
         depthStates.put(state, cached);
         return cached;
+    }
+
+    /// Returns a cached programmable vertex shader for {@code cacheKey}, compiling {@code dxbc} on cache miss.
+    MemorySegment getOrCreateVertexShader(String cacheKey, MemorySegment dxbc) {
+        @Nullable MemorySegment cached = programmableVs.get(cacheKey);
+        if (cached != null) return cached;
+        cached = keep(create(CreateVertexShader, device, dxbc, dxbc.byteSize(), NULL));
+        programmableVs.put(cacheKey, cached);
+        return cached;
+    }
+
+    /// Returns a cached programmable pixel shader for {@code cacheKey}, compiling {@code dxbc} on cache miss.
+    MemorySegment getOrCreatePixelShader(String cacheKey, MemorySegment dxbc) {
+        @Nullable MemorySegment cached = programmablePs.get(cacheKey);
+        if (cached != null) return cached;
+        cached = keep(create(CreatePixelShader, device, dxbc, dxbc.byteSize(), NULL));
+        programmablePs.put(cacheKey, cached);
+        return cached;
+    }
+
+    /// Returns a cached {@code ID3D11InputLayout} for the descriptor's vertex layouts and vertex shader bytecode.
+    MemorySegment getOrCreateInputLayout(GPURenderPipelineDescriptor desc, MemorySegment vsDxbc) {
+        String key = inputLayoutCacheKey(desc);
+        @Nullable MemorySegment cached = programmableLayouts.get(key);
+        if (cached != null) return cached;
+        int[] count = new int[1];
+        try (var arena = Arena.ofConfined()) {
+            var elements = D3D11RenderPipeline.buildInputElements(arena, desc, count);
+            cached = keep(create(CreateInputLayout, device, elements, count[0], vsDxbc, vsDxbc.byteSize()));
+        }
+        programmableLayouts.put(key, cached);
+        return cached;
+    }
+
+    /// Builds a deterministic cache key covering vertex input layout structure and vertex shader cache key.
+    private static String inputLayoutCacheKey(GPURenderPipelineDescriptor desc) {
+        var sb = new StringBuilder(128);
+        sb.append(desc.vertexShader().cacheKey());
+        for (var layout : desc.vertexLayouts()) {
+            sb.append('|').append(layout.strideBytes()).append(':').append(layout.stepMode().ordinal());
+            for (var attr : layout.attributes()) {
+                sb.append(',').append(attr.semanticName()).append('#').append(attr.semanticIndex())
+                        .append('@').append(attr.offsetBytes()).append('=').append(attr.format().ordinal());
+            }
+        }
+        return sb.toString();
+    }
+
+    /// Returns a dynamic staging constant buffer for {@code registerSlot} holding at least {@code minBytes}
+    /// (rounded up to a 16-byte multiple).
+    MemorySegment stagingConstantBuffer(int registerSlot, int minBytes) {
+        int required = (minBytes + 15) & ~15;
+        if (required <= 0) required = 16;
+        @Nullable Integer currentSize = stagingCbSizes.get(registerSlot);
+        @Nullable COM current = stagingCbs.get(registerSlot);
+        if (current != null && currentSize != null && currentSize >= required) {
+            return current.ptr();
+        }
+        int allocated = Math.max(256, (required + 255) & ~255);
+        if (current != null) {
+            current.close();
+        }
+        COM created;
+        try (var arena = Arena.ofConfined()) {
+            // Usage DYNAMIC (2), BindFlags CONSTANT_BUFFER (4), CPUAccessFlags WRITE (0x10000).
+            created = create(CreateBuffer, device, ints(arena, allocated, 2, 4, 0x10000, 0, 0), NULL);
+        }
+        stagingCbs.put(registerSlot, created);
+        stagingCbSizes.put(registerSlot, allocated);
+        return created.ptr();
     }
 
     /// Cached 3D vertex shader pointer.
@@ -214,6 +299,9 @@ final class Pipelines implements AutoCloseable {
 
     /// Releases all shaders and state objects.
     @Override public void close() {
+        stagingCbs.values().forEach(COM::close);
+        stagingCbs.clear();
+        stagingCbSizes.clear();
         while (!states.isEmpty()) states.removeLast().close();
     }
 }

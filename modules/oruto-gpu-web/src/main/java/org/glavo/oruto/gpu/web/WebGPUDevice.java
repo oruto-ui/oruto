@@ -6,13 +6,32 @@ import org.glavo.oruto.spi.surface.*;
 import java.io.ByteArrayOutputStream;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-writer command stream. Only loss and completion cross the presentation boundary.
+///
+/// ## Programmable GPU Wire Opcodes (`18..33`, big-endian)
+/// - `18`: `createSampler(id, minFilter, magFilter, mipFilter, addrU, addrV, addrW, compareOpOrMinus1, maxAnisotropy)`
+/// - `19`: `closeSampler(id)`
+/// - `20`: `createBindGroupLayout(id, entryCount, [binding, stageMask, bindingType, utf8 name]...)`
+/// - `21`: `closeBindGroupLayout(id)`
+/// - `22`: `createBindGroup(id, layoutId, entryCount, [binding, kind(0=buf,1=tex,2=sampler), ...]...)`
+/// - `23`: `closeBindGroup(id)`
+/// - `24`: `createRenderPipeline(id, utf8 cacheKey, utf8 vsEntry, bytes vsPayload, hasFs, [utf8 fsEntry, bytes fsPayload], vertexLayouts..., bindGroupLayoutIds..., topology, cullMode, depthState..., colorFormats..., depthFormatOrMinus1, blendState)`
+/// - `25`: `closeRenderPipeline(id)`
+/// - `26`: `beginProgrammableRenderPass(colorCount, [texId, loadAction, storeOp, r, g, b, a]..., hasDepth, [depthTexId, loadAction, storeOp, clearDepth], vpX, vpY, vpW, vpH)`
+/// - `27`: `setPipeline(pipelineId)`
+/// - `28`: `setBindGroup(groupIndex, bindGroupId, dynamicOffsetCount, dynamicOffsets...)`
+/// - `29`: `setVertexBuffer(slot, bufferId, long offsetBytes)`
+/// - `30`: `setIndexBuffer(bufferId, long offsetBytes)`
+/// - `31`: `draw(vertexCount, instanceCount, firstVertex, firstInstance)`
+/// - `32`: `drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance)`
+/// - `33`: `endProgrammableRenderPass()`
 @NotNullByDefault
-public final class WebGPUDevice implements GPUDevice {
+public final class WebGPUDevice implements GPUDevice, GPUProgrammableDevice {
     /// Ordered transport shared with the platform thread.
     final WebGPUTransport transport;
     /// Canvas format negotiated for this generation.
@@ -47,7 +66,20 @@ public final class WebGPUDevice implements GPUDevice {
                         GPUBackendKind backendKind, String adapterName) {
         this.transport = Objects.requireNonNull(transport);
         this.format = Objects.requireNonNull(format);
-        caps = new GPUCapabilities(backendKind, limit, false, true, adapterName, true);
+        caps = new GPUCapabilities(
+                backendKind,
+                limit,
+                false,
+                true,
+                adapterName,
+                true,
+                true,
+                false,
+                backendKind == GPUBackendKind.WEBGPU,
+                256,
+                4,
+                4
+        );
         fence = sent = completed = initial;
     }
 
@@ -75,6 +107,11 @@ public final class WebGPUDevice implements GPUDevice {
     /// Permanent generation status.
     @Override public boolean isLost() { return lost; }
 
+    /// Exposes the programmable graphics pipeline capability.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == GPUProgrammableDevice.class ? type.cast(this) : null;
+    }
+
     /// Allocates a remote buffer without initial data.
     @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {
         check();
@@ -85,6 +122,100 @@ public final class WebGPUDevice implements GPUDevice {
     @Override public GPUTexture createTexture(GPUTextureDescriptor descriptor) {
         check();
         return new WebGPUTexture(this, ++serial, descriptor);
+    }
+
+    /// Allocates a remote browser texture sampler state object.
+    @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) {
+        check();
+        Objects.requireNonNull(descriptor, "descriptor");
+        return new WebGPUSampler(this, ++serial, descriptor);
+    }
+
+    /// Allocates a remote browser bind-group layout.
+    @Override public GPUBindGroupLayout createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor) {
+        check();
+        Objects.requireNonNull(descriptor, "descriptor");
+        return new WebGPUBindGroupLayout(this, ++serial, descriptor);
+    }
+
+    /// Allocates a remote browser bind group after validating all referenced handles.
+    @Override public GPUBindGroup createBindGroup(GPUBindGroupDescriptor descriptor) {
+        check();
+        Objects.requireNonNull(descriptor, "descriptor");
+        if (!(descriptor.layout() instanceof WebGPUBindGroupLayout layout)) {
+            throw new IllegalArgumentException("Foreign bind group layout");
+        }
+        int layoutId = layout.handle(this);
+        for (var entry : descriptor.entries()) {
+            switch (entry) {
+                case GPUBindGroupEntry.BufferBinding bufferBinding -> {
+                    if (!(bufferBinding.buffer() instanceof WebGPUBuffer buffer)
+                            || buffer.device != this || buffer.closed) {
+                        throw new IllegalArgumentException("Invalid buffer binding");
+                    }
+                }
+                case GPUBindGroupEntry.TextureBinding textureBinding -> {
+                    if (!(textureBinding.texture() instanceof WebGPUTexture texture)) {
+                        throw new IllegalArgumentException("Foreign texture binding");
+                    }
+                    texture.handle(this);
+                }
+                case GPUBindGroupEntry.SamplerBinding samplerBinding -> {
+                    if (!(samplerBinding.sampler() instanceof WebGPUSampler sampler)) {
+                        throw new IllegalArgumentException("Foreign sampler binding");
+                    }
+                    sampler.handle(this);
+                }
+            }
+        }
+        return new WebGPUBindGroup(this, ++serial, layoutId, descriptor);
+    }
+
+    /// Compiles a remote programmable graphics pipeline using WGSL for WebGPU or ESSL 3.00 for WebGL2.
+    @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
+        check();
+        Objects.requireNonNull(descriptor, "descriptor");
+        var bindGroupLayouts = descriptor.bindGroupLayouts();
+        if (bindGroupLayouts.size() > caps.maxBindGroups()) {
+            throw new IllegalArgumentException(
+                    "Pipeline bind group count " + bindGroupLayouts.size()
+                            + " exceeds maxBindGroups " + caps.maxBindGroups());
+        }
+        var requiredFormat = requiredShaderFormat();
+        byte @Nullable [] vertexPayload = descriptor.vertexShader().payload(requiredFormat);
+        if (vertexPayload == null) {
+            throw new IllegalArgumentException(
+                    "Vertex shader '" + descriptor.vertexShader().label()
+                            + "' is missing required " + requiredFormat + " payload");
+        }
+        byte @Nullable [] fragmentPayload = null;
+        var fragmentShader = descriptor.fragmentShader();
+        if (fragmentShader != null) {
+            fragmentPayload = fragmentShader.payload(requiredFormat);
+            if (fragmentPayload == null) {
+                throw new IllegalArgumentException(
+                        "Fragment shader '" + fragmentShader.label()
+                                + "' is missing required " + requiredFormat + " payload");
+            }
+        }
+        int[] layoutIds = new int[bindGroupLayouts.size()];
+        for (int i = 0; i < bindGroupLayouts.size(); i++) {
+            if (!(bindGroupLayouts.get(i) instanceof WebGPUBindGroupLayout layout)) {
+                throw new IllegalArgumentException("Foreign bind group layout at index " + i);
+            }
+            layoutIds[i] = layout.handle(this);
+        }
+        return new WebGPURenderPipeline(this, ++serial, descriptor, vertexPayload, fragmentPayload, layoutIds);
+    }
+
+    /// Selects the shader payload format matching the negotiated browser API backend.
+    private GPUShaderFormat requiredShaderFormat() {
+        return switch (caps.backendKind()) {
+            case WEBGPU -> GPUShaderFormat.WGSL;
+            case GLES3 -> GPUShaderFormat.ESSL_3_0;
+            default -> throw new UnsupportedOperationException(
+                    "Unsupported browser GPU backend: " + caps.backendKind());
+        };
     }
 
     /// Restricts the canvas to this device's negotiated surface.
@@ -203,6 +334,20 @@ public final class WebGPUDevice implements GPUDevice {
             if (end > buf.length) buf = java.util.Arrays.copyOf(buf, Math.max(end, buf.length * 2));
             MemorySegment.copy(data, offset, MemorySegment.ofArray(buf), count, length);
             count = end;
+        }
+
+        /// Appends a length-prefixed raw byte payload.
+        Commands payload(byte[] data) {
+            word(data.length);
+            if (data.length > 0) {
+                write(data, 0, data.length);
+            }
+            return this;
+        }
+
+        /// Appends a length-prefixed UTF-8 encoded string.
+        Commands utf8(String value) {
+            return payload(value.getBytes(StandardCharsets.UTF_8));
         }
 
         /// Seals one GPU_BATCH packet.

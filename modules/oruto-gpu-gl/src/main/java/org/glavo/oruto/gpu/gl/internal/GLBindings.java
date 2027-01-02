@@ -31,11 +31,14 @@ public final class GLBindings {
     static final int GL_DEPTH_BUFFER_BIT = 0x00000100;
     static final int GL_COLOR_BUFFER_BIT = 0x00004000;
     static final int GL_NO_ERROR = 0;
+    static final int GL_NONE = 0;
     static final int GL_ZERO = 0;
     static final int GL_ONE = 1;
     static final int GL_LINES = 0x0001;
     static final int GL_TRIANGLES = 0x0004;
     static final int GL_TRIANGLE_STRIP = 0x0005;
+    static final int GL_COLOR = 0x1800;
+    static final int GL_DEPTH = 0x1801;
     static final int GL_LESS = 0x0201;
     static final int GL_LEQUAL = 0x0203;
     static final int GL_GREATER = 0x0204;
@@ -73,7 +76,13 @@ public final class GLBindings {
     static final int GL_PACK_ALIGNMENT = 0x0D05;
     static final int GL_NEAREST = 0x2600;
     static final int GL_LINEAR = 0x2601;
+    static final int GL_NEAREST_MIPMAP_NEAREST = 0x2700;
+    static final int GL_LINEAR_MIPMAP_NEAREST = 0x2701;
+    static final int GL_NEAREST_MIPMAP_LINEAR = 0x2702;
+    static final int GL_LINEAR_MIPMAP_LINEAR = 0x2703;
+    static final int GL_REPEAT = 0x2901;
     static final int GL_CLAMP_TO_EDGE = 0x812F;
+    static final int GL_MIRRORED_REPEAT = 0x8370;
     static final int GL_TEXTURE_MAG_FILTER = 0x2800;
     static final int GL_TEXTURE_MIN_FILTER = 0x2801;
     static final int GL_TEXTURE_WRAP_S = 0x2802;
@@ -81,10 +90,16 @@ public final class GLBindings {
     static final int GL_TEXTURE_WRAP_R = 0x8072;
     static final int GL_TEXTURE_BASE_LEVEL = 0x813C;
     static final int GL_TEXTURE_MAX_LEVEL = 0x813D;
+    static final int GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE;
+    static final int GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF;
+    static final int GL_TEXTURE_COMPARE_MODE = 0x884C;
+    static final int GL_TEXTURE_COMPARE_FUNC = 0x884D;
+    static final int GL_COMPARE_REF_TO_TEXTURE = 0x884E;
     static final int GL_TEXTURE0 = 0x84C0;
     static final int GL_TEXTURE_2D = 0x0DE1;
 
     static final int GL_UNSIGNED_BYTE = 0x1401;
+    static final int GL_INT = 0x1404;
     static final int GL_UNSIGNED_INT = 0x1405;
     static final int GL_UNSIGNED_INT_2_10_10_10_REV = 0x8368;
     static final int GL_FLOAT = 0x1406;
@@ -113,6 +128,7 @@ public final class GLBindings {
     static final int GL_DRAW_FRAMEBUFFER = 0x8CA9;
     static final int GL_DEPTH_ATTACHMENT = 0x8D00;
     static final int GL_COLOR_ATTACHMENT0 = 0x8CE0;
+    static final int GL_MAX_COLOR_ATTACHMENTS = 0x8CDF;
     static final int GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
     static final int GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT = 0x8A34;
 
@@ -133,6 +149,7 @@ public final class GLBindings {
     private final MethodHandle glGetString;
     private final MethodHandle glGetStringi;
     private final MethodHandle glGetIntegerv;
+    private final MethodHandle glGetFloatv;
     private final MethodHandle glEnable;
     private final MethodHandle glDisable;
     private final MethodHandle glViewport;
@@ -156,7 +173,9 @@ public final class GLBindings {
     private final MethodHandle glDeleteVertexArrays;
     private final MethodHandle glBindVertexArray;
     private final MethodHandle glEnableVertexAttribArray;
+    private final MethodHandle glDisableVertexAttribArray;
     private final MethodHandle glVertexAttribPointer;
+    private final MethodHandle glVertexAttribIPointer;
     private final MethodHandle glVertexAttribDivisor;
 
     private final MethodHandle glGenTextures;
@@ -170,12 +189,16 @@ public final class GLBindings {
     private final MethodHandle glDeleteSamplers;
     private final MethodHandle glBindSampler;
     private final MethodHandle glSamplerParameteri;
+    private final MethodHandle glSamplerParameterf;
 
     private final MethodHandle glGenFramebuffers;
     private final MethodHandle glDeleteFramebuffers;
     private final MethodHandle glBindFramebuffer;
     private final MethodHandle glFramebufferTexture2D;
     private final MethodHandle glCheckFramebufferStatus;
+    private final MethodHandle glDrawBuffers;
+    private final MethodHandle glReadBuffer;
+    private final MethodHandle glClearBufferfv;
     private final MethodHandle glBlitFramebuffer;
     private final MethodHandle glReadPixels;
 
@@ -199,6 +222,8 @@ public final class GLBindings {
     private final MethodHandle glDrawArrays;
     private final MethodHandle glDrawArraysInstanced;
     private final MethodHandle glDrawElements;
+    private final MethodHandle glDrawElementsInstanced;
+    private final @Nullable MethodHandle glDrawElementsInstancedBaseVertex;
     private final MethodHandle glDepthMask;
     private final MethodHandle glDepthFunc;
     private final MethodHandle glFrontFace;
@@ -226,6 +251,7 @@ public final class GLBindings {
         glGetString = req(platform, "glGetString", ptrInt);
         glGetStringi = req(platform, "glGetStringi", ptrIntInt);
         glGetIntegerv = req(platform, "glGetIntegerv", voidIntPtr);
+        glGetFloatv = req(platform, "glGetFloatv", voidIntPtr);
         if (platform instanceof WGLPlatform) requireCoreContext();
         glEnable = req(platform, "glEnable", voidInt);
         glDisable = req(platform, "glDisable", voidInt);
@@ -256,8 +282,11 @@ public final class GLBindings {
         glDeleteVertexArrays = req(platform, "glDeleteVertexArrays", voidIntPtr);
         glBindVertexArray = req(platform, "glBindVertexArray", voidInt);
         glEnableVertexAttribArray = req(platform, "glEnableVertexAttribArray", voidInt);
+        glDisableVertexAttribArray = req(platform, "glDisableVertexAttribArray", voidInt);
         glVertexAttribPointer = req(platform, "glVertexAttribPointer",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_BYTE, JAVA_INT, ADDRESS));
+        glVertexAttribIPointer = req(platform, "glVertexAttribIPointer",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS));
         glVertexAttribDivisor = req(platform, "glVertexAttribDivisor", voidIntInt);
 
         glGenTextures = req(platform, "glGenTextures", voidIntPtr);
@@ -275,6 +304,8 @@ public final class GLBindings {
         glDeleteSamplers = req(platform, "glDeleteSamplers", voidIntPtr);
         glBindSampler = req(platform, "glBindSampler", voidIntInt);
         glSamplerParameteri = req(platform, "glSamplerParameteri", voidIntIntInt);
+        glSamplerParameterf = req(platform, "glSamplerParameterf",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_FLOAT));
 
         glGenFramebuffers = req(platform, "glGenFramebuffers", voidIntPtr);
         glDeleteFramebuffers = req(platform, "glDeleteFramebuffers", voidIntPtr);
@@ -282,6 +313,9 @@ public final class GLBindings {
         glFramebufferTexture2D = req(platform, "glFramebufferTexture2D",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT));
         glCheckFramebufferStatus = req(platform, "glCheckFramebufferStatus", intInt);
+        glDrawBuffers = req(platform, "glDrawBuffers", voidIntPtr);
+        glReadBuffer = req(platform, "glReadBuffer", voidInt);
+        glClearBufferfv = req(platform, "glClearBufferfv", voidIntIntPtr);
         glBlitFramebuffer = req(platform, "glBlitFramebuffer",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT,
                         JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT));
@@ -314,6 +348,10 @@ public final class GLBindings {
         glDrawArraysInstanced = req(platform, "glDrawArraysInstanced", voidIntIntIntInt);
         glDrawElements = req(platform, "glDrawElements",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS));
+        glDrawElementsInstanced = req(platform, "glDrawElementsInstanced",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT));
+        glDrawElementsInstancedBaseVertex = opt(platform, "glDrawElementsInstancedBaseVertex",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT));
         glDepthMask = req(platform, "glDepthMask", FunctionDescriptor.ofVoid(JAVA_BYTE));
         glDepthFunc = req(platform, "glDepthFunc", voidInt);
         glFrontFace = req(platform, "glFrontFace", voidInt);
@@ -381,6 +419,10 @@ public final class GLBindings {
 
     void getIntegerv(int pname, MemorySegment data) {
         try { glGetIntegerv.invokeExact(pname, data); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void getFloatv(int pname, MemorySegment data) {
+        try { glGetFloatv.invokeExact(pname, data); } catch (Throwable t) { throw rethrow(t); }
     }
 
     void enable(int cap) {
@@ -482,14 +524,29 @@ public final class GLBindings {
         try { glBindVertexArray.invokeExact(array); } catch (Throwable t) { throw rethrow(t); }
     }
 
+    /// Whether `glDrawElementsInstancedBaseVertex` is available on this context.
+    boolean hasDrawElementsInstancedBaseVertex() {
+        return glDrawElementsInstancedBaseVertex != null;
+    }
+
     void enableVertexAttribArray(int index) {
         try { glEnableVertexAttribArray.invokeExact(index); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void disableVertexAttribArray(int index) {
+        try { glDisableVertexAttribArray.invokeExact(index); } catch (Throwable t) { throw rethrow(t); }
     }
 
     void vertexAttribPointer(int index, int size, int type, boolean normalized, int stride, long offset) {
         try {
             glVertexAttribPointer.invokeExact(index, size, type, (byte) (normalized ? 1 : 0),
                     stride, MemorySegment.ofAddress(offset));
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void vertexAttribIPointer(int index, int size, int type, int stride, long offset) {
+        try {
+            glVertexAttribIPointer.invokeExact(index, size, type, stride, MemorySegment.ofAddress(offset));
         } catch (Throwable t) { throw rethrow(t); }
     }
 
@@ -547,6 +604,10 @@ public final class GLBindings {
         try { glSamplerParameteri.invokeExact(sampler, pname, param); } catch (Throwable t) { throw rethrow(t); }
     }
 
+    void samplerParameterf(int sampler, int pname, float param) {
+        try { glSamplerParameterf.invokeExact(sampler, pname, param); } catch (Throwable t) { throw rethrow(t); }
+    }
+
     void genFramebuffers(int n, MemorySegment fbs) {
         try { glGenFramebuffers.invokeExact(n, fbs); } catch (Throwable t) { throw rethrow(t); }
     }
@@ -567,6 +628,18 @@ public final class GLBindings {
 
     int checkFramebufferStatus(int target) {
         try { return (int) glCheckFramebufferStatus.invokeExact(target); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void drawBuffers(int n, MemorySegment bufs) {
+        try { glDrawBuffers.invokeExact(n, bufs); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void readBuffer(int src) {
+        try { glReadBuffer.invokeExact(src); } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void clearBufferfv(int buffer, int drawBuffer, MemorySegment value) {
+        try { glClearBufferfv.invokeExact(buffer, drawBuffer, value); } catch (Throwable t) { throw rethrow(t); }
     }
 
     void blitFramebuffer(int sx0, int sy0, int sx1, int sy1, int dx0, int dy0, int dx1, int dy1,
@@ -663,6 +736,23 @@ public final class GLBindings {
     void drawElements(int mode, int count, int type, long offsetBytes) {
         try {
             glDrawElements.invokeExact(mode, count, type, MemorySegment.ofAddress(offsetBytes));
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void drawElementsInstanced(int mode, int count, int type, long offsetBytes, int instanceCount) {
+        try {
+            glDrawElementsInstanced.invokeExact(mode, count, type, MemorySegment.ofAddress(offsetBytes), instanceCount);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    void drawElementsInstancedBaseVertex(int mode, int count, int type, long offsetBytes,
+                                         int instanceCount, int baseVertex) {
+        if (glDrawElementsInstancedBaseVertex == null) {
+            throw new UnsupportedOperationException("glDrawElementsInstancedBaseVertex unavailable");
+        }
+        try {
+            glDrawElementsInstancedBaseVertex.invokeExact(mode, count, type,
+                    MemorySegment.ofAddress(offsetBytes), instanceCount, baseVertex);
         } catch (Throwable t) { throw rethrow(t); }
     }
 

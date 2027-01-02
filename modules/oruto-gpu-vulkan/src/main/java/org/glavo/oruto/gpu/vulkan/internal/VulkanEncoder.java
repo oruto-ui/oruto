@@ -4,16 +4,21 @@ import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
 import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Records ordered UI and hardware Z-buffered 3D passes with frame-private input data and descriptors.
+/// Records ordered UI, legacy 3D, and programmable render passes with frame-private input data and descriptors.
 @NotNullByDefault
-final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
+final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammableEncoder {
+    /// Shared empty offset array for bind groups without dynamic uniform bindings.
+    private static final int[] EMPTY_INTS = new int[0];
     /// Device owning all bound objects.
     private final VulkanDevice d;
     /// Command storage and deferred lifetimes.
@@ -30,14 +35,35 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
     private @Nullable VulkanTexture depthTarget;
     /// True while inside a 3D depth pass.
     private boolean in3dPass;
+    /// True while inside a programmable render pass.
+    private boolean inProgrammablePass;
+    /// Descriptor of the active programmable render pass.
+    private @Nullable GPURenderPassDescriptor programmablePass;
+    /// Active programmable pass attachment dimensions (supports depth-only passes where {@link #target} is null).
+    private int passWidth, passHeight;
+    /// Active programmable pipeline inside the current programmable render pass.
+    private @Nullable VulkanRenderPipeline boundPipeline;
+    /// Active bind groups keyed by group index for restoring state after a layout transition break.
+    private final @Nullable VulkanBindGroup[] boundGroups = new VulkanBindGroup[4];
+    /// Dynamic uniform offsets corresponding to {@link #boundGroups}.
+    private final int @Nullable [][] boundDynamicOffsets = new int[4][];
+    /// Active vertex buffers keyed by binding slot for restoring state after a layout transition break.
+    private @Nullable VulkanBuffer[] boundVertexBuffers = new VulkanBuffer[8];
+    /// Active vertex buffer byte offsets matching {@link #boundVertexBuffers}.
+    private long[] boundVertexOffsets = new long[8];
+    /// Active 32-bit index buffer inside the current programmable render pass.
+    private @Nullable VulkanBuffer boundIndexBuffer;
+    /// Byte offset of {@link #boundIndexBuffer}.
+    private long boundIndexOffset;
     /// Pixel viewport retained across suspensions.
     private @Nullable GPUViewport viewport;
     /// Clipped render bounds retained across suspensions.
     private int left, top, width, height;
 
-    /// Exposes the hardware Z-buffer 3D command capability.
+    /// Exposes the hardware Z-buffer 3D and programmable render-pass command capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPU3DCapability.class ? type.cast(this) : null;
+        return type == GPU3DCapability.class || type == GPUProgrammableEncoder.class
+                ? type.cast(this) : null;
     }
 
     /// Borrows an already recording slot.
@@ -51,7 +77,9 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Rejects overlapping passes and reused encoders.
     void finish() {
-        if (closed || submitted || target != null) throw new IllegalStateException("Invalid encoder state");
+        if (closed || submitted || target != null || inProgrammablePass) {
+            throw new IllegalStateException("Invalid encoder state");
+        }
     }
 
     /// Binds a color attachment and initializes dynamic raster state.
@@ -98,11 +126,13 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Crops to the valid target bounds with overflow-safe right and bottom edges.
     @Override public void setScissor(int x, int y, int w, int h) {
-        if (closed || target == null) throw new IllegalStateException("No active pass");
-        left = Math.clamp(x, 0, target.width());
-        top = Math.clamp(y, 0, target.height());
-        width = Math.clamp((long) x + w, left, target.width()) - left;
-        height = Math.clamp((long) y + h, top, target.height()) - top;
+        if (closed || (target == null && !inProgrammablePass)) throw new IllegalStateException("No active pass");
+        int boundW = inProgrammablePass ? passWidth : Objects.requireNonNull(target).width();
+        int boundH = inProgrammablePass ? passHeight : Objects.requireNonNull(target).height();
+        left = Math.clamp(x, 0, boundW);
+        top = Math.clamp(y, 0, boundH);
+        width = Math.clamp((long) x + w, left, boundW) - left;
+        height = Math.clamp((long) y + h, top, boundH) - top;
         try (var a = Arena.ofConfined()) {
             scissor(a);
         }
@@ -134,7 +164,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
     @Override public void drawInstanced(GPUPipelineKind pipeline, GPUBlendState blend, GPUBuffer instances,
             int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
             @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
-        if (closed || target == null) throw new IllegalStateException("No active pass");
+        if (closed || target == null || inProgrammablePass) throw new IllegalStateException("No active pass");
         if (!(instances instanceof VulkanBuffer data) || data.device != d || data.closed) {
             throw new IllegalArgumentException("Invalid instance span");
         }
@@ -193,7 +223,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
 
     /// Ends the current pass without changing its attachment layout.
     @Override public void endRenderPass() {
-        if (closed || target == null || in3dPass) throw new IllegalStateException("No active pass");
+        if (closed || target == null || in3dPass || inProgrammablePass) throw new IllegalStateException("No active pass");
         d.vk.cmdEndRenderPass(slot.cmd);
         target = null;
         viewport = null;
@@ -276,7 +306,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
                                      @Nullable GPUBuffer indexBuffer, int indexOffsetBytes, int indexCount,
                                      GPUBuffer uniformBuffer, int uniformOffsetBytes,
                                      @Nullable GPUTexture albedoTexture, GPUFilterMode filter) {
-        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        if (closed || !in3dPass || inProgrammablePass || target == null) throw new IllegalStateException("No active 3D pass");
         if (!(vertexBuffer instanceof VulkanBuffer vb) || vb.device != d || vb.closed) {
             throw new IllegalArgumentException("Invalid vertex buffer");
         }
@@ -337,12 +367,335 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
     }
 
     @Override public void end3DPass() {
-        if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
+        if (closed || !in3dPass || inProgrammablePass || target == null) {
+            throw new IllegalStateException("No active 3D pass");
+        }
         d.vk.cmdEndRenderPass(slot.cmd);
         target = null;
         depthTarget = null;
         in3dPass = false;
         viewport = null;
+    }
+
+    // --- GPUProgrammableEncoder ---
+
+    /// Begins a programmable render pass supporting color-only, color+depth, MRT, and depth-only attachments.
+    @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
+        finish();
+        GPUProgrammableValidation.validateRenderPass(d.capabilities(), descriptor);
+        var colorAttachments = descriptor.colorAttachments();
+        for (var ca : colorAttachments) {
+            d.texture(ca.texture());
+        }
+        @Nullable GPUDepthAttachment da = descriptor.depthAttachment();
+        if (da != null) {
+            d.texture(da.texture());
+        }
+        GPUTexture ref = colorAttachments.isEmpty()
+                ? Objects.requireNonNull(da).texture()
+                : colorAttachments.getFirst().texture();
+        programmablePass = descriptor;
+        inProgrammablePass = true;
+        passWidth = ref.width();
+        passHeight = ref.height();
+        viewport = descriptor.viewport();
+        left = viewport.x();
+        top = viewport.y();
+        width = viewport.width();
+        height = viewport.height();
+        clearBoundProgrammableState();
+        startProgrammable(descriptor, false);
+    }
+
+    /// Starts or resumes a programmable {@code VkRenderPass}, forcing {@code LOAD} when resuming after a barrier.
+    private void startProgrammable(GPURenderPassDescriptor descriptor, boolean resume) {
+        var colorAttachments = descriptor.colorAttachments();
+        @Nullable GPUDepthAttachment da = descriptor.depthAttachment();
+        int colorCount = colorAttachments.size();
+        boolean hasDepth = da != null;
+        int totalAttachments = colorCount + (hasDepth ? 1 : 0);
+
+        var vkColorFormats = new ArrayList<Integer>(colorCount);
+        var colorLoadOps = new ArrayList<Integer>(colorCount);
+        var colorStoreOps = new ArrayList<Integer>(colorCount);
+        long[] views = new long[totalAttachments];
+
+        for (int idx = 0; idx < colorCount; idx++) {
+            var ca = colorAttachments.get(idx);
+            var tex = d.texture(ca.texture());
+            original.putIfAbsent(tex, tex.layout);
+            tex.transition(slot.cmd, 2); // COLOR_ATTACHMENT_OPTIMAL
+            vkColorFormats.add(tex.format);
+            colorLoadOps.add(VulkanPipelines.vkLoadOp(resume ? GPULoadAction.LOAD : ca.loadOp().action()));
+            colorStoreOps.add(VulkanPipelines.vkStoreOp(resume ? GPUStoreOp.STORE : ca.storeOp()));
+            views[idx] = tex.view;
+        }
+
+        int vkDepthFormat = -1;
+        int depthLoadOp = 0;
+        int depthStoreOp = 0;
+        if (da != null) {
+            var dTex = d.texture(da.texture());
+            original.putIfAbsent(dTex, dTex.layout);
+            dTex.transition(slot.cmd, 3); // DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            vkDepthFormat = dTex.format;
+            depthLoadOp = VulkanPipelines.vkLoadOp(resume ? GPULoadAction.LOAD : da.loadOp().action());
+            depthStoreOp = VulkanPipelines.vkStoreOp(resume ? GPUStoreOp.STORE : da.storeOp());
+            views[colorCount] = dTex.view;
+        }
+
+        long pass = d.pipelines.programmablePass(
+                vkColorFormats, vkDepthFormat, colorLoadOps, colorStoreOps, depthLoadOp, depthStoreOp);
+        var vp = Objects.requireNonNull(viewport);
+        try (var a = Arena.ofConfined()) {
+            var fbInfo = struct(a, 64, 37); // VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO
+            put(fbInfo, 24, pass);
+            i(fbInfo, 32, totalAttachments);
+            ptr(fbInfo, 40, a.allocateFrom(JAVA_LONG, views));
+            i(fbInfo, 48, passWidth);
+            i(fbInfo, 52, passHeight);
+            i(fbInfo, 56, 1);
+            var out = a.allocate(JAVA_LONG);
+            d.check(d.vk.call(CREATE_FRAMEBUFFER, d.handle, fbInfo, 0L, out));
+            long fb = out.get(JAVA_LONG, 0);
+            slot.defer(() -> d.vk.call(DESTROY_FRAMEBUFFER, d.handle, fb, 0L));
+
+            var begin = struct(a, 64, 43); // VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO
+            put(begin, 16, pass);
+            put(begin, 24, fb);
+            i(begin, 40, passWidth);
+            i(begin, 44, passHeight);
+            if (!resume) {
+                var clears = a.allocate(16L * totalAttachments, 4);
+                for (int idx = 0; idx < colorCount; idx++) {
+                    var ca = colorAttachments.get(idx);
+                    if (ca.loadOp().action() == GPULoadAction.CLEAR) {
+                        var c = ca.clearColor().toLinearSRGB();
+                        float alpha = c.alpha();
+                        int base = idx * 16;
+                        f(clears, base, c.c0() * alpha);
+                        f(clears, base + 4, c.c1() * alpha);
+                        f(clears, base + 8, c.c2() * alpha);
+                        f(clears, base + 12, alpha);
+                    }
+                }
+                if (da != null && da.loadOp().action() == GPULoadAction.CLEAR) {
+                    int base = colorCount * 16;
+                    f(clears, base, da.clearDepth());
+                    i(clears, base + 4, 0);
+                }
+                i(begin, 48, totalAttachments);
+                ptr(begin, 56, clears);
+            }
+            d.vk.cmdBeginRenderPass(slot.cmd, begin, 0);
+            // Match the top-left negative-height viewport convention used by 2D and legacy 3D passes.
+            var vSeg = a.allocateFrom(JAVA_FLOAT, vp.x(), vp.y() + vp.height(), vp.width(), -vp.height(), 0, 1);
+            d.vk.cmdSetViewport(slot.cmd, 0, 1, vSeg);
+            scissor(a);
+        }
+    }
+
+    /// Validates compatibility and binds a programmable graphics pipeline.
+    @Override public void setPipeline(GPURenderPipeline pipeline) {
+        ensureProgrammablePass();
+        var pass = Objects.requireNonNull(programmablePass);
+        var p = d.renderPipeline(pipeline);
+        GPUProgrammableValidation.validatePipelineCompatibility(d.capabilities(), pass, p.descriptor());
+        if (boundPipeline != p) {
+            Arrays.fill(boundGroups, null);
+            Arrays.fill(boundDynamicOffsets, null);
+            boundPipeline = p;
+        }
+        d.vk.cmdBindPipeline(slot.cmd, 0, p.handle);
+    }
+
+    /// Validates and binds a descriptor set, transitioning sampled textures outside the pass when required.
+    @Override public void setBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        ensureProgrammablePass();
+        var p = Objects.requireNonNull(boundPipeline, "No programmable pipeline bound");
+        var pass = Objects.requireNonNull(programmablePass);
+        var g = d.bindGroup(group);
+        int[] offsets = dynamicOffsets == null ? EMPTY_INTS : dynamicOffsets;
+        GPUProgrammableValidation.validateBindGroup(d.capabilities(), p.descriptor(), groupIndex, g, offsets);
+
+        boolean needsTransition = false;
+        for (var texSlot : g.textures) {
+            var tex = texSlot.texture();
+            if (isActiveProgrammableAttachment(pass, tex)) {
+                throw new IllegalStateException("Cannot bind active render pass attachment as a sampled texture");
+            }
+            if (tex.layout != texSlot.requiredLayout()) {
+                needsTransition = true;
+            }
+        }
+        if (needsTransition) {
+            d.vk.cmdEndRenderPass(slot.cmd);
+            for (var texSlot : g.textures) {
+                var tex = texSlot.texture();
+                if (tex.layout != texSlot.requiredLayout()) {
+                    original.putIfAbsent(tex, tex.layout);
+                    tex.transition(slot.cmd, texSlot.requiredLayout());
+                }
+            }
+            startProgrammable(pass, true);
+            rebindProgrammableState(p, groupIndex);
+        }
+
+        try (var a = Arena.ofConfined()) {
+            MemorySegment pOffsets = offsets.length == 0
+                    ? MemorySegment.NULL
+                    : a.allocateFrom(JAVA_INT, offsets);
+            d.vk.cmdBindDescriptorSets(
+                    slot.cmd, 0, p.layout, groupIndex, 1,
+                    a.allocateFrom(JAVA_LONG, g.handle), offsets.length, pOffsets);
+        }
+        if (groupIndex < boundGroups.length) {
+            boundGroups[groupIndex] = g;
+            boundDynamicOffsets[groupIndex] = offsets.length == 0 ? EMPTY_INTS : offsets.clone();
+        }
+    }
+
+    /// Replays bound pipeline, other bind groups, vertex buffers, and index buffer after a pass break.
+    private void rebindProgrammableState(VulkanRenderPipeline p, int skipGroupIndex) {
+        d.vk.cmdBindPipeline(slot.cmd, 0, p.handle);
+        try (var a = Arena.ofConfined()) {
+            for (int i = 0; i < boundGroups.length; i++) {
+                if (i == skipGroupIndex) continue;
+                @Nullable VulkanBindGroup bg = boundGroups[i];
+                if (bg == null) continue;
+                int @Nullable [] offsets = boundDynamicOffsets[i];
+                int count = offsets == null ? 0 : offsets.length;
+                MemorySegment pOffsets = count == 0
+                        ? MemorySegment.NULL
+                        : a.allocateFrom(JAVA_INT, Objects.requireNonNull(offsets));
+                d.vk.cmdBindDescriptorSets(
+                        slot.cmd, 0, p.layout, i, 1,
+                        a.allocateFrom(JAVA_LONG, bg.handle), count, pOffsets);
+            }
+            for (int slotIdx = 0; slotIdx < boundVertexBuffers.length; slotIdx++) {
+                @Nullable VulkanBuffer vb = boundVertexBuffers[slotIdx];
+                if (vb == null) continue;
+                d.vk.cmdBindVertexBuffers(
+                        slot.cmd, slotIdx, 1,
+                        a.allocateFrom(JAVA_LONG, vb.gpuBuffer().handle),
+                        a.allocateFrom(JAVA_LONG, boundVertexOffsets[slotIdx]));
+            }
+            if (boundIndexBuffer != null) {
+                d.vk.cmdBindIndexBuffer(slot.cmd, boundIndexBuffer.gpuBuffer().handle, boundIndexOffset, 1);
+            }
+        }
+    }
+
+    /// Checks whether {@code tex} is currently attached as a color or depth target in {@code pass}.
+    private boolean isActiveProgrammableAttachment(GPURenderPassDescriptor pass, VulkanTexture tex) {
+        for (var ca : pass.colorAttachments()) {
+            if (d.texture(ca.texture()) == tex) return true;
+        }
+        @Nullable GPUDepthAttachment da = pass.depthAttachment();
+        return da != null && d.texture(da.texture()) == tex;
+    }
+
+    /// Binds a vertex or instance buffer directly using its coherent {@code VkBuffer}.
+    @Override public void setVertexBuffer(int slotIndex, GPUBuffer buffer, long offsetBytes) {
+        ensureProgrammablePass();
+        var p = Objects.requireNonNull(boundPipeline, "No programmable pipeline bound");
+        var vb = d.buffer(buffer);
+        GPUProgrammableValidation.validateVertexBuffer(p.descriptor(), slotIndex, vb, offsetBytes);
+        var gpuBuf = vb.gpuBuffer();
+        try (var a = Arena.ofConfined()) {
+            d.vk.cmdBindVertexBuffers(
+                    slot.cmd, slotIndex, 1,
+                    a.allocateFrom(JAVA_LONG, gpuBuf.handle),
+                    a.allocateFrom(JAVA_LONG, offsetBytes));
+        }
+        if (slotIndex >= boundVertexBuffers.length) {
+            int newSize = Math.max(boundVertexBuffers.length * 2, slotIndex + 1);
+            boundVertexBuffers = Arrays.copyOf(boundVertexBuffers, newSize);
+            boundVertexOffsets = Arrays.copyOf(boundVertexOffsets, newSize);
+        }
+        boundVertexBuffers[slotIndex] = vb;
+        boundVertexOffsets[slotIndex] = offsetBytes;
+    }
+
+    /// Binds a 32-bit unsigned index buffer directly using its coherent {@code VkBuffer}.
+    @Override public void setIndexBuffer(GPUBuffer buffer, long offsetBytes) {
+        ensureProgrammablePass();
+        var ib = d.buffer(buffer);
+        GPUProgrammableValidation.validateIndexBuffer(ib, offsetBytes);
+        var gpuBuf = ib.gpuBuffer();
+        d.vk.cmdBindIndexBuffer(slot.cmd, gpuBuf.handle, offsetBytes, 1); // VK_INDEX_TYPE_UINT32
+        boundIndexBuffer = ib;
+        boundIndexOffset = offsetBytes;
+    }
+
+    /// Records a validated non-indexed draw call inside the active programmable pass.
+    @Override public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        ensureProgrammablePass();
+        if (boundPipeline == null) throw new IllegalStateException("No programmable pipeline bound");
+        GPUProgrammableValidation.validateDraw(vertexCount, instanceCount, firstVertex, firstInstance);
+        if (vertexCount == 0 || instanceCount == 0 || width == 0 || height == 0) return;
+        d.vk.cmdDraw(slot.cmd, vertexCount, instanceCount, firstVertex, firstInstance);
+    }
+
+    /// Records a validated 32-bit indexed draw call inside the active programmable pass.
+    @Override public void drawIndexed(
+            int indexCount,
+            int instanceCount,
+            int firstIndex,
+            int baseVertex,
+            int firstInstance
+    ) {
+        ensureProgrammablePass();
+        if (boundPipeline == null) throw new IllegalStateException("No programmable pipeline bound");
+        if (boundIndexBuffer == null) throw new IllegalStateException("No index buffer bound");
+        GPUProgrammableValidation.validateDrawIndexed(
+                indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+        if (indexCount == 0 || instanceCount == 0 || width == 0 || height == 0) return;
+        d.vk.cmdDrawIndexed(slot.cmd, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+    }
+
+    /// Ends the active programmable render pass and transitions stored sampleable attachments to read-only layouts.
+    @Override public void endProgrammableRenderPass() {
+        ensureProgrammablePass();
+        var pass = Objects.requireNonNull(programmablePass);
+        d.vk.cmdEndRenderPass(slot.cmd);
+        for (var ca : pass.colorAttachments()) {
+            if (ca.storeOp() == GPUStoreOp.STORE
+                    && (ca.texture().usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) {
+                var tex = d.texture(ca.texture());
+                tex.transition(slot.cmd, 5); // SHADER_READ_ONLY_OPTIMAL
+            }
+        }
+        @Nullable GPUDepthAttachment da = pass.depthAttachment();
+        if (da != null
+                && da.storeOp() == GPUStoreOp.STORE
+                && (da.texture().usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) {
+            var dTex = d.texture(da.texture());
+            dTex.transition(slot.cmd, 4); // DEPTH_STENCIL_READ_ONLY_OPTIMAL
+        }
+        inProgrammablePass = false;
+        programmablePass = null;
+        viewport = null;
+        passWidth = passHeight = 0;
+        clearBoundProgrammableState();
+    }
+
+    /// Requires an open, unclosed programmable render pass.
+    private void ensureProgrammablePass() {
+        if (closed || !inProgrammablePass || programmablePass == null) {
+            throw new IllegalStateException("No active programmable render pass");
+        }
+    }
+
+    /// Clears cached binding state between programmable passes.
+    private void clearBoundProgrammableState() {
+        boundPipeline = null;
+        Arrays.fill(boundGroups, null);
+        Arrays.fill(boundDynamicOffsets, null);
+        Arrays.fill(boundVertexBuffers, null);
+        Arrays.fill(boundVertexOffsets, 0L);
+        boundIndexBuffer = null;
+        boundIndexOffset = 0L;
     }
 
     /// Abandoned recordings have no effect on queue-visible layout state.

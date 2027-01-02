@@ -17,7 +17,8 @@ import static java.lang.foreign.MemorySegment.NULL;
 /// Single ordered Metal queue. Retained command buffers are the queue's completion fences.
 @NotNullByDefault
 @SuppressWarnings("try")
-public final class MetalDevice implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+public final class MetalDevice implements GPUDevice, GPUReadbackCapability, GPUProgrammableDevice,
+        SharedTextureExportCapability, SharedTextureImportCapability {
     /// Reports support for the current adapter.
     @Override public boolean supportsSharedExport() { return !isLost(); }
 
@@ -114,7 +115,9 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, Shar
                 var language = MetalLanguageSupport.forVersion(version.major(), version.minor());
                 pipelines = states = new MetalPipelines(device, archiveFile != null ? archiveFile : archivePath(name, version),
                         language);
-                caps = new GPUCapabilities(GPUBackendKind.METAL, 16384, pipelines.dualSource, true, name, true);
+                caps = new GPUCapabilities(
+                        GPUBackendKind.METAL, 16384, pipelines.dualSource, true, name, true,
+                        true, false, true, MetalProgrammableMappings.MIN_UNIFORM_BUFFER_OFFSET_ALIGNMENT, 4, 4);
                 dummy = new MetalTexture(this, new GPUTextureDescriptor(1, 1, GPUTextureFormat.RGBA8_UNORM,
                         GPUTextureUsage.COPY_DST.mask() | GPUTextureUsage.SAMPLED.mask(), "Transparent"));
                 dummy.uploadRegion(0, 0, 1, 1, MemorySegment.ofArray(new byte[4]), 4);
@@ -142,9 +145,10 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, Shar
         }
     }
 
-    /// Exposes synchronous texture transfer.
+    /// Exposes synchronous texture transfer, programmable pipelines, and IOSurface sharing.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GPUReadbackCapability.class || type == SharedTextureExportCapability.class
+        return type == GPUReadbackCapability.class || type == GPUProgrammableDevice.class
+                || type == SharedTextureExportCapability.class
                 || type == SharedTextureImportCapability.class ? type.cast(this) : null;
     }
 
@@ -178,6 +182,65 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, Shar
         if (!(source instanceof MetalTexture t) || t.device != this || t.closed)
             throw new IllegalArgumentException("Invalid Metal texture");
         return t;
+    }
+
+    /// Validates buffer ownership and liveness before native access.
+    MetalBuffer buffer(GPUBuffer source) {
+        if (!(source instanceof MetalBuffer b) || b.device != this || b.closed)
+            throw new IllegalArgumentException("Invalid Metal buffer");
+        return b;
+    }
+
+    /// Validates sampler ownership and liveness before native access.
+    MetalSampler sampler(GPUSampler source) {
+        if (!(source instanceof MetalSampler s) || s.device != this || s.closed)
+            throw new IllegalArgumentException("Invalid Metal sampler");
+        return s;
+    }
+
+    /// Validates bind-group layout ownership and liveness before native access.
+    MetalBindGroupLayout bindGroupLayout(GPUBindGroupLayout source) {
+        if (!(source instanceof MetalBindGroupLayout l) || l.device != this || l.closed)
+            throw new IllegalArgumentException("Invalid Metal bind group layout");
+        return l;
+    }
+
+    /// Validates bind-group ownership and liveness before native access.
+    MetalBindGroup bindGroup(GPUBindGroup source) {
+        if (!(source instanceof MetalBindGroup g) || g.device != this || g.closed)
+            throw new IllegalArgumentException("Invalid Metal bind group");
+        return g;
+    }
+
+    /// Validates render pipeline ownership and liveness before native access.
+    MetalRenderPipeline renderPipeline(GPURenderPipeline source) {
+        if (!(source instanceof MetalRenderPipeline p) || p.device != this || p.closed)
+            throw new IllegalArgumentException("Invalid Metal render pipeline");
+        return p;
+    }
+
+    /// Creates a reusable native {@code MTLSamplerState}.
+    @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) {
+        checkLive();
+        return new MetalSampler(this, descriptor);
+    }
+
+    /// Creates a managed bind-group layout handle.
+    @Override public GPUBindGroupLayout createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor) {
+        checkLive();
+        return new MetalBindGroupLayout(this, descriptor);
+    }
+
+    /// Creates a bind group referencing validated Metal resources.
+    @Override public GPUBindGroup createBindGroup(GPUBindGroupDescriptor descriptor) {
+        checkLive();
+        return new MetalBindGroup(this, descriptor);
+    }
+
+    /// Creates a programmable render pipeline compiling or reusing cached {@code MSL_2_1} pipeline state.
+    @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
+        checkLive();
+        return new MetalRenderPipeline(this, descriptor);
     }
 
     /// Reads encoded pixels after pending rendering completes.

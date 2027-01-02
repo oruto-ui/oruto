@@ -81,9 +81,15 @@ final class VulkanTexture implements GPUTexture {
         this.format = format;
         this.transferSrc = !export && format != 126;
         image = borrowed;
-        int usage = format == 126 ? 32 : 3;
-        if (format != 126 && (usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
-        if (format != 126 && (usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
+        int usage;
+        if (format == 126) {
+            usage = 32; // VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+            if ((usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) usage |= 4; // VK_IMAGE_USAGE_SAMPLED_BIT
+        } else {
+            usage = 3;
+            if ((usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
+            if ((usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
+        }
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(JAVA_LONG);
             if (borrowed == 0) {
@@ -202,6 +208,7 @@ final class VulkanTexture implements GPUTexture {
             case 1 -> 0x18000;
             case 2 -> 0x180;
             case 3 -> 0x600; // DEPTH_STENCIL_ATTACHMENT_READ | WRITE
+            case 4 -> 0x220; // DEPTH_STENCIL_ATTACHMENT_READ | SHADER_READ
             case 5 -> 0x20;
             case 6 -> 0x800;
             case 7 -> 0x1000;
@@ -211,7 +218,7 @@ final class VulkanTexture implements GPUTexture {
 
     /// Orders preceding writes, including between successive load passes.
     void transition(long cmd, int next) {
-        if (layout == next && next == 5) return;
+        if (layout == next && (next == 5 || next == 4)) return;
         try (var a = Arena.ofConfined()) {
             var barrier = struct(a, 72, 45);
             i(barrier, 16, access(layout));

@@ -21,7 +21,8 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// One immediate context. Serialize all calls, including destruction, on the rendering thread.
 @NotNullByDefault
-public final class D3D11Device implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+public final class D3D11Device implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability,
+        SharedTextureImportCapability, GPUProgrammableDevice {
     /// One immediate encoder for the lifetime of the device.
     private @Nullable Encoder reusable;
     /// Short native call arguments, never retained by D3D.
@@ -90,6 +91,8 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
 
     /// Device and immediate context.
     private final COM device, immediate;
+    /// Optional D3D11.1 immediate context for direct constant-buffer subrange binding.
+    private final @Nullable COM immediate1;
     /// Permanent device removal indicator.
     private boolean lost;
     /// Shutdown flag.
@@ -129,11 +132,31 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
                     NULL, 32, ints(arena, 0xb000), 1, 7, dev, NULL, context);
             device = new COM(dev.get(ADDRESS, 0));
             immediate = new COM(context.get(ADDRESS, 0));
+            // Optional ID3D11DeviceContext1 {bb2c6faa-b5fb-4082-8e6b-388b8cfa90e1} for VSSetConstantBuffers1/PSSetConstantBuffers1.
+            var iidContext1 = ints(arena, 0xbb2c6faa, 0x4082b5fb, 0x8b386b8e, 0xe190fa8c);
+            var outContext1 = arena.allocate(ADDRESS);
+            int hr = QueryInterface.result(immediate.ptr(), iidContext1, outContext1);
+            immediate1 = hr >= 0 && outContext1.get(ADDRESS, 0).address() != 0
+                    ? new COM(outContext1.get(ADDRESS, 0))
+                    : null;
         }
         try {
-            caps = new GPUCapabilities(GPUBackendKind.D3D11, 16384, true, true, name, true);
+            caps = new GPUCapabilities(
+                    GPUBackendKind.D3D11,
+                    16384,
+                    true,
+                    true,
+                    name,
+                    true,
+                    true,
+                    false,
+                    true,
+                    256,
+                    4,
+                    4);
             pipelines = new Pipelines(ptr());
         } catch (RuntimeException | Error failure) {
+            if (immediate1 != null) immediate1.close();
             immediate.close();
             device.close();
             throw failure;
@@ -144,6 +167,44 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
     MemorySegment ptr() { return device.ptr(); }
     /// Native immediate context.
     MemorySegment context() { return immediate.ptr(); }
+    /// Optional native {@code ID3D11DeviceContext1} pointer when available on Windows 8+.
+    @Nullable MemorySegment context1() { return immediate1 == null ? null : immediate1.ptr(); }
+
+    /// Rejects cross-device buffer bindings before passing pointers to D3D.
+    D3D11Buffer buffer(GPUBuffer source) {
+        if (!(source instanceof D3D11Buffer b) || b.device != this) throw new IllegalArgumentException("Foreign buffer");
+        return b;
+    }
+
+    /// Rejects cross-device sampler bindings before passing pointers to D3D.
+    D3D11Sampler sampler(GPUSampler source) {
+        if (!(source instanceof D3D11Sampler s) || s.device != this) throw new IllegalArgumentException("Foreign sampler");
+        return s;
+    }
+
+    /// Rejects cross-device bind-group layouts.
+    D3D11BindGroupLayout bindGroupLayout(GPUBindGroupLayout source) {
+        if (!(source instanceof D3D11BindGroupLayout l) || l.device != this) {
+            throw new IllegalArgumentException("Foreign bind group layout");
+        }
+        return l;
+    }
+
+    /// Rejects cross-device bind groups.
+    D3D11BindGroup bindGroup(GPUBindGroup source) {
+        if (!(source instanceof D3D11BindGroup g) || g.device != this) {
+            throw new IllegalArgumentException("Foreign bind group");
+        }
+        return g;
+    }
+
+    /// Rejects cross-device render pipelines.
+    D3D11RenderPipeline renderPipeline(GPURenderPipeline source) {
+        if (!(source instanceof D3D11RenderPipeline p) || p.device != this) {
+            throw new IllegalArgumentException("Foreign render pipeline");
+        }
+        return p;
+    }
 
     /// Rejects cross-device texture bindings before passing pointers to D3D.
     D3D11Texture texture(GPUTexture source) {
@@ -151,10 +212,31 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
         return t;
     }
 
-    /// Exposes synchronous staging readback.
+    /// Exposes synchronous staging readback, shared texture interop, and programmable pipeline creation.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         return type == GPUReadbackCapability.class || type == SharedTextureExportCapability.class
-                || type == SharedTextureImportCapability.class ? type.cast(this) : null;
+                || type == SharedTextureImportCapability.class || type == GPUProgrammableDevice.class
+                ? type.cast(this) : null;
+    }
+
+    /// Creates a reusable Direct3D 11 sampler state object.
+    @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) {
+        return new D3D11Sampler(this, descriptor);
+    }
+
+    /// Creates a bind-group layout descriptor wrapper owned by this device.
+    @Override public GPUBindGroupLayout createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor) {
+        return new D3D11BindGroupLayout(this, descriptor);
+    }
+
+    /// Creates a validated bind group populating its layout with device-owned resources.
+    @Override public GPUBindGroup createBindGroup(GPUBindGroupDescriptor descriptor) {
+        return new D3D11BindGroup(this, descriptor);
+    }
+
+    /// Creates a programmable render pipeline backed by SM 5.0 DXBC shaders.
+    @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
+        return new D3D11RenderPipeline(this, descriptor);
     }
 
     /// Copies encoded texture bytes in top-down order.
@@ -253,6 +335,7 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
             pending.clear();
             idle.clear();
             pipelines.close();
+            if (immediate1 != null) immediate1.close();
             immediate.close();
             device.close();
         }

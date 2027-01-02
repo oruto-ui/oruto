@@ -2,7 +2,10 @@ package org.glavo.oruto.gpu.d3d11.internal;
 
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.*;
+import java.util.HashMap;
+import java.util.Map;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
 import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 import static java.lang.foreign.MemorySegment.NULL;
@@ -20,7 +23,9 @@ final class D3D11Buffer implements GPUBuffer {
     /// Final D3D11 bind flags passed to CreateBuffer.
     final int bindFlags;
     /// Shadow storage for callers replacing subranges or reading non-zero uniform slices.
-    private @org.jetbrains.annotations.Nullable MemorySegment shadow;
+    private @Nullable MemorySegment shadow;
+    /// Cached buffer SRVs keyed by packed {@code (offsetBytes << 32) | sizeBytes} for read-only storage bindings.
+    private @Nullable Map<Long, COM> readOnlySrvs;
 
     /// Chooses bind flags for dynamic inputs.
     D3D11Buffer(D3D11Device device, GPUBufferDescriptor desc) {
@@ -76,14 +81,50 @@ final class D3D11Buffer implements GPUBuffer {
         }
     }
 
+    /// Rejects subsequent usage after {@link #close()}.
+    void ensureOpen() {
+        buffer.ptr();
+    }
+
     /// Returns a CPU-readable slice of this buffer for dynamic constant-buffer staging.
     MemorySegment cpuSlice(long offset, long length) {
         if (shadow == null) shadow = preserve();
         return shadow.asSlice(offset, length);
     }
 
+    /// Returns or creates a typed {@code R32_FLOAT} buffer SRV for {@code READ_ONLY_STORAGE_BUFFER} bindings.
+    MemorySegment readOnlySrv(long offsetBytes, long sizeBytes) {
+        if ((bindFlags & 8) == 0) {
+            throw new IllegalStateException("Buffer lacks STORAGE_READ usage");
+        }
+        if ((offsetBytes & 3L) != 0L || (sizeBytes & 3L) != 0L) {
+            throw new IllegalArgumentException("Buffer SRV offset and size must be 4-byte aligned");
+        }
+        long key = (offsetBytes << 32) | (sizeBytes & 0xFFFFFFFFL);
+        if (readOnlySrvs == null) {
+            readOnlySrvs = new HashMap<>();
+        }
+        @Nullable COM cached = readOnlySrvs.get(key);
+        if (cached != null) {
+            return cached.ptr();
+        }
+        int firstElement = Math.toIntExact(offsetBytes / 4L);
+        int numElements = Math.toIntExact(sizeBytes / 4L);
+        try (var arena = Arena.ofConfined()) {
+            // D3D11_SHADER_RESOURCE_VIEW_DESC: Format R32_FLOAT (41), Dimension BUFFER (1), FirstElement, NumElements.
+            var desc = ints(arena, 41, 1, firstElement, numElements);
+            cached = create(CreateShaderResourceView, device.ptr(), buffer.ptr(), desc);
+        }
+        readOnlySrvs.put(key, cached);
+        return cached.ptr();
+    }
+
     /// Retires the native buffer.
     @Override public void close() {
+        if (readOnlySrvs != null) {
+            readOnlySrvs.values().forEach(COM::close);
+            readOnlySrvs.clear();
+        }
         if (storage != null && storage.scope().isAlive()) storage.close();
         buffer.close();
         device.live.remove(this);

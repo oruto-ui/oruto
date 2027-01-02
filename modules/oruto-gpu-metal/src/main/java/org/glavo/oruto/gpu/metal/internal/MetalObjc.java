@@ -27,7 +27,7 @@ public final class MetalObjc {
     /// Message signatures omit the implicit receiver and selector.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
-            "v", "vl", "vd", "vp", "vb", "vpl", "vpll", "vll", "vlll", "vlllpl", "vllll", "vS", "vD", "vC",
+            "v", "vl", "vd", "vp", "vb", "vpl", "vpll", "vll", "vlll", "vlllpl", "vllll", "vlllll", "vlllplll", "vS", "vD", "vC",
             "vV", "vRlpl", "vplRl", "vpllOOpllO", "O", "pppl", "pb", "vpp");
 
     /// Utility class.
