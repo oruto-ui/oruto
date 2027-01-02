@@ -1,9 +1,7 @@
 name: Publish snapshot to CNB
 
 "on":
-  workflow_run:
-    workflows: ["Desktop verification"]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
@@ -12,7 +10,7 @@ permissions:
 
 jobs:
   publish-snapshot:
-    if: github.repository == 'oruto-ui/oruto' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'oruto-ui/oruto'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -21,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -37,8 +34,7 @@ jobs:
             echo 'Set the CNB_TOKEN repository secret to publish to Glavo/snapshot.' >&2
             exit 1
           fi
-          sha="${{ github.event.workflow_run.head_sha || github.sha }}"
-          version="${sha:0:7}"
+          version="${GITHUB_SHA:0:7}"
           chmod +x gradlew
           ./gradlew publishAllPublicationsToCnbRepository "-Pversion=$version" --parallel --configuration-cache
           echo "Published [org.glavo.oruto:oruto-bom:$version](https://cnb.cool/Glavo/snapshot)" >> "$GITHUB_STEP_SUMMARY"
