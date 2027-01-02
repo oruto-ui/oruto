@@ -189,6 +189,11 @@ final class UIExpressions {
         return new Expr.IntrinsicCall(Intrinsic.LENGTH, List.of(a));
     }
 
+    /// Shader screen-space derivative magnitude intrinsic ({@code abs(dFdx(a)) + abs(dFdy(a))}).
+    static Expr fwidth(Expr a) {
+        return new Expr.IntrinsicCall(Intrinsic.FWIDTH, List.of(a));
+    }
+
     /// Shader all intrinsic.
     static Expr all(Expr a) {
         return new Expr.IntrinsicCall(Intrinsic.ALL, List.of(a));

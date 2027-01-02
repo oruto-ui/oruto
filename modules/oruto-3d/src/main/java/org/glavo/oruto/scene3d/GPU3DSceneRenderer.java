@@ -39,6 +39,7 @@ import org.glavo.oruto.spi.gpu.GPUBufferDescriptor;
 import org.glavo.oruto.spi.gpu.GPUBufferUsage;
 import org.glavo.oruto.spi.gpu.GPUColorAttachment;
 import org.glavo.oruto.spi.gpu.GPUCommandEncoder;
+import org.glavo.oruto.spi.gpu.GPUCompareOp;
 import org.glavo.oruto.spi.gpu.GPUComputePipeline;
 import org.glavo.oruto.spi.gpu.GPUComputePipelineDescriptor;
 import org.glavo.oruto.spi.gpu.GPUCullMode;
@@ -115,6 +116,25 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
     private final RenderGraph renderGraph;
     /// Reusable scene-graph flattener preserving zero steady-state allocations.
     private final Scene3DFlattener flattener = new Scene3DFlattener();
+    /// Cached deduplicated wireframe meshes for {@code WIREFRAME} and {@code SHADED_WIREFRAME} modes.
+    private final WireframeMeshCache wireframeCache = new WireframeMeshCache();
+    /// Default edge color for {@link Viewport3DShadingMode#WIREFRAME}.
+    private static final Color WIREFRAME_COLOR = Color.srgb(0.92f, 0.96f, 1.0f);
+    /// Subtle edge color for {@link Viewport3DShadingMode#SHADED_WIREFRAME}.
+    private static final Color WIREFRAME_OVERLAY_COLOR = Color.srgb(0.08f, 0.12f, 0.18f, 0.65f);
+    /// Reusable unlit wireframe material for {@link Viewport3DShadingMode#WIREFRAME}.
+    private static final Material3D WIREFRAME_MATERIAL = Material3D.builder()
+            .lit(false)
+            .cullMode(GPUCullMode.NONE)
+            .depthState(GPUDepthState.READ_WRITE_LESS)
+            .build();
+    /// Reusable translucent unlit wireframe overlay material for {@link Viewport3DShadingMode#SHADED_WIREFRAME}.
+    private static final Material3D WIREFRAME_OVERLAY_MATERIAL = Material3D.builder()
+            .lit(false)
+            .transparent(true)
+            .cullMode(GPUCullMode.NONE)
+            .depthState(GPUDepthState.READ_ONLY_LESS_EQUAL)
+            .build();
 
     /// Configured square shadow map resolution (power of two in {@code [256, 2048]}).
     private int shadowMapSize = DEFAULT_SHADOW_MAP_SIZE;
@@ -204,6 +224,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
     private @Nullable GPUShaderProgram vsPBR;
     /// Compiled shader program for {@link Oruto3DShaders#FS_PBR}.
     private @Nullable GPUShaderProgram fsPBR;
+    /// Compiled shader program for {@link Oruto3DShaders#FS_NORMALS}.
+    private @Nullable GPUShaderProgram fsNormals;
     /// Compiled shader program for {@link Oruto3DShaders#VS_PBR_INSTANCED}.
     private @Nullable GPUShaderProgram vsPBRInstanced;
     /// Compiled shader program for {@link Oruto3DShaders#VS_SHADOW_DEPTH}.
@@ -238,6 +260,30 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
     private @Nullable GPUBindGroupLayout iblBindGroupLayout;
     /// Compiled compute pipeline for {@link Oruto3DShaders#CS_IBL_PREFILTER}.
     private @Nullable GPUComputePipeline iblPipeline;
+
+    // --- Lazily initialized InfiniteGrid3D shader/layout/quad state ---
+    /// Lazily initialized infinite ground-plane grid flag.
+    private boolean gridInitialized;
+    /// Compiled shader program for {@link Oruto3DShaders#VS_INFINITE_GRID}.
+    private @Nullable GPUShaderProgram vsInfiniteGrid;
+    /// Compiled shader program for {@link Oruto3DShaders#FS_INFINITE_GRID}.
+    private @Nullable GPUShaderProgram fsInfiniteGrid;
+    /// Set-0 bind group layout for {@code InfiniteGridUniforms}.
+    private @Nullable GPUBindGroupLayout gridBindGroupLayout;
+    /// Derived 16-byte single-stream vertex layout for the unit ground quad.
+    private @Nullable @Unmodifiable List<GPUVertexBufferLayout> gridVertexLayouts;
+    /// Static 4-vertex unit quad buffer {@code (-1,0,-1)..(+1,0,+1)}.
+    private @Nullable GPUBuffer gridVertexBuffer;
+    /// Static 6-index triangle list buffer for the unit ground quad.
+    private @Nullable GPUBuffer gridIndexBuffer;
+    /// Cached infinite-grid pipelines keyed by target color and depth formats.
+    private final Map<GridPipelineKey, GPURenderPipeline> gridPipelineCache = new HashMap<>();
+    /// Cached infinite-grid dynamic uniform bind groups keyed by ring slice buffer.
+    private final Map<GPUBuffer, GPUBindGroup> gridBindGroupCache = new HashMap<>();
+    /// Cached unlit full-tile clear quad mesh used by {@link #renderIntoTile}.
+    private @Nullable CachedMesh tileClearQuad;
+    /// Cached unlit full-tile clear pipelines keyed by target color and depth formats.
+    private final Map<GridPipelineKey, GPURenderPipeline> tileClearPipelineCache = new HashMap<>();
 
     // --- Legacy fallback staging buffers ---
     /// Legacy shared dynamic uniform buffer used only on the {@link GPU3DCapability} fallback path.
@@ -340,14 +386,27 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         renderGraph.hibernate();
     }
 
-    /// Records a complete hardware Z-buffered 3D frame for {@code scene} into {@code colorTarget} and {@code depthTarget}
-    /// by compiling and executing the renderer's internal {@link RenderGraph}.
+    /// Records a complete hardware Z-buffered 3D frame for {@code scene} with default options into {@code colorTarget}
+    /// and {@code depthTarget} by compiling and executing the renderer's internal {@link RenderGraph}.
     public void render(Scene3D scene, GPUCommandEncoder encoder, GPUTexture colorTarget, GPUTexture depthTarget) {
+        render(scene, encoder, colorTarget, depthTarget, RenderOptions3D.DEFAULT);
+    }
+
+    /// Records a complete hardware Z-buffered 3D frame for {@code scene} with {@code options} into {@code colorTarget}
+    /// and {@code depthTarget} by compiling and executing the renderer's internal {@link RenderGraph}.
+    public void render(
+            Scene3D scene,
+            GPUCommandEncoder encoder,
+            GPUTexture colorTarget,
+            GPUTexture depthTarget,
+            RenderOptions3D options
+    ) {
         if (closed) throw new IllegalStateException("GPU3DSceneRenderer is closed");
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(encoder, "encoder");
         Objects.requireNonNull(colorTarget, "colorTarget");
         Objects.requireNonNull(depthTarget, "depthTarget");
+        Objects.requireNonNull(options, "options");
         if (depthTarget.format() != GPUTextureFormat.DEPTH32_FLOAT) {
             throw new IllegalArgumentException("Expected DEPTH32_FLOAT depth target");
         }
@@ -372,7 +431,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                     depthTarget, RGResourceState.DEPTH_WRITE, RGResourceState.DEPTH_WRITE);
             try {
                 renderIntoGraphInternal(scene, renderGraph, colorHandle, depthHandle,
-                        width, height, colorTarget.format(), depthTarget.format(), progDevice);
+                        width, height, colorTarget.format(), depthTarget.format(), progDevice, options);
                 renderGraph.compileAndExecute(device, encoder);
                 lastRenderGraphStats = renderGraph.lastStats();
             } finally {
@@ -397,18 +456,26 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         }
     }
 
-    /// Declares this renderer's 3D passes (optional IBL compute, shadow depth, opaque, and translucent)
-    /// directly inside an outer frame {@link RenderGraph}.
+    /// Declares this renderer's 3D passes (optional IBL compute, shadow depth, opaque, infinite grid,
+    /// translucent, and gizmo overlay) directly inside an outer frame {@link RenderGraph}.
+    public void renderIntoGraph(Scene3D scene, RenderGraph graph,
+                                RGTextureHandle colorTarget, RGTextureHandle depthTarget) {
+        renderIntoGraph(scene, graph, colorTarget, depthTarget, RenderOptions3D.DEFAULT);
+    }
+
+    /// Declares this renderer's 3D passes with {@code options} directly inside an outer frame {@link RenderGraph}.
     ///
     /// Pass execution resolves {@code colorTarget} and {@code depthTarget} dimensions and formats dynamically
     /// from {@code RGPassContext}.
     public void renderIntoGraph(Scene3D scene, RenderGraph graph,
-                                RGTextureHandle colorTarget, RGTextureHandle depthTarget) {
+                                RGTextureHandle colorTarget, RGTextureHandle depthTarget,
+                                RenderOptions3D options) {
         if (closed) throw new IllegalStateException("GPU3DSceneRenderer is closed");
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(graph, "graph");
         Objects.requireNonNull(colorTarget, "colorTarget");
         Objects.requireNonNull(depthTarget, "depthTarget");
+        Objects.requireNonNull(options, "options");
         @Nullable GPUProgrammableDevice progDevice = device.capabilities().supportsProgrammablePipelines()
                 ? device.queryCapability(GPUProgrammableDevice.class)
                 : null;
@@ -417,7 +484,138 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                     "renderIntoGraph requires a GPUDevice supporting GPUProgrammableDevice");
         }
         renderIntoGraphInternal(scene, graph, colorTarget, depthTarget,
-                -1, -1, null, null, progDevice);
+                -1, -1, null, null, progDevice, options);
+    }
+
+    /// Renders {@code scene} into a fixed sub-rectangle {@code tileViewport} inside a shared color and depth atlas
+    /// using scissor clipping and NDC viewport remapping, clearing only the tile's own color and depth pixels.
+    void renderIntoTile(
+            Scene3D scene,
+            GPUCommandEncoder encoder,
+            GPUViewport tileViewport,
+            GPUTexture colorAtlas,
+            GPUTexture depthAtlas,
+            RenderOptions3D options
+    ) {
+        if (closed) throw new IllegalStateException("GPU3DSceneRenderer is closed");
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(encoder, "encoder");
+        Objects.requireNonNull(tileViewport, "tileViewport");
+        Objects.requireNonNull(colorAtlas, "colorAtlas");
+        Objects.requireNonNull(depthAtlas, "depthAtlas");
+        Objects.requireNonNull(options, "options");
+        @Nullable GPUProgrammableDevice progDevice = device.capabilities().supportsProgrammablePipelines()
+                ? device.queryCapability(GPUProgrammableDevice.class)
+                : null;
+        @Nullable GPUProgrammableEncoder progEnc = progDevice != null
+                ? encoder.queryCapability(GPUProgrammableEncoder.class)
+                : null;
+        if (progDevice == null || progEnc == null) {
+            throw new UnsupportedOperationException(
+                    "renderIntoTile requires a GPUDevice supporting GPUProgrammableDevice");
+        }
+
+        beginFrameTracking();
+        long completedFence = device.completedFence();
+        int atlasW = colorAtlas.width();
+        int atlasH = colorAtlas.height();
+        float aspect = (float) Math.max(1, tileViewport.width()) / (float) Math.max(1, tileViewport.height());
+        Mat4 remap = buildTileViewportRemap(tileViewport, atlasW, atlasH);
+        Mat4 tileVP = remap.multiply(scene.camera().viewProjectionMatrix(aspect));
+        Vec3 camPos = scene.camera().position();
+        LightRig3D effectiveLights = resolveEffectiveLights(scene);
+
+        int flatCount = flattener.flatten(scene, scene.camera().viewProjectionMatrix(aspect));
+        partitionDraws(flatCount, camPos);
+        ensureProgrammableInitialized(progDevice);
+        ensureTileClearResources(progDevice);
+
+        beginRingFrameIfNeeded();
+        MappableRingBuffer ring = Objects.requireNonNull(uniformRing);
+        int totalDraws = opaqueCount + translucentCount;
+        if (drawAllocations.length < Math.max(1, totalDraws)) {
+            drawAllocations = new MappableRingBuffer.RingAllocation[Math.max(drawAllocations.length * 2, Math.max(1, totalDraws))];
+        }
+        try {
+            // Prepare full-tile color+depth clear quad clipped strictly to tileViewport.
+            MappableRingBuffer.RingAllocation clearAlloc = ring.allocate(
+                    GPU3DPipelineKind.UNIFORM_SIZE_BYTES, uniformAlignment);
+            Color bgLin = scene.backgroundColor().toLinearSRGB();
+            packClearQuadUniform(clearAlloc.mapped(), bgLin);
+            Color keyLin = effectiveLights.keyColor().toLinearSRGB();
+            Color skyLin = effectiveLights.ambientSky().toLinearSRGB();
+            Color gndLin = effectiveLights.ambientGround().toLinearSRGB();
+            int slot = 0;
+            for (int i = 0; i < opaqueCount; i++) {
+                Scene3DFlattener.FlattenedDraw draw = flattener.drawAt(opaqueIndices[i]);
+                prepareDrawResources(draw, camPos, completedFence);
+                MappableRingBuffer.RingAllocation alloc = ring.allocate(
+                        GPU3DPipelineKind.UNIFORM_SIZE_BYTES, uniformAlignment);
+                packUniform(alloc.mapped(), 0L, draw.worldTransform(), tileVP, camPos, effectiveLights,
+                        draw.material(), keyLin, skyLin, gndLin, draw.instances() != null);
+                drawAllocations[slot++] = alloc;
+            }
+            for (int i = 0; i < translucentCount; i++) {
+                Scene3DFlattener.FlattenedDraw draw = flattener.drawAt((int) translucentOrder[i]);
+                prepareDrawResources(draw, camPos, completedFence);
+                MappableRingBuffer.RingAllocation alloc = ring.allocate(
+                        GPU3DPipelineKind.UNIFORM_SIZE_BYTES, uniformAlignment);
+                packUniform(alloc.mapped(), 0L, draw.worldTransform(), tileVP, camPos, effectiveLights,
+                        draw.material(), keyLin, skyLin, gndLin, draw.instances() != null);
+                drawAllocations[slot++] = alloc;
+            }
+            ring.flush();
+
+            GPUTextureFormat colorFormat = colorAtlas.format();
+            GPUTextureFormat depthFormat = depthAtlas.format();
+            GPURenderPipeline clearPipe = getOrCreateTileClearPipeline(progDevice, colorFormat, depthFormat);
+            GPUBindGroup clearBG = getOrCreateBindGroup(progDevice, clearAlloc.buffer(), null, completedFence);
+            for (int i = 0; i < totalDraws; i++) {
+                Scene3DFlattener.FlattenedDraw draw = i < opaqueCount
+                        ? flattener.drawAt(opaqueIndices[i])
+                        : flattener.drawAt((int) translucentOrder[i - opaqueCount]);
+                MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[i]);
+                getOrCreatePipeline(progDevice, draw, colorFormat, depthFormat);
+                getOrCreateBindGroup(progDevice, alloc.buffer(), draw.material().albedoTexture(), completedFence);
+            }
+
+            GPURenderPassDescriptor passDesc = new GPURenderPassDescriptor(
+                    "Thumbnail3DAtlasTilePass",
+                    List.of(new GPUColorAttachment(colorAtlas, GPULoadOp.load(), GPUStoreOp.STORE, Color.TRANSPARENT)),
+                    new GPUDepthAttachment(depthAtlas, GPULoadOp.load(), GPUStoreOp.STORE, 1.0f),
+                    new GPUViewport(0, 0, atlasW, atlasH));
+            progEnc.beginProgrammableRenderPass(passDesc);
+            try {
+                progEnc.setScissor(tileViewport.x(), tileViewport.y(), tileViewport.width(), tileViewport.height());
+                CachedMesh quad = Objects.requireNonNull(tileClearQuad);
+                progEnc.setPipeline(clearPipe);
+                progEnc.setBindGroup(0, clearBG, clearAlloc.offsetBytes());
+                progEnc.setVertexBuffer(0, quad.vertexBuffer(), 0L);
+                progEnc.setIndexBuffer(quad.indexBuffer(), 0L);
+                progEnc.drawIndexed(quad.indexCount(), 1, 0, 0, 0);
+
+                @Nullable GPURenderPipeline boundPipeline = clearPipe;
+                int drawSlot = 0;
+                for (int i = 0; i < opaqueCount; i++) {
+                    Scene3DFlattener.FlattenedDraw draw = flattener.drawAt(opaqueIndices[i]);
+                    MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[drawSlot++]);
+                    boundPipeline = recordProgrammableDraw(progDevice, progEnc, draw, alloc,
+                            colorFormat, depthFormat, boundPipeline, completedFence);
+                }
+                for (int i = 0; i < translucentCount; i++) {
+                    Scene3DFlattener.FlattenedDraw draw = flattener.drawAt((int) translucentOrder[i]);
+                    MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[drawSlot++]);
+                    boundPipeline = recordProgrammableDraw(progDevice, progEnc, draw, alloc,
+                            colorFormat, depthFormat, boundPipeline, completedFence);
+                }
+            } finally {
+                progEnc.endProgrammableRenderPass();
+            }
+        } finally {
+            Arrays.fill(drawAllocations, 0, totalDraws, null);
+            endRingFrameIfActive(completedFence);
+            flattener.clear();
+        }
     }
 
     /// Declares all programmable 3D passes inside {@code graph} using either eager dimensions (when positive)
@@ -431,12 +629,17 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             int knownHeight,
             @Nullable GPUTextureFormat knownColorFormat,
             @Nullable GPUTextureFormat knownDepthFormat,
-            GPUProgrammableDevice progDevice
+            GPUProgrammableDevice progDevice,
+            RenderOptions3D options
     ) {
         beginFrameTracking();
         long completedFence = device.completedFence();
         LightRig3D effectiveLights = resolveEffectiveLights(scene);
         Vec3 camPos = scene.camera().position();
+        Viewport3DShadingMode shadingMode = options.shadingMode();
+        @Nullable InfiniteGrid3D grid = options.hasVisibleGrid() ? options.infiniteGrid() : null;
+        List<Node3D> overlayNodes = options.overlayNodes();
+        boolean hasOverlay = !overlayNodes.isEmpty();
 
         @Nullable Mat4 knownVP = (knownWidth > 0 && knownHeight > 0)
                 ? scene.camera().viewProjectionMatrix((float) knownWidth / (float) knownHeight)
@@ -444,10 +647,17 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         int flatCount = flattener.flatten(scene, knownVP);
         partitionDraws(flatCount, camPos);
 
-        boolean hasPBR = hasAnyPBRDraw();
+        boolean normalsMode = shadingMode == Viewport3DShadingMode.NORMALS;
+        boolean wireframeOnly = shadingMode == Viewport3DShadingMode.WIREFRAME;
+        boolean shadedWireframe = shadingMode == Viewport3DShadingMode.SHADED_WIREFRAME;
+        boolean hasPBR = !wireframeOnly && (normalsMode || hasAnyPBRDraw());
+
         if (!hasPBR) {
-            // Pure legacy Blinn-Phong path preserves single-pass behavior and shader contracts.
+            // Pure legacy Blinn-Phong or WIREFRAME path preserves single main pass behavior and shader contracts.
             ensureProgrammableInitialized(progDevice);
+            if (grid != null) {
+                ensureInfiniteGridInitialized(progDevice);
+            }
             graph.addRasterPass(
                     "Oruto3DPass",
                     builder -> {
@@ -464,19 +674,33 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                         int w = knownWidth > 0 ? knownWidth : colorTex.width();
                         int h = knownHeight > 0 ? knownHeight : colorTex.height();
                         Mat4 vp = knownVP != null ? knownVP : scene.camera().viewProjectionMatrix((float) w / (float) h);
-                        executeLegacyProgrammablePass(scene, effectiveLights, progDevice, progEnc,
-                                colorTex, depthTex, w, h, vp, camPos, completedFence);
-                        endRingFrameIfActive(completedFence);
-                        flattener.clear();
+                        if (wireframeOnly) {
+                            executeWireframeOnlyPass(scene, progDevice, progEnc, colorTex, depthTex,
+                                    w, h, vp, camPos, grid, completedFence);
+                        } else {
+                            executeLegacyProgrammablePass(scene, effectiveLights, progDevice, progEnc,
+                                    colorTex, depthTex, w, h, vp, camPos, grid, shadedWireframe, completedFence);
+                        }
+                        if (!hasOverlay) {
+                            endRingFrameIfActive(completedFence);
+                            flattener.clear();
+                        }
                     });
+            if (hasOverlay) {
+                addGizmoOverlayPass(graph, colorTarget, depthTarget, scene, overlayNodes,
+                        knownWidth, knownHeight, knownVP, progDevice, completedFence);
+            }
             return;
         }
 
         ensureProgrammableInitialized(progDevice);
         ensurePBRInitialized(progDevice);
+        if (grid != null) {
+            ensureInfiniteGridInitialized(progDevice);
+        }
 
-        // Determine active shadow-casting directional light.
-        int shadowLightIndex = findShadowLightIndex(effectiveLights);
+        // Determine active shadow-casting directional light (skipped in NORMALS mode).
+        int shadowLightIndex = normalsMode ? -1 : findShadowLightIndex(effectiveLights);
         @Nullable DirectionalLight3D shadowLight = shadowLightIndex >= 0
                 ? (DirectionalLight3D) effectiveLights.punctualLights().get(shadowLightIndex)
                 : null;
@@ -489,7 +713,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         float shadowDepthBias = 0.002f;
 
         // Resolve IBL strategy: optional compute prefilter for procedural STUDIO/NEUTRAL environments.
-        @Nullable Environment3D env = effectiveLights.environment();
+        @Nullable Environment3D env = normalsMode ? null : effectiveLights.environment();
         boolean needsComputeIBL = env != null
                 && device.capabilities().supportsCompute()
                 && (env.kind() == Environment3D.Kind.STUDIO || env.kind() == Environment3D.Kind.NEUTRAL)
@@ -560,7 +784,11 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         PBRFrameState frameState = new PBRFrameState(
                 scene, effectiveLights, env, camPos, shadowLightIndex, hasShadow, shadowVP,
                 shadowDepthBias, shadowNormalBias, knownWidth, knownHeight, knownVP,
-                knownColorFormat, knownDepthFormat, completedFence);
+                knownColorFormat, knownDepthFormat, normalsMode, completedFence);
+
+        final boolean hasGrid = grid != null;
+        final boolean hasTranslucent = translucentCount > 0;
+        final boolean finishAfterOpaque = !hasGrid && !hasTranslucent && !shadedWireframe && !hasOverlay;
 
         // Pass 2: PBROpaquePass (always executes to clear color and depth targets even when opaqueCount == 0).
         graph.addRasterPass(
@@ -587,15 +815,48 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                     frameState.ensurePrepared(this, progDevice, progEnc, colorTex, depthTex, shadowTex, iblTex);
                     executePBRColorPass(progDevice, progEnc, "PBROpaquePass",
                             colorTex, depthTex, true, frameState);
-                    if (translucentCount == 0) {
+                    if (finishAfterOpaque) {
                         frameState.finish();
                         endRingFrameIfActive(completedFence);
                         flattener.clear();
                     }
                 });
 
+        // Optional InfiniteGridPass after opaque geometry and before translucent draws (read-only depth test).
+        if (hasGrid) {
+            final InfiniteGrid3D activeGrid = Objects.requireNonNull(grid);
+            final boolean finishAfterGrid = !hasTranslucent && !shadedWireframe && !hasOverlay;
+            graph.addRasterPass(
+                    "InfiniteGridPass",
+                    builder -> {
+                        builder.writeColorTarget(colorTarget, GPULoadOp.load());
+                        builder.writeDepthTarget(depthTarget, GPULoadOp.load(), 1.0f);
+                    },
+                    (ctx, enc) -> {
+                        @Nullable GPUProgrammableEncoder progEnc = enc.queryCapability(GPUProgrammableEncoder.class);
+                        if (progEnc == null) {
+                            throw new UnsupportedOperationException("Encoder does not support GPUProgrammableEncoder");
+                        }
+                        GPUTexture colorTex = ctx.texture(colorTarget);
+                        GPUTexture depthTex = ctx.texture(depthTarget);
+                        int w = colorTex.width();
+                        int h = colorTex.height();
+                        Mat4 vp = frameState.vp != null
+                                ? frameState.vp
+                                : scene.camera().viewProjectionMatrix((float) w / (float) h);
+                        executeInfiniteGridPass(progDevice, progEnc, colorTex, depthTex, w, h,
+                                vp, camPos, activeGrid);
+                        if (finishAfterGrid) {
+                            frameState.finish();
+                            endRingFrameIfActive(completedFence);
+                            flattener.clear();
+                        }
+                    });
+        }
+
         // Pass 3: PBRTranslucentPass (declared only when translucent draws are present).
-        if (translucentCount > 0) {
+        if (hasTranslucent) {
+            final boolean finishAfterTranslucent = !shadedWireframe && !hasOverlay;
             graph.addRasterPass(
                     "PBRTranslucentPass",
                     builder -> {
@@ -620,11 +881,85 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                         frameState.ensurePrepared(this, progDevice, progEnc, colorTex, depthTex, shadowTex, iblTex);
                         executePBRColorPass(progDevice, progEnc, "PBRTranslucentPass",
                                 colorTex, depthTex, false, frameState);
-                        frameState.finish();
-                        endRingFrameIfActive(completedFence);
-                        flattener.clear();
+                        if (finishAfterTranslucent) {
+                            frameState.finish();
+                            endRingFrameIfActive(completedFence);
+                            flattener.clear();
+                        }
                     });
         }
+
+        if (shadedWireframe) {
+            final boolean finishAfterWire = !hasOverlay;
+            graph.addRasterPass(
+                    "WireframeOverlayPass",
+                    builder -> {
+                        builder.writeColorTarget(colorTarget, GPULoadOp.load());
+                        builder.writeDepthTarget(depthTarget, GPULoadOp.load(), 1.0f);
+                    },
+                    (ctx, enc) -> {
+                        @Nullable GPUProgrammableEncoder progEnc = enc.queryCapability(GPUProgrammableEncoder.class);
+                        if (progEnc == null) {
+                            throw new UnsupportedOperationException("Encoder does not support GPUProgrammableEncoder");
+                        }
+                        GPUTexture colorTex = ctx.texture(colorTarget);
+                        GPUTexture depthTex = ctx.texture(depthTarget);
+                        int w = colorTex.width();
+                        int h = colorTex.height();
+                        Mat4 vp = frameState.vp != null
+                                ? frameState.vp
+                                : scene.camera().viewProjectionMatrix((float) w / (float) h);
+                        executeWireframeOverlayPass(progDevice, progEnc, colorTex, depthTex, w, h,
+                                vp, camPos, completedFence);
+                        if (finishAfterWire) {
+                            frameState.finish();
+                            endRingFrameIfActive(completedFence);
+                            flattener.clear();
+                        }
+                    });
+        }
+
+        if (hasOverlay) {
+            addGizmoOverlayPass(graph, colorTarget, depthTarget, scene, overlayNodes,
+                    knownWidth, knownHeight, knownVP, progDevice, completedFence);
+        }
+    }
+
+    /// Declares the dedicated depth-cleared {@code "TransformGizmoOverlayPass"} so gizmo handles render
+    /// cleanly on top of all scene geometry while still self-occluding accurately.
+    private void addGizmoOverlayPass(
+            RenderGraph graph,
+            RGTextureHandle colorTarget,
+            RGTextureHandle depthTarget,
+            Scene3D scene,
+            List<Node3D> overlayNodes,
+            int knownWidth,
+            int knownHeight,
+            @Nullable Mat4 knownVP,
+            GPUProgrammableDevice progDevice,
+            long completedFence
+    ) {
+        graph.addRasterPass(
+                "TransformGizmoOverlayPass",
+                builder -> {
+                    builder.writeColorTarget(colorTarget, GPULoadOp.load());
+                    builder.writeDepthTarget(depthTarget, GPULoadOp.clear(Color.BLACK), 1.0f);
+                },
+                (ctx, enc) -> {
+                    @Nullable GPUProgrammableEncoder progEnc = enc.queryCapability(GPUProgrammableEncoder.class);
+                    if (progEnc == null) {
+                        throw new UnsupportedOperationException("Encoder does not support GPUProgrammableEncoder");
+                    }
+                    GPUTexture colorTex = ctx.texture(colorTarget);
+                    GPUTexture depthTex = ctx.texture(depthTarget);
+                    int w = knownWidth > 0 ? knownWidth : colorTex.width();
+                    int h = knownHeight > 0 ? knownHeight : colorTex.height();
+                    Mat4 vp = knownVP != null ? knownVP : scene.camera().viewProjectionMatrix((float) w / (float) h);
+                    executeGizmoOverlayPass(progDevice, progEnc, colorTex, depthTex, w, h,
+                            vp, scene.camera().position(), resolveEffectiveLights(scene), overlayNodes, completedFence);
+                    endRingFrameIfActive(completedFence);
+                    flattener.clear();
+                });
     }
 
     /// True while {@link #uniformRing} has an open {@code beginFrame()} awaiting {@code endFrame()}.
@@ -840,8 +1175,9 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                     ? flattener.drawAt(opaqueIndices[i])
                     : flattener.drawAt((int) translucentOrder[i]);
             MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[start + i]);
-            if (draw.material().pbr()) {
-                GPURenderPipeline pipeline = getOrCreatePBRPipeline(progDevice, draw, colorFormat, depthFormat);
+            if (state.normalsMode || draw.material().pbr()) {
+                GPURenderPipeline pipeline = getOrCreatePBRPipeline(
+                        progDevice, draw, colorFormat, depthFormat, state.normalsMode);
                 if (pipeline != boundPipeline) {
                     progEncoder.setPipeline(pipeline);
                     boundPipeline = pipeline;
@@ -886,7 +1222,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         progEncoder.endProgrammableRenderPass();
     }
 
-    /// Records the pure legacy programmable Blinn-Phong render pass for scenes with zero PBR draws.
+    /// Records the pure legacy programmable Blinn-Phong render pass for scenes with zero PBR draws,
+    /// optionally drawing {@link InfiniteGrid3D} between opaque and translucent draws and a wireframe overlay.
     private void executeLegacyProgrammablePass(
             Scene3D scene,
             LightRig3D lights,
@@ -898,6 +1235,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             int height,
             Mat4 vp,
             Vec3 camPos,
+            @Nullable InfiniteGrid3D grid,
+            boolean shadedWireframe,
             long completedFence
     ) {
         beginRingFrameIfNeeded();
@@ -930,6 +1269,12 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                         keyLin, skyLin, gndLin, draw.instances() != null);
                 drawAllocations[slot++] = alloc;
             }
+
+            MappableRingBuffer.@Nullable RingAllocation gridAlloc = null;
+            if (grid != null) {
+                gridAlloc = ring.allocate(Oruto3DShaders.INFINITE_GRID_UNIFORM_SIZE_BYTES, uniformAlignment);
+                packInfiniteGridUniforms(gridAlloc.mapped(), vp, camPos, grid);
+            }
             ring.flush();
 
             GPUTextureFormat colorFormat = colorTarget.format();
@@ -945,6 +1290,10 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                 MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[opaqueCount + i]);
                 getOrCreatePipeline(progDevice, draw, colorFormat, depthFormat);
                 getOrCreateBindGroup(progDevice, alloc.buffer(), draw.material().albedoTexture(), completedFence);
+            }
+            if (gridAlloc != null) {
+                getOrCreateGridPipeline(progDevice, colorFormat, depthFormat);
+                getOrCreateGridBindGroup(progDevice, gridAlloc.buffer());
             }
 
             sweepRetired(completedFence);
@@ -967,6 +1316,9 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                 boundPipeline = recordProgrammableDraw(progDevice, progEncoder, draw, alloc,
                         colorFormat, depthFormat, boundPipeline, completedFence);
             }
+            if (gridAlloc != null) {
+                boundPipeline = recordInfiniteGridDraw(progDevice, progEncoder, gridAlloc, colorFormat, depthFormat);
+            }
             for (int i = 0; i < translucentCount; i++) {
                 Scene3DFlattener.FlattenedDraw draw = flattener.drawAt((int) translucentOrder[i]);
                 MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[drawSlot++]);
@@ -974,8 +1326,332 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                         colorFormat, depthFormat, boundPipeline, completedFence);
             }
             progEncoder.endProgrammableRenderPass();
+
+            if (shadedWireframe) {
+                executeWireframeOverlayPass(progDevice, progEncoder, colorTarget, depthTarget,
+                        width, height, vp, camPos, completedFence);
+            }
         } finally {
             Arrays.fill(drawAllocations, 0, totalDraws, null);
+        }
+    }
+
+    /// Executes a standalone {@link Viewport3DShadingMode#WIREFRAME} pass with optional {@link InfiniteGrid3D}.
+    private void executeWireframeOnlyPass(
+            Scene3D scene,
+            GPUProgrammableDevice progDevice,
+            GPUProgrammableEncoder progEncoder,
+            GPUTexture colorTarget,
+            GPUTexture depthTarget,
+            int width,
+            int height,
+            Mat4 vp,
+            Vec3 camPos,
+            @Nullable InfiniteGrid3D grid,
+            long completedFence
+    ) {
+        beginRingFrameIfNeeded();
+        MappableRingBuffer ring = Objects.requireNonNull(uniformRing);
+        int totalDraws = opaqueCount + translucentCount;
+        if (drawAllocations.length < totalDraws) {
+            drawAllocations = new MappableRingBuffer.RingAllocation[Math.max(drawAllocations.length * 2, totalDraws)];
+        }
+        try {
+            Color keyLin = scene.lights().keyColor().toLinearSRGB();
+            Color skyLin = scene.lights().ambientSky().toLinearSRGB();
+            Color gndLin = scene.lights().ambientGround().toLinearSRGB();
+            int slot = 0;
+            for (int i = 0; i < totalDraws; i++) {
+                Scene3DFlattener.FlattenedDraw draw = i < opaqueCount
+                        ? flattener.drawAt(opaqueIndices[i])
+                        : flattener.drawAt((int) translucentOrder[i - opaqueCount]);
+                Mesh3D wire = wireframeCache.getOrBuild(draw.mesh(), WIREFRAME_COLOR);
+                prepareMeshAndTexture(wire, WIREFRAME_COLOR, null, completedFence);
+                prepareInstancesAndSorting(draw, camPos, completedFence);
+                MappableRingBuffer.RingAllocation alloc = ring.allocate(
+                        GPU3DPipelineKind.UNIFORM_SIZE_BYTES, uniformAlignment);
+                packUniform(alloc.mapped(), 0L, draw.worldTransform(), vp, camPos, scene.lights(),
+                        WIREFRAME_MATERIAL, keyLin, skyLin, gndLin, draw.instances() != null);
+                drawAllocations[slot++] = alloc;
+            }
+            MappableRingBuffer.@Nullable RingAllocation gridAlloc = null;
+            if (grid != null) {
+                gridAlloc = ring.allocate(Oruto3DShaders.INFINITE_GRID_UNIFORM_SIZE_BYTES, uniformAlignment);
+                packInfiniteGridUniforms(gridAlloc.mapped(), vp, camPos, grid);
+            }
+            ring.flush();
+
+            GPUTextureFormat colorFormat = colorTarget.format();
+            GPUTextureFormat depthFormat = depthTarget.format();
+            if (gridAlloc != null) {
+                getOrCreateGridPipeline(progDevice, colorFormat, depthFormat);
+                getOrCreateGridBindGroup(progDevice, gridAlloc.buffer());
+            }
+            for (int i = 0; i < totalDraws; i++) {
+                Scene3DFlattener.FlattenedDraw draw = i < opaqueCount
+                        ? flattener.drawAt(opaqueIndices[i])
+                        : flattener.drawAt((int) translucentOrder[i - opaqueCount]);
+                MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[i]);
+                getOrCreateWireframePipeline(progDevice, draw.instances() != null, WIREFRAME_MATERIAL,
+                        colorFormat, depthFormat);
+                getOrCreateBindGroup(progDevice, alloc.buffer(), null, completedFence);
+            }
+
+            GPURenderPassDescriptor passDesc = new GPURenderPassDescriptor(
+                    "Oruto3DPass",
+                    List.of(new GPUColorAttachment(colorTarget, GPULoadOp.clear(scene.backgroundColor()), GPUStoreOp.STORE)),
+                    new GPUDepthAttachment(depthTarget, GPULoadOp.clear(Color.BLACK), GPUStoreOp.STORE, 1.0f),
+                    new GPUViewport(0, 0, width, height));
+            progEncoder.beginProgrammableRenderPass(passDesc);
+            progEncoder.setScissor(0, 0, width, height);
+            recordWireframeDraws(progDevice, progEncoder, WIREFRAME_COLOR, WIREFRAME_MATERIAL,
+                    colorFormat, depthFormat, completedFence);
+            if (gridAlloc != null) {
+                recordInfiniteGridDraw(progDevice, progEncoder, gridAlloc, colorFormat, depthFormat);
+            }
+            progEncoder.endProgrammableRenderPass();
+        } finally {
+            Arrays.fill(drawAllocations, 0, totalDraws, null);
+        }
+    }
+
+    /// Executes the wireframe edge overlay pass for {@link Viewport3DShadingMode#SHADED_WIREFRAME}.
+    private void executeWireframeOverlayPass(
+            GPUProgrammableDevice progDevice,
+            GPUProgrammableEncoder progEncoder,
+            GPUTexture colorTarget,
+            GPUTexture depthTarget,
+            int width,
+            int height,
+            Mat4 vp,
+            Vec3 camPos,
+            long completedFence
+    ) {
+        int totalDraws = opaqueCount + translucentCount;
+        if (totalDraws == 0) return;
+        beginRingFrameIfNeeded();
+        MappableRingBuffer ring = Objects.requireNonNull(uniformRing);
+        if (drawAllocations.length < totalDraws) {
+            drawAllocations = new MappableRingBuffer.RingAllocation[Math.max(drawAllocations.length * 2, totalDraws)];
+        }
+        try {
+            Color white = Color.WHITE.toLinearSRGB();
+            for (int i = 0; i < totalDraws; i++) {
+                Scene3DFlattener.FlattenedDraw draw = i < opaqueCount
+                        ? flattener.drawAt(opaqueIndices[i])
+                        : flattener.drawAt((int) translucentOrder[i - opaqueCount]);
+                Mesh3D wire = wireframeCache.getOrBuild(draw.mesh(), WIREFRAME_OVERLAY_COLOR);
+                prepareMeshAndTexture(wire, WIREFRAME_OVERLAY_COLOR, null, completedFence);
+                prepareInstancesAndSorting(draw, camPos, completedFence);
+                MappableRingBuffer.RingAllocation alloc = ring.allocate(
+                        GPU3DPipelineKind.UNIFORM_SIZE_BYTES, uniformAlignment);
+                packUniform(alloc.mapped(), 0L, draw.worldTransform(), vp, camPos, LightRig3D.STUDIO_DEFAULT,
+                        WIREFRAME_OVERLAY_MATERIAL, white, white, white, draw.instances() != null);
+                drawAllocations[i] = alloc;
+            }
+            ring.flush();
+
+            GPUTextureFormat colorFormat = colorTarget.format();
+            GPUTextureFormat depthFormat = depthTarget.format();
+            for (int i = 0; i < totalDraws; i++) {
+                Scene3DFlattener.FlattenedDraw draw = i < opaqueCount
+                        ? flattener.drawAt(opaqueIndices[i])
+                        : flattener.drawAt((int) translucentOrder[i - opaqueCount]);
+                MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[i]);
+                getOrCreateWireframePipeline(progDevice, draw.instances() != null, WIREFRAME_OVERLAY_MATERIAL,
+                        colorFormat, depthFormat);
+                getOrCreateBindGroup(progDevice, alloc.buffer(), null, completedFence);
+            }
+
+            GPURenderPassDescriptor passDesc = new GPURenderPassDescriptor(
+                    "WireframeOverlayPass",
+                    List.of(new GPUColorAttachment(colorTarget, GPULoadOp.load(), GPUStoreOp.STORE)),
+                    new GPUDepthAttachment(depthTarget, GPULoadOp.load(), GPUStoreOp.STORE, 1.0f),
+                    new GPUViewport(0, 0, width, height));
+            progEncoder.beginProgrammableRenderPass(passDesc);
+            progEncoder.setScissor(0, 0, width, height);
+            recordWireframeDraws(progDevice, progEncoder, WIREFRAME_OVERLAY_COLOR, WIREFRAME_OVERLAY_MATERIAL,
+                    colorFormat, depthFormat, completedFence);
+            progEncoder.endProgrammableRenderPass();
+        } finally {
+            Arrays.fill(drawAllocations, 0, totalDraws, null);
+        }
+    }
+
+    /// Emits indexed {@link GPUTopology#LINES} wireframe draw commands inside an open render pass.
+    private void recordWireframeDraws(
+            GPUProgrammableDevice progDevice,
+            GPUProgrammableEncoder progEncoder,
+            Color edgeColor,
+            Material3D lineMat,
+            GPUTextureFormat colorFormat,
+            GPUTextureFormat depthFormat,
+            long completedFence
+    ) {
+        int totalDraws = opaqueCount + translucentCount;
+        int tintRGBA = edgeColor.toRGBA8();
+        @Nullable GPURenderPipeline boundPipeline = null;
+        for (int i = 0; i < totalDraws; i++) {
+            Scene3DFlattener.FlattenedDraw draw = i < opaqueCount
+                    ? flattener.drawAt(opaqueIndices[i])
+                    : flattener.drawAt((int) translucentOrder[i - opaqueCount]);
+            boolean instanced = draw.instances() != null;
+            GPURenderPipeline pipeline = getOrCreateWireframePipeline(
+                    progDevice, instanced, lineMat, colorFormat, depthFormat);
+            if (pipeline != boundPipeline) {
+                progEncoder.setPipeline(pipeline);
+                boundPipeline = pipeline;
+            }
+            MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[i]);
+            GPUBindGroup bg = getOrCreateBindGroup(progDevice, alloc.buffer(), null, completedFence);
+            progEncoder.setBindGroup(0, bg, alloc.offsetBytes());
+
+            Mesh3D wire = wireframeCache.getOrBuild(draw.mesh(), edgeColor);
+            CachedMesh cachedWire = Objects.requireNonNull(meshCache.get(new MeshKey(wire.revisionId(), tintRGBA)));
+            progEncoder.setVertexBuffer(0, cachedWire.vertexBuffer(), 0L);
+            @Nullable InstanceBuffer3D instances = draw.instances();
+            if (instances != null) {
+                CachedInstanceBuffer cachedInst = Objects.requireNonNull(
+                        instanceBufferCache.get(instanceCacheKey(instances, draw.worldTransform())));
+                progEncoder.setVertexBuffer(1, cachedInst.buffer, 0L);
+                progEncoder.setIndexBuffer(cachedWire.indexBuffer(), 0L);
+                progEncoder.drawIndexed(cachedWire.indexCount(), cachedInst.instanceCount(), 0, 0, 0);
+            } else {
+                progEncoder.setIndexBuffer(cachedWire.indexBuffer(), 0L);
+                progEncoder.drawIndexed(cachedWire.indexCount(), 1, 0, 0, 0);
+            }
+        }
+    }
+
+    /// Executes the standalone {@code "InfiniteGridPass"} loading existing color and depth attachments.
+    private void executeInfiniteGridPass(
+            GPUProgrammableDevice progDevice,
+            GPUProgrammableEncoder progEncoder,
+            GPUTexture colorTarget,
+            GPUTexture depthTarget,
+            int width,
+            int height,
+            Mat4 vp,
+            Vec3 camPos,
+            InfiniteGrid3D grid
+    ) {
+        beginRingFrameIfNeeded();
+        MappableRingBuffer ring = Objects.requireNonNull(uniformRing);
+        MappableRingBuffer.RingAllocation gridAlloc = ring.allocate(
+                Oruto3DShaders.INFINITE_GRID_UNIFORM_SIZE_BYTES, uniformAlignment);
+        packInfiniteGridUniforms(gridAlloc.mapped(), vp, camPos, grid);
+        ring.flush();
+
+        GPUTextureFormat colorFormat = colorTarget.format();
+        GPUTextureFormat depthFormat = depthTarget.format();
+        getOrCreateGridPipeline(progDevice, colorFormat, depthFormat);
+        getOrCreateGridBindGroup(progDevice, gridAlloc.buffer());
+
+        GPURenderPassDescriptor passDesc = new GPURenderPassDescriptor(
+                "InfiniteGridPass",
+                List.of(new GPUColorAttachment(colorTarget, GPULoadOp.load(), GPUStoreOp.STORE)),
+                new GPUDepthAttachment(depthTarget, GPULoadOp.load(), GPUStoreOp.STORE, 1.0f),
+                new GPUViewport(0, 0, width, height));
+        progEncoder.beginProgrammableRenderPass(passDesc);
+        progEncoder.setScissor(0, 0, width, height);
+        recordInfiniteGridDraw(progDevice, progEncoder, gridAlloc, colorFormat, depthFormat);
+        progEncoder.endProgrammableRenderPass();
+    }
+
+    /// Records the unit-quad infinite ground-plane draw inside an open render pass.
+    private GPURenderPipeline recordInfiniteGridDraw(
+            GPUProgrammableDevice progDevice,
+            GPUProgrammableEncoder progEncoder,
+            MappableRingBuffer.RingAllocation gridAlloc,
+            GPUTextureFormat colorFormat,
+            GPUTextureFormat depthFormat
+    ) {
+        GPURenderPipeline pipeline = getOrCreateGridPipeline(progDevice, colorFormat, depthFormat);
+        GPUBindGroup bg = getOrCreateGridBindGroup(progDevice, gridAlloc.buffer());
+        progEncoder.setPipeline(pipeline);
+        progEncoder.setBindGroup(0, bg, gridAlloc.offsetBytes());
+        progEncoder.setVertexBuffer(0, Objects.requireNonNull(gridVertexBuffer), 0L);
+        progEncoder.setIndexBuffer(Objects.requireNonNull(gridIndexBuffer), 0L);
+        progEncoder.drawIndexed(6, 1, 0, 0, 0);
+        return pipeline;
+    }
+
+    /// Executes the depth-cleared {@code "TransformGizmoOverlayPass"} for unoccluded interactive gizmo handles.
+    private void executeGizmoOverlayPass(
+            GPUProgrammableDevice progDevice,
+            GPUProgrammableEncoder progEncoder,
+            GPUTexture colorTarget,
+            GPUTexture depthTarget,
+            int width,
+            int height,
+            Mat4 vp,
+            Vec3 camPos,
+            LightRig3D lights,
+            List<Node3D> overlayNodes,
+            long completedFence
+    ) {
+        beginRingFrameIfNeeded();
+        MappableRingBuffer ring = Objects.requireNonNull(uniformRing);
+        int count = overlayNodes.size();
+        if (drawAllocations.length < count) {
+            drawAllocations = new MappableRingBuffer.RingAllocation[Math.max(drawAllocations.length * 2, count)];
+        }
+        try {
+            Color keyLin = lights.keyColor().toLinearSRGB();
+            Color skyLin = lights.ambientSky().toLinearSRGB();
+            Color gndLin = lights.ambientGround().toLinearSRGB();
+            for (int i = 0; i < count; i++) {
+                Node3D node = overlayNodes.get(i);
+                prepareMeshAndTexture(node.mesh(), node.material().baseColor(), node.material().albedoTexture(),
+                        completedFence);
+                MappableRingBuffer.RingAllocation alloc = ring.allocate(
+                        GPU3DPipelineKind.UNIFORM_SIZE_BYTES, uniformAlignment);
+                packUniform(alloc.mapped(), 0L, node.transform(), vp, camPos, lights, node.material(),
+                        keyLin, skyLin, gndLin, false);
+                drawAllocations[i] = alloc;
+            }
+            ring.flush();
+
+            GPUTextureFormat colorFormat = colorTarget.format();
+            GPUTextureFormat depthFormat = depthTarget.format();
+            GPURenderPassDescriptor passDesc = new GPURenderPassDescriptor(
+                    "TransformGizmoOverlayPass",
+                    List.of(new GPUColorAttachment(colorTarget, GPULoadOp.load(), GPUStoreOp.STORE)),
+                    new GPUDepthAttachment(depthTarget, GPULoadOp.clear(Color.BLACK), GPUStoreOp.STORE, 1.0f),
+                    new GPUViewport(0, 0, width, height));
+            progEncoder.beginProgrammableRenderPass(passDesc);
+            progEncoder.setScissor(0, 0, width, height);
+
+            @Nullable GPURenderPipeline boundPipeline = null;
+            for (int pass = 0; pass < 2; pass++) {
+                boolean wantTransparent = pass == 1;
+                for (int i = 0; i < count; i++) {
+                    Node3D node = overlayNodes.get(i);
+                    if (!node.visible() || node.mesh().indexCount() == 0) continue;
+                    Material3D mat = node.material();
+                    if (mat.transparent() != wantTransparent) continue;
+                    MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(drawAllocations[i]);
+                    GPUBlendState blend = mat.transparent() ? GPUBlendState.SRC_OVER_PREMULTIPLIED : GPUBlendState.SRC;
+                    PipelineKey key = new PipelineKey(
+                            mat.lit(), false, node.mesh().topology(), mat.cullMode(),
+                            mat.depthState(), blend, colorFormat, depthFormat);
+                    GPURenderPipeline pipeline = getOrCreatePipelineByKey(progDevice, key);
+                    if (pipeline != boundPipeline) {
+                        progEncoder.setPipeline(pipeline);
+                        boundPipeline = pipeline;
+                    }
+                    GPUBindGroup bg = getOrCreateBindGroup(progDevice, alloc.buffer(), mat.albedoTexture(), completedFence);
+                    progEncoder.setBindGroup(0, bg, alloc.offsetBytes());
+                    CachedMesh cached = Objects.requireNonNull(
+                            meshCache.get(new MeshKey(node.mesh().revisionId(), mat.baseColor().toRGBA8())));
+                    progEncoder.setVertexBuffer(0, cached.vertexBuffer(), 0L);
+                    progEncoder.setIndexBuffer(cached.indexBuffer(), 0L);
+                    progEncoder.drawIndexed(cached.indexCount(), 1, 0, 0, 0);
+                }
+            }
+            progEncoder.endProgrammableRenderPass();
+        } finally {
+            Arrays.fill(drawAllocations, 0, count, null);
         }
     }
 
@@ -1077,6 +1753,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
 
         vsPBR = ShaderPipelineBridge.toShaderProgram(pbrBundle, Oruto3DShaders.VS_PBR);
         fsPBR = ShaderPipelineBridge.toShaderProgram(pbrBundle, Oruto3DShaders.FS_PBR);
+        fsNormals = ShaderPipelineBridge.toShaderProgram(pbrBundle, Oruto3DShaders.FS_NORMALS);
         vsPBRInstanced = ShaderPipelineBridge.toShaderProgram(pbrBundle, Oruto3DShaders.VS_PBR_INSTANCED);
         vsShadowDepth = ShaderPipelineBridge.toShaderProgram(pbrBundle, Oruto3DShaders.VS_SHADOW_DEPTH);
         vsShadowDepthInstanced = ShaderPipelineBridge.toShaderProgram(pbrBundle, Oruto3DShaders.VS_SHADOW_DEPTH_INSTANCED);
@@ -1210,23 +1887,151 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         return created;
     }
 
-    /// Looks up or creates a cached legacy {@link GPURenderPipeline}.
-    private GPURenderPipeline getOrCreatePipeline(
+    /// Lazily compiles {@link Oruto3DShaders#VS_INFINITE_GRID} / {@link Oruto3DShaders#FS_INFINITE_GRID},
+    /// derives layouts, and uploads the static 4-vertex unit ground quad.
+    private void ensureInfiniteGridInitialized(GPUProgrammableDevice progDevice) {
+        if (gridInitialized) return;
+        ShaderModule gridModule = Oruto3DShaders.infiniteGridModule();
+        ShaderBundle gridBundle = Oruto3DShaders.compileInfiniteGridBundle();
+        vsInfiniteGrid = ShaderPipelineBridge.toShaderProgram(gridBundle, Oruto3DShaders.VS_INFINITE_GRID);
+        fsInfiniteGrid = ShaderPipelineBridge.toShaderProgram(gridBundle, Oruto3DShaders.FS_INFINITE_GRID);
+
+        List<GPUBindGroupLayoutDescriptor> descs = ShaderPipelineBridge.deriveBindGroupLayouts(
+                gridModule,
+                Map.of(new ShaderPipelineBridge.BindingSlot(0, 0), GPUBindingType.DYNAMIC_UNIFORM_BUFFER),
+                Oruto3DShaders.VS_INFINITE_GRID, Oruto3DShaders.FS_INFINITE_GRID);
+        gridBindGroupLayout = progDevice.createBindGroupLayout(descs.getFirst());
+        gridVertexLayouts = ShaderPipelineBridge.deriveVertexLayouts(gridModule, Oruto3DShaders.VS_INFINITE_GRID);
+
+        // 4-vertex unit quad in (-1, 0, -1)..(+1, 0, +1) with vec4(x, y, z, 1).
+        float[] quadVerts = {
+                -1f, 0f, -1f, 1f,
+                +1f, 0f, -1f, 1f,
+                +1f, 0f, +1f, 1f,
+                -1f, 0f, +1f, 1f
+        };
+        int[] quadIdx = {0, 2, 1, 0, 3, 2};
+        GPUBuffer vb = device.createBuffer(new GPUBufferDescriptor(
+                (long) quadVerts.length * Float.BYTES, GPUBufferUsage.VERTEX.mask(), true, "InfiniteGridVB"));
+        vb.upload(MemorySegment.ofArray(quadVerts), 0L, 0L, (long) quadVerts.length * Float.BYTES);
+        GPUBuffer ib = device.createBuffer(new GPUBufferDescriptor(
+                (long) quadIdx.length * Integer.BYTES, GPUBufferUsage.INDEX.mask(), true, "InfiniteGridIB"));
+        ib.upload(MemorySegment.ofArray(quadIdx), 0L, 0L, (long) quadIdx.length * Integer.BYTES);
+        gridVertexBuffer = vb;
+        gridIndexBuffer = ib;
+        gridInitialized = true;
+    }
+
+    /// Lazily uploads the full-tile NDC background/depth clear quad used by {@link #renderIntoTile}.
+    private void ensureTileClearResources(GPUProgrammableDevice progDevice) {
+        if (tileClearQuad != null) return;
+        float[] verts = new float[4 * Mesh3D.FLOATS_PER_VERTEX];
+        float[] xs = {-1f, 1f, 1f, -1f};
+        float[] ys = {-1f, -1f, 1f, 1f};
+        for (int i = 0; i < 4; i++) {
+            int o = i * Mesh3D.FLOATS_PER_VERTEX;
+            verts[o] = xs[i];
+            verts[o + 1] = ys[i];
+            verts[o + 2] = 1f;
+            verts[o + 3] = 1f;
+            verts[o + 6] = 1f;
+            verts[o + 12] = 1f;
+            verts[o + 13] = 1f;
+            verts[o + 14] = 1f;
+            verts[o + 15] = 1f;
+        }
+        int[] idx = {0, 1, 2, 0, 2, 3};
+        GPUBuffer vb = device.createBuffer(new GPUBufferDescriptor(
+                (long) verts.length * Float.BYTES, GPUBufferUsage.VERTEX.mask(), true, "TileClearQuadVB"));
+        vb.upload(MemorySegment.ofArray(verts), 0L, 0L, (long) verts.length * Float.BYTES);
+        GPUBuffer ib = device.createBuffer(new GPUBufferDescriptor(
+                (long) idx.length * Integer.BYTES, GPUBufferUsage.INDEX.mask(), true, "TileClearQuadIB"));
+        ib.upload(MemorySegment.ofArray(idx), 0L, 0L, (long) idx.length * Integer.BYTES);
+        tileClearQuad = new CachedMesh(vb, ib, 4, 6);
+    }
+
+    /// Looks up or creates a cached infinite-grid {@link GPURenderPipeline}.
+    private GPURenderPipeline getOrCreateGridPipeline(
             GPUProgrammableDevice progDevice,
-            Scene3DFlattener.FlattenedDraw draw,
             GPUTextureFormat colorFormat,
             GPUTextureFormat depthFormat
     ) {
-        Material3D mat = draw.material();
-        Mesh3D mesh = draw.mesh();
-        boolean instanced = draw.instances() != null;
-        GPUBlendState blend = mat.transparent() ? GPUBlendState.SRC_OVER_PREMULTIPLIED : GPUBlendState.SRC;
+        GridPipelineKey key = new GridPipelineKey(colorFormat, depthFormat);
+        @Nullable GPURenderPipeline existing = gridPipelineCache.get(key);
+        if (existing != null) return existing;
+        GPURenderPipeline created = progDevice.createRenderPipeline(new GPURenderPipelineDescriptor(
+                "Oruto3DInfiniteGrid",
+                Objects.requireNonNull(vsInfiniteGrid),
+                Objects.requireNonNull(fsInfiniteGrid),
+                Objects.requireNonNull(gridVertexLayouts),
+                List.of(Objects.requireNonNull(gridBindGroupLayout)),
+                GPUTopology.TRIANGLES,
+                GPUCullMode.NONE,
+                GPUDepthState.READ_ONLY_LESS_EQUAL,
+                List.of(colorFormat),
+                depthFormat,
+                GPUBlendState.SRC_OVER_PREMULTIPLIED));
+        gridPipelineCache.put(key, created);
+        return created;
+    }
+
+    /// Looks up or creates a cached infinite-grid dynamic uniform bind group.
+    private GPUBindGroup getOrCreateGridBindGroup(GPUProgrammableDevice progDevice, GPUBuffer ringSliceBuffer) {
+        @Nullable GPUBindGroup existing = gridBindGroupCache.get(ringSliceBuffer);
+        if (existing != null) return existing;
+        GPUBindGroup created = progDevice.createBindGroup(new GPUBindGroupDescriptor(
+                "Oruto3DInfiniteGridBG",
+                Objects.requireNonNull(gridBindGroupLayout),
+                List.of(new GPUBindGroupEntry.BufferBinding(
+                        0, ringSliceBuffer, 0L, Oruto3DShaders.INFINITE_GRID_UNIFORM_SIZE_BYTES))));
+        gridBindGroupCache.put(ringSliceBuffer, created);
+        return created;
+    }
+
+    /// Looks up or creates a cached full-tile color+depth clear pipeline writing {@code depth = 1.0f}.
+    private GPURenderPipeline getOrCreateTileClearPipeline(
+            GPUProgrammableDevice progDevice,
+            GPUTextureFormat colorFormat,
+            GPUTextureFormat depthFormat
+    ) {
+        GridPipelineKey key = new GridPipelineKey(colorFormat, depthFormat);
+        @Nullable GPURenderPipeline existing = tileClearPipelineCache.get(key);
+        if (existing != null) return existing;
+        GPURenderPipeline created = progDevice.createRenderPipeline(new GPURenderPipelineDescriptor(
+                "Oruto3DTileClear",
+                Objects.requireNonNull(vsLit),
+                Objects.requireNonNull(fsLit),
+                Objects.requireNonNull(nonInstancedVertexLayouts),
+                List.of(Objects.requireNonNull(bindGroupLayout)),
+                GPUTopology.TRIANGLES,
+                GPUCullMode.NONE,
+                new GPUDepthState(true, true, GPUCompareOp.ALWAYS),
+                List.of(colorFormat),
+                depthFormat,
+                GPUBlendState.SRC));
+        tileClearPipelineCache.put(key, created);
+        return created;
+    }
+
+    /// Looks up or creates a cached wireframe {@link GPURenderPipeline}.
+    private GPURenderPipeline getOrCreateWireframePipeline(
+            GPUProgrammableDevice progDevice,
+            boolean instanced,
+            Material3D lineMat,
+            GPUTextureFormat colorFormat,
+            GPUTextureFormat depthFormat
+    ) {
+        GPUBlendState blend = lineMat.transparent() ? GPUBlendState.SRC_OVER_PREMULTIPLIED : GPUBlendState.SRC;
         PipelineKey key = new PipelineKey(
-                mat.lit(), instanced, mesh.topology(), mat.cullMode(),
-                mat.depthState(), blend, colorFormat, depthFormat);
+                false, instanced, GPUTopology.LINES, GPUCullMode.NONE,
+                lineMat.depthState(), blend, colorFormat, depthFormat);
+        return getOrCreatePipelineByKey(progDevice, key);
+    }
+
+    /// Looks up or creates a cached legacy {@link GPURenderPipeline} for an explicit {@link PipelineKey}.
+    private GPURenderPipeline getOrCreatePipelineByKey(GPUProgrammableDevice progDevice, PipelineKey key) {
         @Nullable GPURenderPipeline existing = pipelineCache.get(key);
         if (existing != null) return existing;
-
         GPUShaderProgram vs = key.lit()
                 ? Objects.requireNonNull(key.instanced() ? vsLitInstanced : vsLit)
                 : Objects.requireNonNull(key.instanced() ? vsUnlitInstanced : vsUnlit);
@@ -1242,13 +2047,13 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         GPURenderPipeline created = progDevice.createRenderPipeline(new GPURenderPipelineDescriptor(
                 label, vs, fs, vertexLayouts, List.of(layout),
                 key.topology(), key.cullMode(), key.depthState(),
-                List.of(colorFormat), depthFormat, key.blendState()));
+                List.of(key.colorFormat()), key.depthFormat(), key.blendState()));
         pipelineCache.put(key, created);
         return created;
     }
 
-    /// Looks up or creates a cached PBR {@link GPURenderPipeline}.
-    private GPURenderPipeline getOrCreatePBRPipeline(
+    /// Looks up or creates a cached legacy {@link GPURenderPipeline}.
+    private GPURenderPipeline getOrCreatePipeline(
             GPUProgrammableDevice progDevice,
             Scene3DFlattener.FlattenedDraw draw,
             GPUTextureFormat colorFormat,
@@ -1258,17 +2063,35 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         Mesh3D mesh = draw.mesh();
         boolean instanced = draw.instances() != null;
         GPUBlendState blend = mat.transparent() ? GPUBlendState.SRC_OVER_PREMULTIPLIED : GPUBlendState.SRC;
+        PipelineKey key = new PipelineKey(
+                mat.lit(), instanced, mesh.topology(), mat.cullMode(),
+                mat.depthState(), blend, colorFormat, depthFormat);
+        return getOrCreatePipelineByKey(progDevice, key);
+    }
+
+    /// Looks up or creates a cached PBR or world-normal inspection {@link GPURenderPipeline}.
+    private GPURenderPipeline getOrCreatePBRPipeline(
+            GPUProgrammableDevice progDevice,
+            Scene3DFlattener.FlattenedDraw draw,
+            GPUTextureFormat colorFormat,
+            GPUTextureFormat depthFormat,
+            boolean normalsMode
+    ) {
+        Material3D mat = draw.material();
+        Mesh3D mesh = draw.mesh();
+        boolean instanced = draw.instances() != null;
+        GPUBlendState blend = (!normalsMode && mat.transparent()) ? GPUBlendState.SRC_OVER_PREMULTIPLIED : GPUBlendState.SRC;
         PBRPipelineKey key = new PBRPipelineKey(
-                instanced, mesh.topology(), mat.cullMode(),
+                instanced, normalsMode, mesh.topology(), mat.cullMode(),
                 mat.depthState(), blend, colorFormat, depthFormat);
         @Nullable GPURenderPipeline existing = pbrPipelineCache.get(key);
         if (existing != null) return existing;
 
         GPUShaderProgram vs = Objects.requireNonNull(key.instanced() ? vsPBRInstanced : vsPBR);
-        GPUShaderProgram fs = Objects.requireNonNull(fsPBR);
+        GPUShaderProgram fs = Objects.requireNonNull(normalsMode ? fsNormals : fsPBR);
         @Unmodifiable List<GPUVertexBufferLayout> vertexLayouts = Objects.requireNonNull(
                 key.instanced() ? pbrInstancedVertexLayouts : pbrVertexLayouts);
-        String label = "Oruto3DPBR"
+        String label = (normalsMode ? "Oruto3DNormals" : "Oruto3DPBR")
                 + (key.instanced() ? ":instanced" : "")
                 + ":" + key.topology().name()
                 + ":" + key.cullMode().name()
@@ -1785,6 +2608,57 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         if (!mat.lit()) flags |= Oruto3DShaders.PBR_FLAG_UNLIT;
         if (mat.doubleSided()) flags |= Oruto3DShaders.PBR_FLAG_DOUBLE_SIDED;
         writeVec4(dst, Oruto3DShaders.PBR_DRAW_OFFSET_UV_TRANSFORM1, cosRot, sinRot, alphaCutoff, flags);
+    }
+
+    /// Builds a row-major NDC remap matrix projecting {@code [-1, 1] x [-1, 1]} into {@code tileViewport}
+    /// inside an {@code atlasWidth x atlasHeight} shared atlas render target.
+    private static Mat4 buildTileViewportRemap(GPUViewport tileViewport, int atlasWidth, int atlasHeight) {
+        float sx = (float) tileViewport.width() / atlasWidth;
+        float sy = (float) tileViewport.height() / atlasHeight;
+        float ox = (2f * tileViewport.x() + tileViewport.width() - atlasWidth) / atlasWidth;
+        float oy = (atlasHeight - 2f * tileViewport.y() - tileViewport.height()) / atlasHeight;
+        return new Mat4(
+                sx, 0f, 0f, ox,
+                0f, sy, 0f, oy,
+                0f, 0f, 1f, 0f,
+                0f, 0f, 0f, 1f);
+    }
+
+    /// Packs the 256-byte lit uniform block used by the full-tile clear quad so {@code ambientSky == ambientGround == bgLin}
+    /// outputs the exact linear clear color across the scissored tile while resetting depth to {@code 1.0f}.
+    private static void packClearQuadUniform(MemorySegment dst, Color bgLin) {
+        dst.fill((byte) 0);
+        Mat4.IDENTITY.writeRows(dst, 0L);
+        Mat4.IDENTITY.writeRows(dst, 64L);
+        Mat4.IDENTITY.writeNormalRows(dst, 128L);
+        // lightDir = +Z, keyIntensity = 0, ambientSky = ambientGround = bgLin, ambientIntensity = 1.
+        writeVec4(dst, 176L, 0f, 0f, 1f, 0f);
+        writeVec4(dst, 192L, 0f, 0f, 0f, 0f);
+        writeVec4(dst, 208L, bgLin.c0(), bgLin.c1(), bgLin.c2(), 1f);
+        writeVec4(dst, 224L, bgLin.c0(), bgLin.c1(), bgLin.c2(), 0f);
+        writeVec4(dst, 240L, 0f, 1f, 0f, 0f);
+    }
+
+    /// Packs the 160-byte std140 {@code InfiniteGridUniforms} matching {@link Oruto3DShaders}.
+    private static void packInfiniteGridUniforms(MemorySegment dst, Mat4 vp, Vec3 camPos, InfiniteGrid3D grid) {
+        dst.fill((byte) 0);
+        vp.writeRows(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_VP);
+        writeVec4(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_CAMERA_AND_PLANE,
+                camPos.x(), camPos.y(), camPos.z(), grid.planeY());
+        writeVec4(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_GRID_PARAMS,
+                grid.minorStep(), grid.majorStep(), grid.fadeRadius(), 1.0f);
+        Color minorLin = grid.minorColor().toLinearSRGB();
+        Color majorLin = grid.majorColor().toLinearSRGB();
+        Color axisXLin = grid.axisXColor().toLinearSRGB();
+        Color axisZLin = grid.axisZColor().toLinearSRGB();
+        writeVec4(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_MINOR_COLOR,
+                minorLin.c0(), minorLin.c1(), minorLin.c2(), minorLin.alpha());
+        writeVec4(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_MAJOR_COLOR,
+                majorLin.c0(), majorLin.c1(), majorLin.c2(), majorLin.alpha());
+        writeVec4(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_AXIS_X_COLOR,
+                axisXLin.c0(), axisXLin.c1(), axisXLin.c2(), axisXLin.alpha());
+        writeVec4(dst, Oruto3DShaders.INFINITE_GRID_OFFSET_AXIS_Z_COLOR,
+                axisZLin.c0(), axisZLin.c1(), axisZLin.c2(), axisZLin.alpha());
     }
 
     /// Writes a packed {@code vec4} into {@code dst}.
@@ -2311,6 +3185,35 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             pipeline.close();
         }
         shadowPipelineCache.clear();
+        for (GPURenderPipeline pipeline : gridPipelineCache.values()) {
+            pipeline.close();
+        }
+        gridPipelineCache.clear();
+        for (GPURenderPipeline pipeline : tileClearPipelineCache.values()) {
+            pipeline.close();
+        }
+        tileClearPipelineCache.clear();
+        for (GPUBindGroup bg : gridBindGroupCache.values()) {
+            bg.close();
+        }
+        gridBindGroupCache.clear();
+        if (gridBindGroupLayout != null) {
+            gridBindGroupLayout.close();
+            gridBindGroupLayout = null;
+        }
+        if (gridVertexBuffer != null) {
+            gridVertexBuffer.close();
+            gridVertexBuffer = null;
+        }
+        if (gridIndexBuffer != null) {
+            gridIndexBuffer.close();
+            gridIndexBuffer = null;
+        }
+        if (tileClearQuad != null) {
+            tileClearQuad.close();
+            tileClearQuad = null;
+        }
+        wireframeCache.clear();
         if (iblPipeline != null) {
             iblPipeline.close();
             iblPipeline = null;
@@ -2459,6 +3362,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
         @Nullable GPUTextureFormat colorFormat;
         /// Target depth format.
         @Nullable GPUTextureFormat depthFormat;
+        /// True when rendering {@link Viewport3DShadingMode#NORMALS}.
+        final boolean normalsMode;
         /// Allocated PBR scene uniform slice.
         MappableRingBuffer.@Nullable RingAllocation pbrSceneAlloc;
         /// Bound PBR set-0 bind group.
@@ -2472,6 +3377,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                       float shadowDepthBias, float shadowNormalBias,
                       int knownWidth, int knownHeight, @Nullable Mat4 knownVP,
                       @Nullable GPUTextureFormat knownColorFormat, @Nullable GPUTextureFormat knownDepthFormat,
+                      boolean normalsMode,
                       long completedFence) {
             this.scene = scene;
             this.lights = lights;
@@ -2487,6 +3393,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             this.vp = knownVP;
             this.colorFormat = knownColorFormat;
             this.depthFormat = knownDepthFormat;
+            this.normalsMode = normalsMode;
             this.completedFence = completedFence;
         }
 
@@ -2574,8 +3481,8 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                         ? renderer.flattener.drawAt(renderer.opaqueIndices[i])
                         : renderer.flattener.drawAt((int) renderer.translucentOrder[i - renderer.opaqueCount]);
                 MappableRingBuffer.RingAllocation alloc = Objects.requireNonNull(renderer.drawAllocations[i]);
-                if (draw.material().pbr()) {
-                    renderer.getOrCreatePBRPipeline(progDevice, draw, colorFormat, depthFormat);
+                if (normalsMode || draw.material().pbr()) {
+                    renderer.getOrCreatePBRPipeline(progDevice, draw, colorFormat, depthFormat, normalsMode);
                     renderer.getOrCreatePBRDrawBindGroup(progDevice, alloc.buffer(), draw.material(), completedFence);
                 } else {
                     renderer.getOrCreatePipeline(progDevice, draw, colorFormat, depthFormat);
@@ -2595,7 +3502,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
                 Color skyLin,
                 Color gndLin
         ) {
-            if (draw.material().pbr()) {
+            if (normalsMode || draw.material().pbr()) {
                 renderer.preparePBRDrawResources(draw, camPos, completedFence);
                 MappableRingBuffer.RingAllocation alloc = ring.allocate(
                         Oruto3DShaders.PBR_DRAW_UNIFORM_SIZE_BYTES, renderer.uniformAlignment);
@@ -2675,10 +3582,11 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             GPUTextureFormat depthFormat
     ) {}
 
-    /// Cache key identifying a PBR {@link GPURenderPipeline} variant.
+    /// Cache key identifying a PBR or world-normal inspection {@link GPURenderPipeline} variant.
     @NotNullByDefault
     private record PBRPipelineKey(
             boolean instanced,
+            boolean normalsMode,
             GPUTopology topology,
             GPUCullMode cullMode,
             GPUDepthState depthState,
@@ -2686,6 +3594,10 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
             GPUTextureFormat colorFormat,
             GPUTextureFormat depthFormat
     ) {}
+
+    /// Cache key identifying a target-format-specific grid or tile-clear pipeline.
+    @NotNullByDefault
+    private record GridPipelineKey(GPUTextureFormat colorFormat, GPUTextureFormat depthFormat) {}
 
     /// Cache key identifying a depth-only shadow {@link GPURenderPipeline} variant.
     @NotNullByDefault

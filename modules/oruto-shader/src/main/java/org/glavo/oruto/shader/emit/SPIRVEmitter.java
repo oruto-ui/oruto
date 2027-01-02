@@ -583,6 +583,7 @@ public final class SPIRVEmitter {
             case DOT -> { return result(148, type(t), args); }
             case ANY -> { return result(154, type(t), args); }
             case ALL -> { return result(155, type(t), args); }
+            case FWIDTH -> { return result(209, type(t), args); }
             case ABS -> operation = t.isFloat() ? 4 : 5;
             case FLOOR -> operation = 8;
             case CEIL -> operation = 9;

@@ -56,23 +56,31 @@ import org.glavo.oruto.scene.RadialGradient;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.TriangleMesh;
+import org.glavo.oruto.core.undo.UndoStack;
+import org.glavo.oruto.scene3d.AnchorGravity;
+import org.glavo.oruto.scene3d.Annotation3D;
 import org.glavo.oruto.scene3d.Camera3D;
+import org.glavo.oruto.scene3d.CameraControls3D;
+import org.glavo.oruto.scene3d.Group3D;
+import org.glavo.oruto.scene3d.InfiniteGrid3D;
 import org.glavo.oruto.scene3d.LightRig3D;
-import org.glavo.oruto.scene3d.Material3D;
-import org.glavo.oruto.scene3d.Node3D;
-import org.glavo.oruto.scene3d.OrbitCameraController;
 import org.glavo.oruto.scene3d.Scene3D;
-import org.glavo.oruto.scene3d.Texture3D;
+import org.glavo.oruto.scene3d.Thumbnail3DAtlas;
+import org.glavo.oruto.scene3d.Viewport3D;
+import org.glavo.oruto.scene3d.Viewport3DShadingMode;
 import org.glavo.oruto.scene3d.Viewport3DWidget;
-import org.glavo.oruto.scene3d.math.Mat4;
+import org.glavo.oruto.scene3d.gizmo.GizmoMode;
+import org.glavo.oruto.scene3d.gizmo.TransformGizmo3D;
+import org.glavo.oruto.scene3d.gltf.GLTF2Asset;
+import org.glavo.oruto.scene3d.math.Transform3D;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3D;
 import org.glavo.oruto.scene3d.mesh.Primitives3D;
-import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.ColorPicker;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.FormField;
@@ -127,77 +135,142 @@ final class GraphicsStudioTabs {
         return GraphicsPage.sliderField(state, label, value, min, max, step, format);
     }
 
-    /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
+    /// Card featuring a turnkey interactive PBR glTF 2.0 model viewer showcasing studio IBL, damped
+    /// {@link CameraControls3D}, {@link ViewCube3D}, {@link InfiniteGrid3D}, {@link TransformGizmo3D} with
+    /// {@link UndoStack}, 3D-anchored {@link Annotation3D} callouts, shading modes, and a shared
+    /// {@link Thumbnail3DAtlas} material preview strip.
     private static WidgetSpec viewport3DCard(GalleryState state) {
         var m = state.messages();
-        var controller = new OrbitCameraController(new Vec3(0f, 0.2f, 0f), 5.8f, 0.62f, 0.36f, 45f);
-        var lit = Signal.ofBoolean(true);
+        GLTF2Asset gltfAsset = GalleryGLTFShowcase.loadShowcaseAsset();
+        Group3D templateRoot = GalleryGLTFShowcase.extractCenterpiece(gltfAsset);
+        LightRig3D studioLights = GalleryGLTFShowcase.studioLights();
+
+        var controls = new CameraControls3D(new Vec3(0f, 1.05f, 0f), 5.4f, 0.65f, 0.36f, 42f);
         var autoRotate = Signal.ofBoolean(false);
         var useGpu3d = Signal.ofBoolean(true);
+        var showGrid = Signal.ofBoolean(true);
+        var orthographic = Signal.ofBoolean(false);
         var spinAngle = Signal.ofFloat(0f);
-        var pickedId = Signal.of("");
+        var preset = Signal.of(GalleryGLTFShowcase.MaterialPreset.GOLD);
+        var shadingMode = Signal.of(Viewport3DShadingMode.SHADED);
+        var gizmoMode = Signal.of(GizmoMode.TRANSLATE);
+        var rootTransform = Signal.of(Transform3D.IDENTITY);
         var pickedText = Signal.of(m.gr3dPickNone());
 
-        Mesh3D cubeMesh = Primitives3D.box(1.55f, 1.55f, 1.55f);
-        Texture3D checker = Primitives3D.checkerTexture(64, 8, Color.argb8(0xffe2e8f0), Color.argb8(0xff334155));
-        Mesh3D torusMesh = Primitives3D.torus(1.18f, 0.34f, 40, 20);
-        Mesh3D sphereMesh = Primitives3D.uvSphere(0.62f, 28, 18);
-        Mesh3D gridMesh = Primitives3D.gridLines(3.6f, 12, Color.argb8(0xff475569), Color.argb8(0xff1e293b));
-        Mesh3D axesMesh = Primitives3D.axesLines(2.2f);
+        var undoStack = new UndoStack();
+        var gizmo = new TransformGizmo3D()
+                .mode(GizmoMode.TRANSLATE)
+                .targetTransform(Transform3D.IDENTITY);
 
         java.util.function.Function<Camera3D, Scene3D> buildScene = cam -> {
-            boolean isLit = lit.get();
-            float spin = spinAngle.get();
-            String selected = pickedId.get();
-            Mat4 groupRot = Mat4.rotationY(spin);
-
-            Color cubeColor = "Cube".equals(selected) ? Color.argb8(0xfffde047) : Color.WHITE;
-            Color torusColor = "Torus".equals(selected) ? Color.argb8(0xfffbbf24) : Color.argb8(0xff38bdf8);
-            Color sphereColor = "Sphere".equals(selected)
-                    ? Color.argb8(0xccfb7185) : Color.argb8(0x9934d399);
-
-            var cubeMat = Material3D.builder().lit(isLit).baseColor(cubeColor)
-                    .albedoTexture(checker).specularStrength(0.28f).shininess(24f).build();
-            var torusMat = Material3D.builder().lit(isLit).baseColor(torusColor)
-                    .specularStrength(0.55f).shininess(48f).build();
-            var sphereMat = Material3D.builder().lit(isLit).baseColor(sphereColor)
-                    .specularStrength(0.65f).shininess(64f).transparent(true).build();
-            var lineMat = Material3D.builder().lit(false).cullMode(GPUCullMode.NONE).build();
-
-            return new Scene3D(
-                    cam,
-                    LightRig3D.STUDIO_DEFAULT,
-                    Color.argb8(0xff0b1220),
-                    List.of(
-                            Node3D.helper("Grid", gridMesh, lineMat, Mat4.translation(0f, -0.95f, 0f)),
-                            Node3D.helper("Axes", axesMesh, lineMat, Mat4.translation(0f, -0.94f, 0f)),
-                            Node3D.of("Cube", cubeMesh, cubeMat, groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))),
-                            Node3D.of("Torus", torusMesh, torusMat,
-                                    groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))
-                                            .multiply(Mat4.rotationZ(0.45f))
-                                            .multiply(Mat4.rotationX(0.92f))),
-                            Node3D.of("Sphere", sphereMesh, sphereMat,
-                                    groupRot.multiply(Mat4.translation(1.55f, 0.95f, 0.65f)))));
+            Group3D root = GalleryGLTFShowcase.buildConfiguredCenterpiece(
+                    templateRoot, rootTransform.peek(), preset.peek(), spinAngle.peek());
+            return Scene3D.ofGraph(cam, studioLights, Color.argb8(0xff0b1220), root);
         };
 
-        var viewport = Viewport3DWidget.orbit(controller, buildScene);
-        viewport.preferHardwareGPU(useGpu3d.peek());
+        var viewport = Viewport3DWidget.controls(controls, buildScene)
+                .showViewCube(true)
+                .infiniteGrid(InfiniteGrid3D.DEFAULT)
+                .shadingMode(Viewport3DShadingMode.SHADED)
+                .gizmo(gizmo)
+                .preferHardwareGPU(useGpu3d.peek());
+
+        gizmo.onChange(next -> {
+            rootTransform.set(next);
+            viewport.invalidateScene();
+        });
+        gizmo.bindUndoStack(undoStack, "Transform Centerpiece", next -> {
+            rootTransform.set(next);
+            viewport.invalidateScene();
+        });
+
         viewport.onPick(hit -> {
             if (hit == null) {
-                pickedId.set("");
                 pickedText.set(state.messages().gr3dPickNone());
             } else {
-                pickedId.set(hit.node().id());
                 var pt = hit.worldPoint();
                 pickedText.set(state.messages().gr3dPickHit(hit.node().id(), pt.x(), pt.y(), pt.z()));
             }
         });
 
+        Runnable cyclePreset = () -> {
+            preset.set(preset.peek().next());
+            viewport.invalidateScene();
+        };
+        Runnable fitModel = () -> {
+            controls.fitToBounds(GalleryGLTFShowcase.defaultFocusBounds(), 1.25f);
+            viewport.invalidateScene();
+        };
+
+        // 3D-anchored native Oruto overlay callouts (at least one using BVH depth occlusion).
+        var callouts = List.of(
+                Annotation3D.builder(
+                        "centerpiece-badge",
+                        Badge.of(Signal.computed(() -> "glTF PBR · " + preset.get().label()),
+                                org.glavo.oruto.widgets.Tone.ACCENT))
+                        .anchoredToNode(GalleryGLTFShowcase.CORE_SCULPTURE_NODE_ID, new Vec3(0f, 0.56f, 0f))
+                        .gravity(AnchorGravity.BOTTOM_CENTER)
+                        .occludeByDepth(false)
+                        .build(),
+                Annotation3D.builder(
+                        "finish-action",
+                        ActionButton.of("Cycle Finish", cyclePreset)
+                                .size(ControlSize.S)
+                                .controlStyle(ControlStyle.FILL)
+                                .variant(ControlVariant.PRIMARY)
+                                .testTag("gallery.gr3d.callout.finish"))
+                        .anchoredToNode(GalleryGLTFShowcase.ACCENT_ORB_NODE_ID, new Vec3(0f, 0.28f, 0f))
+                        .gravity(AnchorGravity.BOTTOM_CENTER)
+                        .occludeByDepth(true)
+                        .build(),
+                Annotation3D.builder(
+                        "fit-action",
+                        ActionButton.of("Focus", fitModel)
+                                .size(ControlSize.S)
+                                .controlStyle(ControlStyle.OUTLINE)
+                                .variant(ControlVariant.SECONDARY)
+                                .testTag("gallery.gr3d.callout.focus"))
+                        .anchoredToNode(GalleryGLTFShowcase.PEDESTAL_NODE_ID, new Vec3(-1.05f, 0.24f, 0.55f))
+                        .gravity(AnchorGravity.CENTER)
+                        .occludeByDepth(true)
+                        .build()
+        );
+        viewport.annotations(callouts);
+
         var spinner = new AutoRotate3DHost(autoRotate, spinAngle, viewport);
 
-        var resetBtn = ActionButton.of(m.gr3dReset(), viewport::resetView)
-                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
-        var litToggle = ToggleSwitch.controlled(m.gr3dLit(), lit, lit::set);
+        // Header toolbar controls.
+        var fitBtn = ActionButton.of("Fit", fitModel)
+                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY)
+                .testTag("gallery.gr3d.fit");
+        var resetBtn = ActionButton.of(m.gr3dReset(), () -> {
+            rootTransform.set(Transform3D.IDENTITY);
+            gizmo.targetTransform(Transform3D.IDENTITY);
+            viewport.resetView();
+            viewport.invalidateScene();
+        }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY)
+                .testTag("gallery.gr3d.reset");
+        var projBtn = ActionButton.of(
+                Signal.computed(() -> orthographic.get() ? "Ortho" : "Persp"),
+                () -> {
+                    boolean nextOrtho = controls.toggleProjection();
+                    orthographic.set(nextOrtho);
+                    viewport.invalidateScene();
+                }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY)
+                .testTag("gallery.gr3d.projection");
+        var undoBtn = ActionButton.of("Undo", undoStack::undo)
+                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY)
+                .disabled(Signal.computedBoolean(() -> !undoStack.canUndoSignal().get()))
+                .testTag("gallery.gr3d.undo");
+        var redoBtn = ActionButton.of("Redo", undoStack::redo)
+                .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY)
+                .disabled(Signal.computedBoolean(() -> !undoStack.canRedoSignal().get()))
+                .testTag("gallery.gr3d.redo");
+
+        var gridToggle = ToggleSwitch.controlled("Grid", showGrid, on -> {
+            showGrid.set(on);
+            viewport.infiniteGrid(on ? InfiniteGrid3D.DEFAULT : null);
+        }).testTag("gallery.gr3d.grid");
         var rotateToggle = ToggleSwitch.controlled(m.gr3dAutorotate(), autoRotate, on -> {
             autoRotate.set(on);
             spinner.markDirty(DirtyDomain.PAINT);
@@ -210,17 +283,100 @@ final class GraphicsStudioTabs {
         var modeBadge = GalleryComponents.badge(
                 () -> useGpu3d.get() ? state.messages().gr3dHw() : state.messages().gr3dSw(),
                 GalleryComponents.Tone.INFORMATIVE);
-        var headerControls = Flex.inline(modeBadge, gpuToggle, litToggle, rotateToggle, resetBtn)
-                .gap(12f)
+        var headerControls = Flex.inline(modeBadge, gpuToggle, gridToggle, rotateToggle, projBtn, fitBtn, resetBtn)
+                .gap(10f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
+
+        // Gizmo & shading inspection toolbar.
+        var gizmoSelector = SegmentedControl.controlled(
+                List.of(
+                        SegmentOption.of(GizmoMode.TRANSLATE, "Translate"),
+                        SegmentOption.of(GizmoMode.ROTATE, "Rotate"),
+                        SegmentOption.of(GizmoMode.SCALE, "Scale")),
+                gizmoMode,
+                nextMode -> {
+                    gizmoMode.set(nextMode);
+                    gizmo.mode(nextMode);
+                    viewport.invalidateScene();
+                }).size(ControlSize.S).testTag("gallery.gr3d.gizmoMode");
+
+        var shadingSelector = SegmentedControl.controlled(
+                List.of(
+                        SegmentOption.of(Viewport3DShadingMode.SHADED, "Shaded"),
+                        SegmentOption.of(Viewport3DShadingMode.WIREFRAME, "Wire"),
+                        SegmentOption.of(Viewport3DShadingMode.SHADED_WIREFRAME, "Both"),
+                        SegmentOption.of(Viewport3DShadingMode.NORMALS, "Normals")),
+                shadingMode,
+                nextShading -> {
+                    shadingMode.set(nextShading);
+                    viewport.shadingMode(nextShading);
+                }).size(ControlSize.S).testTag("gallery.gr3d.shadingMode");
+
+        var toolBar = Flex.inline(
+                        GalleryComponents.fieldLabel(state.theme, "Gizmo"),
+                        gizmoSelector,
+                        undoBtn,
+                        redoBtn,
+                        Flex.grow(1f, Box.of(GalleryComponents.fieldLabel(state.theme, ""))),
+                        GalleryComponents.fieldLabel(state.theme, "Shading"),
+                        shadingSelector)
+                .gap(8f)
+                .crossAxisAlignment(CrossAxisAlignment.CENTER);
+
+        // Shared Thumbnail3DAtlas PiP material preview strip (4 tiles inside one 512x512 atlas).
+        var sharedAtlas = new Thumbnail3DAtlas(512, 512, 128);
+        Mesh3D swatchMesh = Primitives3D.torus(0.72f, 0.28f, 24, 14);
+        var thumbCam = new CameraControls3D(Vec3.ZERO, 3.1f, 0.6f, 0.42f, 40f).camera();
+        var presetValues = GalleryGLTFShowcase.MaterialPreset.values();
+        var thumbCards = new java.util.ArrayList<WidgetSpec>(presetValues.length);
+        for (GalleryGLTFShowcase.MaterialPreset p : presetValues) {
+            Scene3D thumbScene = Scene3D.ofGraph(
+                    thumbCam,
+                    studioLights,
+                    Color.argb8(0xff111827),
+                    GalleryGLTFShowcase.buildSwatchRoot(swatchMesh, p));
+            WidgetSpec miniViewport = Viewport3D.of(thumbScene)
+                    .sharedAtlas(sharedAtlas)
+                    .orbitEnabled(false)
+                    .panEnabled(false)
+                    .zoomEnabled(false)
+                    .gamepadOrbitEnabled(false)
+                    .preferHardwareGPU(useGpu3d.peek());
+            var label = GalleryComponents.text(state.theme, p.label(), 11.5f, 600, false).maxLines(1);
+            var activeDot = GalleryComponents.badge(
+                    () -> preset.get() == p ? "Active" : "Apply",
+                    GalleryComponents.Tone.ACCENT);
+            var cardContent = Flex.block(
+                            Box.of(miniViewport).height(84f).clipContent(true).cornerRadius(8f),
+                            Flex.inline(label, activeDot).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER))
+                    .gap(6f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            thumbCards.add(Flex.grow(1f, ActionButton.of(
+                            "Apply " + p.label() + " material preset",
+                            cardContent,
+                            () -> {
+                                preset.set(p);
+                                viewport.invalidateScene();
+                            })
+                    .controlStyle(ControlStyle.OUTLINE)
+                    .variant(ControlVariant.SECONDARY)
+                    .testTag("gallery.gr3d.preset." + p.name().toLowerCase(java.util.Locale.ROOT))));
+        }
+        var atlasRow = Flex.inline(thumbCards.toArray(WidgetSpec[]::new))
+                .gap(10f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH);
 
         var pickCaption = GalleryComponents.boundText(state.theme, pickedText::get, 12, 500, true);
         var frame = EnvironmentScope.with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB,
-                Box.of(() -> spinner).height(300f).clipContent(true).cornerRadius(12f));
+                Box.of(() -> spinner).height(340f).clipContent(true).cornerRadius(12f));
 
         return GalleryComponents.surfaceCard(
-                Flex.block(GalleryComponents.sectionHeader(state.theme, m.gr3dTitle(), null, headerControls),
-                        frame, pickCaption)
+                Flex.block(
+                                GalleryComponents.sectionHeader(state.theme, m.gr3dTitle(), null, headerControls),
+                                toolBar,
+                                frame,
+                                atlasRow,
+                                pickCaption)
                         .gap(10f)
                         .crossAxisAlignment(CrossAxisAlignment.STRETCH));
     }

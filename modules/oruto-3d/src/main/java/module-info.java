@@ -10,6 +10,7 @@ module org.glavo.oruto.scene3d {
 
     exports org.glavo.oruto.scene3d;
     exports org.glavo.oruto.scene3d.animation;
+    exports org.glavo.oruto.scene3d.gizmo;
     exports org.glavo.oruto.scene3d.gltf;
     exports org.glavo.oruto.scene3d.math;
     exports org.glavo.oruto.scene3d.mesh;

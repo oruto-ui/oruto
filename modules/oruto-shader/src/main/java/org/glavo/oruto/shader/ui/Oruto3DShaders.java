@@ -43,6 +43,12 @@ public final class Oruto3DShaders {
     public static final String VS_PBR = "vs_mesh3d_pbr";
     /// Entry-point name for the metallic-roughness PBR fragment shader.
     public static final String FS_PBR = "fs_mesh3d_pbr";
+    /// Entry-point name for the world-normal inspection fragment shader (pairs with {@link #VS_PBR} and {@link #VS_PBR_INSTANCED}).
+    public static final String FS_NORMALS = "fs_mesh3d_normals";
+    /// Entry-point name for the infinite ground-plane grid vertex shader.
+    public static final String VS_INFINITE_GRID = "vs_mesh3d_infinite_grid";
+    /// Entry-point name for the anti-aliased infinite ground-plane grid fragment shader.
+    public static final String FS_INFINITE_GRID = "fs_mesh3d_infinite_grid";
     /// Entry-point name for the instanced metallic-roughness PBR vertex shader (pairs with {@link #FS_PBR}).
     public static final String VS_PBR_INSTANCED = "vs_mesh3d_pbr_instanced";
     /// Entry-point name for the depth-only shadow-map vertex shader.
@@ -146,6 +152,23 @@ public final class Oruto3DShaders {
     /// Clean soft neutral dome environment mode for CAD and product inspection.
     public static final int IBL_MODE_NEUTRAL = 1;
 
+    /// Total byte size of {@code InfiniteGridUniforms} (set 0, binding 0, {@code b0}: 10 x vec4 std140).
+    public static final int INFINITE_GRID_UNIFORM_SIZE_BYTES = 160;
+    /// Byte offset of {@code vp0..vp3} (camera view-projection matrix rows).
+    public static final int INFINITE_GRID_OFFSET_VP = 0;
+    /// Byte offset of {@code cameraAndPlane} ({@code .xyz} camera world position, {@code .w} ground plane Y).
+    public static final int INFINITE_GRID_OFFSET_CAMERA_AND_PLANE = 64;
+    /// Byte offset of {@code gridParams} ({@code .x} minorStep, {@code .y} majorStep, {@code .z} fadeRadius, {@code .w} lineWidthScale).
+    public static final int INFINITE_GRID_OFFSET_GRID_PARAMS = 80;
+    /// Byte offset of {@code minorColor} (linear RGBA).
+    public static final int INFINITE_GRID_OFFSET_MINOR_COLOR = 96;
+    /// Byte offset of {@code majorColor} (linear RGBA).
+    public static final int INFINITE_GRID_OFFSET_MAJOR_COLOR = 112;
+    /// Byte offset of {@code axisXColor} (linear RGBA, X-axis line along {@code z = 0}).
+    public static final int INFINITE_GRID_OFFSET_AXIS_X_COLOR = 128;
+    /// Byte offset of {@code axisZColor} (linear RGBA, Z-axis line along {@code x = 0}).
+    public static final int INFINITE_GRID_OFFSET_AXIS_Z_COLOR = 144;
+
     /// Static shader library.
     private Oruto3DShaders() {}
 
@@ -166,6 +189,12 @@ public final class Oruto3DShaders {
 
     /// Compiled Slice 218 octahedral IBL prefilter bundle across all 6 compute targets.
     public static ShaderBundle compileIBLComputeBundle() { return IBLCompiled.BUNDLE; }
+
+    /// Canonical, validated Slice 219 infinite ground-plane grid shader module.
+    public static ShaderModule infiniteGridModule() { return InfiniteGridSource.MODULE; }
+
+    /// Compiled Slice 219 infinite ground-plane grid bundle across all 7 graphics targets.
+    public static ShaderBundle compileInfiniteGridBundle() { return InfiniteGridCompiled.BUNDLE; }
 
     /// Combined HLSL SM 5.0 translation unit containing all 6 entry points.
     public static String hlslSource() { return Compiled.HLSL; }
@@ -242,6 +271,20 @@ public final class Oruto3DShaders {
     private static final class IBLCompiled {
         /// Compiled IBL prefilter compute bundle.
         static final ShaderBundle BUNDLE = ShaderBundle.compile("Oruto3DIBL", IBLSource.MODULE);
+    }
+
+    /// Lazy IR construction for the infinite ground-plane grid module.
+    @NotNullByDefault
+    private static final class InfiniteGridSource {
+        /// Validated infinite ground-plane grid shader library.
+        static final ShaderModule MODULE = buildInfiniteGridModule();
+    }
+
+    /// Lazy thread-safe compilation for the infinite ground-plane grid bundle across all 7 graphics targets.
+    @NotNullByDefault
+    private static final class InfiniteGridCompiled {
+        /// Compiled infinite ground-plane grid bundle.
+        static final ShaderBundle BUNDLE = ShaderBundle.compile("Oruto3DInfiniteGrid", InfiniteGridSource.MODULE);
     }
 
     // --- Uniform block: 16 x vec4 = 256 bytes std140 ---
@@ -581,5 +624,169 @@ public final class Oruto3DShaders {
                         vsLitInstanced(), vsUnlitInstanced()));
         ShaderValidator.validate(module);
         return module;
+    }
+
+    // --- Infinite ground-plane grid uniforms: 10 x vec4 = 160 bytes std140 ---
+    private static final UniformField G_VP0 = new UniformField("vp0", VEC4);
+    private static final UniformField G_VP1 = new UniformField("vp1", VEC4);
+    private static final UniformField G_VP2 = new UniformField("vp2", VEC4);
+    private static final UniformField G_VP3 = new UniformField("vp3", VEC4);
+    private static final UniformField G_CAM_PLANE = new UniformField("cameraAndPlane", VEC4);
+    private static final UniformField G_PARAMS = new UniformField("gridParams", VEC4);
+    private static final UniformField G_MINOR_COLOR = new UniformField("minorColor", VEC4);
+    private static final UniformField G_MAJOR_COLOR = new UniformField("majorColor", VEC4);
+    private static final UniformField G_AXIS_X_COLOR = new UniformField("axisXColor", VEC4);
+    private static final UniformField G_AXIS_Z_COLOR = new UniformField("axisZColor", VEC4);
+
+    /// Shared 160-byte std140 uniform block for {@code InfiniteGrid3D} at set 0, binding 0, HLSL register {@code b0}.
+    private static final UniformBlock GRID_UNIFORMS = new UniformBlock("InfiniteGridUniforms", 0, 0, 0, List.of(
+            G_VP0, G_VP1, G_VP2, G_VP3,
+            G_CAM_PLANE, G_PARAMS,
+            G_MINOR_COLOR, G_MAJOR_COLOR, G_AXIS_X_COLOR, G_AXIS_Z_COLOR));
+
+    /// World position varying passed from {@link #VS_INFINITE_GRID} to {@link #FS_INFINITE_GRID}.
+    private static final StageOutput GRID_OUT_WORLD_POS = new StageOutput("worldPos", VEC4, null, 0, "TEXCOORD", 0, false, false);
+    /// World position varying received by {@link #FS_INFINITE_GRID}.
+    private static final StageInput GRID_IN_WORLD_POS = new StageInput("worldPos", VEC4, null, 0, "TEXCOORD", 0, false, false);
+
+    /// Uniform field reference shorthand for {@link #GRID_UNIFORMS}.
+    private static Expr gf(UniformField field) {
+        return new Expr.UniformFieldRef(GRID_UNIFORMS, field);
+    }
+
+    /// Builds {@value #VS_INFINITE_GRID} expanding a unit quad in {@code (-1,0,-1)..(+1,0,+1)} to {@code fadeRadius}.
+    private static ShaderFunction vsInfiniteGrid() {
+        var pos = new Expr.StageInputRef(IN_POS);
+        var camPlane = gf(G_CAM_PLANE);
+        var params = gf(G_PARAMS);
+        var radius = new Expr.VarRef("radius", FLOAT);
+        var wp = new Expr.VarRef("wp", VEC4);
+        var body = List.<Stmt>of(
+                new Stmt.VarDecl("radius", FLOAT, max(z(params), f(1e-3f))),
+                new Stmt.VarDecl("wp", VEC4, v4(
+                        add(x(camPlane), mul(x(pos), radius)),
+                        w(camPlane),
+                        add(z(camPlane), mul(z(pos), radius)),
+                        f(1f))),
+                new Stmt.StageOutputWrite(OUT_CLIP, mulRows4(gf(G_VP0), gf(G_VP1), gf(G_VP2), gf(G_VP3), wp)),
+                new Stmt.StageOutputWrite(GRID_OUT_WORLD_POS, wp));
+        return new ShaderFunction(VS_INFINITE_GRID, VERTEX, List.of(), null,
+                List.of(IN_POS),
+                List.of(OUT_CLIP, GRID_OUT_WORLD_POS),
+                body);
+    }
+
+    /// Computes anti-aliased grid line coverage using screen-space derivatives ({@code fwidth}).
+    private static List<Stmt> gridLineCoverage(String prefix, Expr xz, Expr step, Expr lineWidth) {
+        var coord = new Expr.VarRef(prefix + "Coord", VEC2);
+        var rawDeriv = new Expr.VarRef(prefix + "RawDeriv", VEC2);
+        var deriv = new Expr.VarRef(prefix + "Deriv", VEC2);
+        var dist = new Expr.VarRef(prefix + "Dist", VEC2);
+        var maxDeriv = new Expr.VarRef(prefix + "MaxDeriv", FLOAT);
+        var moireFade = new Expr.VarRef(prefix + "MoireFade", FLOAT);
+        var line = new Expr.VarRef(prefix + "Line", FLOAT);
+        return List.of(
+                new Stmt.VarDecl(coord.name(), VEC2, div(xz, step)),
+                new Stmt.VarDecl(rawDeriv.name(), VEC2, fwidth(coord)),
+                new Stmt.VarDecl(deriv.name(), VEC2, max(rawDeriv, v2(f(1e-5f), f(1e-5f)))),
+                new Stmt.VarDecl(dist.name(), VEC2,
+                        div(abs(sub(fract(sub(coord, f(0.5f))), f(0.5f))), mul(deriv, lineWidth))),
+                // Gently fade lines once cell frequency exceeds ~0.5 cells/pixel to avoid horizon moire wash.
+                new Stmt.VarDecl(maxDeriv.name(), FLOAT, max(x(rawDeriv), y(rawDeriv))),
+                new Stmt.VarDecl(moireFade.name(), FLOAT, saturate(sub(f(1.5f), maxDeriv))),
+                new Stmt.VarDecl(line.name(), FLOAT,
+                        mul(sub(f(1f), min(min(x(dist), y(dist)), f(1f))), moireFade)));
+    }
+
+    /// Builds {@value #FS_INFINITE_GRID} emitting premultiplied linear RGBA with hardware depth intersection.
+    private static ShaderFunction fsInfiniteGrid() {
+        var inWp = new Expr.StageInputRef(GRID_IN_WORLD_POS);
+        var camPlane = gf(G_CAM_PLANE);
+        var params = gf(G_PARAMS);
+        var minorCol = gf(G_MINOR_COLOR);
+        var majorCol = gf(G_MAJOR_COLOR);
+        var axisXCol = gf(G_AXIS_X_COLOR);
+        var axisZCol = gf(G_AXIS_Z_COLOR);
+
+        var xz = new Expr.VarRef("xz", VEC2);
+        var minorStep = new Expr.VarRef("minorStep", FLOAT);
+        var majorStep = new Expr.VarRef("majorStep", FLOAT);
+        var fadeRadius = new Expr.VarRef("fadeRadius", FLOAT);
+        var lineWidth = new Expr.VarRef("lineWidth", FLOAT);
+        var minorLine = new Expr.VarRef("minorLine", FLOAT);
+        var majorLine = new Expr.VarRef("majorLine", FLOAT);
+        var axisXw = new Expr.VarRef("axisXw", FLOAT);
+        var axisZw = new Expr.VarRef("axisZw", FLOAT);
+        var axisXLine = new Expr.VarRef("axisXLine", FLOAT);
+        var axisZLine = new Expr.VarRef("axisZLine", FLOAT);
+        var minorA = new Expr.VarRef("minorA", FLOAT);
+        var majorA = new Expr.VarRef("majorA", FLOAT);
+        var axisZA = new Expr.VarRef("axisZA", FLOAT);
+        var axisXA = new Expr.VarRef("axisXA", FLOAT);
+        var outRgb = new Expr.VarRef("outRgb", VEC3);
+        var outA = new Expr.VarRef("outA", FLOAT);
+        var distXZ = new Expr.VarRef("distXZ", FLOAT);
+        var fadeT = new Expr.VarRef("fadeT", FLOAT);
+        var fade = new Expr.VarRef("fade", FLOAT);
+
+        var body = new ArrayList<Stmt>();
+        body.add(new Stmt.VarDecl("xz", VEC2, v2(x(inWp), z(inWp))));
+        body.add(new Stmt.VarDecl("minorStep", FLOAT, max(x(params), f(1e-4f))));
+        body.add(new Stmt.VarDecl("majorStep", FLOAT, max(y(params), f(1e-4f))));
+        body.add(new Stmt.VarDecl("fadeRadius", FLOAT, max(z(params), f(1e-3f))));
+        body.add(new Stmt.VarDecl("lineWidth", FLOAT, max(w(params), f(0.25f))));
+
+        body.addAll(gridLineCoverage("minor", xz, minorStep, lineWidth));
+        body.addAll(gridLineCoverage("major", xz, majorStep, lineWidth));
+
+        // Anti-aliased X-axis (z = 0) and Z-axis (x = 0) highlights.
+        body.add(new Stmt.VarDecl("axisXw", FLOAT, mul(max(fwidth(z(inWp)), f(1e-5f)), mul(lineWidth, f(1.5f)))));
+        body.add(new Stmt.VarDecl("axisXLine", FLOAT, sub(f(1f), min(div(abs(z(inWp)), axisXw), f(1f)))));
+        body.add(new Stmt.VarDecl("axisZw", FLOAT, mul(max(fwidth(x(inWp)), f(1e-5f)), mul(lineWidth, f(1.5f)))));
+        body.add(new Stmt.VarDecl("axisZLine", FLOAT, sub(f(1f), min(div(abs(x(inWp)), axisZw), f(1f)))));
+
+        // Premultiplied Porter-Duff SRC_OVER layering: minor -> major -> Z-axis -> X-axis.
+        body.add(new Stmt.VarDecl("minorA", FLOAT, mul(a(minorCol), minorLine)));
+        body.add(new Stmt.VarDecl("majorA", FLOAT, mul(a(majorCol), majorLine)));
+        body.add(new Stmt.VarDecl("axisZA", FLOAT, mul(a(axisZCol), axisZLine)));
+        body.add(new Stmt.VarDecl("axisXA", FLOAT, mul(a(axisXCol), axisXLine)));
+
+        body.add(new Stmt.VarDecl("outRgb", VEC3, mul(rgb(minorCol), minorA)));
+        body.add(new Stmt.VarDecl("outA", FLOAT, minorA));
+
+        body.add(set(outRgb, add(mul(rgb(majorCol), majorA), mul(outRgb, sub(f(1f), majorA)))));
+        body.add(set(outA, add(majorA, mul(outA, sub(f(1f), majorA)))));
+
+        body.add(set(outRgb, add(mul(rgb(axisZCol), axisZA), mul(outRgb, sub(f(1f), axisZA)))));
+        body.add(set(outA, add(axisZA, mul(outA, sub(f(1f), axisZA)))));
+
+        body.add(set(outRgb, add(mul(rgb(axisXCol), axisXA), mul(outRgb, sub(f(1f), axisXA)))));
+        body.add(set(outA, add(axisXA, mul(outA, sub(f(1f), axisXA)))));
+
+        // Smooth radial fade around (cameraX, cameraZ) using cubic Hermite smoothstep.
+        body.add(new Stmt.VarDecl("distXZ", FLOAT, length(sub(xz, v2(x(camPlane), z(camPlane))))));
+        body.add(new Stmt.VarDecl("fadeT", FLOAT,
+                saturate(div(sub(distXZ, mul(fadeRadius, f(0.2f))), mul(fadeRadius, f(0.8f))))));
+        body.add(new Stmt.VarDecl("fade", FLOAT,
+                sub(f(1f), mul(mul(fadeT, fadeT), sub(f(3f), mul(f(2f), fadeT))))));
+
+        body.add(set(outRgb, mul(outRgb, fade)));
+        body.add(set(outA, mul(outA, fade)));
+        body.add(when(lt(outA, f(0.002f)), new Stmt.Discard()));
+        body.add(new Stmt.StageOutputWrite(OUT_FRAG, v4(x(outRgb), y(outRgb), z(outRgb), outA)));
+
+        return new ShaderFunction(FS_INFINITE_GRID, FRAGMENT, List.of(), null,
+                List.of(IN_FRAG_POS, GRID_IN_WORLD_POS),
+                List.of(OUT_FRAG),
+                body);
+    }
+
+    /// Assembles and validates the Slice 219 infinite ground-plane grid shader module.
+    private static ShaderModule buildInfiniteGridModule() {
+        return ShaderModule.builder("Oruto3DInfiniteGrid")
+                .uniform(GRID_UNIFORMS)
+                .function(vsInfiniteGrid())
+                .function(fsInfiniteGrid())
+                .build();
     }
 }

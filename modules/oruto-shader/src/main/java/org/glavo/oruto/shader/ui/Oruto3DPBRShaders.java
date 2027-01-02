@@ -730,6 +730,27 @@ final class Oruto3DPBRShaders {
                 List.of(OUT_FRAG), body);
     }
 
+    /// World-normal visualization fragment shader matching {@code VS_PBR} and {@code VS_PBR_INSTANCED} varyings 1:1.
+    private static ShaderFunction fsNormals() {
+        var inWp = new Expr.StageInputRef(I_WORLD_POS);
+        var inN = new Expr.StageInputRef(I_WORLD_NORMAL);
+        var flags = new Expr.VarRef("flags", UINT);
+        var n = new Expr.VarRef("n", VEC3);
+        var vDir = new Expr.VarRef("vDir", VEC3);
+        var enc = new Expr.VarRef("enc", VEC3);
+        var body = List.<Stmt>of(
+                new Stmt.VarDecl("flags", UINT, cast(UINT, w(df(D_UV1)))),
+                new Stmt.VarDecl("n", VEC3, safeNorm(rgb(inN))),
+                new Stmt.VarDecl("vDir", VEC3, safeNorm(sub(rgb(sf(S_CAM_LIGHTS)), rgb(inWp)))),
+                when(and(has(flags, Oruto3DShaders.PBR_FLAG_DOUBLE_SIDED), lt(dot(n, vDir), f(0f))),
+                        set(n, neg(n))),
+                new Stmt.VarDecl("enc", VEC3, saturate(add(mul(n, f(0.5f)), f(0.5f)))),
+                new Stmt.StageOutputWrite(OUT_FRAG, v4(x(enc), y(enc), z(enc), f(1f))));
+        return new ShaderFunction(Oruto3DShaders.FS_NORMALS, FRAGMENT, List.of(), null,
+                List.of(IN_FRAG_POS, I_WORLD_POS, I_WORLD_NORMAL, I_WORLD_TANGENT, I_UV, I_COLOR),
+                List.of(OUT_FRAG), body);
+    }
+
     // --- Compute shader: Procedural RoomEnvironment / Neutral Dome octahedral IBL prefilter ---
     private static ShaderFunction evalEnvRadianceHelper() {
         var dir = new Expr.VarRef("dir", VEC3);
@@ -871,6 +892,7 @@ final class Oruto3DPBRShaders {
                 .function(vsShadowDepth())
                 .function(vsShadowDepthInstanced())
                 .function(fsPBR())
+                .function(fsNormals())
                 .build();
     }
 

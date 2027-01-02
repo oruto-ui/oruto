@@ -468,6 +468,12 @@ public final class DXBCEmitter {
                 case CEIL -> code.emit(ROUND_PI, dst, mask, a);
                 case FRACT -> code.emit(FRC, dst, mask, a);
                 case SQRT -> code.emit(SQRT, dst, mask, a);
+                case FWIDTH -> {
+                    var dy = temp(type);
+                    code.emit(DERIV_RTX_COARSE, dst, mask, a);
+                    code.emit(DERIV_RTY_COARSE, dy, mask, a);
+                    code.emit(ADD, dst, mask, dst.abs(), dy.abs());
+                }
                 case POW -> {
                     code.emit(LOG, dst, mask, a.abs());
                     code.emit(MUL, dst, mask, dst, expr(args.get(1)));

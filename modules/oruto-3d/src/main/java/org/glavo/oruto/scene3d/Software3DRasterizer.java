@@ -5,6 +5,7 @@ import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
+import org.glavo.oruto.scene3d.math.Vec4;
 import org.glavo.oruto.scene3d.mesh.Mesh3D;
 import org.glavo.oruto.scene3d.mesh.MeshSortState;
 import org.glavo.oruto.spi.gpu.GPUAddressMode;
@@ -18,6 +19,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -128,51 +130,389 @@ public final class Software3DRasterizer {
         }
     }
 
-    /// Renders {@code scene} and returns a fresh {@code width * height} array of premultiplied {@code 0xRRGGBBAA} pixels.
+    /// Cached wireframe edge meshes reused across {@code WIREFRAME} and {@code SHADED_WIREFRAME} renders.
+    private final WireframeMeshCache wireframeCache = new WireframeMeshCache();
+    /// Default edge color for {@link Viewport3DShadingMode#WIREFRAME}.
+    private static final Color WIREFRAME_COLOR = Color.srgb(0.92f, 0.96f, 1.0f);
+    /// Subtle edge color for {@link Viewport3DShadingMode#SHADED_WIREFRAME}.
+    private static final Color WIREFRAME_OVERLAY_COLOR = Color.srgb(0.08f, 0.12f, 0.18f, 0.65f);
+    /// Active shading mode during the current render call.
+    private Viewport3DShadingMode activeShadingMode = Viewport3DShadingMode.SHADED;
+    /// Subtle depth bias applied to {@code SHADED_WIREFRAME} edges so they sit cleanly atop shaded faces.
+    private float activeLineDepthBias;
+    /// Reusable wireframe material template for {@code WIREFRAME} mode.
+    private static final Material3D WIREFRAME_MATERIAL = Material3D.builder()
+            .lit(false)
+            .cullMode(GPUCullMode.NONE)
+            .depthState(GPUDepthState.READ_WRITE_LESS)
+            .build();
+    /// Reusable wireframe overlay material template for {@code SHADED_WIREFRAME} mode.
+    private static final Material3D WIREFRAME_OVERLAY_MATERIAL = Material3D.builder()
+            .lit(false)
+            .transparent(true)
+            .cullMode(GPUCullMode.NONE)
+            .depthState(GPUDepthState.READ_ONLY_LESS_EQUAL)
+            .build();
+
+    /// Renders {@code scene} with default options and returns a fresh {@code width * height} array of
+    /// premultiplied {@code 0xRRGGBBAA} pixels.
     public int[] render(Scene3D scene, int width, int height) {
-        renderInternal(scene, width, height);
+        return render(scene, width, height, RenderOptions3D.DEFAULT);
+    }
+
+    /// Renders {@code scene} with {@code options} and returns a fresh {@code width * height} array of
+    /// premultiplied {@code 0xRRGGBBAA} pixels.
+    public int[] render(Scene3D scene, int width, int height, RenderOptions3D options) {
+        Objects.requireNonNull(options, "options");
+        renderInternal(scene, width, height, options);
         return Arrays.copyOf(pixels, width * height);
     }
 
-    /// Renders {@code scene} as tightly packed premultiplied sRGB {@code RGBA8} bytes into {@code dst}.
+    /// Renders {@code scene} with default options as tightly packed premultiplied sRGB {@code RGBA8} bytes into {@code dst}.
     public void render(Scene3D scene, int width, int height, MemorySegment dst) {
+        render(scene, width, height, dst, RenderOptions3D.DEFAULT);
+    }
+
+    /// Renders {@code scene} with {@code options} as tightly packed premultiplied sRGB {@code RGBA8} bytes into {@code dst}.
+    public void render(Scene3D scene, int width, int height, MemorySegment dst, RenderOptions3D options) {
+        Objects.requireNonNull(options, "options");
         long needed = (long) width * height * 4L;
         if (dst.byteSize() < needed) {
             throw new IllegalArgumentException("Destination segment too small: " + dst.byteSize() + " < " + needed);
         }
-        renderInternal(scene, width, height);
+        renderInternal(scene, width, height, options);
         int count = width * height;
         MemorySegment.copy(pixels, 0, dst, RGBA_BE, 0L, count);
     }
 
     /// Executes the full software Z-buffer frame into internal scratch arrays.
-    private void renderInternal(Scene3D scene, int width, int height) {
+    private void renderInternal(Scene3D scene, int width, int height, RenderOptions3D options) {
         Objects.requireNonNull(scene);
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid raster dimensions");
         ensureBuffers(width, height);
 
         int count = width * height;
+        Viewport3DShadingMode mode = options.shadingMode();
+        activeShadingMode = mode;
+        activeLineDepthBias = 0f;
+        projectedIndex = -1;
+
         draws.prepare(scene, (float) width / height);
         renderBackdrop(width, height);
         Arrays.fill(zBuffer, 0, count, 1.0f);
-        renderShadowPass(scene);
-        boolean parallel = workers.parallelism() > 1 && count >= 65536;
-        for (int i = 0; i < draws.count;) {
-            int slot = (int) draws.order[i];
-            Mesh3D mesh = draws.meshAt(slot);
-            Material3D mat = draws.materialAt(slot);
-            @Nullable InstanceBuffer3D inst = draws.instanceBuffers[slot];
-            if (inst != null) {
-                Color tint = Objects.requireNonNull(draws.tints[slot]);
+        if (mode == Viewport3DShadingMode.SHADED || mode == Viewport3DShadingMode.SHADED_WIREFRAME) {
+            renderShadowPass(scene);
+        } else {
+            shadowActive = false;
+        }
+
+        @Nullable InfiniteGrid3D grid = options.hasVisibleGrid() ? options.infiniteGrid() : null;
+        boolean gridRendered = false;
+        boolean parallel = workers.parallelism() > 1 && count >= 65536
+                && mode != Viewport3DShadingMode.WIREFRAME;
+
+        try {
+            if (mode == Viewport3DShadingMode.WIREFRAME) {
+                renderWireframeScene(width, height, WIREFRAME_COLOR, WIREFRAME_MATERIAL, 0f);
+                if (grid != null) {
+                    renderInfiniteGrid(grid, width, height);
+                }
+            } else {
+                for (int i = 0; i < draws.count;) {
+                    int slot = (int) draws.order[i];
+                    Mesh3D mesh = draws.meshAt(slot);
+                    Material3D mat = draws.materialAt(slot);
+                    if (grid != null && !gridRendered && mat.transparent()) {
+                        renderInfiniteGrid(grid, width, height);
+                        gridRendered = true;
+                    }
+                    @Nullable InstanceBuffer3D inst = draws.instanceBuffers[slot];
+                    if (inst != null) {
+                        Color tint = Objects.requireNonNull(draws.tints[slot]);
+                        projectedIndex = -1;
+                        activeIndexOverride = null;
+                        drawInstancedOpaque(mesh, mat, draws.modelAt(slot), tint, inst, width, height);
+                        i++;
+                        continue;
+                    }
+                    int instances = parallel ? batchSize(i, mesh, mat) : 1;
+                    drawNodes(i, instances, mesh, mat, width, height, parallel);
+                    i += instances;
+                }
+                if (mode == Viewport3DShadingMode.SHADED_WIREFRAME) {
+                    renderWireframeScene(width, height, WIREFRAME_OVERLAY_COLOR, WIREFRAME_OVERLAY_MATERIAL, -1.5e-4f);
+                }
+                if (grid != null && !gridRendered) {
+                    renderInfiniteGrid(grid, width, height);
+                }
+            }
+
+            List<Node3D> overlayNodes = options.overlayNodes();
+            if (!overlayNodes.isEmpty()) {
+                // Depth-cleared overlay pass so transform gizmos remain crisp and unoccluded inside meshes.
+                Arrays.fill(zBuffer, 0, count, 1.0f);
+                activeShadingMode = Viewport3DShadingMode.SHADED;
+                activeLineDepthBias = 0f;
                 projectedIndex = -1;
                 activeIndexOverride = null;
-                drawInstancedOpaque(mesh, mat, draws.modelAt(slot), tint, inst, width, height);
-                i++;
-                continue;
+                renderOverlayNodes(overlayNodes, width, height);
             }
-            int instances = parallel ? batchSize(i, mesh, mat) : 1;
-            drawNodes(i, instances, mesh, mat, width, height, parallel);
-            i += instances;
+        } finally {
+            activeShadingMode = Viewport3DShadingMode.SHADED;
+            activeLineDepthBias = 0f;
+        }
+    }
+
+    /// Renders every visible draw slot as a deduplicated wireframe edge mesh.
+    private void renderWireframeScene(int width, int height, Color edgeColor, Material3D lineMat, float depthBias) {
+        activeLineDepthBias = depthBias;
+        projectedIndex = -1;
+        activeIndexOverride = null;
+        Mat4 vp = draws.viewProjection;
+        float lr = edgeColor.c0(), lg = edgeColor.c1(), lb = edgeColor.c2(), la = edgeColor.alpha();
+        try {
+            for (int i = 0; i < draws.count; i++) {
+                int slot = (int) draws.order[i];
+                Mesh3D srcMesh = draws.meshAt(slot);
+                if (srcMesh.indexCount() == 0) continue;
+                Mesh3D wire = wireframeCache.getOrBuild(srcMesh, edgeColor);
+                @Nullable InstanceBuffer3D inst = draws.instanceBuffers[slot];
+                if (inst != null) {
+                    Mat4 baseWorld = draws.modelAt(slot);
+                    int instCount = inst.instanceCount();
+                    for (int k = 0; k < instCount; k++) {
+                        Mat4 instWorld = baseWorld.multiply(inst.matrixAt(k));
+                        if (SoftwareDrawList.isOutsideFrustum(vp, instWorld, srcMesh.bounds())) continue;
+                        writeClipProduct(vp, instWorld, instMvp);
+                        for (int e = 0; e < wire.indexCount(); e += 2) {
+                            loadVertex(instMvp, wire, wire.indexAt(e), 0, false, false, instWorld,
+                                    lr, lg, lb, la, polyA, 0);
+                            loadVertex(instMvp, wire, wire.indexAt(e + 1), 0, false, false, instWorld,
+                                    lr, lg, lb, la, polyA, CLIP_STRIDE);
+                            drawClippedLine(lineMat, width, height);
+                        }
+                    }
+                } else {
+                    int matrix = slot * 16;
+                    for (int e = 0; e < wire.indexCount(); e += 2) {
+                        loadVertex(draws.transforms, wire, wire.indexAt(e), matrix, false, false, null,
+                                lr, lg, lb, la, polyA, 0);
+                        loadVertex(draws.transforms, wire, wire.indexAt(e + 1), matrix, false, false, null,
+                                lr, lg, lb, la, polyA, CLIP_STRIDE);
+                        drawClippedLine(lineMat, width, height);
+                    }
+                }
+            }
+        } finally {
+            activeLineDepthBias = 0f;
+        }
+    }
+
+    /// Evaluates {@link InfiniteGrid3D} analytically per pixel, matching {@code Oruto3DShaders.FS_INFINITE_GRID}.
+    private void renderInfiniteGrid(InfiniteGrid3D grid, int width, int height) {
+        Mat4 vp = draws.viewProjection;
+        @Nullable Mat4 invVP = vp.invert();
+        if (invVP == null) return;
+
+        float planeY = grid.planeY();
+        float minorStep = grid.minorStep();
+        float majorStep = grid.majorStep();
+        float fadeRadius = grid.fadeRadius();
+        float camX = draws.cameraPosition.x();
+        float camZ = draws.cameraPosition.z();
+
+        Color minorLin = grid.minorColor().toLinearSRGB();
+        Color majorLin = grid.majorColor().toLinearSRGB();
+        Color axisXLin = grid.axisXColor().toLinearSRGB();
+        Color axisZLin = grid.axisZColor().toLinearSRGB();
+
+        float minR = minorLin.c0(), minG = minorLin.c1(), minB = minorLin.c2(), minA = minorLin.alpha();
+        float majR = majorLin.c0(), majG = majorLin.c1(), majB = majorLin.c2(), majA = majorLin.alpha();
+        float axR = axisXLin.c0(), axG = axisXLin.c1(), axB = axisXLin.c2(), axA = axisXLin.alpha();
+        float azR = axisZLin.c0(), azG = axisZLin.c1(), azB = axisZLin.c2(), azA = axisZLin.alpha();
+
+        float invW = 2f / width;
+        float invH = 2f / height;
+        float fadeStart = fadeRadius * 0.2f;
+        float invFadeSpan = 1f / (fadeRadius * 0.8f);
+
+        for (int py = 0; py < height; py++) {
+            float ndcY = 1f - (py + 0.5f) * invH;
+            float ndcYDown = 1f - (py + 1.5f) * invH;
+            int row = py * width;
+            for (int px = 0; px < width; px++) {
+                float ndcX = (px + 0.5f) * invW - 1f;
+                Vec4 n0 = invVP.transformVec4(new Vec4(ndcX, ndcY, 0f, 1f));
+                Vec4 f0 = invVP.transformVec4(new Vec4(ndcX, ndcY, 1f, 1f));
+                if (Math.abs(n0.w()) < 1e-6f || Math.abs(f0.w()) < 1e-6f) continue;
+                float ox = n0.x() / n0.w(), oy = n0.y() / n0.w(), oz = n0.z() / n0.w();
+                float fx = f0.x() / f0.w(), fy = f0.y() / f0.w(), fz = f0.z() / f0.w();
+                float dy = fy - oy;
+                if (Math.abs(dy) < 1e-7f) continue;
+                float t = (planeY - oy) / dy;
+                if (t <= 0f || t > 1f || !Float.isFinite(t)) continue;
+
+                float wx = ox + (fx - ox) * t;
+                float wz = oz + (fz - oz) * t;
+                if (!Float.isFinite(wx) || !Float.isFinite(wz)) continue;
+
+                // Clip-space depth matching vp (read-only LESS_EQUAL depth test).
+                float cz = vp.m20 * wx + vp.m21 * planeY + vp.m22 * wz + vp.m23;
+                float cw = vp.m30 * wx + vp.m31 * planeY + vp.m32 * wz + vp.m33;
+                if (cw <= 1e-6f) continue;
+                float zNdc = cz / cw;
+                int idx = row + px;
+                if (zNdc < 0f || zNdc > 1f || zNdc > zBuffer[idx]) continue;
+
+                // Distance-based fade rejects distant pixels cheaply before neighbor derivative rays.
+                float ddx = wx - camX;
+                float ddz = wz - camZ;
+                float distXZ = (float) Math.sqrt(ddx * ddx + ddz * ddz);
+                if (distXZ >= fadeRadius) continue;
+
+                // Estimate screen-space world footprint (|dP/dx| + |dP/dy|) matching GPU fwidth().
+                float ndcXRight = (px + 1.5f) * invW - 1f;
+                float dfx = 0f, dfz = 0f;
+                float[] rightHit = intersectPlaneRay(invVP, ndcXRight, ndcY, planeY);
+                if (rightHit != null) {
+                    dfx += Math.abs(rightHit[0] - wx);
+                    dfz += Math.abs(rightHit[1] - wz);
+                }
+                float[] downHit = intersectPlaneRay(invVP, ndcX, ndcYDown, planeY);
+                if (downHit != null) {
+                    dfx += Math.abs(downHit[0] - wx);
+                    dfz += Math.abs(downHit[1] - wz);
+                }
+                // Fallback derivative when neighbor ray runs parallel to the horizon.
+                if (dfx < 1e-6f) dfx = Math.max(1e-4f, distXZ * 0.004f);
+                if (dfz < 1e-6f) dfz = Math.max(1e-4f, distXZ * 0.004f);
+
+                float minorLine = evalGridLine(wx, wz, minorStep, dfx, dfz);
+                float majorLine = evalGridLine(wx, wz, majorStep, dfx, dfz);
+                float axisXw = Math.max(dfz, 1e-5f) * 1.5f;
+                float axisXLine = 1f - Math.min(Math.abs(wz) / axisXw, 1f);
+                float axisZw = Math.max(dfx, 1e-5f) * 1.5f;
+                float axisZLine = 1f - Math.min(Math.abs(wx) / axisZw, 1f);
+
+                // Premultiplied Porter-Duff SRC_OVER layering: minor -> major -> Z-axis -> X-axis.
+                float mA = minA * minorLine;
+                float jA = majA * majorLine;
+                float zA = azA * axisZLine;
+                float xA = axA * axisXLine;
+
+                float outR = minR * mA;
+                float outG = minG * mA;
+                float outB = minB * mA;
+                float outA = mA;
+
+                float invJ = 1f - jA;
+                outR = majR * jA + outR * invJ;
+                outG = majG * jA + outG * invJ;
+                outB = majB * jA + outB * invJ;
+                outA = jA + outA * invJ;
+
+                float invZ = 1f - zA;
+                outR = azR * zA + outR * invZ;
+                outG = azG * zA + outG * invZ;
+                outB = azB * zA + outB * invZ;
+                outA = zA + outA * invZ;
+
+                float invX = 1f - xA;
+                outR = axR * xA + outR * invX;
+                outG = axG * xA + outG * invX;
+                outB = axB * xA + outB * invX;
+                outA = xA + outA * invX;
+
+                float fadeT = Math.clamp((distXZ - fadeStart) * invFadeSpan, 0f, 1f);
+                float fade = 1f - fadeT * fadeT * (3f - 2f * fadeT);
+                outR *= fade;
+                outG *= fade;
+                outB *= fade;
+                outA *= fade;
+                if (outA < 0.002f) continue;
+                writePixel(idx, outR, outG, outB, outA, true);
+            }
+        }
+    }
+
+    /// Intersects a screen-space NDC ray with horizontal plane {@code y = planeY}, returning {@code [wx, wz]} or {@code null}.
+    private static float @Nullable [] intersectPlaneRay(Mat4 invVP, float ndcX, float ndcY, float planeY) {
+        Vec4 n = invVP.transformVec4(new Vec4(ndcX, ndcY, 0f, 1f));
+        Vec4 f = invVP.transformVec4(new Vec4(ndcX, ndcY, 1f, 1f));
+        if (Math.abs(n.w()) < 1e-6f || Math.abs(f.w()) < 1e-6f) return null;
+        float ox = n.x() / n.w(), oy = n.y() / n.w(), oz = n.z() / n.w();
+        float fx = f.x() / f.w(), fy = f.y() / f.w(), fz = f.z() / f.w();
+        float dy = fy - oy;
+        if (Math.abs(dy) < 1e-7f) return null;
+        float t = (planeY - oy) / dy;
+        if (!Float.isFinite(t) || t <= 0f) return null;
+        return new float[] {ox + (fx - ox) * t, oz + (fz - oz) * t};
+    }
+
+    /// Evaluates anti-aliased grid line coverage with moire fading for spacing {@code step}.
+    private static float evalGridLine(float wx, float wz, float step, float dfx, float dfz) {
+        float cx = wx / step;
+        float cz = wz / step;
+        float rdx = dfx / step;
+        float rdz = dfz / step;
+        float dx = Math.max(rdx, 1e-5f);
+        float dz = Math.max(rdz, 1e-5f);
+        float fx = (cx - 0.5f) - (float) Math.floor(cx - 0.5f);
+        float fz = (cz - 0.5f) - (float) Math.floor(cz - 0.5f);
+        float distX = Math.abs(fx - 0.5f) / dx;
+        float distZ = Math.abs(fz - 0.5f) / dz;
+        float moireFade = Math.clamp(1.5f - Math.max(rdx, rdz), 0f, 1f);
+        return (1f - Math.min(Math.min(distX, distZ), 1f)) * moireFade;
+    }
+
+    /// Rasterizes depth-cleared overlay nodes (such as {@code TransformGizmo3D} handles) on top of the frame.
+    private void renderOverlayNodes(List<Node3D> overlayNodes, int width, int height) {
+        Mat4 vp = draws.viewProjection;
+        // Render opaque overlay nodes before translucent overlay nodes (e.g., rotation arc sector).
+        for (int pass = 0; pass < 2; pass++) {
+            boolean wantTransparent = pass == 1;
+            for (int n = 0; n < overlayNodes.size(); n++) {
+                Node3D node = overlayNodes.get(n);
+                if (!node.visible() || node.mesh().indexCount() == 0) continue;
+                Material3D mat = node.material();
+                if (mat.transparent() != wantTransparent) continue;
+                Mesh3D mesh = node.mesh();
+                Mat4 world = node.transform();
+                writeClipProduct(vp, world, instMvp);
+                Color tint = mat.baseColor().toLinearSRGB();
+                float tr = tint.c0(), tg = tint.c1(), tb = tint.c2(), ta = tint.alpha();
+                if (mesh.topology() == GPUTopology.LINES) {
+                    for (int i = 0; i < mesh.indexCount(); i += 2) {
+                        loadVertex(instMvp, mesh, mesh.indexAt(i), 0, false, false, world, tr, tg, tb, ta, polyA, 0);
+                        loadVertex(instMvp, mesh, mesh.indexAt(i + 1), 0, false, false, world, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+                        drawClippedLine(mat, width, height);
+                    }
+                    continue;
+                }
+                boolean normals = mat.lit();
+                if (normals) {
+                    world.writeNormalRows(nrmSeg, 0L);
+                }
+                for (int i = 0; i < mesh.indexCount(); i += 3) {
+                    for (int j = 0; j < 3; j++) {
+                        loadVertex(instMvp, mesh, mesh.indexAt(i + j), 0, normals, false, world,
+                                tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
+                    }
+                    boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
+                    if (a && b && c) {
+                        project(polyA, 3, width, height);
+                        rasterTriangle(polyA, 0, CLIP_STRIDE, 2 * CLIP_STRIDE, width, height, mat);
+                        continue;
+                    }
+                    if (!a && !b && !c) continue;
+                    int clipped = clipNearPlane(3, polyA, polyB);
+                    if (clipped < 3) continue;
+                    project(polyB, clipped, width, height);
+                    for (int t = 1; t + 1 < clipped; t++) {
+                        rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE, width, height, mat);
+                    }
+                }
+            }
         }
     }
 
@@ -393,8 +733,8 @@ public final class Software3DRasterizer {
         int instCount = inst.instanceCount();
         int idxCount = mesh.indexCount();
         int vCount = mesh.vertexCount();
-        boolean normals = mat.lit();
-        boolean pbr = mat.pbr();
+        boolean normals = mat.lit() || activeShadingMode == Viewport3DShadingMode.NORMALS;
+        boolean pbr = mat.pbr() && activeShadingMode != Viewport3DShadingMode.NORMALS;
         activeTangents = pbr ? mesh.rawTangents() : null;
         boolean isLines = mesh.topology() == GPUTopology.LINES;
         Mat4 vp = draws.viewProjection;
@@ -527,8 +867,8 @@ public final class Software3DRasterizer {
             return;
         }
 
-        boolean normals = mat.lit();
-        boolean pbr = mat.pbr();
+        boolean normals = mat.lit() || activeShadingMode == Viewport3DShadingMode.NORMALS;
+        boolean pbr = mat.pbr() && activeShadingMode != Viewport3DShadingMode.NORMALS;
         activeTangents = pbr ? mesh.rawTangents() : null;
         int count = mesh.vertexCount();
         // Bound persistent storage and keep sparse or unshared meshes on the streaming path.
@@ -583,7 +923,8 @@ public final class Software3DRasterizer {
             for (int j = 0; j < 3; j++) {
                 int id = override != null ? override[i + j] : mesh.indexAt(i + j);
                 if (indexed) System.arraycopy(vertices, (base + id) * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
-                else loadVertex(draws.transforms, mesh, id, index * 16, mat.lit(), pbr, model,
+                else loadVertex(draws.transforms, mesh, id, index * 16,
+                        mat.lit() || activeShadingMode == Viewport3DShadingMode.NORMALS, pbr, model,
                         tint.c0(), tint.c1(), tint.c2(), tint.alpha(), polyA, j * CLIP_STRIDE);
             }
             boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
@@ -855,7 +1196,7 @@ public final class Software3DRasterizer {
             int px = (int) Math.floor(x0 + dx * f);
             int py = (int) Math.floor(y0 + dy * f);
             if (px < 0 || py < 0 || px >= width || py >= height) continue;
-            float z = ndcZ0 + (ndcZ1 - ndcZ0) * f;
+            float z = Math.clamp(ndcZ0 + (ndcZ1 - ndcZ0) * f + activeLineDepthBias, 0f, 1f);
             if (z < 0f || z > 1f) continue;
             int idx = py * width + px;
             if (idx == previous) continue;
@@ -965,6 +1306,34 @@ public final class Software3DRasterizer {
                 float ag = pb0 * v[o0 + 10] + pb1 * v[o1 + 10] + pb2 * v[o2 + 10];
                 float ab = pb0 * v[o0 + 11] + pb1 * v[o1 + 11] + pb2 * v[o2 + 11];
                 float aa = pb0 * v[o0 + 12] + pb1 * v[o1 + 12] + pb2 * v[o2 + 12];
+
+                if (activeShadingMode == Viewport3DShadingMode.NORMALS) {
+                    float nx = pb0 * v[o0 + 4] + pb1 * v[o1 + 4] + pb2 * v[o2 + 4];
+                    float ny = pb0 * v[o0 + 5] + pb1 * v[o1 + 5] + pb2 * v[o2 + 5];
+                    float nz = pb0 * v[o0 + 6] + pb1 * v[o1 + 6] + pb2 * v[o2 + 6];
+                    float nLenSq = nx * nx + ny * ny + nz * nz;
+                    if (nLenSq < 1e-12f || !Float.isFinite(nLenSq)) {
+                        nx = 0f;
+                        ny = 0f;
+                        nz = 1f;
+                    } else {
+                        float invLen = 1f / (float) Math.sqrt(nLenSq);
+                        nx *= invLen;
+                        ny *= invLen;
+                        nz *= invLen;
+                    }
+                    if (mat.doubleSided() && (nx * vx + ny * vy + nz * vz < 0f)) {
+                        nx = -nx;
+                        ny = -ny;
+                        nz = -nz;
+                    }
+                    if (depth.writeEnabled()) zBuffer[idx] = z;
+                    int r8 = Math.clamp(Math.round((nx * 0.5f + 0.5f) * 255f), 0, 255);
+                    int g8 = Math.clamp(Math.round((ny * 0.5f + 0.5f) * 255f), 0, 255);
+                    int b8 = Math.clamp(Math.round((nz * 0.5f + 0.5f) * 255f), 0, 255);
+                    pixels[idx] = (r8 << 24) | (g8 << 16) | (b8 << 8) | 255;
+                    continue;
+                }
 
                 if (pbr) {
                     shadePBRFragment(v, o0, o1, o2, pb0, pb1, pb2, ar, ag, ab, aa, mat, z, idx, depth, blend, lane);

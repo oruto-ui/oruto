@@ -45,7 +45,7 @@ final class Oruto3DPBRShaderCompilationTest {
                 List.copyOf(legacy.entries().keySet()));
     }
 
-    /// Verifies all 5 PBR/shadow graphics entries compile and verify cleanly across all 7 targets.
+    /// Verifies all 6 PBR/shadow/inspection graphics entries compile and verify cleanly across all 7 targets.
     @Test void compilesPBRAndShadowAllSevenTargets() {
         var module = Oruto3DShaders.pbrModule();
         ShaderValidator.validate(module);
@@ -61,7 +61,8 @@ final class Oruto3DPBRShaderCompilationTest {
                 Oruto3DShaders.VS_PBR_INSTANCED,
                 Oruto3DShaders.VS_SHADOW_DEPTH,
                 Oruto3DShaders.VS_SHADOW_DEPTH_INSTANCED,
-                Oruto3DShaders.FS_PBR);
+                Oruto3DShaders.FS_PBR,
+                Oruto3DShaders.FS_NORMALS);
         assertEquals(entries.size(), bundle.entries().size());
         assertTrue(bundle.entries().keySet().containsAll(entries));
 
@@ -115,7 +116,7 @@ final class Oruto3DPBRShaderCompilationTest {
             if (stage == ShaderStage.VERTEX) {
                 assertTrue(glsl.contains("_pos.z * 2.0 - _pos.w"));
                 assertTrue(essl.contains("_pos.z * 2.0 - _pos.w"));
-            } else {
+            } else if (entry.equals(Oruto3DShaders.FS_PBR)) {
                 assertTrue(glsl.contains("uniform sampler2DShadow shadowDepthTex;"));
                 assertTrue(glsl.contains("texture(shadowDepthTex, vec3("));
                 assertTrue(essl.contains("uniform sampler2DShadow shadowDepthTex;"));

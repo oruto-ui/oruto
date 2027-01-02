@@ -257,6 +257,7 @@ public final class DXBCVerifier {
             case ENDLOOP -> require(stack.poll() == LOOP, "Unexpected endloop");
             case BREAKC -> require(stack.contains(LOOP), "Break outside loop");
             case DISCARD -> require(!vertex && !compute, "Invalid discard stage");
+            case DERIV_RTX_COARSE, DERIV_RTY_COARSE -> require(!vertex && !compute, "Invalid derivative stage");
             case LD_STRUCTURED -> {
                 require((flags & 0x80000000) != 0 && (flags & ~0x80000000) == 0, "Invalid ld_structured flags");
                 int ext0 = args.get(), ext1 = args.get();

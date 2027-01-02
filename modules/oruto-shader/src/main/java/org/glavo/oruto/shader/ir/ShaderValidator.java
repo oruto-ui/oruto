@@ -27,6 +27,8 @@ public final class ShaderValidator {
     private final Map<String, Set<String>> calls = new HashMap<>();
     /// Functions containing a fragment-only action.
     private final Set<String> discards = new HashSet<>();
+    /// Functions containing a fragment-only screen-space derivative intrinsic.
+    private final Set<String> derivatives = new HashSet<>();
     /// Functions containing a compute-only synchronization barrier.
     private final Set<String> barriers = new HashSet<>();
     /// Resource names in the global namespace.
@@ -80,13 +82,17 @@ public final class ShaderValidator {
         for (var f : functions.values()) checkFunction(f);
         for (var f : functions.values()) visit(f, new HashSet<>(), checked);
         var fragmentOnly = new HashSet<>(discards);
+        var derivativeOnly = new HashSet<>(derivatives);
         var computeOnly = new HashSet<>(barriers);
         for (var name : checked) {
             var f = functions.get(name);
             if (!Collections.disjoint(fragmentOnly, calls.get(f.name()))) fragmentOnly.add(f.name());
+            if (!Collections.disjoint(derivativeOnly, calls.get(f.name()))) derivativeOnly.add(f.name());
             if (!Collections.disjoint(computeOnly, calls.get(f.name()))) computeOnly.add(f.name());
             require(f.stage() != ShaderStage.VERTEX || !fragmentOnly.contains(f.name()), "Discard in vertex stage");
             require(f.stage() != ShaderStage.COMPUTE || !fragmentOnly.contains(f.name()), "Discard in compute stage");
+            require(f.stage() != ShaderStage.VERTEX || !derivativeOnly.contains(f.name()), "Fwidth in vertex stage");
+            require(f.stage() != ShaderStage.COMPUTE || !derivativeOnly.contains(f.name()), "Fwidth in compute stage");
             require((f.stage() != ShaderStage.VERTEX && f.stage() != ShaderStage.FRAGMENT)
                     || !computeOnly.contains(f.name()), "WorkgroupBarrier outside compute stage");
         }
@@ -326,6 +332,7 @@ public final class ShaderValidator {
             }
             case IntrinsicCall call -> {
                 for (var arg : call.args()) check(f, vars, arg);
+                if (call.op() == Intrinsic.FWIDTH) derivatives.add(f.name());
                 intrinsic(call);
             }
             case TexLoad tex -> require(module.textures().contains(tex.texture())
@@ -392,6 +399,7 @@ public final class ShaderValidator {
             case ABS -> t.isFloat() || t.isSignedInt();
             case MIN, MAX, CLAMP -> !t.isBool();
             case DOT -> t.isFloat() && t.isVector() && args.getFirst().type() == args.getLast().type();
+            case FWIDTH -> t.isFloat() && !t.isMatrix();
             default -> t.isFloat();
         }, "Invalid operand for " + call.op());
     }
