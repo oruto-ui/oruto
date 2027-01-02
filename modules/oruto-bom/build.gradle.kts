@@ -6,7 +6,7 @@ plugins {
 dependencies {
     constraints {
         for (module in listOf(
-            "i18n", "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "image-bmp", "image-ico", "image-hdr", "image-system", "scene", "svg", "shader", "print",
+            "i18n", "base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "image-bmp", "image-gif", "image-ico", "image-hdr", "image-system", "scene", "svg", "shader", "print",
             "render-cpu", "render-cpu-simd", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "widgets-osk", "widgets-docking", "widgets-document", "widgets-filechooser",
             "theme-spectrum2", "theme-material3", "theme-fluent2", "charts", "charts-3d", "3d", "canvas", "particles", "devtools",
             "media", "media-ffmpeg", "media-mpv", "media-system", "audio", "audio-system", "audio-wasm", "webview", "webview-system", "test", "app", "app-swing", "app-wasm",

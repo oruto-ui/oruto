@@ -81,20 +81,20 @@ final class ModuleShrinkabilityGuardrailsTest {
         var closures = closures();
         assertExcludes(closures, "org.glavo.oruto.image",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.core",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.widgets.filechooser", "org.glavo.oruto.canvas", "org.glavo.oruto.particles", "org.glavo.oruto.svg",
                 "org.glavo.oruto.shader", "org.glavo.oruto.scene3d", "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.theme",
                 "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.widgets.filechooser", "org.glavo.oruto.canvas", "org.glavo.oruto.particles", "org.glavo.oruto.svg",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu", "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.render.cpu",
                 "org.glavo.oruto.render.cpu.simd", "jdk.incubator.vector");
@@ -103,14 +103,14 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.cpu.simd", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.shader", "org.glavo.oruto.scene3d", "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.widgets",
                 "org.glavo.oruto.svg", "org.glavo.oruto.widgets.editor",
                 "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking", "org.glavo.oruto.widgets.document", "org.glavo.oruto.widgets.filechooser", "org.glavo.oruto.canvas", "org.glavo.oruto.particles", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu", "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.canvas",
                 "org.glavo.oruto.widgets", "org.glavo.oruto.svg", "org.glavo.oruto.scene3d");
@@ -118,7 +118,7 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.widgets", "org.glavo.oruto.svg", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         // Slice 122D: oruto-widgets-osk reuses ButtonMatrixWidget via plain non-transitive requires.
         var oskDesc = descriptorOf("org.glavo.oruto.widgets.osk");
@@ -136,14 +136,14 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.widgets.document", "org.glavo.oruto.widgets.osk",
                 "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.audio",
                 "org.glavo.oruto.core", "org.glavo.oruto.theme", "org.glavo.oruto.widgets",
                 "org.glavo.oruto.svg", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
                 "org.glavo.oruto.image", "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi",
-                "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico",
+                "org.glavo.oruto.image.jpeg", "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico",
                 "org.glavo.oruto.image.hdr", "org.glavo.oruto.image.system",
                 "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg", "org.glavo.oruto.audio.system");
         assertExcludes(closures, "org.glavo.oruto.charts",
@@ -153,12 +153,12 @@ final class ModuleShrinkabilityGuardrailsTest {
                 "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.filechooser", "org.glavo.oruto.svg", "org.glavo.oruto.scene3d",
                 "org.glavo.oruto.audio", "org.glavo.oruto.media", "org.glavo.oruto.media.ffmpeg",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
         assertExcludes(closures, "org.glavo.oruto.svg",
                 "org.glavo.oruto.font", "org.glavo.oruto.core", "org.glavo.oruto.widgets",
                 "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg",
-                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
+                "org.glavo.oruto.image.bmp", "org.glavo.oruto.image.gif", "org.glavo.oruto.image.ico", "org.glavo.oruto.image.hdr",
                 "org.glavo.oruto.image.system");
     }
 }
