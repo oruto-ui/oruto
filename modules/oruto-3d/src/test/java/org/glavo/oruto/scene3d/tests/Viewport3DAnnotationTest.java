@@ -4,12 +4,15 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -17,19 +20,32 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.ActivityMode;
+import org.glavo.oruto.core.widgets.ActivityWidget;
 import org.glavo.oruto.scene3d.AnchorGravity;
 import org.glavo.oruto.scene3d.Annotation3D;
 import org.glavo.oruto.scene3d.CameraControls3D;
+import org.glavo.oruto.scene3d.CameraPreset;
+import org.glavo.oruto.scene3d.Group3D;
+import org.glavo.oruto.scene3d.InfiniteGrid3D;
 import org.glavo.oruto.scene3d.LightRig3D;
 import org.glavo.oruto.scene3d.Material3D;
+import org.glavo.oruto.scene3d.MeshNode3D;
 import org.glavo.oruto.scene3d.Node3D;
 import org.glavo.oruto.scene3d.PerspectiveCamera;
 import org.glavo.oruto.scene3d.Scene3D;
+import org.glavo.oruto.scene3d.ViewCube3DWidget;
 import org.glavo.oruto.scene3d.Viewport3DWidget;
+import org.glavo.oruto.scene3d.gizmo.GizmoMode;
+import org.glavo.oruto.scene3d.gizmo.TransformGizmo3D;
 import org.glavo.oruto.scene3d.math.Mat4;
+import org.glavo.oruto.scene3d.math.Transform3D;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Primitives3D;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -243,6 +259,247 @@ final class Viewport3DAnnotationTest {
             ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, PointerAction.UP,
                     movedProj.x(), movedProj.y(), 1, ui.surfaceGeneration(), ui.commitVersion()));
             assertEquals(2, button.clicks.get(), "Click at updated projected 2D coordinates must fire moved button");
+        }
+    }
+
+    /// Scans the cube widget bounds to find an interior point hitting {@code target}.
+    private static float @Nullable [] findFacePoint(ViewCube3DWidget cube, CameraPreset target, float size) {
+        for (int y = 2; y < (int) size - 2; y += 2) {
+            for (int x = 2; x < (int) size - 2; x += 2) {
+                if (cube.hitTestFace(x, y, size) == target) {
+                    return new float[] {x, y};
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Advances commit frames until all active tickers settle to zero or the frame budget is exhausted.
+    private static long settleFrames(UIRuntime ui, long startNanos) {
+        long timeNanos = startNanos;
+        for (int i = 0; i < 180; i++) {
+            ui.commitFrame(timeNanos);
+            timeNanos += 16_666_667L;
+            if (ui.activeTickers() == 0 && !ui.hasPendingWork()) {
+                break;
+            }
+        }
+        return timeNanos;
+    }
+
+    /// Regression test reproducing the damped CameraControls3D + Annotation3D + ViewCube + InfiniteGrid + Gizmo
+    /// gallery scenario to verify zero CommitPhaseViolationException across orbit drag, wheel zoom, and ViewCube click.
+    @Test
+    void dampedOrbitWheelAndViewCubeWithAnnotationsNeverViolateCommitPhase() {
+        var controls = new CameraControls3D(new Vec3(0f, 0.5f, 0f), 6.5f, 0.35f, 0.25f, 45f)
+                .damping(true)
+                .dampingFactor(0.18f);
+        var gizmo = new TransformGizmo3D()
+                .mode(GizmoMode.TRANSLATE)
+                .targetTransform(Transform3D.IDENTITY);
+        var cameraChanges = Signal.of(0);
+        var occButton = new ProbeButton(48f, 24f);
+        var freeButton = new ProbeButton(52f, 24f);
+
+        var occAnnotation = Annotation3D.builder("anchor-occ", occButton.spec())
+                .anchoredToNode("anchor-node", new Vec3(0f, 0.45f, 0f))
+                .gravity(AnchorGravity.BOTTOM_CENTER)
+                .occludeByDepth(true)
+                .build();
+        var freeAnnotation = Annotation3D.builder("anchor-free", freeButton.spec())
+                .anchoredToNode("center-box", new Vec3(0f, 0.9f, 0f))
+                .gravity(AnchorGravity.BOTTOM_CENTER)
+                .occludeByDepth(false)
+                .build();
+
+        var centerBox = MeshNode3D.of(
+                "center-box",
+                Primitives3D.box(1.4f, 1.4f, 1.4f, Color.srgb(0.7f, 0.35f, 0.25f)),
+                Material3D.DEFAULT_LIT,
+                Transform3D.ofTranslation(new Vec3(0f, 0.5f, 0f)));
+        var anchorNode = MeshNode3D.of(
+                "anchor-node",
+                Primitives3D.box(0.5f, 0.5f, 0.5f, Color.srgb(0.25f, 0.65f, 0.85f)),
+                Material3D.DEFAULT_LIT,
+                Transform3D.ofTranslation(new Vec3(1.4f, 0.5f, 0.3f)));
+        var rootGroup = Group3D.of("root", Transform3D.IDENTITY, List.of(centerBox, anchorNode));
+
+        var viewport = Viewport3DWidget.controls(controls, cam ->
+                        Scene3D.ofGraph(cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK, rootGroup))
+                .preferHardwareGPU(false)
+                .showViewCube(true)
+                .infiniteGrid(InfiniteGrid3D.DEFAULT)
+                .gizmo(gizmo)
+                .annotations(List.of(occAnnotation, freeAnnotation))
+                .onCameraChanged(() -> cameraChanges.set(cameraChanges.peek() + 1));
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(480f, 320f), 1f, Color.WHITE);
+            ui.mount(viewport);
+            long t = settleFrames(ui, 0L);
+
+            int occMeasures = occButton.measureCalls.get();
+            int freeMeasures = freeButton.measureCalls.get();
+            assertTrue(occMeasures >= 1 && freeMeasures >= 1);
+
+            Widget occSlot = viewport.children().get(1);
+            float initialTx = occSlot.presented(StyleKey.TRANSLATE_X);
+            float initialTy = occSlot.presented(StyleKey.TRANSLATE_Y);
+
+            // 1) Pointer drag (orbit) with damped CameraControls3D.
+            int changesBeforeDrag = cameraChanges.peek();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.DOWN,
+                    180f, 160f, 1, ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.MOVE,
+                    260f, 205f, 1, ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.UP,
+                    260f, 205f, 1, ui.surfaceGeneration(), ui.commitVersion()));
+            t = settleFrames(ui, t);
+
+            assertTrue(cameraChanges.peek() > changesBeforeDrag, "onCameraChanged listener must fire safely");
+            assertEquals(0, ui.activeTickers(), "Active tickers must settle to 0 after damped orbit");
+            assertFalse(viewport.isCameraTickerActive());
+            assertEquals(occMeasures, occButton.measureCalls.get(), "Orbit must not relayout occluded annotation");
+            assertEquals(freeMeasures, freeButton.measureCalls.get(), "Orbit must not relayout free annotation");
+
+            float afterDragTx = occSlot.presented(StyleKey.TRANSLATE_X);
+            float afterDragTy = occSlot.presented(StyleKey.TRANSLATE_Y);
+            assertTrue(Math.abs(afterDragTx - initialTx) > 1f || Math.abs(afterDragTy - initialTy) > 1f,
+                    "Anchored annotation translation must update after orbit");
+
+            // 2) Wheel zoom with damped CameraControls3D.
+            int changesBeforeZoom = cameraChanges.peek();
+            ui.inputDispatcher().dispatch(new PointerEvent(
+                    2, PointerKind.MOUSE, StylusTool.NONE, PointerAction.SCROLL,
+                    200f, 160f, 0f, 0f, -1f, false, 0, 0, 0,
+                    t, ui.surfaceGeneration(), ui.commitVersion()));
+            t = settleFrames(ui, t);
+
+            assertTrue(cameraChanges.peek() > changesBeforeZoom, "onCameraChanged listener must fire after wheel zoom");
+            assertEquals(0, ui.activeTickers(), "Active tickers must settle to 0 after damped wheel zoom");
+            assertEquals(occMeasures, occButton.measureCalls.get(), "Zoom must not relayout occluded annotation");
+            assertEquals(freeMeasures, freeButton.measureCalls.get(), "Zoom must not relayout free annotation");
+
+            // 3) Managed ViewCube3DWidget face click.
+            ViewCube3DWidget cube = viewport.children().stream()
+                    .filter(ViewCube3DWidget.class::isInstance)
+                    .map(ViewCube3DWidget.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            float cubeSize = cube.sizeDp();
+            float cubeOriginX = 480f - cubeSize - 12f;
+            float cubeOriginY = 12f;
+            float[] pt = findFacePoint(cube, CameraPreset.TOP, cubeSize);
+            assertNotNull(pt, "TOP face should be visible for ViewCube click");
+
+            int changesBeforeCube = cameraChanges.peek();
+            ui.inputDispatcher().dispatch(new PointerEvent(3, PointerKind.MOUSE, PointerAction.DOWN,
+                    cubeOriginX + pt[0], cubeOriginY + pt[1], 1, ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(3, PointerKind.MOUSE, PointerAction.UP,
+                    cubeOriginX + pt[0], cubeOriginY + pt[1], 1, ui.surfaceGeneration(), ui.commitVersion()));
+            t = settleFrames(ui, t);
+
+            assertTrue(cameraChanges.peek() > changesBeforeCube, "onCameraChanged listener must fire after ViewCube click");
+            assertEquals(0, ui.activeTickers(), "Active tickers must settle to 0 after ViewCube transition");
+            assertEquals(CameraPreset.TOP.elevationRad(), controls.elevationRad(), 1e-3f);
+            assertEquals(occMeasures, occButton.measureCalls.get(), "ViewCube click must not relayout occluded annotation");
+            assertEquals(freeMeasures, freeButton.measureCalls.get(), "ViewCube click must not relayout free annotation");
+
+            // Verify final settled annotation placement matches projection mathematically.
+            var finalProj = Annotation3D.project(occAnnotation, viewport.currentScene(), 480f, 320f);
+            if (finalProj.visible()) {
+                assertEquals(finalProj.x() - 48f * 0.5f, occSlot.presented(StyleKey.TRANSLATE_X), 0.1f);
+                assertEquals(finalProj.y() - 24f, occSlot.presented(StyleKey.TRANSLATE_Y), 0.1f);
+            }
+        }
+    }
+
+    /// Regression test verifying reactive Signal<List<Annotation3D>> updates and ActivityMode HIDDEN -> VISIBLE
+    /// transitions with damped CameraControls3D never throw CommitPhaseViolationException.
+    @Test
+    void reactiveAnnotationsSignalAndActivityReactivationNeverViolateCommitPhase() {
+        var controls = new CameraControls3D(Vec3.ZERO, 6f, 0f, 0f, 45f)
+                .damping(true)
+                .dampingFactor(0.18f);
+        var mode = Signal.of(ActivityMode.VISIBLE);
+        var cameraChanges = Signal.of(0);
+
+        var firstBtn = new ProbeButton(44f, 22f);
+        var secondBtn = new ProbeButton(44f, 22f);
+        var ann1 = Annotation3D.builder("ann-1", firstBtn.spec())
+                .worldPosition(new Vec3(0f, 0f, 0f))
+                .gravity(AnchorGravity.CENTER)
+                .build();
+        var ann2 = Annotation3D.builder("ann-2", secondBtn.spec())
+                .worldPosition(new Vec3(1.2f, 0.3f, 0f))
+                .gravity(AnchorGravity.CENTER)
+                .build();
+        Signal<@Unmodifiable List<Annotation3D>> annotationsSig = Signal.of(List.of(ann1));
+
+        var viewport = Viewport3DWidget.controls(controls, cam ->
+                        new Scene3D(cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK, List.of()))
+                .preferHardwareGPU(false)
+                .showViewCube(true)
+                .annotations(annotationsSig)
+                .onCameraChanged(() -> cameraChanges.set(cameraChanges.peek() + 1));
+        var activity = ActivityWidget.of(mode, viewport);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(400f, 300f), 1f, Color.WHITE);
+            ui.mount(activity);
+            long t = settleFrames(ui, 0L);
+
+            assertEquals(1, viewport.annotations().size());
+            assertEquals(0, ui.activeTickers());
+
+            // 1) Mutate reactive annotation list signal while mounted (topology change: 1 -> 2 annotations).
+            annotationsSig.set(List.of(ann1, ann2));
+            t = settleFrames(ui, t);
+
+            assertEquals(2, viewport.annotations().size());
+            assertTrue(secondBtn.measureCalls.get() >= 1, "Added annotation widget must be mounted and laid out");
+
+            // 2) Mutate existing annotation descriptor without topology change (same id, moved position).
+            var ann2Moved = Annotation3D.builder("ann-2", secondBtn.spec())
+                    .worldPosition(new Vec3(-1.2f, 0.3f, 0f))
+                    .gravity(AnchorGravity.CENTER)
+                    .build();
+            annotationsSig.set(List.of(ann1, ann2Moved));
+            t = settleFrames(ui, t);
+
+            Widget secondSlot = viewport.children().get(2);
+            var movedProj = Annotation3D.project(ann2Moved, viewport.currentScene(), 400f, 300f);
+            assertTrue(movedProj.visible());
+            assertEquals(movedProj.x() - 22f, secondSlot.presented(StyleKey.TRANSLATE_X), 0.1f);
+            assertEquals(movedProj.y() - 11f, secondSlot.presented(StyleKey.TRANSLATE_Y), 0.1f);
+
+            // 3) Hide with active damped camera motion, then restore with reduced motion so onActivate snaps immediately.
+            controls.animateToView(CameraPreset.ISOMETRIC, false);
+            mode.set(ActivityMode.HIDDEN);
+            t = settleFrames(ui, t);
+            assertEquals(0, ui.activeTickers(), "Hidden viewport must have 0 active tickers");
+
+            int changesBeforeSnap = cameraChanges.peek();
+            ui.updateEnvironment(Environment.empty().with(Environment.REDUCED_MOTION, true));
+            mode.set(ActivityMode.VISIBLE);
+            t = settleFrames(ui, t);
+
+            assertTrue(cameraChanges.peek() > changesBeforeSnap, "onActivate snap must safely notify camera listener");
+            assertFalse(controls.hasActiveMotion(), "Reduced motion reactivation must snap camera immediately");
+            assertEquals(0, ui.activeTickers());
+            assertEquals(CameraPreset.ISOMETRIC.azimuthRad(), controls.azimuthRad(), 1e-3f);
+
+            // 4) Repeat HIDDEN -> VISIBLE with animations enabled while damped motion is active.
+            ui.updateEnvironment(Environment.empty().with(Environment.REDUCED_MOTION, false));
+            controls.animateToView(CameraPreset.FRONT, false);
+            mode.set(ActivityMode.HIDDEN);
+            t = settleFrames(ui, t);
+            assertEquals(0, ui.activeTickers());
+
+            mode.set(ActivityMode.VISIBLE);
+            t = settleFrames(ui, t);
+            assertEquals(0, ui.activeTickers(), "Reactivated damped motion must converge to 0 active tickers");
+            assertEquals(CameraPreset.FRONT.azimuthRad(), controls.azimuthRad(), 1e-3f);
         }
     }
 }

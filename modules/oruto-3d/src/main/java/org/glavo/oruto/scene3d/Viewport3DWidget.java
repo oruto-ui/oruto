@@ -95,6 +95,8 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
     private static final float VIEW_CUBE_INSET_DP = 12f;
     /// Off-screen translation applied to hidden annotation slots so they never intercept pointer hits.
     private static final float HIDDEN_ANNOTATION_OFFSET = -1_000_000f;
+    /// Sub-pixel translation tolerance suppressing redundant paint frames from projection float noise.
+    private static final float PLACEMENT_EPSILON = 0.005f;
     /// Default fly-mode movement step per key press in world units.
     private static final float FLY_KEY_STEP = 0.45f;
 
@@ -170,6 +172,16 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
     private float lastLayoutWidth = Float.NaN;
     /// Latest laid-out viewport height used for 3D-to-2D annotation projection and gizmo scaling.
     private float lastLayoutHeight = Float.NaN;
+    /// Whether a post-commit annotation projection update is already queued for this mount.
+    private boolean annotationProjectionSyncScheduled;
+    /// Whether a post-commit camera change listener notification is already queued for this mount.
+    private boolean cameraNotifyScheduled;
+    /// Whether a post-commit annotation list reconciliation is already queued for this mount.
+    private boolean annotationReconcileScheduled;
+    /// Whether a post-commit paint invalidation is already queued for this mount.
+    private boolean paintInvalidationScheduled;
+    /// Latest deferred annotation descriptor list waiting for post-commit reconciliation.
+    private @Nullable @Unmodifiable List<Annotation3D> pendingAnnotations;
 
     /// Single on-demand frame ticker active strictly while animated, visible, and motion is enabled.
     private final AnimationTicker animationTicker = new AnimationTicker();
@@ -385,6 +397,7 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
         checkMutation();
         Objects.requireNonNull(annotations, "annotations");
         this.annotationsSignal = null;
+        this.pendingAnnotations = null;
         this.staticAnnotations = List.copyOf(annotations);
         reconcileAnnotations(this.staticAnnotations);
         return this;
@@ -394,6 +407,7 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
     public Viewport3DWidget annotations(ReadableSignal<@Unmodifiable List<Annotation3D>> annotations) {
         checkMutation();
         this.annotationsSignal = Objects.requireNonNull(annotations, "annotations");
+        this.pendingAnnotations = null;
         this.staticAnnotations = List.of();
         reconcileAnnotations(List.copyOf(annotations.peek()));
         return this;
@@ -575,10 +589,10 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
                 runtime().notifyTickerActive();
             }
         }
-        if (!currentAnnotations.isEmpty() && isMounted()) {
-            updateAnnotationProjections();
+        if (!annotationSlots.isEmpty() && isMounted()) {
+            requestAnnotationProjectionSync();
         }
-        if (isMounted()) markDirty(DirtyDomain.PAINT);
+        if (isMounted()) requestPaintInvalidation();
     }
 
     /// Returns the attached legacy {@link OrbitCameraController}, or {@code null}.
@@ -637,12 +651,20 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
             removeChannel = session.registerExternalSurface(channel);
         }
         if (sceneSignal != null) {
-            watchPaint(sceneSignal::get);
+            watchPaint(() -> {
+                sceneSignal.get();
+                if (!annotationSlots.isEmpty()) {
+                    requestAnnotationProjectionSync();
+                }
+            });
         } else if (sceneBuilder != null && hasCameraController()) {
             watchPaint(() -> {
                 cameraVersion++;
                 currentScene = sceneBuilder.apply(activeCamera());
                 watchedSceneReady = true;
+                if (!annotationSlots.isEmpty()) {
+                    requestAnnotationProjectionSync();
+                }
             });
         }
         if (annotationsSignal != null) {
@@ -650,7 +672,9 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
             watchLayout(() -> {
                 @Unmodifiable List<Annotation3D> next = List.copyOf(sig.get());
                 if (!next.equals(currentAnnotations)) {
-                    reconcileAnnotations(next);
+                    requestAnnotationReconcile(next);
+                } else {
+                    pendingAnnotations = null;
                 }
             });
         }
@@ -685,7 +709,11 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
             ensureCameraTickerRegistered();
             if (!animationsEnabled() && cameraControls.hasActiveMotion()) {
                 cameraControls.step(0f);
-                cameraChanged();
+                cameraVersion++;
+                watchedSceneReady = false;
+                requestCameraChangedNotification();
+                requestAnnotationProjectionSync();
+                requestPaintInvalidation();
             } else if (shouldRunCameraTicker()) {
                 runtime().notifyTickerActive();
             }
@@ -711,6 +739,11 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
         animationTicker.resetClock();
         cameraTickerRegistered = false;
         cameraTicker.resetClock();
+        annotationProjectionSyncScheduled = false;
+        cameraNotifyScheduled = false;
+        annotationReconcileScheduled = false;
+        paintInvalidationScheduled = false;
+        pendingAnnotations = null;
         cachedAnimatedBase = null;
         cachedAnimatedScene = null;
         cachedAnimationVersion = -1L;
@@ -770,12 +803,7 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
         lastLayoutWidth = outW;
         lastLayoutHeight = outH;
         if (!annotationSlots.isEmpty() && (sizeChanged || anySlotResized) && isMounted()) {
-            MountGuard guard = mountGuard();
-            runtime().scheduleAfterCommit(() -> {
-                if (guard.isAlive()) {
-                    updateAnnotationProjections();
-                }
-            });
+            requestAnnotationProjectionSync();
         }
         return LayoutMetrics.of(outW, outH);
     }
@@ -974,8 +1002,96 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
             reconcileManagedChildren();
         }
         if (isMounted() && Float.isFinite(lastLayoutWidth) && Float.isFinite(lastLayoutHeight)) {
-            updateAnnotationProjections();
+            requestAnnotationProjectionSync();
         }
+    }
+
+    /// Reconciles annotations immediately in mutable phases or coalesces until post-commit during guarded phases.
+    private void requestAnnotationReconcile(@Unmodifiable List<Annotation3D> next) {
+        if (isCommitPhaseGuarded()) {
+            pendingAnnotations = next;
+            if (!annotationReconcileScheduled) {
+                annotationReconcileScheduled = true;
+                MountGuard guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    annotationReconcileScheduled = false;
+                    @Nullable @Unmodifiable List<Annotation3D> latest = pendingAnnotations;
+                    pendingAnnotations = null;
+                    if (guard.isAlive() && latest != null) {
+                        reconcileAnnotations(latest);
+                    }
+                });
+            }
+            return;
+        }
+        pendingAnnotations = null;
+        reconcileAnnotations(next);
+    }
+
+    /// Returns whether the runtime currently prohibits reactive writes and external tree mutations.
+    private boolean isCommitPhaseGuarded() {
+        if (!isMounted()) return false;
+        return switch (runtime().currentPhase()) {
+            case IDLE, EVENT_BATCH, POST_COMMIT_EFFECTS -> false;
+            default -> true;
+        };
+    }
+
+    /// Updates annotation projections immediately when allowed, or coalesces a single post-commit sync otherwise.
+    private void requestAnnotationProjectionSync() {
+        if (!isMounted() || annotationSlots.isEmpty()) return;
+        if (isCommitPhaseGuarded()) {
+            if (!annotationProjectionSyncScheduled) {
+                annotationProjectionSyncScheduled = true;
+                MountGuard guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    annotationProjectionSyncScheduled = false;
+                    if (guard.isAlive()) {
+                        updateAnnotationProjections();
+                    }
+                });
+            }
+            return;
+        }
+        updateAnnotationProjections();
+    }
+
+    /// Notifies {@link #cameraChangeListener} immediately when allowed, or coalesces a single post-commit dispatch.
+    private void requestCameraChangedNotification() {
+        if (cameraChangeListener == null) return;
+        if (isCommitPhaseGuarded()) {
+            if (!cameraNotifyScheduled) {
+                cameraNotifyScheduled = true;
+                MountGuard guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    cameraNotifyScheduled = false;
+                    if (guard.isAlive()) {
+                        notifyCameraChanged();
+                    }
+                });
+            }
+            return;
+        }
+        notifyCameraChanged();
+    }
+
+    /// Marks paint dirty immediately when allowed, or coalesces a single post-commit invalidation otherwise.
+    private void requestPaintInvalidation() {
+        if (!isMounted()) return;
+        if (isCommitPhaseGuarded()) {
+            if (!paintInvalidationScheduled) {
+                paintInvalidationScheduled = true;
+                MountGuard guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    paintInvalidationScheduled = false;
+                    if (guard.isAlive()) {
+                        markDirty(DirtyDomain.PAINT);
+                    }
+                });
+            }
+            return;
+        }
+        markDirty(DirtyDomain.PAINT);
     }
 
     /// Rebuilds the managed child list whenever overlay topology changes ({@link SurfaceLayer}, annotations, {@link ViewCube3D}).
@@ -1094,7 +1210,7 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
         } else {
             animationTicker.resetClock();
         }
-        markDirty(DirtyDomain.PAINT);
+        requestPaintInvalidation();
     }
 
     /// Notifies {@link #cameraChangeListener} when attached.
@@ -1159,11 +1275,11 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
     private void cameraChanged() {
         cameraVersion++;
         watchedSceneReady = false;
-        notifyCameraChanged();
-        if (!currentAnnotations.isEmpty() && isMounted()) {
-            updateAnnotationProjections();
+        requestCameraChangedNotification();
+        if (!annotationSlots.isEmpty() && isMounted()) {
+            requestAnnotationProjectionSync();
         }
-        if (isMounted()) markDirty(DirtyDomain.PAINT);
+        if (isMounted()) requestPaintInvalidation();
     }
 
     /// Builds a world-space picking ray at local viewport coordinates {@code (lx, ly)}.
@@ -1613,11 +1729,11 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
         /// Updates placement translation and visibility without triggering {@code DirtyDomain.LAYOUT}.
         void applyPlacement(float tx, float ty, boolean visible) {
             projectionApplied = true;
-            if (lastTx != tx) {
+            if (Math.abs(lastTx - tx) > PLACEMENT_EPSILON) {
                 lastTx = tx;
                 txSignal.set(tx);
             }
-            if (lastTy != ty) {
+            if (Math.abs(lastTy - ty) > PLACEMENT_EPSILON) {
                 lastTy = ty;
                 tySignal.set(ty);
             }
@@ -1711,6 +1827,9 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
             if (changed) {
                 animationVersion++;
                 watchedSceneReady = false;
+                if (!annotationSlots.isEmpty()) {
+                    requestAnnotationProjectionSync();
+                }
                 runtime().invalidateTickerOwner(Viewport3DWidget.this, DirtyDomain.PAINT);
                 @Nullable Runnable callback = onAnimationFrame;
                 if (callback != null) {
@@ -1767,9 +1886,9 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
             boolean stillMoving = controls.step(dtSeconds);
             cameraVersion++;
             watchedSceneReady = false;
-            notifyCameraChanged();
-            if (!currentAnnotations.isEmpty()) {
-                updateAnnotationProjections();
+            requestCameraChangedNotification();
+            if (!annotationSlots.isEmpty()) {
+                requestAnnotationProjectionSync();
             }
             runtime().invalidateTickerOwner(Viewport3DWidget.this, DirtyDomain.PAINT);
             if (managedViewCube != null && managedViewCube.isMounted()) {
