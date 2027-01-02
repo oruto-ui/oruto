@@ -164,8 +164,8 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
     private final Map<String, AnnotationSlot> annotationSlots = new LinkedHashMap<>();
     /// Dedicated background surface layer painting the 3D scene behind managed overlay children.
     private @Nullable SurfaceLayer surfaceLayer;
-    /// Managed corner {@link ViewCube3D} widget when {@link #showViewCube} and {@link #cameraControls} are active.
-    private @Nullable ViewCube3D managedViewCube;
+    /// Managed corner {@link ViewCube3DWidget} widget when {@link #showViewCube} and {@link #cameraControls} are active.
+    private @Nullable ViewCube3DWidget managedViewCube;
     /// Latest laid-out viewport dimensions used for 3D-to-2D annotation projection.
     private float lastLayoutWidth = Float.NaN;
     /// Latest laid-out viewport height used for 3D-to-2D annotation projection and gizmo scaling.
@@ -993,7 +993,7 @@ public final class Viewport3DWidget extends ContainerWidget implements OverlayPa
         }
         if (wantCube) {
             if (managedViewCube == null || managedViewCube.controls() != cameraControls) {
-                managedViewCube = new ViewCube3D(Objects.requireNonNull(cameraControls), this::onCameraControlsMutated);
+                managedViewCube = new ViewCube3DWidget(Objects.requireNonNull(cameraControls), this::onCameraControlsMutated);
             }
         } else {
             managedViewCube = null;

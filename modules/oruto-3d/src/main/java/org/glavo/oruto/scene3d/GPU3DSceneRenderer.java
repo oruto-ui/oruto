@@ -146,7 +146,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
     private final Map<MeshKey, CachedMesh> meshCache = new HashMap<>();
     /// Cached 80-byte PBR GPU vertex/index buffers keyed by {@code (meshRevisionId, hasTangents)}.
     private final Map<PBRMeshKey, CachedMesh> pbrMeshCache = new HashMap<>();
-    /// Cached GPU textures keyed by {@code (textureId, linearizedSrgb)}.
+    /// Cached GPU textures keyed by {@code (textureId, linearizedSRGB)}.
     private final Map<TextureKey, CachedTexture> textureCache = new HashMap<>();
     /// Cached uploaded per-instance buffers keyed by {@code (instanceRevisionId, parentWorldTransform)}.
     private final Map<InstanceCacheKey, CachedInstanceBuffer> instanceBufferCache = new HashMap<>();
@@ -3534,7 +3534,7 @@ public final class GPU3DSceneRenderer implements AutoCloseable {
 
     /// Cache key pairing {@link Texture3D#id()} with whether sRGB channels were linearized on upload.
     @NotNullByDefault
-    private record TextureKey(long textureId, boolean linearizedSrgb) {}
+    private record TextureKey(long textureId, boolean linearizedSRGB) {}
 
     /// Value-based cache key capturing a parent world transform matrix.
     @NotNullByDefault

@@ -19,6 +19,7 @@ import org.glavo.oruto.scene3d.OrthographicCamera;
 import org.glavo.oruto.scene3d.PerspectiveCamera;
 import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.ViewCube3D;
+import org.glavo.oruto.scene3d.ViewCube3DWidget;
 import org.glavo.oruto.scene3d.Viewport3DWidget;
 import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Vec3;
@@ -27,7 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Unit tests for {@link CameraControls3D} and {@link ViewCube3D}.
+/// Unit tests for {@link CameraControls3D}, {@link ViewCube3D}, and {@link ViewCube3DWidget}.
 @NotNullByDefault
 final class ViewCubeAndCameraControlsTest {
     /// Verifies clicking visible cube faces transitions CameraControls3D to canonical TOP, FRONT, and RIGHT views.
@@ -35,14 +36,14 @@ final class ViewCubeAndCameraControlsTest {
     void viewCubeFaceClicksTransitionToCanonicalViews() {
         var controls = new CameraControls3D().damping(false);
         controls.animateToView(CameraPreset.ISOMETRIC, true);
-        var cube = new ViewCube3D(controls);
+        var cube = new ViewCube3DWidget(controls);
 
         try (var ui = new UIRuntime()) {
-            ui.configureViewport(new Size(ViewCube3D.DEFAULT_SIZE_DP, ViewCube3D.DEFAULT_SIZE_DP), 1f, Color.WHITE);
+            ui.configureViewport(new Size(ViewCube3DWidget.DEFAULT_SIZE_DP, ViewCube3DWidget.DEFAULT_SIZE_DP), 1f, Color.WHITE);
             ui.mount(cube);
             ui.commitFrame(0);
 
-            float size = ViewCube3D.DEFAULT_SIZE_DP;
+            float size = ViewCube3DWidget.DEFAULT_SIZE_DP;
             // Find and click the FRONT, RIGHT, and TOP faces from the isometric pose.
             for (CameraPreset expected : new CameraPreset[] {CameraPreset.TOP, CameraPreset.FRONT, CameraPreset.RIGHT}) {
                 controls.animateToView(CameraPreset.ISOMETRIC, true);
@@ -70,7 +71,7 @@ final class ViewCubeAndCameraControlsTest {
 
     /// Scans the cube widget rect to find an interior point hitting {@code target}.
     private static float @org.jetbrains.annotations.Nullable [] findFacePoint(
-            ViewCube3D cube, CameraPreset target, float size) {
+            ViewCube3DWidget cube, CameraPreset target, float size) {
         for (int y = 2; y < (int) size - 2; y += 2) {
             for (int x = 2; x < (int) size - 2; x += 2) {
                 if (cube.hitTestFace(x, y, size) == target) {
@@ -206,10 +207,10 @@ final class ViewCubeAndCameraControlsTest {
             assertFalse(viewport.isCameraTickerActive(), "Camera ticker must stop once settled");
             assertEquals(0, ui.activeTickers(), "UIRuntime must have exact 0 active tickers after settling");
 
-            // Verify clicking the managed corner ViewCube3D wakes and settles back to 0 active tickers.
-            ViewCube3D cube = viewport.children().stream()
-                    .filter(ViewCube3D.class::isInstance)
-                    .map(ViewCube3D.class::cast)
+            // Verify clicking the managed corner ViewCube3DWidget wakes and settles back to 0 active tickers.
+            ViewCube3DWidget cube = viewport.children().stream()
+                    .filter(ViewCube3DWidget.class::isInstance)
+                    .map(ViewCube3DWidget.class::cast)
                     .findFirst()
                     .orElseThrow();
             float size = cube.sizeDp();
@@ -258,6 +259,36 @@ final class ViewCubeAndCameraControlsTest {
             assertFalse(viewport.isCameraTickerActive());
             assertFalse(controls.hasActiveMotion(), "Reduced motion must snap immediately to goal");
             assertEquals(CameraPreset.RIGHT.azimuthRad(), controls.azimuthRad(), 1e-3f);
+        }
+    }
+
+    /// Verifies the declarative {@link ViewCube3D} spec mounts a configured {@link ViewCube3DWidget}.
+    @Test
+    void declarativeViewCubeSpecMountsWidget() {
+        var controls = new CameraControls3D().damping(false);
+        controls.animateToView(CameraPreset.ISOMETRIC, true);
+        int[] changes = {0};
+        var spec = ViewCube3D.of(controls)
+                .sizeDp(96f)
+                .onCameraChanged(() -> changes[0]++);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(96f, 96f), 1f, Color.WHITE);
+            ui.mount(spec);
+            ui.commitFrame(0);
+
+            ViewCube3DWidget cube = assertInstanceOf(ViewCube3DWidget.class, ui.root());
+            assertSame(controls, cube.controls());
+            assertEquals(96f, cube.sizeDp());
+
+            float[] pt = findFacePoint(cube, CameraPreset.FRONT, 96f);
+            assertNotNull(pt, "Expected visible FRONT face from ISOMETRIC pose");
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.DOWN,
+                    pt[0], pt[1], 1, ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.UP,
+                    pt[0], pt[1], 1, ui.surfaceGeneration(), ui.commitVersion()));
+            assertEquals(1, changes[0]);
+            assertEquals(CameraPreset.FRONT.azimuthRad(), controls.azimuthRad(), 1e-3f);
         }
     }
 }
