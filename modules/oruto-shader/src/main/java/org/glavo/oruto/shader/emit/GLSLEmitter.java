@@ -41,8 +41,13 @@ public final class GLSLEmitter {
         this.profile = profile;
         this.dualSource = entry.stage() == ShaderStage.FRAGMENT
                 && entry.outputs().stream().anyMatch(output -> output.blendIndex() != 0);
+        if (entry.stage() == ShaderStage.COMPUTE && profile != GLSLProfile.GLSL_430) {
+            throw new IllegalArgumentException("Compute shaders require GLSLProfile.GLSL_430");
+        }
         if (profile == GLSLProfile.GLSL_330) {
             line("#version 330 core");
+        } else if (profile == GLSLProfile.GLSL_430) {
+            line("#version 430 core");
         } else {
             line("#version 300 es");
             if (dualSource) {
@@ -66,7 +71,29 @@ public final class GLSLEmitter {
         for (var tex : module.textures()) {
             line("uniform " + samplerType(tex.componentType()) + " " + tex.name() + ";");
         }
-        if (!module.uniforms().isEmpty() || !module.textures().isEmpty()) {
+        for (var sb : module.storageBuffers()) {
+            String qualifier = sb.writable() ? "" : "readonly ";
+            line("layout(std430, binding = " + sb.binding() + ") " + qualifier + "buffer "
+                    + sb.name() + "_buf { " + type(sb.elementType()) + " data[]; } " + sb.name() + ";");
+        }
+        for (var st : module.storageTextures()) {
+            String format = switch (st.componentType()) {
+                case FLOAT -> "rgba8";
+                case INT -> "rgba32i";
+                case UINT -> "rgba32ui";
+                default -> throw new IllegalArgumentException("Unsupported storage texture type: " + st.componentType());
+            };
+            String imageType = switch (st.componentType()) {
+                case FLOAT -> "image2D";
+                case INT -> "iimage2D";
+                case UINT -> "uimage2D";
+                default -> throw new AssertionError();
+            };
+            line("layout(" + format + ", binding = " + st.binding() + ") writeonly uniform "
+                    + imageType + " " + st.name() + ";");
+        }
+        if (!module.uniforms().isEmpty() || !module.textures().isEmpty()
+                || !module.storageBuffers().isEmpty() || !module.storageTextures().isEmpty()) {
             line("");
         }
 
@@ -115,6 +142,10 @@ public final class GLSLEmitter {
                     }
                 }
             }
+        } else if (entry.stage() == ShaderStage.COMPUTE && entry.workgroupSize() != null) {
+            var wg = entry.workgroupSize();
+            line("layout(local_size_x = " + wg.x() + ", local_size_y = " + wg.y()
+                    + ", local_size_z = " + wg.z() + ") in;");
         }
     }
 
@@ -233,6 +264,11 @@ public final class GLSLEmitter {
                     line(r.value() == null ? "return;" : "return " + expr(r.value()) + ";");
                     done = true;
                 }
+                case StorageBufferStore s -> line(s.buffer().name() + ".data[" + expr(s.index()) + "] = "
+                        + expr(s.value()) + ";");
+                case StorageTextureStore s -> line("imageStore(" + s.texture().name() + ", ivec2("
+                        + expr(s.coord()) + "), " + expr(s.value()) + ");");
+                case WorkgroupBarrier _ -> line("barrier();");
                 case Discard _ -> {
                     line("discard;");
                     if (returnsValue && currentReturnType != null) {
@@ -374,6 +410,10 @@ public final class GLSLEmitter {
     private String stageInput(StageInput input) {
         if (input.builtIn() == ShaderBuiltIn.VERTEX_INDEX) return "uint(gl_VertexID)";
         if (input.builtIn() == ShaderBuiltIn.FRAG_COORD) return "gl_FragCoord";
+        if (input.builtIn() == ShaderBuiltIn.GLOBAL_INVOCATION_ID) return "gl_GlobalInvocationID";
+        if (input.builtIn() == ShaderBuiltIn.LOCAL_INVOCATION_ID) return "gl_LocalInvocationID";
+        if (input.builtIn() == ShaderBuiltIn.WORKGROUP_ID) return "gl_WorkGroupID";
+        if (input.builtIn() == ShaderBuiltIn.LOCAL_INVOCATION_INDEX) return "gl_LocalInvocationIndex";
         return stage == ShaderStage.VERTEX ? "a_" + input.name() : "v_loc" + input.location();
     }
 
@@ -402,6 +442,7 @@ public final class GLSLEmitter {
             case TexLoad t -> "texelFetch(" + t.texture().name() + ", " + expr(t.coord()) + ", 0)";
             case TexDimensions t -> "uvec2(textureSize(" + t.texture().name() + ", 0))";
             case TexSampleLod t -> "textureLod(" + t.texture().name() + ", " + expr(t.uv()) + ", " + expr(t.lod()) + ")";
+            case StorageBufferLoad s -> s.buffer().name() + ".data[" + expr(s.index()) + "]";
             case Call c -> c.functionName() + "(" + args(c.args(), 1) + ")";
         };
     }

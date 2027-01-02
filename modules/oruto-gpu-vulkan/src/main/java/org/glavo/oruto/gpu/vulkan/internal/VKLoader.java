@@ -152,9 +152,9 @@ final class VKLoader implements AutoCloseable {
         ptr(info, offset + 8, array);
     }
 
-    /// Physical device and preferred graphics family, or -1 for an ineligible device.
+    /// Physical device, preferred graphics family (or -1 if ineligible), and compute-queue support.
     @NotNullByDefault
-    record Adapter(long physical, int family, MemorySegment properties) {
+    record Adapter(long physical, int family, boolean compute, MemorySegment properties) {
         /// Requires Vulkan 1.1 and a graphics-capable queue.
         boolean eligible() { return family >= 0; }
 
@@ -186,27 +186,36 @@ final class VKLoader implements AutoCloseable {
             long adapter = list.getAtIndex(JAVA_LONG, n);
             var properties = arena.allocate(1024, 8);
             call(PROPERTIES, adapter, properties);
-            int family = properties.get(JAVA_INT, 0) < 0x401000 ? -1 : graphicsFamily(adapter);
-            result.add(new Adapter(adapter, family, properties));
+            long queueInfo = properties.get(JAVA_INT, 0) < 0x401000 ? -1L : graphicsFamilyInfo(adapter);
+            int family = queueInfo < 0L ? -1 : (int) queueInfo;
+            boolean compute = queueInfo >= 0L && (queueInfo >>> 32) != 0L;
+            result.add(new Adapter(adapter, family, compute, properties));
         }
         return List.copyOf(result);
     }
 
-    /// Prefers a graphics queue that can present directly on Windows.
-    private int graphicsFamily(long adapter) {
+    /// Packs the preferred graphics family index in the low 32 bits and its compute-support flag in bit 32,
+    /// or returns {@code -1L} when no eligible graphics queue exists.
+    private long graphicsFamilyInfo(long adapter) {
         var size = arena.allocate(JAVA_INT);
         call(FAMILIES, adapter, size, 0L);
         var families = arena.allocate(size.get(JAVA_INT, 0) * 24L, 4);
         call(FAMILIES, adapter, size, families);
         int selected = -1;
+        boolean selectedCompute = false;
         for (int k = 0; k < size.get(JAVA_INT, 0); k++) {
-            if ((families.get(JAVA_INT, k * 24L) & 1) == 0 || families.get(JAVA_INT, k * 24L + 4) == 0) continue;
-            if (selected == -1) selected = k;
+            int flags = families.get(JAVA_INT, k * 24L);
+            if ((flags & 1) == 0 || families.get(JAVA_INT, k * 24L + 4) == 0) continue;
+            boolean hasCompute = (flags & 2) != 0; // VK_QUEUE_COMPUTE_BIT
+            if (selected == -1 || (!selectedCompute && hasCompute)) {
+                selected = k;
+                selectedCompute = hasCompute;
+            }
             if (WINDOWS && extensions.contains("VK_KHR_win32_surface") && call(WIN_PRESENT, adapter, k) != 0) {
-                return k;
+                return Integer.toUnsignedLong(k) | (hasCompute ? (1L << 32) : 0L);
             }
         }
-        return selected;
+        return selected == -1 ? -1L : Integer.toUnsignedLong(selected) | (selectedCompute ? (1L << 32) : 0L);
     }
 
     /// Checks setup results before a logical device exists.
@@ -256,10 +265,21 @@ final class VKLoader implements AutoCloseable {
         }
     }
 
-    /// Typed vkCmdPipelineBarrier dispatch.
+    /// Typed vkCmdPipelineBarrier dispatch for image layout barriers.
     void cmdPipelineBarrier(long a0, int a1, int a2, int a3, int a4, long a5, int a6, long a7, int a8, MemorySegment a9) {
         try {
             command(BARRIER).invokeExact(MemorySegment.ofAddress(a0), a1, a2, a3, a4, MemorySegment.ofAddress(a5), a6, MemorySegment.ofAddress(a7), a8, a9);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(BARRIER.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdPipelineBarrier dispatch for a single global memory barrier.
+    void cmdPipelineMemoryBarrier(long cmd, int srcStageMask, int dstStageMask, MemorySegment memoryBarrier) {
+        try {
+            command(BARRIER).invokeExact(
+                    MemorySegment.ofAddress(cmd), srcStageMask, dstStageMask, 0,
+                    1, memoryBarrier, 0, MemorySegment.NULL, 0, MemorySegment.NULL);
         } catch (Throwable failure) {
             throw new IllegalStateException(BARRIER.symbol, failure);
         }
@@ -435,6 +455,16 @@ final class VKLoader implements AutoCloseable {
                     MemorySegment.ofAddress(a0), a1, a2, a3, a4, a5);
         } catch (Throwable failure) {
             throw new IllegalStateException(CMD_DRAW_INDEXED.symbol, failure);
+        }
+    }
+
+    /// Typed vkCmdDispatch dispatch.
+    void cmdDispatch(long cmd, int groupCountX, int groupCountY, int groupCountZ) {
+        try {
+            command(CMD_DISPATCH).invokeExact(
+                    MemorySegment.ofAddress(cmd), groupCountX, groupCountY, groupCountZ);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(CMD_DISPATCH.symbol, failure);
         }
     }
 }

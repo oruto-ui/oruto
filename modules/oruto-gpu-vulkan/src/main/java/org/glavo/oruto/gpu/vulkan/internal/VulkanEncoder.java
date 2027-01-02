@@ -37,6 +37,10 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProg
     private boolean in3dPass;
     /// True while inside a programmable render pass.
     private boolean inProgrammablePass;
+    /// True while inside a compute pass.
+    private boolean inComputePass;
+    /// Active compute pipeline inside the current compute pass.
+    private @Nullable VulkanComputePipeline boundComputePipeline;
     /// Descriptor of the active programmable render pass.
     private @Nullable GPURenderPassDescriptor programmablePass;
     /// Active programmable pass attachment dimensions (supports depth-only passes where {@link #target} is null).
@@ -77,7 +81,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProg
 
     /// Rejects overlapping passes and reused encoders.
     void finish() {
-        if (closed || submitted || target != null || inProgrammablePass) {
+        if (closed || submitted || target != null || inProgrammablePass || inComputePass) {
             throw new IllegalStateException("Invalid encoder state");
         }
     }
@@ -684,6 +688,115 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability, GPUProg
     private void ensureProgrammablePass() {
         if (closed || !inProgrammablePass || programmablePass == null) {
             throw new IllegalStateException("No active programmable render pass");
+        }
+    }
+
+    /// Requires an open, unclosed compute pass.
+    private void ensureComputePass() {
+        if (closed || !inComputePass) {
+            throw new IllegalStateException("No active compute pass");
+        }
+    }
+
+    /// Starts a compute pass after verifying no render or compute pass is currently active.
+    @Override public void beginComputePass(String label) {
+        Objects.requireNonNull(label, "label");
+        finish();
+        GPUProgrammableValidation.validateComputeSupport(d.capabilities());
+        inComputePass = true;
+        boundComputePipeline = null;
+    }
+
+    /// Binds a compute pipeline at {@code VK_PIPELINE_BIND_POINT_COMPUTE}.
+    @Override public void setComputePipeline(GPUComputePipeline pipeline) {
+        ensureComputePass();
+        var p = d.computePipeline(pipeline);
+        boundComputePipeline = p;
+        d.vk.cmdBindPipeline(slot.cmd, 1, p.handle); // VK_PIPELINE_BIND_POINT_COMPUTE
+    }
+
+    /// Validates a compute bind group, transitions referenced textures to their descriptor layouts,
+    /// and binds the descriptor set at {@code VK_PIPELINE_BIND_POINT_COMPUTE}.
+    @Override public void setComputeBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        ensureComputePass();
+        var p = Objects.requireNonNull(boundComputePipeline, "No compute pipeline bound");
+        var g = d.bindGroup(group);
+        int[] offsets = dynamicOffsets == null ? EMPTY_INTS : dynamicOffsets;
+        GPUProgrammableValidation.validateComputeBindGroup(d.capabilities(), p.descriptor(), groupIndex, g, offsets);
+
+        for (var texSlot : g.textures) {
+            var tex = texSlot.texture();
+            if (tex.layout != texSlot.requiredLayout()) {
+                original.putIfAbsent(tex, tex.layout);
+                tex.transition(slot.cmd, texSlot.requiredLayout());
+            }
+        }
+        try (var a = Arena.ofConfined()) {
+            MemorySegment pOffsets = offsets.length == 0
+                    ? MemorySegment.NULL
+                    : a.allocateFrom(JAVA_INT, offsets);
+            d.vk.cmdBindDescriptorSets(
+                    slot.cmd, 1, p.layout, groupIndex, 1,
+                    a.allocateFrom(JAVA_LONG, g.handle), offsets.length, pOffsets);
+        }
+    }
+
+    /// Validates and records a 3D compute dispatch, skipping zero-sized dispatches.
+    @Override public void dispatchWorkgroups(int x, int y, int z) {
+        ensureComputePass();
+        if (boundComputePipeline == null) throw new IllegalStateException("No compute pipeline bound");
+        GPUProgrammableValidation.validateDispatch(x, y, z);
+        if (x == 0 || y == 0 || z == 0) return;
+        d.vk.cmdDispatch(slot.cmd, x, y, z);
+    }
+
+    /// Closes the active compute pass.
+    @Override public void endComputePass() {
+        ensureComputePass();
+        inComputePass = false;
+        boundComputePipeline = null;
+    }
+
+    /// Emits a global {@code VkMemoryBarrier} matching {@code scope} outside any active render pass.
+    @Override public void memoryBarrier(GPUBarrierScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (closed || submitted) throw new IllegalStateException("Invalid encoder state");
+        if (target != null || inProgrammablePass) {
+            throw new IllegalStateException("memoryBarrier cannot be called inside an active render pass");
+        }
+        int srcStage = switch (scope) {
+            case COMPUTE_TO_COMPUTE, COMPUTE_TO_GRAPHICS -> 0x800; // VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+            case GRAPHICS_TO_COMPUTE -> 0x8000;                    // VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT
+            case RENDER_TARGET_TO_SHADER_READ -> 0x400;            // VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
+            case DEPTH_WRITE_TO_SHADER_READ -> 0x300;              // EARLY_FRAGMENT_TESTS | LATE_FRAGMENT_TESTS
+            case ALL -> 0x10000;                                   // VK_PIPELINE_STAGE_ALL_COMMANDS_BIT
+        };
+        int dstStage = switch (scope) {
+            case COMPUTE_TO_COMPUTE, GRAPHICS_TO_COMPUTE -> 0x800; // VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+            case COMPUTE_TO_GRAPHICS -> 0x8000;                    // VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT
+            case RENDER_TARGET_TO_SHADER_READ,
+                 DEPTH_WRITE_TO_SHADER_READ -> 0x880;              // FRAGMENT_SHADER_BIT | COMPUTE_SHADER_BIT
+            case ALL -> 0x10000;                                   // VK_PIPELINE_STAGE_ALL_COMMANDS_BIT
+        };
+        int srcAccess = switch (scope) {
+            case COMPUTE_TO_COMPUTE, COMPUTE_TO_GRAPHICS -> 0x40;  // VK_ACCESS_SHADER_WRITE_BIT
+            case GRAPHICS_TO_COMPUTE -> 0x540;                     // SHADER_WRITE | COLOR_ATTACHMENT_WRITE | DEPTH_STENCIL_ATTACHMENT_WRITE
+            case RENDER_TARGET_TO_SHADER_READ -> 0x100;            // VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
+            case DEPTH_WRITE_TO_SHADER_READ -> 0x400;              // VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
+            case ALL -> 0x18000;                                   // MEMORY_READ_BIT | MEMORY_WRITE_BIT
+        };
+        int dstAccess = switch (scope) {
+            case COMPUTE_TO_COMPUTE, GRAPHICS_TO_COMPUTE -> 0x60;  // SHADER_READ_BIT | SHADER_WRITE_BIT
+            case COMPUTE_TO_GRAPHICS -> 0x2E;                      // INDEX_READ | VERTEX_ATTRIBUTE_READ | UNIFORM_READ | SHADER_READ
+            case RENDER_TARGET_TO_SHADER_READ,
+                 DEPTH_WRITE_TO_SHADER_READ -> 0x20;               // VK_ACCESS_SHADER_READ_BIT
+            case ALL -> 0x18000;                                   // MEMORY_READ_BIT | MEMORY_WRITE_BIT
+        };
+        try (var a = Arena.ofConfined()) {
+            var barrier = struct(a, 24, 46); // VK_STRUCTURE_TYPE_MEMORY_BARRIER
+            i(barrier, 16, srcAccess);
+            i(barrier, 20, dstAccess);
+            d.vk.cmdPipelineMemoryBarrier(slot.cmd, srcStage, dstStage, barrier);
         }
     }
 

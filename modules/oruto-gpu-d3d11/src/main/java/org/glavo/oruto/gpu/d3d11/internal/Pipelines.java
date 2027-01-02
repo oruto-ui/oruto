@@ -45,6 +45,8 @@ final class Pipelines implements AutoCloseable {
     private final Map<String, MemorySegment> programmableVs = new HashMap<>();
     /// Cached programmable pixel shaders keyed by {@link GPUShaderProgram#cacheKey()}.
     private final Map<String, MemorySegment> programmablePs = new HashMap<>();
+    /// Cached programmable compute shaders keyed by {@link GPUShaderProgram#cacheKey()}.
+    private final Map<String, MemorySegment> programmableCs = new HashMap<>();
     /// Cached programmable input layouts keyed by vertex-layout signature plus vertex shader cache key.
     private final Map<String, MemorySegment> programmableLayouts = new HashMap<>();
     /// Per-slot dynamic staging constant buffers used when direct {@code VSSetConstantBuffers1} binding is bypassed.
@@ -225,6 +227,15 @@ final class Pipelines implements AutoCloseable {
         if (cached != null) return cached;
         cached = keep(create(CreatePixelShader, device, dxbc, dxbc.byteSize(), NULL));
         programmablePs.put(cacheKey, cached);
+        return cached;
+    }
+
+    /// Returns a cached programmable compute shader for {@code cacheKey}, compiling {@code dxbc} on cache miss.
+    MemorySegment getOrCreateComputeShader(String cacheKey, MemorySegment dxbc) {
+        @Nullable MemorySegment cached = programmableCs.get(cacheKey);
+        if (cached != null) return cached;
+        cached = keep(create(CreateComputeShader, device, dxbc, dxbc.byteSize(), NULL));
+        programmableCs.put(cacheKey, cached);
         return cached;
     }
 

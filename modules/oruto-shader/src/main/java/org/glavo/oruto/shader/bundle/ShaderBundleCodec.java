@@ -163,8 +163,14 @@ public final class ShaderBundleCodec {
         var names = new HashSet<String>();
         for (int i = count(); i > 0; i--) {
             var b = new ResourceBindingReflection(name(), tag(ResourceKind.values()), number(), number(), number());
+            long file = switch (b.kind()) {
+                case UNIFORM_BUFFER -> 0;
+                case SAMPLED_IMAGE, READ_ONLY_STORAGE_BUFFER -> 1;
+                case SAMPLER -> 2;
+                case STORAGE_BUFFER, STORAGE_IMAGE -> 3;
+            };
             check(slots.add(((long) b.set() << 32) | b.binding()) && names.add(b.name())
-                    && registers.add(((long) b.kind().ordinal() << 32) | b.hlslRegister()));
+                    && registers.add((file << 32) | b.hlslRegister()));
             resources.add(b);
         }
         var attributes = new ArrayList<VertexAttributeReflection>();

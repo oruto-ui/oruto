@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.graph.RenderGraph;
 import org.glavo.oruto.render.gpu.internal.*;
 
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -37,6 +38,8 @@ final class SceneBatcher extends SceneTraversal {
     final ExternalTextureCache external;
     /// Isolated layer attachments.
     final OffscreenLayerPool pool;
+    /// Reusable per-frame render graph sharing {@link #pool}'s transient allocator.
+    final RenderGraph frameGraph;
     /// Nested clip/layer scope stack and offscreen attachment leasing helper.
     private final BatcherIsolationPool isolation = new BatcherIsolationPool();
     /// Glyph atlas miss rasterization, LCD packing, and quad batching helper.
@@ -92,6 +95,7 @@ final class SceneBatcher extends SceneTraversal {
         stream = new BatchStream(atlas.device, atlas.tracker);
         paint = new PaintAtlas(atlas.device);
         pool = new OffscreenLayerPool(atlas.device, atlas.tracker);
+        frameGraph = new RenderGraph(pool.transientPool());
     }
 
     /// Records the scene in device coordinates, preserving pixels outside partial damage.
@@ -182,7 +186,7 @@ final class SceneBatcher extends SceneTraversal {
                     damage != null, width, height, colorConfig, sawHDRFloatMedia, scene.peakLuminance());
         }
         if (damage == null) external.sweep();
-        long fence = stream.submit(strips, external.drainPending3D());
+        long fence = stream.submit(strips, external.drainPending3D(), frameGraph, destination, intermediate != null);
         external.commitSubmitted();
         return fence;
     }
@@ -205,6 +209,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Defers all GPU storage reclamation behind the latest successful submission.
     void purge() {
         external.purge(stream.fence);
+        frameGraph.reset();
         pool.purgeAll();
         paint.purge(stream.tracker, stream.fence);
         stream.purge();

@@ -8,6 +8,7 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.Surface;
@@ -65,6 +66,11 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
     /// Reports the most recent work of the selected backend.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return primary.lastPresentationMetrics();
+    }
+
+    /// Reports the most recent render graph statistics of the primary backend.
+    @Override public @Nullable RenderGraphStats lastRenderGraphStats() {
+        return primary.lastRenderGraphStats();
     }
 
     /// Preserves pose, disjoint damage, and submission identity across backend boundaries.

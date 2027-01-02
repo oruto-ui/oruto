@@ -29,6 +29,7 @@ import org.glavo.oruto.devtools.HardwareSimulationPreset;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.controller.UINavigationAction;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.surface.SurfaceRotation;
 import org.glavo.oruto.text.TextDirection;
@@ -602,6 +603,20 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
 
         /// Interleaves bounded telemetry snapshots in newest-first order.
         private void history(ArrayList<Line> rows) {
+            @Nullable RenderGraphStats rgStats = session.telemetry().renderGraphStats();
+            if (rgStats != null && rgStats.totalPasses() > 0) {
+                rows.add(title(String.format(Locale.ROOT,
+                        "RenderGraph  %d/%dp  %d culled  %d->%dt  saved %s",
+                        rgStats.executedPasses(), rgStats.totalPasses(), rgStats.culledPasses(),
+                        rgStats.transientTexturesRequested(), rgStats.physicalTexturesAllocated(),
+                        formatBytes(rgStats.vramSavedBytes()))));
+                if (!rgStats.passNames().isEmpty()) {
+                    rows.add(line("Passes: " + String.join(" -> ", rgStats.passNames())));
+                }
+                for (String edge : rgStats.resourceEdges()) {
+                    rows.add(line("Edge: " + edge));
+                }
+            }
             var writes = session.telemetry().signals();
             var frames = session.telemetry().frames();
             rows.add(title("Commit / present (us)    Damage    Rects    Tiles    Sync"));
@@ -621,6 +636,13 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
                             + " r" + w.revision() + " -> " + w.affectedObservers() + " observers"));
                 }
             }
+        }
+
+        /// Formats a byte count concisely for DevTools telemetry rows.
+        private static String formatBytes(long bytes) {
+            if (bytes < 1024L) return bytes + " B";
+            if (bytes < 1024L * 1024L) return String.format(Locale.ROOT, "%.1f KiB", bytes / 1024d);
+            return String.format(Locale.ROOT, "%.2f MiB", bytes / (1024d * 1024d));
         }
 
         /// Plain diagnostic entry.

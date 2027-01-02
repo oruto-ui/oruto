@@ -134,6 +134,30 @@ final class GLPipelines implements AutoCloseable {
         }
     }
 
+    /// Compiles and links a GLSL 430 compute shader program, saving the binary when {@code cacheKey} is non-null.
+    int compileAndLinkCompute(String name, String csSource, @Nullable String cacheKey) {
+        int program = gl.createProgram();
+        int cs = 0;
+        try {
+            cs = compileShader(GL_COMPUTE_SHADER, name + ".comp", csSource);
+            gl.attachShader(program, cs);
+            if (cacheKey != null) gl.programParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, 1);
+            gl.linkProgram(program);
+            gl.getProgramiv(program, GL_LINK_STATUS, intScratch);
+            if (intScratch.get(JAVA_INT, 0) == 0) {
+                throw new IllegalStateException(
+                        "Compute program link failed for " + name + ": " + programInfoLog(program));
+            }
+            if (cacheKey != null) saveProgramBinary(program, cacheKey);
+            return program;
+        } catch (RuntimeException | Error failure) {
+            gl.deleteProgram(program);
+            throw failure;
+        } finally {
+            if (cs != 0) gl.deleteShader(cs);
+        }
+    }
+
     /// Returns the program binary cache owned by this pipeline manager.
     ProgramBinaryCache binaryCache() {
         return binaryCache;

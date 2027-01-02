@@ -7,6 +7,7 @@ import org.glavo.oruto.spi.gpu.GPUBindGroup;
 import org.glavo.oruto.spi.gpu.GPUBindGroupDescriptor;
 import org.glavo.oruto.spi.gpu.GPUBindGroupEntry;
 import org.glavo.oruto.spi.gpu.GPUBindingType;
+import org.glavo.oruto.spi.gpu.GPUBufferUsage;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,12 +36,25 @@ final class D3D11BindGroup implements GPUBindGroup {
                 case GPUBindGroupEntry.BufferBinding bb -> {
                     var buf = device.buffer(bb.buffer());
                     buf.ensureOpen();
-                    if (layoutEntry.type() == GPUBindingType.READ_ONLY_STORAGE_BUFFER) {
+                    if (layoutEntry.type() == GPUBindingType.READ_ONLY_STORAGE_BUFFER
+                            || layoutEntry.type() == GPUBindingType.STORAGE_BUFFER) {
                         if ((bb.offsetBytes() & 3L) != 0L || (bb.sizeBytes() & 3L) != 0L) {
                             throw new IllegalArgumentException(
-                                    "READ_ONLY_STORAGE_BUFFER binding " + entry.binding()
+                                    layoutEntry.type() + " binding " + entry.binding()
                                             + " offset and size must be 4-byte aligned on D3D11");
                         }
+                    }
+                    if (layoutEntry.type() == GPUBindingType.STORAGE_BUFFER
+                            && (buf.usageMask() & GPUBufferUsage.STORAGE.mask()) == 0) {
+                        throw new IllegalArgumentException(
+                                "STORAGE_BUFFER binding " + entry.binding() + " requires GPUBufferUsage.STORAGE");
+                    }
+                    if (layoutEntry.type() == GPUBindingType.READ_ONLY_STORAGE_BUFFER
+                            && (buf.usageMask() & (GPUBufferUsage.STORAGE_READ.mask()
+                                    | GPUBufferUsage.STORAGE.mask())) == 0) {
+                        throw new IllegalArgumentException(
+                                "READ_ONLY_STORAGE_BUFFER binding " + entry.binding()
+                                        + " requires GPUBufferUsage.STORAGE_READ or STORAGE");
                     }
                 }
                 case GPUBindGroupEntry.TextureBinding tb -> {
@@ -48,6 +62,8 @@ final class D3D11BindGroup implements GPUBindGroup {
                     if (layoutEntry.type() == GPUBindingType.SAMPLED_TEXTURE
                             || layoutEntry.type() == GPUBindingType.DEPTH_TEXTURE) {
                         tex.sampled();
+                    } else if (layoutEntry.type() == GPUBindingType.STORAGE_TEXTURE) {
+                        tex.uav();
                     }
                 }
                 case GPUBindGroupEntry.SamplerBinding sb -> {

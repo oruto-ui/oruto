@@ -70,6 +70,8 @@ public final class GLBindings {
     static final int GL_RENDERER = 0x1F01;
     static final int GL_VERSION = 0x1F02;
     static final int GL_EXTENSIONS = 0x1F03;
+    static final int GL_MAJOR_VERSION = 0x821B;
+    static final int GL_MINOR_VERSION = 0x821C;
     static final int GL_NUM_EXTENSIONS = 0x821D;
 
     static final int GL_UNPACK_ALIGNMENT = 0x0CF5;
@@ -118,10 +120,13 @@ public final class GLBindings {
     static final int GL_ARRAY_BUFFER = 0x8892;
     static final int GL_ELEMENT_ARRAY_BUFFER = 0x8893;
     static final int GL_UNIFORM_BUFFER = 0x8A11;
+    static final int GL_SHADER_STORAGE_BUFFER = 0x90D2;
     static final int GL_COPY_READ_BUFFER = 0x8F36;
     static final int GL_COPY_WRITE_BUFFER = 0x8F37;
     static final int GL_STREAM_DRAW = 0x88E0;
     static final int GL_DYNAMIC_DRAW = 0x88E8;
+    static final int GL_WRITE_ONLY = 0x88B9;
+    static final int GL_READ_WRITE = 0x88BA;
 
     static final int GL_FRAMEBUFFER = 0x8D40;
     static final int GL_READ_FRAMEBUFFER = 0x8CA8;
@@ -134,10 +139,19 @@ public final class GLBindings {
 
     static final int GL_FRAGMENT_SHADER = 0x8B30;
     static final int GL_VERTEX_SHADER = 0x8B31;
+    static final int GL_COMPUTE_SHADER = 0x91B9;
     static final int GL_COMPILE_STATUS = 0x8B81;
     static final int GL_LINK_STATUS = 0x8B82;
     static final int GL_INFO_LOG_LENGTH = 0x8B84;
     static final int GL_INVALID_INDEX = -1;
+
+    // OpenGL 4.3+ memory barrier bits.
+    static final int GL_TEXTURE_FETCH_BARRIER_BIT = 0x0008;
+    static final int GL_SHADER_IMAGE_ACCESS_BARRIER_BIT = 0x0020;
+    static final int GL_BUFFER_UPDATE_BARRIER_BIT = 0x0200;
+    static final int GL_FRAMEBUFFER_BARRIER_BIT = 0x0400;
+    static final int GL_SHADER_STORAGE_BARRIER_BIT = 0x2000;
+    static final int GL_ALL_BARRIER_BITS = 0xFFFFFFFF;
 
     static final int GL_PROGRAM_BINARY_RETRIEVABLE_HINT = 0x8257;
     static final int GL_PROGRAM_BINARY_LENGTH = 0x8741;
@@ -234,6 +248,10 @@ public final class GLBindings {
     private final @Nullable MethodHandle glGetProgramBinary;
     private final @Nullable MethodHandle glProgramBinary;
     private final @Nullable MethodHandle glProgramParameteri;
+
+    private final @Nullable MethodHandle glDispatchCompute;
+    private final @Nullable MethodHandle glMemoryBarrier;
+    private final @Nullable MethodHandle glBindImageTexture;
 
     /// Resolves every required core command and optional program binary command.
     GLBindings(GLPlatform platform) {
@@ -364,14 +382,19 @@ public final class GLBindings {
         glProgramBinary = opt(platform, "glProgramBinary",
                 FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT));
         glProgramParameteri = opt(platform, "glProgramParameteri", voidIntIntInt);
+
+        glDispatchCompute = opt(platform, "glDispatchCompute", voidIntIntInt);
+        glMemoryBarrier = opt(platform, "glMemoryBarrier", voidInt);
+        glBindImageTexture = opt(platform, "glBindImageTexture",
+                FunctionDescriptor.ofVoid(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_BYTE, JAVA_INT, JAVA_INT, JAVA_INT));
     }
 
     /// Rejects drivers that return an older or compatibility context despite the WGL request.
     private void requireCoreContext() {
         try (var arena = java.lang.foreign.Arena.ofConfined()) {
             var info = arena.allocate(JAVA_INT, 3);
-            getIntegerv(0x821B, info); // GL_MAJOR_VERSION
-            getIntegerv(0x821C, info.asSlice(4)); // GL_MINOR_VERSION
+            getIntegerv(GL_MAJOR_VERSION, info);
+            getIntegerv(GL_MINOR_VERSION, info.asSlice(4));
             getIntegerv(0x9126, info.asSlice(8)); // GL_CONTEXT_PROFILE_MASK
             if (!supportsCore(info.get(JAVA_INT, 0), info.get(JAVA_INT, 4), info.get(JAVA_INT, 8)))
                 throw new UnsupportedOperationException("WGL requires OpenGL 3.3 Core");
@@ -407,6 +430,11 @@ public final class GLBindings {
     /// Whether program binary save/load entry points are all present.
     boolean hasProgramBinarySymbols() {
         return glGetProgramBinary != null && glProgramBinary != null && glProgramParameteri != null;
+    }
+
+    /// Whether OpenGL 4.3+ compute entry points are all present.
+    boolean hasCompute() {
+        return glDispatchCompute != null && glMemoryBarrier != null && glBindImageTexture != null;
     }
 
     MemorySegment getString(int name) {
@@ -798,6 +826,30 @@ public final class GLBindings {
         if (glProgramBinary == null) throw new UnsupportedOperationException("glProgramBinary unavailable");
         try {
             glProgramBinary.invokeExact(program, binaryFormat, binary, length);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    /// Dispatches a 3D grid of compute workgroups (OpenGL 4.3+).
+    void dispatchCompute(int numGroupsX, int numGroupsY, int numGroupsZ) {
+        if (glDispatchCompute == null) throw new UnsupportedOperationException("glDispatchCompute unavailable");
+        try {
+            glDispatchCompute.invokeExact(numGroupsX, numGroupsY, numGroupsZ);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    /// Issues an OpenGL 4.3+ memory barrier; acts as a safe no-op when unsupported.
+    void memoryBarrier(int barriers) {
+        if (glMemoryBarrier == null) return;
+        try {
+            glMemoryBarrier.invokeExact(barriers);
+        } catch (Throwable t) { throw rethrow(t); }
+    }
+
+    /// Binds a texture level to an image unit for shader image load/store access (OpenGL 4.3+).
+    void bindImageTexture(int unit, int texture, int level, boolean layered, int layer, int access, int format) {
+        if (glBindImageTexture == null) throw new UnsupportedOperationException("glBindImageTexture unavailable");
+        try {
+            glBindImageTexture.invokeExact(unit, texture, level, (byte) (layered ? 1 : 0), layer, access, format);
         } catch (Throwable t) { throw rethrow(t); }
     }
 

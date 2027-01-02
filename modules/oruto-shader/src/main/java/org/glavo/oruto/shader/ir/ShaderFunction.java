@@ -13,7 +13,19 @@ public record ShaderFunction(String name,
         @Nullable ShaderType returnType,
         @Unmodifiable List<StageInput> inputs,
         @Unmodifiable List<StageOutput> outputs,
-        @Unmodifiable List<Stmt> body) {
+        @Unmodifiable List<Stmt> body,
+        @Nullable WorkgroupSize workgroupSize) {
+    /// Backward-compatible constructor for graphics stages and helper functions.
+    public ShaderFunction(String name,
+            @Nullable ShaderStage stage,
+            @Unmodifiable List<Parameter> parameters,
+            @Nullable ShaderType returnType,
+            @Unmodifiable List<StageInput> inputs,
+            @Unmodifiable List<StageOutput> outputs,
+            @Unmodifiable List<Stmt> body) {
+        this(name, stage, parameters, returnType, inputs, outputs, body, null);
+    }
+
     /// Takes a snapshot in declaration order.
     public ShaderFunction {
         parameters = List.copyOf(parameters);

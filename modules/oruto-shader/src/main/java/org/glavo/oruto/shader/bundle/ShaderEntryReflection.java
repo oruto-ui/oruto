@@ -39,6 +39,11 @@ public record ShaderEntryReflection(String name,
                 ResourceKind.SAMPLED_IMAGE, t.set(), t.binding(), t.hlslRegister()));
         for (var s : module.samplers()) resources.add(new ResourceBindingReflection(s.name(),
                 ResourceKind.SAMPLER, s.set(), s.binding(), s.hlslRegister()));
+        for (var sb : module.storageBuffers()) resources.add(new ResourceBindingReflection(sb.name(),
+                sb.writable() ? ResourceKind.STORAGE_BUFFER : ResourceKind.READ_ONLY_STORAGE_BUFFER,
+                sb.set(), sb.binding(), sb.hlslRegister()));
+        for (var st : module.storageTextures()) resources.add(new ResourceBindingReflection(st.name(),
+                ResourceKind.STORAGE_IMAGE, st.set(), st.binding(), st.hlslRegister()));
         if (entry.stage() == ShaderStage.VERTEX) {
             int offset = 0;
             for (var input : entry.inputs()) {

@@ -27,6 +27,8 @@ public final class ShaderValidator {
     private final Map<String, Set<String>> calls = new HashMap<>();
     /// Functions containing a fragment-only action.
     private final Set<String> discards = new HashSet<>();
+    /// Functions containing a compute-only synchronization barrier.
+    private final Set<String> barriers = new HashSet<>();
     /// Resource names in the global namespace.
     private final Set<String> names = new HashSet<>();
     /// Descriptor slots in the unified Vulkan namespace.
@@ -59,6 +61,16 @@ public final class ShaderValidator {
         for (var sampler : module.samplers()) {
             resource(sampler.name(), sampler.set(), sampler.binding(), "s", sampler.hlslRegister());
         }
+        for (var buffer : module.storageBuffers()) {
+            resource(buffer.name(), buffer.set(), buffer.binding(), buffer.writable() ? "u" : "t", buffer.hlslRegister());
+            require(!buffer.elementType().isBool(), "Invalid storage buffer element type");
+        }
+        for (var storageTexture : module.storageTextures()) {
+            resource(storageTexture.name(), storageTexture.set(), storageTexture.binding(), "u",
+                    storageTexture.hlslRegister());
+            require(storageTexture.componentType().isScalar() && !storageTexture.componentType().isBool(),
+                    "Invalid storage texture component type");
+        }
         for (var function : module.functions()) {
             unique(names, function.name());
             functions.put(function.name(), function);
@@ -67,10 +79,15 @@ public final class ShaderValidator {
         for (var f : functions.values()) checkFunction(f);
         for (var f : functions.values()) visit(f, new HashSet<>(), checked);
         var fragmentOnly = new HashSet<>(discards);
+        var computeOnly = new HashSet<>(barriers);
         for (var name : checked) {
             var f = functions.get(name);
             if (!Collections.disjoint(fragmentOnly, calls.get(f.name()))) fragmentOnly.add(f.name());
+            if (!Collections.disjoint(computeOnly, calls.get(f.name()))) computeOnly.add(f.name());
             require(f.stage() != ShaderStage.VERTEX || !fragmentOnly.contains(f.name()), "Discard in vertex stage");
+            require(f.stage() != ShaderStage.COMPUTE || !fragmentOnly.contains(f.name()), "Discard in compute stage");
+            require((f.stage() != ShaderStage.VERTEX && f.stage() != ShaderStage.FRAGMENT)
+                    || !computeOnly.contains(f.name()), "WorkgroupBarrier outside compute stage");
         }
     }
 
@@ -121,8 +138,14 @@ public final class ShaderValidator {
     private void checkFunction(ShaderFunction f) {
         if (f.stage() == null) {
             require(f.inputs().isEmpty() && f.outputs().isEmpty(), "Helpers cannot have stage interfaces");
+            require(f.workgroupSize() == null, "Helpers cannot specify workgroupSize");
+        } else if (f.stage() == ShaderStage.COMPUTE) {
+            require(f.returnType() == null && f.parameters().isEmpty(), "Invalid entry signature");
+            require(f.workgroupSize() != null, "Compute entry requires workgroupSize");
+            require(f.outputs().isEmpty(), "Compute entry cannot have stage outputs");
         } else {
             require(f.returnType() == null && f.parameters().isEmpty(), "Invalid entry signature");
+            require(f.workgroupSize() == null, "Only compute entries may specify workgroupSize");
         }
         var inputs = new HashSet<String>();
         var slots = new HashSet<String>();
@@ -153,6 +176,8 @@ public final class ShaderValidator {
                              @Nullable ShaderBuiltIn builtin, int location, String semantic, int index,
                              boolean flat, boolean instance, int blendIndex) {
         boolean vertex = stage == ShaderStage.VERTEX;
+        boolean fragment = stage == ShaderStage.FRAGMENT;
+        boolean compute = stage == ShaderStage.COMPUTE;
         require(!type.isMatrix() && !type.isBool(), "Invalid interface type");
         require(!instance || vertex && input, "Only vertex inputs can be per-instance");
         if (builtin != null) {
@@ -160,10 +185,13 @@ public final class ShaderValidator {
             require(switch (builtin) {
                 case VERTEX_INDEX -> vertex && input && type == UINT;
                 case POSITION -> vertex && !input && type == VEC4;
-                case FRAG_COORD -> !vertex && input && type == VEC4;
-                case FRAG_COLOR -> !vertex && !input && type == VEC4 && used.add(blendIndex == 0 ? "@0" : "@0.1");
+                case FRAG_COORD -> fragment && input && type == VEC4;
+                case FRAG_COLOR -> fragment && !input && type == VEC4 && used.add(blendIndex == 0 ? "@0" : "@0.1");
+                case GLOBAL_INVOCATION_ID, LOCAL_INVOCATION_ID, WORKGROUP_ID -> compute && input && type == UVEC3;
+                case LOCAL_INVOCATION_INDEX -> compute && input && type == UINT;
             }, "Invalid built-in");
         } else {
+            require(!compute, "Compute inputs must be built-ins");
             require(location >= 0 && used.add("@" + location), "Invalid or duplicate location");
             require(index >= 0 && IDENTIFIER.matcher(semantic).matches()
                     && used.add(":" + semantic.toUpperCase(Locale.ROOT) + index), "Invalid or duplicate semantic");
@@ -209,6 +237,24 @@ public final class ShaderValidator {
                     declare(local, loop.loopVar(), INT);
                     block(f, local, loop.body());
                 }
+                case StorageBufferStore s -> {
+                    require(module.storageBuffers().contains(s.buffer()) && s.buffer().writable(),
+                            "Storage buffer is not writable or undeclared: " + s.buffer().name());
+                    var indexType = check(f, vars, s.index());
+                    require(indexType == UINT || indexType == INT, "Storage buffer index must be uint or int");
+                    require(check(f, vars, s.value()) == s.buffer().elementType(),
+                            "Storage buffer store value type mismatch");
+                }
+                case StorageTextureStore s -> {
+                    require(module.storageTextures().contains(s.texture()),
+                            "Unknown storage texture: " + s.texture().name());
+                    var coordType = check(f, vars, s.coord());
+                    require(coordType == IVEC2 || coordType == UVEC2,
+                            "Storage texture coordinate must be ivec2 or uvec2");
+                    require(check(f, vars, s.value()) == ShaderType.vector(s.texture().componentType(), 4),
+                            "Storage texture store value must be 4-component matching scalar type");
+                }
+                case WorkgroupBarrier _ -> barriers.add(f.name());
                 case Discard _ -> {
                     discards.add(f.name());
                     done = true;
@@ -287,6 +333,12 @@ public final class ShaderValidator {
             case TexSampleLod tex -> require(module.textures().contains(tex.texture())
                     && tex.texture().componentType() == FLOAT && module.samplers().contains(tex.sampler())
                     && check(f, vars, tex.uv()) == VEC2 && check(f, vars, tex.lod()) == FLOAT, "Invalid texture sample");
+            case StorageBufferLoad load -> {
+                require(module.storageBuffers().contains(load.buffer()),
+                        "Unknown storage buffer: " + load.buffer().name());
+                var indexType = check(f, vars, load.index());
+                require(indexType == UINT || indexType == INT, "Storage buffer index must be uint or int");
+            }
             case Call call -> {
                 @Nullable var callee = functions.get(call.functionName());
                 require(callee != null && callee.stage() == null && callee.returnType() == call.type()

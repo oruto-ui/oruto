@@ -25,9 +25,22 @@ final class CanonicalSource {
         for (var t : module.textures()) source.add(t.name(), t.set(), t.binding(), t.hlslRegister(), t.componentType());
         source.add(module.samplers().size());
         for (var s : module.samplers()) source.add(s.name(), s.set(), s.binding(), s.hlslRegister());
+        if (!module.storageBuffers().isEmpty() || !module.storageTextures().isEmpty()) {
+            source.add("storage", module.storageBuffers().size());
+            for (var sb : module.storageBuffers()) {
+                source.add(sb.name(), sb.set(), sb.binding(), sb.hlslRegister(), sb.elementType(), sb.writable());
+            }
+            source.add(module.storageTextures().size());
+            for (var st : module.storageTextures()) {
+                source.add(st.name(), st.set(), st.binding(), st.hlslRegister(), st.componentType());
+            }
+        }
         source.add(module.functions().size());
         for (var f : module.functions()) {
             source.add(f.name(), f.stage(), f.returnType(), f.parameters().size());
+            if (f.workgroupSize() != null) {
+                source.add("wg", f.workgroupSize().x(), f.workgroupSize().y(), f.workgroupSize().z());
+            }
             for (var p : f.parameters()) source.add(p.name(), p.type());
             source.add(f.inputs().size());
             for (var i : f.inputs()) source.add(i.name(), i.type(), i.builtIn(), i.location(),
@@ -60,6 +73,17 @@ final class CanonicalSource {
             case Stmt.StageOutputWrite o -> { add("write", o.output().name()); expr(o.value()); }
             case Stmt.If i -> { add("if"); expr(i.condition()); body(i.thenBody()); body(i.elseBody()); }
             case Stmt.ForRange r -> { add("for", r.loopVar(), r.startInclusive(), r.endExclusive()); body(r.body()); }
+            case Stmt.StorageBufferStore sb -> {
+                add("sb_store", sb.buffer().name());
+                expr(sb.index());
+                expr(sb.value());
+            }
+            case Stmt.StorageTextureStore st -> {
+                add("st_store", st.texture().name());
+                expr(st.coord());
+                expr(st.value());
+            }
+            case Stmt.WorkgroupBarrier _ -> add("wg_barrier");
             case Stmt.Discard _ -> add("discard");
             case Stmt.Return r -> { add("return"); expr(r.value()); }
         }
@@ -97,6 +121,10 @@ final class CanonicalSource {
                 add("sample", t.texture().name(), t.sampler().name());
                 expr(t.uv());
                 expr(t.lod());
+            }
+            case Expr.StorageBufferLoad s -> {
+                add("sb_load", s.buffer().name());
+                expr(s.index());
             }
         }
     }

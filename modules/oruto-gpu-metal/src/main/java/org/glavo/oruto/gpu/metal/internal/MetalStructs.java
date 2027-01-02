@@ -62,6 +62,11 @@ public final class MetalStructs {
 
     /// Full 2D blit extent.
     public static MemorySegment size(Arena arena, int w, int h) {
-        return arena.allocateFrom(JAVA_LONG, w, h, 1);
+        return size(arena, w, h, 1);
+    }
+
+    /// 3D extent packed as {@code MTLSize} (width, height, depth).
+    public static MemorySegment size(Arena arena, int w, int h, int d) {
+        return arena.allocateFrom(JAVA_LONG, w, h, d);
     }
 }

@@ -10,13 +10,26 @@ public record ShaderModule(String name,
         @Unmodifiable List<UniformBlock> uniforms,
         @Unmodifiable List<TextureBinding> textures,
         @Unmodifiable List<SamplerBinding> samplers,
-        @Unmodifiable List<ShaderFunction> functions) {
+        @Unmodifiable List<ShaderFunction> functions,
+        @Unmodifiable List<StorageBufferBinding> storageBuffers,
+        @Unmodifiable List<StorageTextureBinding> storageTextures) {
+    /// Backward-compatible constructor for graphics modules without storage resources.
+    public ShaderModule(String name,
+            @Unmodifiable List<UniformBlock> uniforms,
+            @Unmodifiable List<TextureBinding> textures,
+            @Unmodifiable List<SamplerBinding> samplers,
+            @Unmodifiable List<ShaderFunction> functions) {
+        this(name, uniforms, textures, samplers, functions, List.of(), List.of());
+    }
+
     /// Takes a snapshot in declaration order.
     public ShaderModule {
         uniforms = List.copyOf(uniforms);
         textures = List.copyOf(textures);
         samplers = List.copyOf(samplers);
         functions = List.copyOf(functions);
+        storageBuffers = List.copyOf(storageBuffers);
+        storageTextures = List.copyOf(storageTextures);
     }
 
     /// Opens an ordered declaration builder.
@@ -35,6 +48,10 @@ public record ShaderModule(String name,
         private final List<SamplerBinding> samplers = new java.util.ArrayList<>();
         /// Ordered functions.
         private final List<ShaderFunction> functions = new java.util.ArrayList<>();
+        /// Ordered storage buffers.
+        private final List<StorageBufferBinding> storageBuffers = new java.util.ArrayList<>();
+        /// Ordered storage textures.
+        private final List<StorageTextureBinding> storageTextures = new java.util.ArrayList<>();
 
         /// Starts an empty module.
         private Builder(String name) { this.name = name; }
@@ -46,10 +63,15 @@ public record ShaderModule(String name,
         public Builder sampler(SamplerBinding value) { samplers.add(value); return this; }
         /// Appends one declaration.
         public Builder function(ShaderFunction value) { functions.add(value); return this; }
+        /// Appends one storage buffer declaration.
+        public Builder storageBuffer(StorageBufferBinding value) { storageBuffers.add(value); return this; }
+        /// Appends one storage texture declaration.
+        public Builder storageTexture(StorageTextureBinding value) { storageTextures.add(value); return this; }
 
         /// Rejects invalid programs before code generation.
         public ShaderModule build() {
-            var module = new ShaderModule(name, uniforms, textures, samplers, functions);
+            var module = new ShaderModule(name, uniforms, textures, samplers, functions,
+                    storageBuffers, storageTextures);
             ShaderValidator.validate(module);
             return module;
         }

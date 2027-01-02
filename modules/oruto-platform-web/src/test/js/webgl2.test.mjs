@@ -183,3 +183,55 @@ test("WebGL2 decodes programmable opcodes 18..33 including PCF samplers, instanc
     assert.equal(renderer.renderPipelines.size, 0);
     renderer.close();
 });
+
+test("WebGL2 ignores opcode 41 memoryBarrier and rejects compute opcodes 34..40", async t => {
+    const gl = {
+        RGBA8: 1, RGBA: 2, UNSIGNED_BYTE: 3,
+        UNIFORM_BUFFER: 22, DYNAMIC_DRAW: 24,
+        TEXTURE_2D: 30, TEXTURE0: 31, TEXTURE_MIN_FILTER: 34, TEXTURE_MAG_FILTER: 35,
+        TEXTURE_WRAP_S: 36, TEXTURE_WRAP_T: 37, NEAREST: 50, LINEAR: 51, CLAMP_TO_EDGE: 52,
+        SCISSOR_TEST: 90, BLEND: 91, DEPTH_TEST: 92, CULL_FACE: 93, UNPACK_ALIGNMENT: 130,
+        TIMEOUT_EXPIRED: 1, CONDITION_SATISFIED: 2, ALREADY_SIGNALED: 3, WAIT_FAILED: 4, SYNC_GPU_COMMANDS_COMPLETE: 5,
+        getExtension() { return null; },
+        disable() {}, enable() {}, pixelStorei() {},
+        createVertexArray: () => ({}), bindVertexArray() {}, deleteVertexArray() {},
+        createFramebuffer: () => ({}), deleteFramebuffer() {},
+        createBuffer: () => ({}), bindBuffer() {}, bufferData() {}, deleteBuffer() {},
+        bindBufferBase() {},
+        createTexture: () => ({}), deleteTexture() {}, activeTexture() {}, bindTexture() {},
+        texParameteri() {}, texImage2D() {},
+        createSampler: () => ({}), deleteSampler() {}, samplerParameteri() {},
+        fenceSync: () => ({}), flush() {}, clientWaitSync: () => 2, deleteSync() {}
+    };
+    const canvas = {width: 64, height: 64, getContext: () => gl};
+    globalThis.requestAnimationFrame = fn => { queueMicrotask(fn); return fn; };
+    globalThis.cancelAnimationFrame = () => {};
+    t.after(() => {
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.cancelAnimationFrame;
+    });
+
+    const renderer = new WebGl2Renderer(canvas, {entryNames: []});
+
+    // Opcode 41 (memoryBarrier) consumes its 1-byte scope ordinal as a no-op.
+    const barrierPacket = Buffer.alloc(23);
+    barrierPacket[0] = 2;
+    barrierPacket.writeUInt32BE(1, 17);
+    barrierPacket[21] = 41;
+    barrierPacket[22] = 5;
+    await renderer.batch(new DataView(barrierPacket.buffer, barrierPacket.byteOffset, barrierPacket.length));
+
+    // Opcodes 34..40 must throw an explicit error on WebGL2.
+    for (const op of [34, 35, 36, 37, 38, 39, 40]) {
+        const packet = Buffer.alloc(22);
+        packet[0] = 2;
+        packet.writeUInt32BE(1, 17);
+        packet[21] = op;
+        assert.throws(
+            () => renderer.batch(new DataView(packet.buffer, packet.byteOffset, packet.length)),
+            /Compute commands are not supported on WebGL2/
+        );
+    }
+
+    renderer.close();
+});

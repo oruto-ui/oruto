@@ -9,6 +9,7 @@ import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.*;
@@ -60,6 +61,7 @@ public final class DevToolsPresenter implements SurfacePresenter {
         boolean success = delegate.present(surface, scene, pose, logicalDamage, presentationId);
         if (success && enabled) {
             telemetry.setBackendSummary(delegate.activeBackendSummary());
+            telemetry.setRenderGraphStats(delegate.lastRenderGraphStats());
             telemetry.present(scene, logicalDamage, lastPresentationMetrics(), System.nanoTime() - start, flash, presentationId);
             // Dedicated presentation can finish after the UI has already gone idle.
             if (flash && telemetry.flashing()) surface.requestWakeup();
@@ -70,6 +72,11 @@ public final class DevToolsPresenter implements SurfacePresenter {
     /// Passes through measured work for other instrumentation.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return delegate.lastPresentationMetrics();
+    }
+
+    /// Passes through render graph statistics from the wrapped presenter.
+    @Override public @Nullable RenderGraphStats lastRenderGraphStats() {
+        return delegate.lastRenderGraphStats();
     }
 
     /// Forwards text rasterization policy to the wrapped presenter.

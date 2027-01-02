@@ -35,6 +35,7 @@
       {"returnType": "void", "parameterTypes": ["void*", "void*", "long long", "int"]},
       {"returnType": "void", "parameterTypes": ["void*", "int", "int", "int", "int"]},
       {"returnType": "void", "parameterTypes": ["void*", "int", "int", "int", "int", "int"]},
+      {"returnType": "void", "parameterTypes": ["void*", "int", "int", "int"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*"]}
     ]
   }

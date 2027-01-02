@@ -40,6 +40,18 @@ public sealed interface Stmt {
         }
     }
 
+    /// Writes one element to a writable structured storage buffer.
+    @NotNullByDefault
+    record StorageBufferStore(StorageBufferBinding buffer, Expr index, Expr value) implements Stmt {}
+
+    /// Writes one texel to a writable two-dimensional storage texture.
+    @NotNullByDefault
+    record StorageTextureStore(StorageTextureBinding texture, Expr coord, Expr value) implements Stmt {}
+
+    /// Synchronizes workgroup memory accesses and execution across invocations in the same workgroup.
+    @NotNullByDefault
+    record WorkgroupBarrier() implements Stmt {}
+
     /// Terminates the current fragment.
     @NotNullByDefault
     record Discard() implements Stmt {}

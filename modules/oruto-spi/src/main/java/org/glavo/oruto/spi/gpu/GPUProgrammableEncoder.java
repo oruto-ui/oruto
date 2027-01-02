@@ -1,5 +1,6 @@
 package org.glavo.oruto.spi.gpu;
 
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Optional capability on {@link GPUCommandEncoder} for encoding programmable render passes.
@@ -32,4 +33,36 @@ public interface GPUProgrammableEncoder {
 
     /// Ends the current programmable render pass, making attachment writes visible to later passes.
     void endProgrammableRenderPass();
+
+    /// Starts a compute pass for dispatching compute pipelines.
+    /// Throws {@link UnsupportedOperationException} when the backend does not support compute passes.
+    default void beginComputePass(String label) {
+        throw new UnsupportedOperationException("Compute passes are not supported by this backend");
+    }
+
+    /// Binds the active compute pipeline for subsequent dispatches in the current compute pass.
+    default void setComputePipeline(GPUComputePipeline pipeline) {
+        throw new UnsupportedOperationException("Compute passes are not supported by this backend");
+    }
+
+    /// Binds a bind group at {@code groupIndex} for subsequent compute dispatches with optional dynamic offsets.
+    default void setComputeBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        throw new UnsupportedOperationException("Compute passes are not supported by this backend");
+    }
+
+    /// Dispatches a 3D grid of compute workgroups.
+    default void dispatchWorkgroups(int x, int y, int z) {
+        throw new UnsupportedOperationException("Compute passes are not supported by this backend");
+    }
+
+    /// Ends the current compute pass.
+    default void endComputePass() {
+        throw new UnsupportedOperationException("Compute passes are not supported by this backend");
+    }
+
+    /// Inserts an explicit memory barrier for the given hazard {@code scope}.
+    /// Defaults to a validated no-op for backends that manage synchronization implicitly.
+    default void memoryBarrier(GPUBarrierScope scope) {
+        Objects.requireNonNull(scope, "scope");
+    }
 }

@@ -53,10 +53,15 @@ public final class ShaderBundle {
             byte[] dxbc = DXBCEmitter.emit(module, entry.name());
             DXBCVerifier.verifyEntry(dxbc, entry.stage());
             data.put(new Key(entry.name(), ShaderTarget.DXBC_5_0), dxbc);
-            data.put(new Key(entry.name(), ShaderTarget.GLSL_330),
-                    GLSLEmitter.emit(module, entry.name(), GLSLProfile.GLSL_330).getBytes(UTF_8));
-            data.put(new Key(entry.name(), ShaderTarget.ESSL_3_0),
-                    GLSLEmitter.emit(module, entry.name(), GLSLProfile.ESSL_300).getBytes(UTF_8));
+            if (entry.stage() == ShaderStage.COMPUTE) {
+                data.put(new Key(entry.name(), ShaderTarget.GLSL_430),
+                        GLSLEmitter.emit(module, entry.name(), GLSLProfile.GLSL_430).getBytes(UTF_8));
+            } else {
+                data.put(new Key(entry.name(), ShaderTarget.GLSL_330),
+                        GLSLEmitter.emit(module, entry.name(), GLSLProfile.GLSL_330).getBytes(UTF_8));
+                data.put(new Key(entry.name(), ShaderTarget.ESSL_3_0),
+                        GLSLEmitter.emit(module, entry.name(), GLSLProfile.ESSL_300).getBytes(UTF_8));
+            }
         }
         if (name.isBlank() || entries.isEmpty()) throw new IllegalArgumentException("Expected named bundle with entries");
         return new ShaderBundle(name, sourceDigest(module), entries, data);

@@ -28,6 +28,10 @@ public final class MSLEmitter {
     private final Map<TextureBinding, String> textureNames = new IdentityHashMap<>();
     /// Disambiguated parameter names for sampler bindings.
     private final Map<SamplerBinding, String> samplerNames = new IdentityHashMap<>();
+    /// Disambiguated parameter names for storage buffer bindings.
+    private final Map<StorageBufferBinding, String> storageBufferNames = new IdentityHashMap<>();
+    /// Disambiguated parameter names for storage texture bindings.
+    private final Map<StorageTextureBinding, String> storageTextureNames = new IdentityHashMap<>();
     /// Transitive dependencies of each previously emitted helper.
     private final Map<String, @Unmodifiable List<String>> dependencies = new HashMap<>();
     /// Dependencies found while rendering the current function.
@@ -36,6 +40,8 @@ public final class MSLEmitter {
     private int depth;
     /// Current vertex input namespace.
     private boolean vertex;
+    /// Current compute input namespace.
+    private boolean compute;
     /// Whether a helper must still return a value after a discard.
     private boolean returnsValue;
 
@@ -55,6 +61,7 @@ public final class MSLEmitter {
 
     /// Reserves buffer one for instance data.
     private MSLEmitter(ShaderModule module, List<ShaderFunction> functions) {
+        int nextBufferSlot = 2;
         for (var block : module.uniforms()) {
             source.append("\nstruct ").append(block.name()).append(" {\n");
             for (var field : block.fields()) {
@@ -66,20 +73,36 @@ public final class MSLEmitter {
             }
             source.append("};\n");
             int index = block.hlslRegister();
+            int slot = index == 0 ? 0 : index + 1;
+            if (slot >= nextBufferSlot) nextBufferSlot = slot + 1;
             String mapped = uniqueName(instance(block), "ub_");
             uniformNames.put(block, mapped);
-            resource(mapped, "constant " + block.name() + "&", "buffer", index == 0 ? 0 : index + 1);
+            resource(mapped, "constant " + block.name() + "&", "buffer", slot);
         }
+        int nextTextureSlot = 0;
         for (var t : module.textures()) {
             String access = t.componentType().isFloat() ? "" : ", access::read";
             String mapped = uniqueName(t.name(), "tex_");
             textureNames.put(t, mapped);
+            if (t.hlslRegister() >= nextTextureSlot) nextTextureSlot = t.hlslRegister() + 1;
             resource(mapped, "texture2d<" + type(t.componentType()) + access + ">", "texture", t.hlslRegister());
         }
         for (var s : module.samplers()) {
             String mapped = uniqueName(s.name(), "smp_");
             samplerNames.put(s, mapped);
             resource(mapped, "sampler", "sampler", s.hlslRegister());
+        }
+        for (var sb : module.storageBuffers()) {
+            String mapped = uniqueName(sb.name(), "buf_");
+            storageBufferNames.put(sb, mapped);
+            String qualifier = sb.writable() ? "device " : "const device ";
+            resource(mapped, qualifier + type(sb.elementType()) + "*", "buffer", nextBufferSlot++);
+        }
+        for (var st : module.storageTextures()) {
+            String mapped = uniqueName(st.name(), "uimg_");
+            storageTextureNames.put(st, mapped);
+            resource(mapped, "texture2d<" + type(st.componentType()) + ", access::write>", "texture",
+                    nextTextureSlot++);
         }
         for (var f : functions) function(f);
     }
@@ -124,7 +147,8 @@ public final class MSLEmitter {
                     : "[[user(loc" + location + ")]]" + (flat ? " [[flat]]" : "");
             case FRAG_COLOR -> "[[color(0), index(" + blendIndex + ")]]";
             case POSITION, FRAG_COORD -> "[[position]]";
-            case VERTEX_INDEX -> throw new IllegalArgumentException("Vertex index is a direct argument");
+            case VERTEX_INDEX, GLOBAL_INVOCATION_ID, LOCAL_INVOCATION_ID, WORKGROUP_ID, LOCAL_INVOCATION_INDEX ->
+                    throw new IllegalArgumentException("Built-in is a direct argument: " + builtin);
         };
         return "    " + type(t) + " " + name + " " + attribute + ";\n";
     }
@@ -143,6 +167,7 @@ public final class MSLEmitter {
         returnsValue = f.returnType() != null;
         vertex = f.stage() == ShaderStage.VERTEX;
         boolean fragment = f.stage() == ShaderStage.FRAGMENT;
+        compute = f.stage() == ShaderStage.COMPUTE;
         boolean color = fragment && f.outputs().size() == 1 && f.outputs().getFirst().builtIn() == ShaderBuiltIn.FRAG_COLOR;
         boolean outputs = !f.outputs().isEmpty();
         String result = f.returnType() == null ? "void" : type(f.returnType());
@@ -191,8 +216,21 @@ public final class MSLEmitter {
             params.add("uint id [[vertex_id]]");
             if (!fields.isEmpty()) params.add("uint iid [[instance_id]]");
         }
-        source.append(vertex ? "\nvertex " : fragment ? "\nfragment " : "\ninline ").append(result)
-                .append(' ').append(f.name()).append('(').append(params).append(") {\n").append(body).append("}\n");
+        if (compute) {
+            for (var p : f.inputs()) {
+                String attr = switch (Objects.requireNonNull(p.builtIn())) {
+                    case GLOBAL_INVOCATION_ID -> "[[thread_position_in_grid]]";
+                    case LOCAL_INVOCATION_ID -> "[[thread_position_in_threadgroup]]";
+                    case WORKGROUP_ID -> "[[threadgroup_position_in_grid]]";
+                    case LOCAL_INVOCATION_INDEX -> "[[thread_index_in_threadgroup]]";
+                    default -> throw new IllegalArgumentException("Unsupported compute built-in: " + p.builtIn());
+                };
+                params.add(type(p.type()) + " " + p.name() + " " + attr);
+            }
+        }
+        source.append(vertex ? "\nvertex " : fragment ? "\nfragment " : compute ? "\nkernel " : "\ninline ")
+                .append(result).append(' ').append(f.name()).append('(').append(params).append(") {\n")
+                .append(body).append("}\n");
     }
 
     /// Emits one statement at the current depth.
@@ -238,6 +276,11 @@ public final class MSLEmitter {
                     line("return" + (r.value() != null ? " " + expr(r.value()) : outputs ? " stageOut" : "") + ";");
                     return true;
                 }
+                case StorageBufferStore s -> line(use(Objects.requireNonNull(storageBufferNames.get(s.buffer())))
+                        + "[" + expr(s.index()) + "] = " + expr(s.value()) + ";");
+                case StorageTextureStore s -> line(use(Objects.requireNonNull(storageTextureNames.get(s.texture())))
+                        + ".write(" + expr(s.value()) + ", uint2(" + expr(s.coord()) + "));");
+                case WorkgroupBarrier _ -> line("threadgroup_barrier(mem_flags::mem_threadgroup);");
                 case Discard _ -> {
                     line("discard_fragment();");
                     line("return" + (outputs ? " stageOut" : returnsValue ? " {}" : "") + ";");
@@ -311,7 +354,8 @@ public final class MSLEmitter {
             case FloatLit v -> Float.toString(v.value()) + "f";
             case VarRef v -> "v_" + v.name();
             case UniformFieldRef v -> uniform(v);
-            case StageInputRef v -> v.input().builtIn() == ShaderBuiltIn.VERTEX_INDEX ? "id"
+            case StageInputRef v -> compute ? v.input().name()
+                    : v.input().builtIn() == ShaderBuiltIn.VERTEX_INDEX ? "id"
                     : vertex && v.input().perInstance()
                             ? (v.type().isVector() ? type(v.type()) + "(a." + v.input().name() + ")"
                                     : "a." + v.input().name())
@@ -344,6 +388,8 @@ public final class MSLEmitter {
             case TexSampleLod t -> use(Objects.requireNonNull(textureNames.get(t.texture())))
                     + ".sample(" + use(Objects.requireNonNull(samplerNames.get(t.sampler())))
                     + ", " + expr(t.uv()) + ", level(" + expr(t.lod()) + "))";
+            case StorageBufferLoad s -> use(Objects.requireNonNull(storageBufferNames.get(s.buffer())))
+                    + "[" + expr(s.index()) + "]";
             case Call c -> call(c);
         };
     }

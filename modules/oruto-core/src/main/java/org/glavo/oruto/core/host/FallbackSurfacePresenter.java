@@ -8,6 +8,7 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import java.util.Objects;
@@ -68,6 +69,11 @@ public final class FallbackSurfacePresenter implements SurfacePresenter {
     /// Reports the most recent work of the selected backend.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return (degraded ? fallback : primary).lastPresentationMetrics();
+    }
+
+    /// Reports the most recent render graph statistics of the selected backend.
+    @Override public @Nullable RenderGraphStats lastRenderGraphStats() {
+        return (degraded ? fallback : primary).lastRenderGraphStats();
     }
 
     /// Preserves pose, disjoint damage, and submission identity across backend boundaries.

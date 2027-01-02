@@ -29,15 +29,19 @@ final class VulkanTexture implements GPUTexture {
     int layout;
     /// Whether this image includes VK_IMAGE_USAGE_TRANSFER_SRC_BIT for staging readback.
     private final boolean transferSrc;
+    /// Whether this image participates in external DMA-BUF queue-family ownership transfers.
+    private final boolean external;
     /// Prevents future recordings.
     boolean closed;
 
-    /// Maps color targets to hardware-encoded sRGB, retaining linear atlas data.
+    /// Maps color targets to hardware-encoded sRGB, retaining linear encoding for atlas and storage images.
     private static int encoding(GPUTextureDescriptor desc) {
         boolean target = (desc.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0;
+        boolean storage = (desc.usageMask() & GPUTextureUsage.STORAGE.mask()) != 0;
         return switch (desc.format()) {
-            case RGBA8_UNORM -> target ? 43 : 37;
-            case BGRA8_UNORM -> target ? 50 : 44;
+            // sRGB formats do not support VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT in Vulkan.
+            case RGBA8_UNORM -> (target && !storage) ? 43 : 37;
+            case BGRA8_UNORM -> (target && !storage) ? 50 : 44;
             case R8_UNORM -> 9;
             case RGBA16_FLOAT -> 97;
             case RGB10A2_UNORM -> 64; // VK_FORMAT_A2B10G10R10_UNORM_PACK32
@@ -80,6 +84,7 @@ final class VulkanTexture implements GPUTexture {
         this.desc = desc;
         this.format = format;
         this.transferSrc = !export && format != 126;
+        this.external = export;
         image = borrowed;
         int usage;
         if (format == 126) {
@@ -88,6 +93,7 @@ final class VulkanTexture implements GPUTexture {
         } else {
             usage = 3;
             if ((usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
+            if ((usageMask() & GPUTextureUsage.STORAGE.mask()) != 0) usage |= 8; // VK_IMAGE_USAGE_STORAGE_BIT
             if ((usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
         }
         try (var a = Arena.ofConfined()) {
@@ -218,15 +224,18 @@ final class VulkanTexture implements GPUTexture {
 
     /// Orders preceding writes, including between successive load passes.
     void transition(long cmd, int next) {
-        if (layout == next && (next == 5 || next == 4)) return;
+        if (layout == next && (next == 5 || next == 4 || (next == 1 && !external))) return;
         try (var a = Arena.ofConfined()) {
             var barrier = struct(a, 72, 45);
             i(barrier, 16, access(layout));
             i(barrier, 20, access(next));
             i(barrier, 24, layout);
             i(barrier, 28, next);
-            i(barrier, 32, next == 1 ? d.family : layout == 1 ? -2 : -1);
-            i(barrier, 36, next == 1 ? -2 : layout == 1 ? d.family : -1);
+            // Queue-family ownership transfer to/from VK_QUEUE_FAMILY_EXTERNAL (-2) applies only to DMA-BUF images.
+            int srcQueue = (external && next == 1) ? d.family : (external && layout == 1) ? -2 : -1;
+            int dstQueue = (external && next == 1) ? -2 : (external && layout == 1) ? d.family : -1;
+            i(barrier, 32, srcQueue);
+            i(barrier, 36, dstQueue);
             put(barrier, 40, image);
             range(barrier, 48, format == 126 ? 2 : 1);
             d.vk.cmdPipelineBarrier(cmd, 0x10000, 0x10000, 0, 0, 0L, 0, 0L, 1, barrier);

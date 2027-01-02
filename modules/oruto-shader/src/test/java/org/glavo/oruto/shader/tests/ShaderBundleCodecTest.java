@@ -60,7 +60,7 @@ final class ShaderBundleCodecTest {
     @Test void dxbcPayload() {
         assertArrayEquals(new ShaderTarget[]{ShaderTarget.HLSL_SM_5_0, ShaderTarget.SPIRV_1_3,
                 ShaderTarget.MSL_2_1, ShaderTarget.WGSL, ShaderTarget.ESSL_3_0, ShaderTarget.GLSL_330,
-                ShaderTarget.DXBC_5_0}, ShaderTarget.values());
+                ShaderTarget.DXBC_5_0, ShaderTarget.GLSL_430}, ShaderTarget.values());
         var bytes = ShaderBundleCodec.encode(OrutoUIShaders.compileBundle());
         var code = OrutoUIShaders.dxbcBytes("vs_sdf_box");
         assertArrayEquals(code, ShaderBundleCodec.decode(bytes).payload("vs_sdf_box", ShaderTarget.DXBC_5_0));

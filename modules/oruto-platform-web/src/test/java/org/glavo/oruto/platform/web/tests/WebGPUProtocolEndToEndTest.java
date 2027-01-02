@@ -63,6 +63,7 @@ final class WebGPUProtocolEndToEndTest {
                 case 13 -> 46;
                 case 14 -> 16;
                 case 15 -> 44;
+                case 41 -> 1;
                 default -> throw new AssertionError("Unknown GPU opcode " + op);
             };
             b.position(b.position() + length);

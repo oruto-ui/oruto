@@ -30,6 +30,16 @@ import org.jetbrains.annotations.Nullable;
 /// - `31`: `draw(vertexCount, instanceCount, firstVertex, firstInstance)`
 /// - `32`: `drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance)`
 /// - `33`: `endProgrammableRenderPass()`
+///
+/// ## Compute GPU Wire Opcodes (`34..41`, big-endian)
+/// - `34`: `createComputePipeline(id, utf8 cacheKey, utf8 entryPoint, bytes wgslPayload, layoutCount, bindGroupLayoutIds...)`
+/// - `35`: `closeComputePipeline(id)`
+/// - `36`: `beginComputePass(utf8 label)`
+/// - `37`: `setComputePipeline(pipelineId)`
+/// - `38`: `setComputeBindGroup(groupIndex, bindGroupId, dynamicOffsetCount, dynamicOffsets...)`
+/// - `39`: `dispatchWorkgroups(x, y, z)`
+/// - `40`: `endComputePass()`
+/// - `41`: `memoryBarrier(byte scopeOrdinal)`
 @NotNullByDefault
 public final class WebGPUDevice implements GPUDevice, GPUProgrammableDevice {
     /// Ordered transport shared with the platform thread.
@@ -74,7 +84,7 @@ public final class WebGPUDevice implements GPUDevice, GPUProgrammableDevice {
                 adapterName,
                 true,
                 true,
-                false,
+                backendKind == GPUBackendKind.WEBGPU,
                 backendKind == GPUBackendKind.WEBGPU,
                 256,
                 4,
@@ -206,6 +216,29 @@ public final class WebGPUDevice implements GPUDevice, GPUProgrammableDevice {
             layoutIds[i] = layout.handle(this);
         }
         return new WebGPURenderPipeline(this, ++serial, descriptor, vertexPayload, fragmentPayload, layoutIds);
+    }
+
+    /// Compiles a remote programmable compute pipeline using WGSL on WebGPU.
+    /// Throws {@link UnsupportedOperationException} on WebGL2 ({@link GPUBackendKind#GLES3}).
+    @Override public GPUComputePipeline createComputePipeline(GPUComputePipelineDescriptor descriptor) {
+        check();
+        Objects.requireNonNull(descriptor, "descriptor");
+        GPUProgrammableValidation.validateComputePipeline(caps, descriptor);
+        byte @Nullable [] wgslPayload = descriptor.computeShader().payload(GPUShaderFormat.WGSL);
+        if (wgslPayload == null) {
+            throw new IllegalArgumentException(
+                    "Compute shader '" + descriptor.computeShader().label()
+                            + "' is missing required " + GPUShaderFormat.WGSL + " payload");
+        }
+        var bindGroupLayouts = descriptor.bindGroupLayouts();
+        int[] layoutIds = new int[bindGroupLayouts.size()];
+        for (int i = 0; i < bindGroupLayouts.size(); i++) {
+            if (!(bindGroupLayouts.get(i) instanceof WebGPUBindGroupLayout layout)) {
+                throw new IllegalArgumentException("Foreign bind group layout at index " + i);
+            }
+            layoutIds[i] = layout.handle(this);
+        }
+        return new WebGPUComputePipeline(this, ++serial, descriptor, wgslPayload, layoutIds);
     }
 
     /// Selects the shader payload format matching the negotiated browser API backend.

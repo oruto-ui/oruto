@@ -57,6 +57,7 @@ export class WebGpuRenderer {
         this.bindGroupLayouts = new Map();
         this.bindGroups = new Map();
         this.renderPipelines = new Map();
+        this.computePipelines = new Map();
         this.entries = init.entryNames;
         this.module = device.createShaderModule({code: init.wgsl});
         this.module3d = init.wgsl3d ? device.createShaderModule({code: init.wgsl3d}) : null;
@@ -142,11 +143,13 @@ export class WebGpuRenderer {
         const type = reader.byte(), usageMask = reader.uint();
         const isDepth = type === 4;
         const render = !!(usageMask & 2);
-        const format = formats[type] + (!isDepth && render && type < 2 ? "-srgb" : "");
+        const storage = !!(usageMask & 32);
+        const format = formats[type] + (!isDepth && !storage && render && type < 2 ? "-srgb" : "");
         const usage = isDepth
             ? GPUTextureUsage.RENDER_ATTACHMENT | (usageMask & 1 ? GPUTextureUsage.TEXTURE_BINDING : 0)
             : GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST |
-              GPUTextureUsage.COPY_SRC | (render ? GPUTextureUsage.RENDER_ATTACHMENT : 0);
+              GPUTextureUsage.COPY_SRC | (render ? GPUTextureUsage.RENDER_ATTACHMENT : 0) |
+              (storage && GPUTextureUsage.STORAGE_BINDING ? GPUTextureUsage.STORAGE_BINDING : 0);
         const texture = this.device.createTexture({size, format, usage});
         this.textures.set(id, {texture, format, view: texture.createView(), bpp: texelBytes[type]});
     }
@@ -331,6 +334,24 @@ export class WebGpuRenderer {
         this.renderPipelines.set(id, this.device.createRenderPipeline(desc));
     }
 
+    createComputePipeline(reader) {
+        const id = reader.uint();
+        reader.utf8(); // Deterministic cache key for native disk caches.
+        const entryPoint = reader.utf8();
+        const code = reader.utf8();
+        const layoutCount = reader.uint();
+        const bindGroupLayouts = [];
+        for (let i = 0; i < layoutCount; i++) {
+            bindGroupLayouts.push(this.bindGroupLayouts.get(reader.uint()));
+        }
+        const module = this.device.createShaderModule({code});
+        const pipeline = this.device.createComputePipeline({
+            layout: this.device.createPipelineLayout({bindGroupLayouts}),
+            compute: {module, entryPoint}
+        });
+        this.computePipelines.set(id, pipeline);
+    }
+
     // WebGPU writes whole words. Keep neighboring bytes intact for arbitrary byte-range updates.
     uploadBuffer(reader) {
         const {buffer, bytes} = this.buffers.get(reader.uint());
@@ -359,7 +380,7 @@ export class WebGpuRenderer {
         const commands = device.createCommandEncoder();
         const retired = [];
         const snapshots = new Map();
-        let screen, target, pass, viewport, scissor, progPassSize = null, offset = 0;
+        let screen, target, pass, computePass, viewport, scissor, progPassSize = null, offset = 0;
         this.reserve(count);
 
         const backbuffer = () => {
@@ -466,7 +487,7 @@ export class WebGpuRenderer {
                     if (usageMask & 1 || usageMask & 4) usage |= GPUBufferUsage.VERTEX;
                     if (usageMask & 2) usage |= GPUBufferUsage.INDEX;
                     if (usageMask & 8) usage |= GPUBufferUsage.UNIFORM;
-                    if ((usageMask & 16) && GPUBufferUsage.STORAGE) usage |= GPUBufferUsage.STORAGE;
+                    if ((usageMask & (16 | 32)) && GPUBufferUsage.STORAGE) usage |= GPUBufferUsage.STORAGE;
                     if (usage === GPUBufferUsage.COPY_DST) usage |= GPUBufferUsage.VERTEX;
                     const buffer = device.createBuffer({size, usage});
                     buffers.set(id, {buffer, bytes: new Uint8Array(size)});
@@ -696,6 +717,44 @@ export class WebGpuRenderer {
                     pass = null;
                     progPassSize = null;
                     break;
+                case 34: this.createComputePipeline(reader); break;
+                case 35: this.computePipelines.delete(reader.uint()); break;
+                case 36: {
+                    const label = reader.utf8();
+                    computePass = commands.beginComputePass({label});
+                    break;
+                }
+                case 37: computePass.setPipeline(this.computePipelines.get(reader.uint())); break;
+                case 38: {
+                    const groupIndex = reader.uint();
+                    const groupId = reader.uint();
+                    const dynamicCount = reader.uint();
+                    const group = this.bindGroups.get(groupId);
+                    if (dynamicCount > 0) {
+                        const dynamicOffsets = new Array(dynamicCount);
+                        for (let d = 0; d < dynamicCount; d++) dynamicOffsets[d] = reader.uint();
+                        computePass.setBindGroup(groupIndex, group, dynamicOffsets);
+                    } else {
+                        computePass.setBindGroup(groupIndex, group);
+                    }
+                    break;
+                }
+                case 39: {
+                    const x = reader.uint();
+                    const y = reader.uint();
+                    const z = reader.uint();
+                    if (x > 0 && y > 0 && z > 0) {
+                        computePass.dispatchWorkgroups(x, y, z);
+                    }
+                    break;
+                }
+                case 40:
+                    computePass.end();
+                    computePass = null;
+                    break;
+                case 41:
+                    reader.byte(); // Explicit barrier scope marker; WebGPU tracks per-pass hazards automatically.
+                    break;
                 default: throw new Error("Unknown GPU command");
             }
         }
@@ -717,6 +776,7 @@ export class WebGpuRenderer {
         this.bindGroupLayouts.clear();
         this.bindGroups.clear();
         this.renderPipelines.clear();
+        this.computePipelines.clear();
         this.buffers.clear();
         this.textures.clear();
     }

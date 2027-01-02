@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import org.glavo.oruto.gpu.gl.GLProfile;
+import org.glavo.oruto.spi.gpu.GPUBindGroupLayout;
 import org.glavo.oruto.spi.gpu.GPUBindGroupLayoutEntry;
 import org.glavo.oruto.spi.gpu.GPUBindingType;
 import org.glavo.oruto.spi.gpu.GPURenderPipeline;
@@ -32,12 +33,22 @@ final class GLRenderPipeline implements GPURenderPipeline {
     @NotNullByDefault
     record SamplerSlot(int binding, int textureUnit) {}
 
+    /// Pre-resolved shader storage buffer binding (matches GLSL `layout(std430, binding = N)`).
+    @NotNullByDefault
+    record StorageBufferSlot(int binding, int ssboBinding) {}
+
+    /// Pre-resolved storage image binding (matches GLSL `layout(..., binding = N) image2D`).
+    @NotNullByDefault
+    record StorageImageSlot(int binding, int imageUnit) {}
+
     /// Pre-resolved bindings for one bind group index.
     @NotNullByDefault
     record GroupBindings(
             UniformSlot[] uniforms,
             TextureSlot[] textures,
-            SamplerSlot[] samplers
+            SamplerSlot[] samplers,
+            StorageBufferSlot[] storageBuffers,
+            StorageImageSlot[] storageImages
     ) {}
 
     /// Internal texture metadata used during link-time sampler pairing.
@@ -71,11 +82,15 @@ final class GLRenderPipeline implements GPURenderPipeline {
         for (var layout : descriptor.bindGroupLayouts()) {
             device.bindGroupLayout(layout);
             for (var entry : layout.descriptor().entries()) {
-                if (entry.type() == GPUBindingType.READ_ONLY_STORAGE_BUFFER
-                        || entry.type() == GPUBindingType.STORAGE_BUFFER
-                        || entry.type() == GPUBindingType.STORAGE_TEXTURE) {
+                if (entry.type() == GPUBindingType.STORAGE_TEXTURE) {
                     throw new UnsupportedOperationException(
-                            "Storage binding '" + entry.name() + "' requires OpenGL 4.3+ compute/SSBO support");
+                            "Storage texture binding '" + entry.name() + "' is only supported in compute pipelines");
+                }
+                if ((entry.type() == GPUBindingType.READ_ONLY_STORAGE_BUFFER
+                        || entry.type() == GPUBindingType.STORAGE_BUFFER)
+                        && !device.capabilities().supportsStorageBuffers()) {
+                    throw new UnsupportedOperationException(
+                            "Storage buffer binding '" + entry.name() + "' requires OpenGL 4.3+ SSBO support");
                 }
             }
         }
@@ -101,7 +116,7 @@ final class GLRenderPipeline implements GPURenderPipeline {
         this.program = linkedProgram;
 
         try {
-            var resolved = resolveBindings(gl, linkedProgram, descriptor);
+            var resolved = resolveBindings(gl, linkedProgram, descriptor.bindGroupLayouts(), false);
             this.groupBindings = resolved.groups();
             this.textureUnitCount = resolved.textureUnitCount();
             device.live.add(this);
@@ -113,19 +128,22 @@ final class GLRenderPipeline implements GPURenderPipeline {
 
     /// Result of resolving all bind-group slots across a linked program.
     @NotNullByDefault
-    private record ResolvedBindings(GroupBindings[] groups, int textureUnitCount) {}
+    record ResolvedBindings(GroupBindings[] groups, int textureUnitCount) {}
 
-    /// Assigns sequential UBO binding points and texture units, then pairs each sampler with its texture unit.
-    private static ResolvedBindings resolveBindings(
+    /// Assigns sequential UBO binding points and texture units, maps SSBOs and storage images directly
+    /// to their declared binding indices (matching GLSL 430 explicit `binding = N`), and pairs samplers.
+    static ResolvedBindings resolveBindings(
             GLBindings gl,
             int program,
-            GPURenderPipelineDescriptor descriptor
+            List<GPUBindGroupLayout> layouts,
+            boolean allowStorageImages
     ) {
-        var layouts = descriptor.bindGroupLayouts();
         int groupCount = layouts.size();
         var uniformsPerGroup = new ArrayList<List<UniformSlot>>(groupCount);
         var texturesPerGroup = new ArrayList<List<TextureSlot>>(groupCount);
         var samplersPerGroup = new ArrayList<List<SamplerSlot>>(groupCount);
+        var storageBuffersPerGroup = new ArrayList<List<StorageBufferSlot>>(groupCount);
+        var storageImagesPerGroup = new ArrayList<List<StorageImageSlot>>(groupCount);
         var allTextures = new ArrayList<TextureMeta>();
         var allSamplers = new ArrayList<SamplerMeta>();
 
@@ -141,6 +159,8 @@ final class GLRenderPipeline implements GPURenderPipeline {
                 var groupUniforms = new ArrayList<UniformSlot>();
                 var groupTextures = new ArrayList<TextureSlot>();
                 var groupSamplers = new ArrayList<SamplerSlot>();
+                var groupStorageBuffers = new ArrayList<StorageBufferSlot>();
+                var groupStorageImages = new ArrayList<StorageImageSlot>();
                 int dynamicIndex = 0;
                 int groupSamplerIndex = 0;
 
@@ -154,6 +174,18 @@ final class GLRenderPipeline implements GPURenderPipeline {
                             }
                             int dyn = entry.type() == GPUBindingType.DYNAMIC_UNIFORM_BUFFER ? dynamicIndex++ : -1;
                             groupUniforms.add(new UniformSlot(entry.binding(), uboSlot, dyn));
+                        }
+                        case READ_ONLY_STORAGE_BUFFER, STORAGE_BUFFER -> {
+                            // GLSLEmitter declares SSBOs with explicit layout(std430, binding = N).
+                            groupStorageBuffers.add(new StorageBufferSlot(entry.binding(), entry.binding()));
+                        }
+                        case STORAGE_TEXTURE -> {
+                            if (!allowStorageImages) {
+                                throw new UnsupportedOperationException(
+                                        "Storage texture binding is only supported in compute pipelines");
+                            }
+                            // GLSLEmitter declares images with explicit layout(format, binding = N).
+                            groupStorageImages.add(new StorageImageSlot(entry.binding(), entry.binding()));
                         }
                         case SAMPLED_TEXTURE, DEPTH_TEXTURE -> {
                             int texUnit = nextTexUnit++;
@@ -169,14 +201,14 @@ final class GLRenderPipeline implements GPURenderPipeline {
                             allSamplers.add(new SamplerMeta(g, groupSamplerIndex++, entry.binding(),
                                     entry.name(), normalizeStem(entry.name(), false)));
                         }
-                        case READ_ONLY_STORAGE_BUFFER, STORAGE_BUFFER, STORAGE_TEXTURE ->
-                                throw new UnsupportedOperationException("Unsupported storage binding: " + entry.type());
                     }
                 }
 
                 uniformsPerGroup.add(groupUniforms);
                 texturesPerGroup.add(groupTextures);
                 samplersPerGroup.add(groupSamplers);
+                storageBuffersPerGroup.add(groupStorageBuffers);
+                storageImagesPerGroup.add(groupStorageImages);
             }
         }
 
@@ -193,7 +225,9 @@ final class GLRenderPipeline implements GPURenderPipeline {
             groups[g] = new GroupBindings(
                     uniformsPerGroup.get(g).toArray(UniformSlot[]::new),
                     texturesPerGroup.get(g).toArray(TextureSlot[]::new),
-                    samplersPerGroup.get(g).toArray(SamplerSlot[]::new));
+                    samplersPerGroup.get(g).toArray(SamplerSlot[]::new),
+                    storageBuffersPerGroup.get(g).toArray(StorageBufferSlot[]::new),
+                    storageImagesPerGroup.get(g).toArray(StorageImageSlot[]::new));
         }
         return new ResolvedBindings(groups, nextTexUnit);
     }

@@ -9,6 +9,7 @@ import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -58,6 +59,9 @@ public interface SurfacePresenter {
 
     /// Optional concise summary of the active backend mode and transition reason for DevTools HUD telemetry.
     default @Nullable String activeBackendSummary() { return null; }
+
+    /// Optional statistics snapshot from the latest compiled frame render graph.
+    default @Nullable RenderGraphStats lastRenderGraphStats() { return null; }
 
     /// Adapts a backend-neutral scene presenter preserving pose, multi-rect damage, and {@code presentationId}.
     static SurfacePresenter of(SceneSurfacePresenter presenter) {

@@ -206,7 +206,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
                 properties.getString(20),
                 true,
                 true,
-                false,
+                adapter.compute(),
                 true,
                 uniformAlignment,
                 maxColorAttachments,
@@ -335,6 +335,13 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
         return new VulkanRenderPipeline(this, descriptor);
     }
 
+    /// Creates a programmable compute pipeline backed by a SPIR-V 1.3 shader payload.
+    @Override public GPUComputePipeline createComputePipeline(GPUComputePipelineDescriptor descriptor) {
+        ensureOpen();
+        GPUProgrammableValidation.validateComputePipeline(caps, descriptor);
+        return new VulkanComputePipeline(this, descriptor);
+    }
+
     /// Allocates caller-owned shadow storage.
     @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {
         ensureOpen();
@@ -401,6 +408,14 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
         ensureOpen();
         if (!(value instanceof VulkanRenderPipeline p) || p.device != this || p.closed)
             throw new IllegalArgumentException("Foreign or closed render pipeline");
+        return p;
+    }
+
+    /// Verifies compute-pipeline ownership before crossing the native boundary.
+    VulkanComputePipeline computePipeline(GPUComputePipeline value) {
+        ensureOpen();
+        if (!(value instanceof VulkanComputePipeline p) || p.device != this || p.closed)
+            throw new IllegalArgumentException("Foreign or closed compute pipeline");
         return p;
     }
 

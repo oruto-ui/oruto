@@ -68,15 +68,21 @@ public record GPUBindGroupDescriptor(
                 if (!(entry instanceof GPUBindGroupEntry.BufferBinding bufferBinding)) {
                     throw typeMismatch(label, binding, layoutEntry.type(), "BufferBinding", entry);
                 }
-                if ((bufferBinding.buffer().usageMask() & GPUBufferUsage.STORAGE_READ.mask()) == 0) {
+                int allowedStorage = GPUBufferUsage.STORAGE_READ.mask() | GPUBufferUsage.STORAGE.mask();
+                if ((bufferBinding.buffer().usageMask() & allowedStorage) == 0) {
                     throw new IllegalArgumentException(
                             "Binding " + binding + " in bind group '" + label
-                                    + "' requires a buffer with STORAGE_READ usage");
+                                    + "' requires a buffer with STORAGE_READ or STORAGE usage");
                 }
             }
             case STORAGE_BUFFER -> {
-                if (!(entry instanceof GPUBindGroupEntry.BufferBinding)) {
+                if (!(entry instanceof GPUBindGroupEntry.BufferBinding bufferBinding)) {
                     throw typeMismatch(label, binding, layoutEntry.type(), "BufferBinding", entry);
+                }
+                if ((bufferBinding.buffer().usageMask() & GPUBufferUsage.STORAGE.mask()) == 0) {
+                    throw new IllegalArgumentException(
+                            "Binding " + binding + " in bind group '" + label
+                                    + "' requires a buffer with STORAGE usage");
                 }
             }
             case SAMPLED_TEXTURE -> {
@@ -106,8 +112,19 @@ public record GPUBindGroupDescriptor(
                 }
             }
             case STORAGE_TEXTURE -> {
-                if (!(entry instanceof GPUBindGroupEntry.TextureBinding)) {
+                if (!(entry instanceof GPUBindGroupEntry.TextureBinding textureBinding)) {
                     throw typeMismatch(label, binding, layoutEntry.type(), "TextureBinding", entry);
+                }
+                var texture = textureBinding.texture();
+                if ((texture.usageMask() & GPUTextureUsage.STORAGE.mask()) == 0) {
+                    throw new IllegalArgumentException(
+                            "Binding " + binding + " in bind group '" + label
+                                    + "' requires a texture with STORAGE usage");
+                }
+                if (texture.format() == GPUTextureFormat.DEPTH32_FLOAT) {
+                    throw new IllegalArgumentException(
+                            "Binding " + binding + " in bind group '" + label
+                                    + "' must not bind a DEPTH32_FLOAT texture as STORAGE_TEXTURE");
                 }
             }
             case SAMPLER -> {

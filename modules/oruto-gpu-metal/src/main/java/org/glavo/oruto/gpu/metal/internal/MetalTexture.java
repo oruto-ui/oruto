@@ -44,9 +44,7 @@ final class MetalTexture implements GPUTexture {
                     send(spec, "setPixelFormat:", (long) pixelFormat());
                     boolean depth = format() == GPUTextureFormat.DEPTH32_FLOAT;
                     send(spec, "setStorageMode:", depth ? 2L : (device.unified ? 0L : 1L));
-                    long usage = (has(GPUTextureUsage.RENDER_TARGET) || has(GPUTextureUsage.DEPTH_ATTACHMENT)) ? 4L : 0L;
-                    if (has(GPUTextureUsage.SAMPLED)) usage |= 1;
-                    send(spec, "setUsage:", usage);
+                    send(spec, "setUsage:", MetalProgrammableMappings.textureUsage(usageMask()));
                     handle = ptr(device.device, "newTextureWithDescriptor:", spec);
                     if (handle.address() == 0) throw new IllegalStateException("Cannot allocate " + descriptor.label());
                 } finally {

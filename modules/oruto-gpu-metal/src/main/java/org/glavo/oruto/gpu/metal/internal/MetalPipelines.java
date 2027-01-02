@@ -41,6 +41,8 @@ final class MetalPipelines implements AutoCloseable {
     private final Map<String, MemorySegment> programmableLibraries = new HashMap<>();
     /// Cached programmable {@code MTLRenderPipelineState} handles keyed by {@code descriptor.stateCacheKey()}.
     private final Map<String, MemorySegment> programmableStates = new HashMap<>();
+    /// Cached programmable {@code MTLComputePipelineState} handles keyed by {@code descriptor.stateCacheKey()}.
+    private final Map<String, MemorySegment> computeStates = new HashMap<>();
     /// Lazily initialized 3D MSL library, pipelines, and depth-stencil states.
     private MemorySegment library3d = NULL;
     private final Map<Key3D, MemorySegment> states3d = new HashMap<>();
@@ -473,12 +475,56 @@ final class MetalPipelines implements AutoCloseable {
         }
     }
 
+    /// Returns a cached programmable {@code MTLComputePipelineState} keyed by {@code descriptor.stateCacheKey()}.
+    MemorySegment computePipeline(
+            GPUComputePipelineDescriptor descriptor,
+            MetalProgrammableMappings.PipelineSlotLayout slotLayout
+    ) {
+        String key = descriptor.stateCacheKey();
+        @Nullable MemorySegment cached = computeStates.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        MemorySegment compiled = compileCompute(descriptor, slotLayout);
+        computeStates.put(key, compiled);
+        return compiled;
+    }
+
+    /// Compiles an {@code MTLComputePipelineState} from the shader's cached {@code MSL_2_1} library.
+    private MemorySegment compileCompute(
+            GPUComputePipelineDescriptor descriptor,
+            MetalProgrammableMappings.PipelineSlotLayout slotLayout
+    ) {
+        try (var ignored = pool(); var arena = Arena.ofConfined()) {
+            var lib = programmableLibrary(descriptor.computeShader());
+            String entry = descriptor.computeShader().entryPoint();
+            var func = ptr(lib, "newFunctionWithName:", string(entry));
+            if (func.address() == 0) {
+                throw new IllegalStateException(
+                        "Missing Metal compute entry '" + entry + "' in shader '"
+                                + descriptor.computeShader().label() + "'");
+            }
+            try {
+                var error = arena.allocate(ADDRESS);
+                var result = ptr(device, "newComputePipelineStateWithFunction:error:", func, error);
+                check(result, error, "Metal compute pipeline '" + descriptor.label() + "' (buffers="
+                        + slotLayout.bufferCount() + ", textures=" + slotLayout.textureCount()
+                        + ", samplers=" + slotLayout.samplerCount() + ")");
+                return result;
+            } finally {
+                release(func);
+            }
+        }
+    }
+
     /// Retires the device's states and the source library.
     @Override public void close() {
         try {
             if (dirty && file != null) save(file);
         } finally {
             dirty = false;
+            for (var state : computeStates.values()) release(state);
+            computeStates.clear();
             for (var state : programmableStates.values()) release(state);
             programmableStates.clear();
             for (var lib : programmableLibraries.values()) release(lib);

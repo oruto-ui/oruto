@@ -1,5 +1,7 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.render.gpu.graph.RGTransientPool;
+import org.glavo.oruto.render.gpu.graph.RenderGraph;
 import org.glavo.oruto.render.gpu.internal.PagedAtlasCache;
 
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -201,5 +203,20 @@ public final class GPURenderer implements AutoCloseable {
     /// Returns the active output color-management configuration.
     public GPUColorConfig colorConfig() {
         return batcher.colorConfig;
+    }
+
+    /// Returns the reusable frame {@link RenderGraph} shared by 2D and optional 3D passes.
+    public RenderGraph frameRenderGraph() {
+        return batcher.frameGraph;
+    }
+
+    /// Returns the shared {@link RGTransientPool} backing offscreen layers and render-graph transients.
+    public RGTransientPool transientPool() {
+        return batcher.pool.transientPool();
+    }
+
+    /// Returns the statistics snapshot from the most recently compiled frame render graph.
+    public RenderGraphStats lastRenderGraphStats() {
+        return batcher.frameGraph.lastStats();
     }
 }

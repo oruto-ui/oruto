@@ -2,6 +2,7 @@ package org.glavo.oruto.spi.gpu;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -69,6 +70,46 @@ public final class GPUProgrammableValidation {
         }
     }
 
+    /// Validates that the device supports compute shaders.
+    public static void validateComputeSupport(GPUCapabilities caps) {
+        Objects.requireNonNull(caps, "caps");
+        if (!caps.supportsCompute()) {
+            throw new UnsupportedOperationException("Backend does not support compute shaders");
+        }
+    }
+
+    /// Validates compute support and bind-group layout limits for a compute pipeline descriptor.
+    public static void validateComputePipeline(GPUCapabilities caps, GPUComputePipelineDescriptor descriptor) {
+        validateComputeSupport(caps);
+        Objects.requireNonNull(descriptor, "descriptor");
+        if (descriptor.bindGroupLayouts().size() > caps.maxBindGroups()) {
+            throw new IllegalArgumentException(
+                    "Compute pipeline bind group count " + descriptor.bindGroupLayouts().size()
+                            + " exceeds maxBindGroups " + caps.maxBindGroups());
+        }
+    }
+
+    /// Validates bind-group slot index, layout compatibility, dynamic offset count, alignment, and buffer bounds
+    /// against a compute pipeline descriptor.
+    public static void validateComputeBindGroup(
+            GPUCapabilities caps,
+            GPUComputePipelineDescriptor pipeline,
+            int groupIndex,
+            GPUBindGroup group,
+            int[] dynamicOffsets
+    ) {
+        Objects.requireNonNull(pipeline, "pipeline");
+        validateBindGroupAgainstLayouts(caps, pipeline.bindGroupLayouts(), groupIndex, group, dynamicOffsets);
+    }
+
+    /// Validates workgroup dispatch dimensions. Zero dimensions are permitted as safe no-ops; negative values fail.
+    public static void validateDispatch(int x, int y, int z) {
+        if (x < 0 || y < 0 || z < 0) {
+            throw new IllegalArgumentException(
+                    "Dispatch workgroup counts must be non-negative: (" + x + ", " + y + ", " + z + ")");
+        }
+    }
+
     /// Validates bind-group slot index, layout compatibility, dynamic offset count, alignment, and buffer bounds.
     /// Dynamic offsets correspond to {@link GPUBindingType#DYNAMIC_UNIFORM_BUFFER} entries ordered by ascending binding.
     public static void validateBindGroup(
@@ -78,20 +119,31 @@ public final class GPUProgrammableValidation {
             GPUBindGroup group,
             int[] dynamicOffsets
     ) {
-        Objects.requireNonNull(caps, "caps");
         Objects.requireNonNull(pipeline, "pipeline");
+        validateBindGroupAgainstLayouts(caps, pipeline.bindGroupLayouts(), groupIndex, group, dynamicOffsets);
+    }
+
+    /// Shared bind-group compatibility and dynamic-offset validation for graphics and compute pipelines.
+    private static void validateBindGroupAgainstLayouts(
+            GPUCapabilities caps,
+            List<GPUBindGroupLayout> layouts,
+            int groupIndex,
+            GPUBindGroup group,
+            int[] dynamicOffsets
+    ) {
+        Objects.requireNonNull(caps, "caps");
         Objects.requireNonNull(group, "group");
         Objects.requireNonNull(dynamicOffsets, "dynamicOffsets");
-        if (groupIndex < 0 || groupIndex >= pipeline.bindGroupLayouts().size()) {
+        if (groupIndex < 0 || groupIndex >= layouts.size()) {
             throw new IllegalArgumentException(
                     "Bind group index " + groupIndex + " out of range for pipeline with "
-                            + pipeline.bindGroupLayouts().size() + " layout(s)");
+                            + layouts.size() + " layout(s)");
         }
         if (groupIndex >= caps.maxBindGroups()) {
             throw new IllegalArgumentException(
                     "Bind group index " + groupIndex + " exceeds maxBindGroups " + caps.maxBindGroups());
         }
-        var expectedLayout = pipeline.bindGroupLayouts().get(groupIndex).descriptor();
+        var expectedLayout = layouts.get(groupIndex).descriptor();
         var groupDesc = group.descriptor();
         var actualLayout = groupDesc.layout().descriptor();
         if (!expectedLayout.entries().equals(actualLayout.entries())) {

@@ -147,6 +147,10 @@ public final class SPIRVEmitter {
             case VERTEX_INDEX -> annotations.op(71, id, 11, 42);
             case POSITION -> annotations.op(71, id, 11, 0);
             case FRAG_COORD -> annotations.op(71, id, 11, 15);
+            case GLOBAL_INVOCATION_ID -> annotations.op(71, id, 11, 28);
+            case LOCAL_INVOCATION_ID -> annotations.op(71, id, 11, 27);
+            case WORKGROUP_ID -> annotations.op(71, id, 11, 26);
+            case LOCAL_INVOCATION_INDEX -> annotations.op(71, id, 11, 29);
             case FRAG_COLOR -> {
                 annotations.op(71, id, 30, 0);
                 if (blendIndex != 0) annotations.op(71, id, 32, blendIndex);
@@ -220,15 +224,49 @@ public final class SPIRVEmitter {
         resource(block.name(), block.set(), block.binding(), 2, id);
     }
 
+    /// Emits an independent, block-decorated struct containing a runtime array for a storage buffer.
+    private void storageBuffer(StorageBufferBinding sb) {
+        int arrayId = next++;
+        globals.op(29, arrayId, type(sb.elementType()));
+        annotations.op(71, arrayId, 6, sb.strideBytes());
+        int structId = next++;
+        annotations.op(71, structId, 2);
+        annotations.op(72, structId, 0, 35, 0);
+        if (!sb.writable()) annotations.op(72, structId, 0, 24);
+        if (sb.elementType().isMatrix()) {
+            annotations.op(72, structId, 0, 5);
+            annotations.op(72, structId, 0, 7, sb.columnStrideBytes());
+        }
+        globals.op(30, structId, arrayId);
+        resource(sb.name(), sb.set(), sb.binding(), 12, structId);
+    }
+
+    /// Maps a storage texture scalar component type to its explicit SPIR-V image format.
+    private static int storageImageFormat(ShaderType componentType) {
+        return switch (componentType) {
+            case FLOAT -> 4;  // Rgba8
+            case INT -> 21;   // Rgba32i
+            case UINT -> 30;  // Rgba32ui
+            default -> throw new IllegalArgumentException("Unsupported storage image type: " + componentType);
+        };
+    }
+
     /// Assembles sections after instruction generation has determined all capabilities.
     private byte[] build(ShaderModule module, List<ShaderFunction> reachable) {
         var entry = reachable.getLast();
         boolean fragment = entry.stage() == ShaderStage.FRAGMENT;
+        boolean compute = entry.stage() == ShaderStage.COMPUTE;
         for (var b : module.uniforms()) uniform(b);
         for (var b : module.textures()) {
             resource(b.name(), b.set(), b.binding(), 0, declare(25, type(b.componentType()), 1, 0, 0, 0, 1, 0));
         }
         for (var b : module.samplers()) resource(b.name(), b.set(), b.binding(), 0, declare(26));
+        for (var sb : module.storageBuffers()) storageBuffer(sb);
+        for (var st : module.storageTextures()) {
+            int imgType = declare(25, type(st.componentType()), 1, 0, 0, 0, 2, storageImageFormat(st.componentType()));
+            resource(st.name(), st.set(), st.binding(), 0, imgType);
+            annotations.op(71, resources.get(st.name()), 25); // NonReadable
+        }
         for (var a : entry.inputs()) io(1, a.name(), a.type(), a.builtIn(), a.location(), fragment && a.flat(), 0);
         for (var a : entry.outputs()) io(3, a.name(), a.type(), a.builtIn(), a.location(), !fragment && a.flat(), a.blendIndex());
         for (var f : reachable) function(f);
@@ -243,11 +281,16 @@ public final class SPIRVEmitter {
         if (imageQuery) binary.op(17, 50);
         binary.op(11, concat(new int[]{glsl}, literal("GLSL.std.450")));
         binary.op(14, 0, 1);
-        int[] args = concat(new int[]{fragment ? 4 : 0, main}, literal(entry.name()));
+        int model = compute ? 5 : fragment ? 4 : 0;
+        int[] args = concat(new int[]{model, main}, literal(entry.name()));
         for (int id : inputs.values()) args = concat(args, id);
         for (int id : outputs.values()) args = concat(args, id);
         binary.op(15, args);
         if (fragment) binary.op(16, main, 7);
+        if (compute && entry.workgroupSize() != null) {
+            var wg = entry.workgroupSize();
+            binary.op(16, main, 17, wg.x(), wg.y(), wg.z());
+        }
         binary.append(names);
         binary.append(annotations);
         binary.append(globals);
@@ -295,6 +338,15 @@ public final class SPIRVEmitter {
                         if (selection(s)) return true;
                     }
                     case ForRange s -> loop(s);
+                    case StorageBufferStore s -> {
+                        int ptr = result(65, declare(32, 12, type(s.buffer().elementType())),
+                                resources.get(s.buffer().name()), constant(INT, 0), expr(s.index()));
+                        code.op(62, ptr, expr(s.value()));
+                    }
+                    case StorageTextureStore s -> code.op(99, opaque(s.texture().name()), expr(s.coord()),
+                            expr(s.value()));
+                    case WorkgroupBarrier _ -> code.op(224, constant(UINT, 2), constant(UINT, 2),
+                            constant(UINT, 0x108));
                     case Discard _ -> {
                         code.op(252);
                         return true;
@@ -446,6 +498,11 @@ public final class SPIRVEmitter {
                 String name = a.texture().name();
                 int sampled = result(86, declare(27, opaqueTypes.get(name)), opaque(name), opaque(a.sampler().name()));
                 yield result(88, t, sampled, uv, 2, lod);
+            }
+            case StorageBufferLoad a -> {
+                int ptr = result(65, declare(32, 12, t),
+                        resources.get(a.buffer().name()), constant(INT, 0), expr(a.index()));
+                yield result(61, t, ptr);
             }
         };
     }

@@ -13,6 +13,7 @@ import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.devtools.DevToolsTelemetry;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.text.*;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -88,11 +89,16 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
                         : "";
                 @Nullable String backend = session.telemetry().backendSummary();
                 String backendInfo = (backend == null || backend.isBlank()) ? "" : backend + "  ";
-                String label = String.format(Locale.ROOT, "%s%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles%s%s  Sync %s  %d nodes  %d tickers",
+                @Nullable RenderGraphStats rgStats = session.telemetry().renderGraphStats();
+                String rgInfo = (rgStats == null || rgStats.totalPasses() <= 0) ? ""
+                        : String.format(Locale.ROOT, "  RG %d/%dp %d->%dt",
+                        rgStats.executedPasses(), rgStats.totalPasses(),
+                        rgStats.transientTexturesRequested(), rgStats.physicalTexturesAllocated());
+                String label = String.format(Locale.ROOT, "%s%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles%s%s  Sync %s  %d nodes  %d tickers%s",
                         backendInfo,
                         session.telemetry().fps(), last.commitMicros() / 1000d, present,
                         last.damageRatio() * 100, last.damageRects(), last.tiles(), regions, overdrawInfo, last.syncLabel(),
-                        last.nodes(), last.tickers());
+                        last.nodes(), last.tickers(), rgInfo);
                 pill(canvas, area, 10, area.maxY() - 34, label);
             }
         }

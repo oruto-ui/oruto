@@ -2,6 +2,7 @@ package org.glavo.oruto.gpu.d3d11.internal;
 
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.*;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
@@ -13,6 +14,8 @@ import static java.lang.foreign.ValueLayout.*;
 final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammableEncoder {
     /// Maximum number of vertex/instance buffer slots tracked across pipeline binds.
     private static final int MAX_VERTEX_SLOTS = 8;
+    /// Number of zeroed pointer entries in {@link #nullSlots}.
+    private static final int NULL_SLOT_COUNT = 16;
     /// Owner and immutable pipeline objects.
     private final D3D11Device device;
     /// Borrowed native context.
@@ -21,8 +24,8 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
     private final Arena frame = Arena.ofShared();
     /// D3D copies the arguments during each call. FrameUniforms and 4 RTV pointers fit comfortably.
     private final MemorySegment scratch = frame.allocate(64, 8);
-    /// Always-zero pointer table used to unbind SRV, CBV, and sampler slots cleanly without hazards.
-    private final MemorySegment nullSlots = frame.allocate(128, 8);
+    /// Always-zero pointer table used to unbind SRV, UAV, CBV, and sampler slots cleanly without hazards.
+    private final MemorySegment nullSlots = frame.allocate(NULL_SLOT_COUNT * 8L, 8);
     /// Dedicated small scalar arguments for IASetVertexBuffers and *SetConstantBuffers1.
     private final MemorySegment strideArg = frame.allocate(4, 4),
             offsetArg = frame.allocate(4, 4),
@@ -34,16 +37,22 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
     private boolean in3dPass;
     /// True while inside a programmable render pass.
     private boolean inProgPass;
+    /// True while inside a programmable compute pass.
+    private boolean inComputePass;
     /// Active programmable render pass descriptor.
     private @Nullable GPURenderPassDescriptor activePass;
     /// Active programmable render pipeline.
     private @Nullable D3D11RenderPipeline activePipeline;
+    /// Active programmable compute pipeline.
+    private @Nullable D3D11ComputePipeline activeComputePipeline;
     /// Deferred or active programmable vertex/instance buffers per slot.
     private final @Nullable D3D11Buffer[] progVertexBuffers = new D3D11Buffer[MAX_VERTEX_SLOTS];
     /// Byte offsets corresponding to {@link #progVertexBuffers}.
     private final long[] progVertexOffsets = new long[MAX_VERTEX_SLOTS];
     /// High-water marks for bound shader resources during the active programmable pass.
     private int maxBoundVsSrv, maxBoundPsSrv, maxBoundVsCbv, maxBoundPsCbv, maxBoundVsSampler, maxBoundPsSampler;
+    /// High-water marks for bound compute resources during the active compute pass.
+    private int maxBoundCsSrv, maxBoundCsUav, maxBoundCsCbv, maxBoundCsSampler;
     /// Current pixel viewport.
     private @Nullable GPUViewport viewport;
     /// Reusable copies for non-sampleable sources, auxiliary textures, and destination-dependent blends.
@@ -68,24 +77,53 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
         OMSetRenderTargets.run(ctx, 1, scratch, NULL);
     }
 
+    /// Unbinds {@code count} consecutive resource slots starting at {@code 0} using {@link #nullSlots} in safe chunks.
+    private void clearSlots(Call call, int count) {
+        int start = 0;
+        while (start < count) {
+            int batch = Math.min(NULL_SLOT_COUNT, count - start);
+            call.run(ctx, start, batch, nullSlots);
+            start += batch;
+        }
+    }
+
+    /// Unbinds {@code count} consecutive UAV slots starting at {@code 0} using {@link #nullSlots} in safe chunks.
+    private void clearUavSlots(Call call, int count) {
+        int start = 0;
+        while (start < count) {
+            int batch = Math.min(NULL_SLOT_COUNT, count - start);
+            call.run(ctx, start, batch, nullSlots, NULL);
+            start += batch;
+        }
+    }
+
     /// Detaches read views before a texture changes role.
     private void unbindTextures() {
-        PSSetShaderResources.run(ctx, 0, Math.max(3, maxBoundPsSrv), nullSlots);
+        clearSlots(PSSetShaderResources, Math.max(3, maxBoundPsSrv));
         if (maxBoundVsSrv > 0) {
-            VSSetShaderResources.run(ctx, 0, maxBoundVsSrv, nullSlots);
+            clearSlots(VSSetShaderResources, maxBoundVsSrv);
         }
     }
 
     /// Detaches all programmable shader resource, constant-buffer, and sampler bindings.
     private void unbindProgrammableResources() {
         unbindTextures();
-        if (maxBoundPsCbv > 0) PSSetConstantBuffers.run(ctx, 0, maxBoundPsCbv, nullSlots);
-        if (maxBoundVsCbv > 0) VSSetConstantBuffers.run(ctx, 0, maxBoundVsCbv, nullSlots);
-        if (maxBoundPsSampler > 0) PSSetSamplers.run(ctx, 0, maxBoundPsSampler, nullSlots);
-        if (maxBoundVsSampler > 0) VSSetSamplers.run(ctx, 0, maxBoundVsSampler, nullSlots);
+        if (maxBoundPsCbv > 0) clearSlots(PSSetConstantBuffers, maxBoundPsCbv);
+        if (maxBoundVsCbv > 0) clearSlots(VSSetConstantBuffers, maxBoundVsCbv);
+        if (maxBoundPsSampler > 0) clearSlots(PSSetSamplers, maxBoundPsSampler);
+        if (maxBoundVsSampler > 0) clearSlots(VSSetSamplers, maxBoundVsSampler);
         maxBoundVsSrv = maxBoundPsSrv = 0;
         maxBoundVsCbv = maxBoundPsCbv = 0;
         maxBoundVsSampler = maxBoundPsSampler = 0;
+    }
+
+    /// Detaches all compute shader UAV, SRV, constant-buffer, and sampler bindings.
+    private void unbindComputeResources() {
+        if (maxBoundCsUav > 0) clearUavSlots(CSSetUnorderedAccessViews, maxBoundCsUav);
+        if (maxBoundCsSrv > 0) clearSlots(CSSetShaderResources, maxBoundCsSrv);
+        if (maxBoundCsCbv > 0) clearSlots(CSSetConstantBuffers, maxBoundCsCbv);
+        if (maxBoundCsSampler > 0) clearSlots(CSSetSamplers, maxBoundCsSampler);
+        maxBoundCsSrv = maxBoundCsUav = maxBoundCsCbv = maxBoundCsSampler = 0;
     }
 
     /// Invalidates cached 2D/UI bindings so the next 2D pass rebinds cleanly.
@@ -116,7 +154,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
 
     /// Binds the viewport, attachment and immutable raster state.
     @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
-        if (closed || sealed || target != null || depthTarget != null || inProgPass) {
+        if (closed || sealed || target != null || depthTarget != null || inProgPass || inComputePass) {
             throw new IllegalStateException("Invalid pass start");
         }
         var dest = device.texture(destination);
@@ -280,7 +318,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
 
     @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depth, GPULoadOp colorLoadOp,
                                       boolean clearDepth, float clearDepthValue, GPUViewport vp) {
-        if (closed || sealed || target != null || depthTarget != null || inProgPass) {
+        if (closed || sealed || target != null || depthTarget != null || inProgPass || inComputePass) {
             throw new IllegalStateException("Invalid 3D pass start");
         }
         var color = device.texture(colorTarget);
@@ -412,7 +450,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
 
     /// Starts a programmable render pass with 0..4 color attachments and an optional depth attachment.
     @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
-        if (closed || sealed || target != null || depthTarget != null || in3dPass || inProgPass) {
+        if (closed || sealed || target != null || depthTarget != null || in3dPass || inProgPass || inComputePass) {
             throw new IllegalStateException("Invalid programmable pass start");
         }
         GPUProgrammableValidation.validateRenderPass(device.capabilities(), descriptor);
@@ -703,9 +741,199 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
         invalidate2DCache();
     }
 
+    // --- Compute Pass & Barriers ---
+
+    /// Starts a programmable compute pass after detaching any bound render targets and shader resources.
+    @Override public void beginComputePass(String label) {
+        Objects.requireNonNull(label, "label");
+        if (closed || sealed || target != null || depthTarget != null || in3dPass || inProgPass || inComputePass) {
+            throw new IllegalStateException("Invalid compute pass start");
+        }
+        GPUProgrammableValidation.validateComputeSupport(device.capabilities());
+        unbindProgrammableResources();
+        OMSetRenderTargets.run(ctx, 0, NULL, NULL);
+        inComputePass = true;
+        activeComputePipeline = null;
+    }
+
+    /// Binds an SM 5.0 compute shader pipeline for subsequent dispatches.
+    @Override public void setComputePipeline(GPUComputePipeline pipeline) {
+        if (closed || !inComputePass) {
+            throw new IllegalStateException("No active compute pass");
+        }
+        var p = device.computePipeline(pipeline);
+        p.ensureOpen();
+        activeComputePipeline = p;
+        CSSetShader.run(ctx, p.computeShader, NULL, 0);
+    }
+
+    /// Binds resources from {@code group} to the sequential HLSL compute register slots assigned by the active pipeline.
+    @Override public void setComputeBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        if (closed || !inComputePass || activeComputePipeline == null) {
+            throw new IllegalStateException("No active compute pipeline");
+        }
+        var g = device.bindGroup(group);
+        g.ensureOpen();
+        var pipeline = activeComputePipeline;
+        GPUProgrammableValidation.validateComputeBindGroup(
+                device.capabilities(), pipeline.descriptor(), groupIndex, g, dynamicOffsets);
+        @Nullable MemorySegment ctx1 = device.context1();
+        for (var slot : pipeline.groupSlots(groupIndex)) {
+            var entry = g.entry(slot.binding());
+            if (entry == null) {
+                throw new IllegalStateException("Missing bind group entry for binding " + slot.binding());
+            }
+            int reg = slot.register();
+            switch (slot.type()) {
+                case UNIFORM_BUFFER, DYNAMIC_UNIFORM_BUFFER -> {
+                    var bb = (GPUBindGroupEntry.BufferBinding) entry;
+                    var buf = device.buffer(bb.buffer());
+                    buf.ensureOpen();
+                    long effectiveOffset = bb.offsetBytes()
+                            + (slot.dynamicOffsetIndex() >= 0 ? dynamicOffsets[slot.dynamicOffsetIndex()] : 0L);
+                    bindComputeConstantBuffer(reg, buf, effectiveOffset, bb.sizeBytes(), ctx1);
+                }
+                case SAMPLED_TEXTURE, DEPTH_TEXTURE -> {
+                    var tb = (GPUBindGroupEntry.TextureBinding) entry;
+                    var tex = device.texture(tb.texture());
+                    scratch.set(ADDRESS, 0, tex.sampled());
+                    CSSetShaderResources.run(ctx, reg, 1, scratch);
+                    maxBoundCsSrv = Math.max(maxBoundCsSrv, reg + 1);
+                }
+                case READ_ONLY_STORAGE_BUFFER -> {
+                    var bb = (GPUBindGroupEntry.BufferBinding) entry;
+                    var buf = device.buffer(bb.buffer());
+                    buf.ensureOpen();
+                    MemorySegment srv = slot.strideBytes() > 0
+                            ? buf.structuredSrv(slot.strideBytes(), bb.offsetBytes(), bb.sizeBytes())
+                            : buf.readOnlySrv(bb.offsetBytes(), bb.sizeBytes());
+                    scratch.set(ADDRESS, 0, srv);
+                    CSSetShaderResources.run(ctx, reg, 1, scratch);
+                    maxBoundCsSrv = Math.max(maxBoundCsSrv, reg + 1);
+                }
+                case STORAGE_BUFFER -> {
+                    var bb = (GPUBindGroupEntry.BufferBinding) entry;
+                    var buf = device.buffer(bb.buffer());
+                    buf.ensureOpen();
+                    int stride = slot.strideBytes() > 0 ? slot.strideBytes() : buf.defaultStructuredStride();
+                    MemorySegment uav = buf.structuredUav(stride, bb.offsetBytes(), bb.sizeBytes());
+                    scratch.set(ADDRESS, 0, uav);
+                    CSSetUnorderedAccessViews.run(ctx, reg, 1, scratch, NULL);
+                    maxBoundCsUav = Math.max(maxBoundCsUav, reg + 1);
+                }
+                case STORAGE_TEXTURE -> {
+                    var tb = (GPUBindGroupEntry.TextureBinding) entry;
+                    var tex = device.texture(tb.texture());
+                    scratch.set(ADDRESS, 0, tex.uav());
+                    CSSetUnorderedAccessViews.run(ctx, reg, 1, scratch, NULL);
+                    maxBoundCsUav = Math.max(maxBoundCsUav, reg + 1);
+                }
+                case SAMPLER, COMPARISON_SAMPLER -> {
+                    var sb = (GPUBindGroupEntry.SamplerBinding) entry;
+                    var sampler = device.sampler(sb.sampler());
+                    scratch.set(ADDRESS, 0, sampler.ptr());
+                    CSSetSamplers.run(ctx, reg, 1, scratch);
+                    maxBoundCsSampler = Math.max(maxBoundCsSampler, reg + 1);
+                }
+            }
+        }
+    }
+
+    /// Binds a constant-buffer range to compute slot {@code reg} using {@code CSSetConstantBuffers1} when aligned.
+    private void bindComputeConstantBuffer(int reg, D3D11Buffer buf, long effectiveOffset, long sizeBytes,
+                                           @Nullable MemorySegment ctx1) {
+        if (ctx1 != null && (buf.bindFlags & 4) != 0 && (effectiveOffset & 255L) == 0L) {
+            int firstConstant = Math.toIntExact(effectiveOffset / 16L);
+            int alignedSize = Math.toIntExact((sizeBytes + 255L) & ~255L);
+            int numConstants = alignedSize / 16;
+            scratch.set(ADDRESS, 0, buf.buffer.ptr());
+            firstConstArg.set(JAVA_INT, 0, firstConstant);
+            numConstArg.set(JAVA_INT, 0, numConstants);
+            CSSetConstantBuffers1.run(ctx1, reg, 1, scratch, firstConstArg, numConstArg);
+            maxBoundCsCbv = Math.max(maxBoundCsCbv, reg + 1);
+            return;
+        }
+        int copyBytes = Math.toIntExact(sizeBytes);
+        MemorySegment stagingCb = device.pipelines.stagingConstantBuffer(reg, copyBytes);
+        Map.check(ctx, stagingCb, 0, 4, 0, scratch);
+        try {
+            MemorySegment.copy(buf.cpuSlice(effectiveOffset, copyBytes), 0,
+                    COM.mapped(scratch, copyBytes), 0, copyBytes);
+        } finally {
+            Unmap.run(ctx, stagingCb, 0);
+        }
+        scratch.set(ADDRESS, 0, stagingCb);
+        CSSetConstantBuffers.run(ctx, reg, 1, scratch);
+        maxBoundCsCbv = Math.max(maxBoundCsCbv, reg + 1);
+    }
+
+    /// Dispatches a 3D grid of compute thread groups.
+    @Override public void dispatchWorkgroups(int x, int y, int z) {
+        if (closed || !inComputePass || activeComputePipeline == null) {
+            throw new IllegalStateException("No active compute pipeline");
+        }
+        GPUProgrammableValidation.validateDispatch(x, y, z);
+        if (x == 0 || y == 0 || z == 0) {
+            return;
+        }
+        Dispatch.run(ctx, x, y, z);
+    }
+
+    /// Ends the active compute pass and detaches compute views and shader bindings.
+    @Override public void endComputePass() {
+        if (closed || !inComputePass) {
+            throw new IllegalStateException("No active compute pass");
+        }
+        unbindComputeResources();
+        CSSetShader.run(ctx, NULL, NULL, 0);
+        inComputePass = false;
+        activeComputePipeline = null;
+        invalidate2DCache();
+    }
+
+    /// Unbinds conflicting resource views to resolve write-to-read hazards on D3D11 immediate context.
+    @Override public void memoryBarrier(GPUBarrierScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (closed || sealed) {
+            throw new IllegalStateException("Encoder is closed or sealed");
+        }
+        switch (scope) {
+            case COMPUTE_TO_COMPUTE, COMPUTE_TO_GRAPHICS -> {
+                if (maxBoundCsUav > 0) {
+                    clearUavSlots(CSSetUnorderedAccessViews, maxBoundCsUav);
+                    maxBoundCsUav = 0;
+                }
+                if (maxBoundCsSrv > 0) {
+                    clearSlots(CSSetShaderResources, maxBoundCsSrv);
+                    maxBoundCsSrv = 0;
+                }
+            }
+            case GRAPHICS_TO_COMPUTE, RENDER_TARGET_TO_SHADER_READ, DEPTH_WRITE_TO_SHADER_READ -> {
+                if (target == null && depthTarget == null && !in3dPass && !inProgPass) {
+                    unbindProgrammableResources();
+                    OMSetRenderTargets.run(ctx, 0, NULL, NULL);
+                }
+            }
+            case ALL -> {
+                if (maxBoundCsUav > 0) {
+                    clearUavSlots(CSSetUnorderedAccessViews, maxBoundCsUav);
+                    maxBoundCsUav = 0;
+                }
+                if (maxBoundCsSrv > 0) {
+                    clearSlots(CSSetShaderResources, maxBoundCsSrv);
+                    maxBoundCsSrv = 0;
+                }
+                if (target == null && depthTarget == null && !in3dPass && !inProgPass) {
+                    unbindProgrammableResources();
+                    OMSetRenderTargets.run(ctx, 0, NULL, NULL);
+                }
+            }
+        }
+    }
+
     /// Rejects incomplete and duplicate submissions.
     void seal() {
-        if (sealed || closed || target != null || depthTarget != null || inProgPass) {
+        if (sealed || closed || target != null || depthTarget != null || inProgPass || inComputePass) {
             throw new IllegalStateException("Invalid frame submission");
         }
         sealed = true;
@@ -716,13 +944,16 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
         closed = sealed = false;
         in3dPass = false;
         inProgPass = false;
+        inComputePass = false;
         activePass = null;
         activePipeline = null;
+        activeComputePipeline = null;
         target = null;
         depthTarget = null;
         maxBoundVsSrv = maxBoundPsSrv = 0;
         maxBoundVsCbv = maxBoundPsCbv = 0;
         maxBoundVsSampler = maxBoundPsSampler = 0;
+        maxBoundCsSrv = maxBoundCsUav = maxBoundCsCbv = maxBoundCsSampler = 0;
         clearVertexSlots();
         invalidate2DCache();
     }
@@ -744,8 +975,10 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability, GPUProgrammab
         depthTarget = null;
         in3dPass = false;
         inProgPass = false;
+        inComputePass = false;
         activePass = null;
         activePipeline = null;
+        activeComputePipeline = null;
         clearVertexSlots();
         viewport = null;
         device.finish(this);

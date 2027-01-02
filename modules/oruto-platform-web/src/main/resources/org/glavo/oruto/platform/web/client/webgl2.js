@@ -996,6 +996,17 @@ export class WebGl2Renderer {
                     progColorCount = 0;
                     break;
                 }
+                case 34:
+                case 35:
+                case 36:
+                case 37:
+                case 38:
+                case 39:
+                case 40:
+                    throw new Error("Compute commands are not supported on WebGL2");
+                case 41:
+                    reader.byte(); // Explicit barrier scope marker; no-op on WebGL2.
+                    break;
                 default: throw new Error("Unknown GPU command");
             }
         }

@@ -32,6 +32,12 @@ final class DXBCProgram {
     final Set<TextureBinding> textures = new LinkedHashSet<>();
     /// Samplers read by this entry.
     final Set<SamplerBinding> samplers = new LinkedHashSet<>();
+    /// Structured storage buffers referenced by this entry.
+    final Set<StorageBufferBinding> storageBuffers = new LinkedHashSet<>();
+    /// Writable storage textures referenced by this entry.
+    final Set<StorageTextureBinding> storageTextures = new LinkedHashSet<>();
+    /// Compute system-value inputs referenced by this entry.
+    final Set<ShaderBuiltIn> computeBuiltIns = new LinkedHashSet<>();
 
     /// Appends a single token.
     private void put(int value) {
@@ -88,13 +94,62 @@ final class DXBCProgram {
     }
 
     /// Packs equal component types in all four resource lanes.
-    private static int resourceType(TextureBinding texture) {
-        return switch (texture.componentType()) {
+    private static int resourceType(ShaderType componentType) {
+        return switch (componentType) {
             case INT -> 0x3333;
             case UINT -> 0x4444;
             case FLOAT -> 0x5555;
             default -> throw new AssertionError();
         };
+    }
+
+    /// Emits a structured storage buffer load with SM 5.0 extended stride metadata.
+    void loadStructured(StorageBufferBinding buffer, DXBCOperand dst, DXBCOperand index, int byteOffset, int mask) {
+        storageBuffers.add(buffer);
+        int start = size;
+        put(LD_STRUCTURED.code | 0x80000000);
+        // EXTENDED_OPCODE_RESOURCE_DIM (2) | STRUCTURED_BUFFER (12 << 6) | stride (<< 11) | more (bit 31).
+        put(0x80000302 | (buffer.strideBytes() << 11));
+        // EXTENDED_OPCODE_RESOURCE_RETURN_TYPE (3) | mixed,mixed,mixed,mixed (0x6666 << 6).
+        put(0x00199983);
+        destination(dst, mask);
+        source(index.scalar(0));
+        source(literal(byteOffset));
+        int swizzle = mask == 1 ? 0x00 : mask == 3 ? 0x44 : mask == 7 ? 0x24 : 0xe4;
+        int file = buffer.writable() ? UAV : RESOURCE;
+        put(0x100006 | (file << 12) | (swizzle << 4));
+        put(buffer.hlslRegister());
+        words[start] |= (size - start) << 24;
+    }
+
+    /// Emits a structured storage buffer store targeting a UAV register.
+    void storeStructured(StorageBufferBinding buffer, DXBCOperand index, int byteOffset, int mask, DXBCOperand value) {
+        storageBuffers.add(buffer);
+        int start = size;
+        put(STORE_STRUCTURED.code);
+        put(0x100002 | (UAV << 12) | (mask << 4));
+        put(buffer.hlslRegister());
+        source(index.scalar(0));
+        source(literal(byteOffset));
+        source(value);
+        words[start] |= (size - start) << 24;
+    }
+
+    /// Emits a typed 2D UAV texture store.
+    void storeUavTyped(StorageTextureBinding texture, DXBCOperand coord, DXBCOperand value) {
+        storageTextures.add(texture);
+        int start = size;
+        put(STORE_UAV_TYPED.code);
+        put(0x100002 | (UAV << 12) | (15 << 4));
+        put(texture.hlslRegister());
+        source(coord.select("xyyy"));
+        source(value);
+        words[start] |= (size - start) << 24;
+    }
+
+    /// Emits a full workgroup + global UAV memory synchronization barrier (`sync_uglobal_g_t`).
+    void sync() {
+        put(SYNC.code | (0x0b << 11) | (1 << 24));
     }
 
     /// Emits the SM 5 extended dimension and return type before the texture operands.
@@ -103,7 +158,7 @@ final class DXBCProgram {
         int start = size;
         put(op.code | (op == RESINFO ? 0x80001000 : 0x80000000));
         put(0x800000c2); // Extended resource dimension: Texture2D.
-        put(3 | resourceType(texture) << 6);
+        put(3 | resourceType(texture.componentType()) << 6);
         destination(dst, op == RESINFO ? 3 : 15);
         source(coord);
         put(0x107e46);
@@ -127,6 +182,12 @@ final class DXBCProgram {
         } else if (src.file() == SAMPLER) {
             put(0x106000);
             put(src.index());
+        } else if (src.file() == GROUP_INDEX) {
+            put((GROUP_INDEX << 12) | 10);
+        } else if (src.isComputeBuiltIn()) {
+            int selection = src.swizzle() == src.lane(0) * 0x55
+                    ? 10 | src.lane(0) << 4 : 6 | src.swizzle() << 4;
+            put((src.file() << 12) | selection);
         } else {
             int selection = src.swizzle() == src.lane(0) * 0x55
                     ? 10 | src.lane(0) << 4 : 6 | src.swizzle() << 4;
@@ -154,35 +215,75 @@ final class DXBCProgram {
     /// Builds the declarations after lowering has discovered the used resources and peak temporary count.
     byte[] finish(ShaderFunction entry) {
         boolean vertex = entry.stage() == ShaderStage.VERTEX;
+        boolean compute = entry.stage() == ShaderStage.COMPUTE;
         var header = new DXBCProgram();
-        header.put(vertex ? 0x10050 : 0x50);
+        header.put(compute ? 0x50050 : vertex ? 0x10050 : 0x50);
         header.put(0);
         header.declare(DCL_GLOBAL_FLAGS, 0x800);
         for (var b : buffers) header.declare(DCL_CONSTANT_BUFFER, 0, 0x208e46, b.hlslRegister(), b.sizeBytes() / 16);
         for (var s : samplers) header.declare(DCL_SAMPLER, 0, 0x106000, s.hlslRegister());
-        for (var t : textures) header.declare(DCL_RESOURCE, 0x1800, 0x107000, t.hlslRegister(), resourceType(t));
-        var inputs = new ArrayList<Port>();
-        for (var in : entry.inputs()) {
-            int system = in.builtIn() == VERTEX_INDEX ? 6 : in.builtIn() == FRAG_COORD ? 1 : 0;
-            String name = system == 6 ? "SV_VertexID" : system == 1 ? "SV_Position" : in.semanticName();
-            inputs.add(new Port(name, system == 0 ? in.semanticIndex() : 0, system, in.type(), inputs.size(), in.flat()));
+        for (var t : textures) {
+            header.declare(DCL_RESOURCE, 0x1800, 0x107000, t.hlslRegister(), resourceType(t.componentType()));
         }
-        var outputs = new ArrayList<Port>();
-        for (var out : entry.outputs()) {
-            int reg = outputRegister(entry, out);
-            int system = out.builtIn() == POSITION ? 1 : 0;
-            String name = !vertex ? "SV_Target" : system == 1 ? "SV_Position" : out.semanticName();
-            outputs.add(new Port(name, !vertex ? reg : system == 1 ? 0 : out.semanticIndex(), system, out.type(), reg, false));
+        for (var sb : storageBuffers) {
+            if (sb.writable()) {
+                header.declare(DCL_UNORDERED_ACCESS_VIEW_STRUCTURED, 0, 0x11e000, sb.hlslRegister(), sb.strideBytes());
+            } else {
+                header.declare(DCL_RESOURCE_STRUCTURED, 0, 0x107000, sb.hlslRegister(), sb.strideBytes());
+            }
         }
-        outputs.sort(Comparator.comparingInt(Port::reg));
-        var isgn = header.signature(inputs, true, vertex);
-        var osgn = header.signature(outputs, false, vertex);
+        for (var st : storageTextures) {
+            header.declare(DCL_UNORDERED_ACCESS_VIEW_TYPED, 0x1800, 0x11e000, st.hlslRegister(),
+                    resourceType(st.componentType()));
+        }
+        ByteBuffer isgn;
+        ByteBuffer osgn;
+        if (compute) {
+            for (var builtIn : computeBuiltIns) {
+                int operand = switch (builtIn) {
+                    case GLOBAL_INVOCATION_ID -> (THREAD_ID << 12) | 0x72;
+                    case WORKGROUP_ID -> (GROUP_ID << 12) | 0x72;
+                    case LOCAL_INVOCATION_ID -> (LOCAL_THREAD_ID << 12) | 0x72;
+                    case LOCAL_INVOCATION_INDEX -> GROUP_INDEX << 12;
+                    default -> throw new IllegalArgumentException("Unexpected compute built-in: " + builtIn);
+                };
+                header.declare(DCL_INPUT, 0, operand);
+            }
+            isgn = emptySignature();
+            osgn = emptySignature();
+        } else {
+            var inputs = new ArrayList<Port>();
+            for (var in : entry.inputs()) {
+                int system = in.builtIn() == VERTEX_INDEX ? 6 : in.builtIn() == FRAG_COORD ? 1 : 0;
+                String name = system == 6 ? "SV_VertexID" : system == 1 ? "SV_Position" : in.semanticName();
+                inputs.add(new Port(name, system == 0 ? in.semanticIndex() : 0, system, in.type(), inputs.size(), in.flat()));
+            }
+            var outputs = new ArrayList<Port>();
+            for (var out : entry.outputs()) {
+                int reg = outputRegister(entry, out);
+                int system = out.builtIn() == POSITION ? 1 : 0;
+                String name = !vertex ? "SV_Target" : system == 1 ? "SV_Position" : out.semanticName();
+                outputs.add(new Port(name, !vertex ? reg : system == 1 ? 0 : out.semanticIndex(), system, out.type(), reg, false));
+            }
+            outputs.sort(Comparator.comparingInt(Port::reg));
+            isgn = header.signature(inputs, true, vertex);
+            osgn = header.signature(outputs, false, vertex);
+        }
         int count = temps.assign(words);
         if (count > 0) header.declare(DCL_TEMPS, 0, count);
+        if (compute && entry.workgroupSize() != null) {
+            var wg = entry.workgroupSize();
+            header.declare(DCL_THREAD_GROUP, 0, wg.x(), wg.y(), wg.z());
+        }
         header.words[1] = header.size + size;
         var program = ByteBuffer.allocate(header.words[1] * 4).order(LITTLE_ENDIAN);
         program.asIntBuffer().put(header.words, 0, header.size).put(words, 0, size);
         return new DXBCContainer(isgn, osgn, program).encode();
+    }
+
+    /// Empty 8-byte signature chunk used by compute shaders.
+    private static ByteBuffer emptySignature() {
+        return ByteBuffer.allocate(8).order(LITTLE_ENDIAN).putInt(0).putInt(8).rewind();
     }
 
     /// Writes declarations and 24-byte signature records from the same ordered ports.

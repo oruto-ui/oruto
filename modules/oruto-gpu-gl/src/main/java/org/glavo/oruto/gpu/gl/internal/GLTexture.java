@@ -74,11 +74,13 @@ final class GLTexture implements GPUTexture {
         }
     }
 
-    /// Maps logical formats to hardware sRGB for render targets and linear UNORM for sampled images.
+    /// Maps logical formats to hardware sRGB for render targets and linear UNORM for sampled/storage images.
     private static int defaultInternalFormat(GPUTextureDescriptor desc) {
         boolean target = (desc.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0;
+        boolean storage = (desc.usageMask() & GPUTextureUsage.STORAGE.mask()) != 0;
         return switch (desc.format()) {
-            case RGBA8_UNORM, BGRA8_UNORM -> target ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+            // OpenGL image units reject GL_SRGB8_ALPHA8; storage-capable textures must use linear GL_RGBA8.
+            case RGBA8_UNORM, BGRA8_UNORM -> (target && !storage) ? GL_SRGB8_ALPHA8 : GL_RGBA8;
             case R8_UNORM -> GL_R8;
             case RGBA16_FLOAT -> GL_RGBA16F;
             case RGB10A2_UNORM -> GL_RGB10_A2;

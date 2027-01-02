@@ -275,7 +275,7 @@ class MetalProgrammablePipelineSmokeTest {
         try (var device = MetalGPUBackend.createDefault()) {
             var caps = device.capabilities();
             assertTrue(caps.supportsProgrammablePipelines());
-            assertFalse(caps.supportsCompute());
+            assertTrue(caps.supportsCompute());
             assertTrue(caps.supportsStorageBuffers());
             assertEquals(256, caps.minUniformBufferOffsetAlignment());
             assertEquals(4, caps.maxColorAttachments());

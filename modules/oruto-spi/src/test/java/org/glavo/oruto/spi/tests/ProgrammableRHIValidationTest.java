@@ -343,6 +343,223 @@ class ProgrammableRHIValidationTest {
         assertTrue(device.closedBuffers.get() >= 5);
     }
 
+    /// Verifies {@link GPUBufferUsage#STORAGE} and {@link GPUTextureUsage#STORAGE} descriptor validation and bind-group enforcement.
+    @Test
+    void storageUsageAndBindGroupValidation() {
+        // Usage mask validation must accept the new STORAGE bit (1 << 5 = 32) and reject unknown bits (1 << 6 = 64).
+        assertDoesNotThrow(() -> new GPUBufferDescriptor(256, GPUBufferUsage.STORAGE.mask(), false, "rwSsbo"));
+        assertDoesNotThrow(() -> new GPUBufferDescriptor(
+                256, GPUBufferUsage.STORAGE.mask() | GPUBufferUsage.STORAGE_READ.mask(), false, "bothSsbo"));
+        assertThrows(IllegalArgumentException.class, () -> new GPUBufferDescriptor(256, 1 << 6, false, "badBuf"));
+
+        assertDoesNotThrow(() -> new GPUTextureDescriptor(
+                64, 64, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.STORAGE.mask(), "uavTex"));
+        assertThrows(IllegalArgumentException.class, () -> new GPUTextureDescriptor(
+                64, 64, GPUTextureFormat.RGBA8_UNORM, 1 << 6, "badTex"));
+
+        var readOnlyBuf = new FakeBuffer(256, GPUBufferUsage.STORAGE_READ.mask());
+        var rwStorageBuf = new FakeBuffer(256, GPUBufferUsage.STORAGE.mask());
+        var uniformBuf = new FakeBuffer(256, GPUBufferUsage.UNIFORM.mask());
+        var sampledTex = new FakeTexture(64, 64, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.SAMPLED.mask());
+        var storageTex = new FakeTexture(64, 64, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.STORAGE.mask());
+        var depthStorageTex = new FakeTexture(64, 64, GPUTextureFormat.DEPTH32_FLOAT, GPUTextureUsage.STORAGE.mask());
+
+        var layout = new FakeBindGroupLayout(new GPUBindGroupLayoutDescriptor("compute", List.of(
+                new GPUBindGroupLayoutEntry(0, GPUShaderStage.COMPUTE_BIT, GPUBindingType.READ_ONLY_STORAGE_BUFFER, "inBuf"),
+                new GPUBindGroupLayoutEntry(1, GPUShaderStage.COMPUTE_BIT, GPUBindingType.STORAGE_BUFFER, "outBuf"),
+                new GPUBindGroupLayoutEntry(2, GPUShaderStage.COMPUTE_BIT, GPUBindingType.STORAGE_TEXTURE, "outTex")
+        )));
+
+        // READ_ONLY_STORAGE_BUFFER accepts both STORAGE_READ and STORAGE.
+        assertDoesNotThrow(() -> new GPUBindGroupDescriptor("ro-sr", layout, List.of(
+                new GPUBindGroupEntry.BufferBinding(0, readOnlyBuf, 0, 256),
+                new GPUBindGroupEntry.BufferBinding(1, rwStorageBuf, 0, 256),
+                new GPUBindGroupEntry.TextureBinding(2, storageTex)
+        )));
+        assertDoesNotThrow(() -> new GPUBindGroupDescriptor("ro-rw", layout, List.of(
+                new GPUBindGroupEntry.BufferBinding(0, rwStorageBuf, 0, 256),
+                new GPUBindGroupEntry.BufferBinding(1, rwStorageBuf, 0, 256),
+                new GPUBindGroupEntry.TextureBinding(2, storageTex)
+        )));
+
+        // READ_ONLY_STORAGE_BUFFER still rejects non-storage buffers.
+        assertThrows(IllegalArgumentException.class, () -> new GPUBindGroupDescriptor("ro-bad", layout, List.of(
+                new GPUBindGroupEntry.BufferBinding(0, uniformBuf, 0, 256),
+                new GPUBindGroupEntry.BufferBinding(1, rwStorageBuf, 0, 256),
+                new GPUBindGroupEntry.TextureBinding(2, storageTex)
+        )));
+
+        // STORAGE_BUFFER requires STORAGE (STORAGE_READ alone is insufficient).
+        assertThrows(IllegalArgumentException.class, () -> new GPUBindGroupDescriptor("rw-ro", layout, List.of(
+                new GPUBindGroupEntry.BufferBinding(0, readOnlyBuf, 0, 256),
+                new GPUBindGroupEntry.BufferBinding(1, readOnlyBuf, 0, 256),
+                new GPUBindGroupEntry.TextureBinding(2, storageTex)
+        )));
+
+        // STORAGE_TEXTURE requires STORAGE usage.
+        assertThrows(IllegalArgumentException.class, () -> new GPUBindGroupDescriptor("tex-nos", layout, List.of(
+                new GPUBindGroupEntry.BufferBinding(0, readOnlyBuf, 0, 256),
+                new GPUBindGroupEntry.BufferBinding(1, rwStorageBuf, 0, 256),
+                new GPUBindGroupEntry.TextureBinding(2, sampledTex)
+        )));
+
+        // STORAGE_TEXTURE rejects DEPTH32_FLOAT.
+        assertThrows(IllegalArgumentException.class, () -> new GPUBindGroupDescriptor("tex-depth", layout, List.of(
+                new GPUBindGroupEntry.BufferBinding(0, readOnlyBuf, 0, 256),
+                new GPUBindGroupEntry.BufferBinding(1, rwStorageBuf, 0, 256),
+                new GPUBindGroupEntry.TextureBinding(2, depthStorageTex)
+        )));
+    }
+
+    /// Verifies {@link GPUComputePipelineDescriptor} stage check, defensive copy, and deterministic cache key.
+    @Test
+    void computePipelineDescriptorAndCacheKey() {
+        var cs = shader("cs", GPUShaderStage.COMPUTE);
+        var fs = shader("fs", GPUShaderStage.FRAGMENT);
+        var layout = new FakeBindGroupLayout(new GPUBindGroupLayoutDescriptor("cs-g0", List.of(
+                new GPUBindGroupLayoutEntry(0, GPUShaderStage.COMPUTE_BIT, GPUBindingType.STORAGE_BUFFER, "data")
+        )));
+
+        var mutableLayouts = new ArrayList<GPUBindGroupLayout>(List.of(layout));
+        var desc = new GPUComputePipelineDescriptor("compute-pipe", cs, mutableLayouts);
+        mutableLayouts.clear();
+        assertEquals(1, desc.bindGroupLayouts().size());
+        assertThrows(UnsupportedOperationException.class, () -> desc.bindGroupLayouts().clear());
+
+        String key1 = desc.stateCacheKey();
+        assertEquals(64, key1.length());
+        assertEquals(key1, new GPUComputePipelineDescriptor("other-label", cs, List.of(layout)).stateCacheKey());
+
+        var csOther = new GPUShaderProgram("cs2", "key-cs2", GPUShaderStage.COMPUTE, "main",
+                Map.of(GPUShaderFormat.SPIRV_1_3, new byte[]{1, 2, 3, 4}));
+        assertNotEquals(key1, new GPUComputePipelineDescriptor("compute-pipe", csOther, List.of(layout)).stateCacheKey());
+        assertNotEquals(key1, new GPUComputePipelineDescriptor("compute-pipe", cs, List.of()).stateCacheKey());
+
+        assertEquals(1, desc.workgroupSizeX());
+        assertEquals(1, desc.workgroupSizeY());
+        assertEquals(1, desc.workgroupSizeZ());
+        var wgDesc = new GPUComputePipelineDescriptor("wg", cs, List.of(layout), 8, 8, 1);
+        assertEquals(8, wgDesc.workgroupSizeX());
+        assertEquals(8, wgDesc.workgroupSizeY());
+        assertEquals(1, wgDesc.workgroupSizeZ());
+        assertNotEquals(key1, wgDesc.stateCacheKey());
+        assertThrows(IllegalArgumentException.class,
+                () -> new GPUComputePipelineDescriptor("bad-wg-x", cs, List.of(), 0, 1, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GPUComputePipelineDescriptor("bad-wg-y", cs, List.of(), 1, 0, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new GPUComputePipelineDescriptor("bad-wg-z", cs, List.of(), 1, 1, -4));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new GPUComputePipelineDescriptor("bad-stage", fs, List.of()));
+    }
+
+    /// Verifies compute validation helpers and default unsupported/no-op interface methods.
+    @Test
+    void computeValidationHelpers() {
+        var noComputeCaps = new GPUCapabilities(
+                GPUBackendKind.MOCK, 4096, true, true, "NoCompute", true,
+                true, false, true, 256, 4, 2);
+        var computeCaps = new GPUCapabilities(
+                GPUBackendKind.VULKAN, 16384, true, true, "ComputeMock", true,
+                true, true, true, 256, 4, 2);
+
+        var cs = shader("cs", GPUShaderStage.COMPUTE);
+        var dynLayout = new FakeBindGroupLayout(new GPUBindGroupLayoutDescriptor("cs-dyn", List.of(
+                new GPUBindGroupLayoutEntry(0, GPUShaderStage.COMPUTE_BIT, GPUBindingType.DYNAMIC_UNIFORM_BUFFER, "params")
+        )));
+        var pipeline = new GPUComputePipelineDescriptor("cs-pipe", cs, List.of(dynLayout));
+        var tooManyLayouts = new GPUComputePipelineDescriptor("cs-many", cs, List.of(dynLayout, dynLayout, dynLayout));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> GPUProgrammableValidation.validateComputeSupport(noComputeCaps));
+        assertThrows(UnsupportedOperationException.class,
+                () -> GPUProgrammableValidation.validateComputePipeline(noComputeCaps, pipeline));
+
+        assertDoesNotThrow(() -> GPUProgrammableValidation.validateComputeSupport(computeCaps));
+        assertDoesNotThrow(() -> GPUProgrammableValidation.validateComputePipeline(computeCaps, pipeline));
+        assertThrows(IllegalArgumentException.class,
+                () -> GPUProgrammableValidation.validateComputePipeline(computeCaps, tooManyLayouts));
+
+        var ubo = new FakeBuffer(512, GPUBufferUsage.UNIFORM.mask());
+        var group = new FakeBindGroup(new GPUBindGroupDescriptor("cs-g0", dynLayout,
+                List.of(new GPUBindGroupEntry.BufferBinding(0, ubo, 0, 256))));
+        assertDoesNotThrow(() -> GPUProgrammableValidation.validateComputeBindGroup(
+                computeCaps, pipeline, 0, group, new int[]{256}));
+        assertThrows(IllegalArgumentException.class, () -> GPUProgrammableValidation.validateComputeBindGroup(
+                computeCaps, pipeline, 0, group, new int[]{128}));
+        assertThrows(IllegalArgumentException.class, () -> GPUProgrammableValidation.validateComputeBindGroup(
+                computeCaps, pipeline, 0, group, new int[]{512}));
+        assertThrows(IllegalArgumentException.class, () -> GPUProgrammableValidation.validateComputeBindGroup(
+                computeCaps, pipeline, 1, group, new int[]{0}));
+
+        assertDoesNotThrow(() -> GPUProgrammableValidation.validateDispatch(0, 0, 0));
+        assertDoesNotThrow(() -> GPUProgrammableValidation.validateDispatch(8, 4, 1));
+        assertThrows(IllegalArgumentException.class, () -> GPUProgrammableValidation.validateDispatch(-1, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> GPUProgrammableValidation.validateDispatch(1, -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> GPUProgrammableValidation.validateDispatch(1, 1, -1));
+
+        // Verify default methods on GPUProgrammableDevice and GPUProgrammableEncoder.
+        var defaultDevice = new DefaultProgrammableDevice();
+        assertThrows(UnsupportedOperationException.class, () -> defaultDevice.createComputePipeline(pipeline));
+        var defaultEncoder = new DefaultProgrammableEncoder();
+        assertThrows(UnsupportedOperationException.class, () -> defaultEncoder.beginComputePass("c"));
+        assertThrows(UnsupportedOperationException.class, () -> defaultEncoder.dispatchWorkgroups(1, 1, 1));
+        assertThrows(UnsupportedOperationException.class, defaultEncoder::endComputePass);
+        assertDoesNotThrow(() -> defaultEncoder.memoryBarrier(GPUBarrierScope.COMPUTE_TO_GRAPHICS));
+    }
+
+    /// Verifies {@link RenderGraphStats} validation, defensive copying, and helper methods.
+    @Test
+    void renderGraphStatsValidation() {
+        assertEquals(0, RenderGraphStats.EMPTY.totalPasses());
+        assertEquals(0, RenderGraphStats.EMPTY.executedPasses());
+        assertTrue(RenderGraphStats.EMPTY.passNames().isEmpty());
+        assertTrue(RenderGraphStats.EMPTY.resourceEdges().isEmpty());
+
+        var passNames = new ArrayList<>(List.of("shadow", "blur", "composite"));
+        var edges = new ArrayList<>(List.of("shadow->composite", "blur->composite"));
+        var stats = new RenderGraphStats(4, 1, 3, 1, 8_388_608L, passNames, edges);
+        passNames.clear();
+        edges.clear();
+        assertEquals(3, stats.executedPasses());
+        assertEquals(3, stats.passNames().size());
+        assertEquals(2, stats.resourceEdges().size());
+        assertThrows(UnsupportedOperationException.class, () -> stats.passNames().clear());
+        assertThrows(UnsupportedOperationException.class, () -> stats.resourceEdges().clear());
+
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(-1, 0, 0, 0, 0L, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(2, -1, 0, 0, 0L, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(2, 3, 0, 0, 0L, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(1, 0, -1, 0, 0L, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(1, 0, 1, -1, 0L, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(1, 0, 1, 2, 0L, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RenderGraphStats(1, 0, 1, 1, -1L, List.of(), List.of()));
+    }
+
+    /// Minimal stub verifying default compute methods on {@link GPUProgrammableDevice}.
+    @NotNullByDefault
+    private static final class DefaultProgrammableDevice implements GPUProgrammableDevice {
+        @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) { throw new UnsupportedOperationException(); }
+        @Override public GPUBindGroupLayout createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor) { throw new UnsupportedOperationException(); }
+        @Override public GPUBindGroup createBindGroup(GPUBindGroupDescriptor descriptor) { throw new UnsupportedOperationException(); }
+        @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) { throw new UnsupportedOperationException(); }
+    }
+
+    /// Minimal stub verifying default compute and barrier methods on {@link GPUProgrammableEncoder}.
+    @NotNullByDefault
+    private static final class DefaultProgrammableEncoder implements GPUProgrammableEncoder {
+        @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {}
+        @Override public void setPipeline(GPURenderPipeline pipeline) {}
+        @Override public void setBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {}
+        @Override public void setVertexBuffer(int slot, GPUBuffer buffer, long offsetBytes) {}
+        @Override public void setIndexBuffer(GPUBuffer buffer, long offsetBytes) {}
+        @Override public void setScissor(int x, int y, int width, int height) {}
+        @Override public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {}
+        @Override public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {}
+        @Override public void endProgrammableRenderPass() {}
+    }
+
     /// Creates a minimal valid {@link GPUShaderProgram} for validation tests.
     private static GPUShaderProgram shader(String name, GPUShaderStage stage) {
         return new GPUShaderProgram(name, "key-" + name, stage, "main",

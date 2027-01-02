@@ -117,7 +117,7 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, GPUP
                         language);
                 caps = new GPUCapabilities(
                         GPUBackendKind.METAL, 16384, pipelines.dualSource, true, name, true,
-                        true, false, true, MetalProgrammableMappings.MIN_UNIFORM_BUFFER_OFFSET_ALIGNMENT, 4, 4);
+                        true, true, true, MetalProgrammableMappings.MIN_UNIFORM_BUFFER_OFFSET_ALIGNMENT, 4, 4);
                 dummy = new MetalTexture(this, new GPUTextureDescriptor(1, 1, GPUTextureFormat.RGBA8_UNORM,
                         GPUTextureUsage.COPY_DST.mask() | GPUTextureUsage.SAMPLED.mask(), "Transparent"));
                 dummy.uploadRegion(0, 0, 1, 1, MemorySegment.ofArray(new byte[4]), 4);
@@ -219,6 +219,13 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, GPUP
         return p;
     }
 
+    /// Validates compute pipeline ownership and liveness before native access.
+    MetalComputePipeline computePipeline(GPUComputePipeline source) {
+        if (!(source instanceof MetalComputePipeline p) || p.device != this || p.closed)
+            throw new IllegalArgumentException("Invalid Metal compute pipeline");
+        return p;
+    }
+
     /// Creates a reusable native {@code MTLSamplerState}.
     @Override public GPUSampler createSampler(GPUSamplerDescriptor descriptor) {
         checkLive();
@@ -241,6 +248,13 @@ public final class MetalDevice implements GPUDevice, GPUReadbackCapability, GPUP
     @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
         checkLive();
         return new MetalRenderPipeline(this, descriptor);
+    }
+
+    /// Creates a programmable compute pipeline compiling or reusing cached {@code MSL_2_1} compute state.
+    @Override public GPUComputePipeline createComputePipeline(GPUComputePipelineDescriptor descriptor) {
+        checkLive();
+        GPUProgrammableValidation.validateComputePipeline(caps, descriptor);
+        return new MetalComputePipeline(this, descriptor);
     }
 
     /// Reads encoded pixels after pending rendering completes.

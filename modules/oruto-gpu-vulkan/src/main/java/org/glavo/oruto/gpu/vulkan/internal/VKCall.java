@@ -151,6 +151,8 @@ public enum VKCall {
     GET_PIPELINE_CACHE_DATA("vkGetPipelineCacheData", "ipppp"),
     /// vkCreateGraphicsPipelines.
     CREATE_GRAPHICS_PIPELINES("vkCreateGraphicsPipelines", "ippippp"),
+    /// vkCreateComputePipelines.
+    CREATE_COMPUTE_PIPELINES("vkCreateComputePipelines", "ippippp"),
     /// vkDestroyPipeline.
     DESTROY_PIPELINE("vkDestroyPipeline", "vppp"),
     /// vkCreateBuffer.
@@ -213,6 +215,8 @@ public enum VKCall {
     CMD_DRAW("vkCmdDraw", "vpiiii"),
     /// vkCmdDrawIndexed.
     CMD_DRAW_INDEXED("vkCmdDrawIndexed", "vpiiiii"),
+    /// vkCmdDispatch.
+    CMD_DISPATCH("vkCmdDispatch", "vpiii"),
     /// vkFreeDescriptorSets.
     FREE_DESCRIPTOR_SETS("vkFreeDescriptorSets", "ippip");
 

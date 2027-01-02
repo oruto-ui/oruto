@@ -170,6 +170,15 @@ public sealed interface Expr {
         }
     }
 
+    /// Reads one element from a structured storage buffer.
+    @NotNullByDefault
+    record StorageBufferLoad(StorageBufferBinding buffer, Expr index) implements Expr {
+        /// Result shape matches the buffer element type.
+        @Override public ShaderType type() {
+            return buffer.elementType();
+        }
+    }
+
     /// Invocation of a typed helper.
     @NotNullByDefault
     record Call(String functionName, ShaderType type, @Unmodifiable List<Expr> args) implements Expr {

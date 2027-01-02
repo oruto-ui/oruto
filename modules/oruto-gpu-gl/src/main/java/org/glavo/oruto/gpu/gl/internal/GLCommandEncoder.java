@@ -3,6 +3,7 @@ package org.glavo.oruto.gpu.gl.internal;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
@@ -44,6 +45,14 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
     private int progColorAttachmentCount;
     /// Whether a depth attachment is bound on the programmable FBO.
     private boolean progHasDepthAttachment;
+    /// True while recording inside a compute pass.
+    private boolean inComputePass;
+    /// Currently bound compute pipeline, or `null` if none is bound.
+    private @Nullable GLComputePipeline boundComputePipeline;
+    /// Highest texture unit touched during the active compute pass.
+    private int computeMaxBoundSamplerUnit = -1;
+    /// Highest image unit touched during the active compute pass.
+    private int computeMaxBoundImageUnit = -1;
 
     /// Exposes the hardware Z-buffer 3D and programmable render pass capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
@@ -87,6 +96,10 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
         progMaxBoundSamplerUnit = -1;
         progColorAttachmentCount = 0;
         progHasDepthAttachment = false;
+        inComputePass = false;
+        boundComputePipeline = null;
+        computeMaxBoundSamplerUnit = -1;
+        computeMaxBoundImageUnit = -1;
         java.util.Arrays.fill(progVertexBuffers, null);
         boundProgram = -1;
         boundBlend = null;
@@ -98,7 +111,9 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
 
     /// Binds a top-left FBO color attachment and initializes viewport/scissor state.
     @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
-        if (closed || sealed || target != null) throw new IllegalStateException("Invalid render pass start");
+        if (closed || sealed || target != null || inComputePass) {
+            throw new IllegalStateException("Invalid render pass start");
+        }
         var tex = device.texture(destination);
         if ((tex.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
             throw new IllegalArgumentException("Texture lacks RENDER_TARGET usage");
@@ -383,7 +398,9 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
 
     @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depthTarget, GPULoadOp colorLoadOp,
                                       boolean clearDepth, float clearDepthValue, GPUViewport vp) {
-        if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
+        if (closed || sealed || target != null || inComputePass) {
+            throw new IllegalStateException("Invalid 3D pass start");
+        }
         var color = device.texture(colorTarget);
         var depth = device.texture(depthTarget);
         GPUCommandValidation.validate3DPassAttachments(color, depth);
@@ -564,7 +581,9 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
 
     /// Validates that the encoder is ready for queue submission.
     void seal() {
-        if (sealed || closed || target != null) throw new IllegalStateException("Invalid frame submission");
+        if (sealed || closed || target != null || inComputePass) {
+            throw new IllegalStateException("Invalid frame submission");
+        }
         sealed = true;
     }
 
@@ -580,7 +599,7 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
 
     /// Starts a programmable MRT or depth-only render pass using the shared programmable framebuffer and VAO.
     @Override public void beginProgrammableRenderPass(GPURenderPassDescriptor descriptor) {
-        if (closed || sealed || target != null || in3dPass || inProgrammablePass) {
+        if (closed || sealed || target != null || in3dPass || inProgrammablePass || inComputePass) {
             throw new IllegalStateException("Invalid programmable render pass start");
         }
         GPUProgrammableValidation.validateRenderPass(device.capabilities(), descriptor);
@@ -755,6 +774,13 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
                         + (slot.dynamicIndex() >= 0 ? dynamicOffsets[slot.dynamicIndex()] : 0L);
                 gl.bindBufferRange(GL_UNIFORM_BUFFER, slot.uboSlot(), glBuf.handle,
                         effectiveOffset, buf.sizeBytes());
+            }
+        }
+        for (var slot : bindings.storageBuffers()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.BufferBinding buf) {
+                var glBuf = device.buffer(buf.buffer());
+                gl.bindBufferRange(GL_SHADER_STORAGE_BUFFER, slot.ssboBinding(), glBuf.handle,
+                        buf.offsetBytes(), buf.sizeBytes());
             }
         }
         for (var slot : bindings.textures()) {
@@ -938,6 +964,10 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
         progMaxBoundSamplerUnit = -1;
         progColorAttachmentCount = 0;
         progHasDepthAttachment = false;
+        inComputePass = false;
+        boundComputePipeline = null;
+        computeMaxBoundSamplerUnit = -1;
+        computeMaxBoundImageUnit = -1;
         java.util.Arrays.fill(progVertexBuffers, null);
         boundProgram = -1;
         boundBlend = null;
@@ -957,6 +987,155 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
         }
     }
 
+    // --- Compute pass ---
+
+    /// Starts a compute pass for dispatching OpenGL 4.3+ compute shader pipelines.
+    @Override public void beginComputePass(String label) {
+        Objects.requireNonNull(label, "label");
+        if (closed || sealed || target != null || in3dPass || inProgrammablePass || inComputePass) {
+            throw new IllegalStateException("Invalid compute pass start");
+        }
+        GPUProgrammableValidation.validateComputeSupport(device.capabilities());
+        device.ensureCurrent();
+        inComputePass = true;
+        boundComputePipeline = null;
+        computeMaxBoundSamplerUnit = -1;
+        computeMaxBoundImageUnit = -1;
+    }
+
+    /// Binds an OpenGL 4.3+ compute pipeline for subsequent dispatches.
+    @Override public void setComputePipeline(GPUComputePipeline pipeline) {
+        if (closed || !inComputePass) {
+            throw new IllegalStateException("No active compute pass");
+        }
+        var glPipeline = device.computePipeline(pipeline);
+        boundComputePipeline = glPipeline;
+        device.gl.useProgram(glPipeline.program);
+    }
+
+    /// Binds UBOs, SSBOs, storage images, sampled textures, and samplers for the active compute pipeline.
+    @Override public void setComputeBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        if (closed || !inComputePass || boundComputePipeline == null) {
+            throw new IllegalStateException("No active compute pass or bound compute pipeline");
+        }
+        var glGroup = device.bindGroup(group);
+        GPUProgrammableValidation.validateComputeBindGroup(
+                device.capabilities(), boundComputePipeline.descriptor(), groupIndex, glGroup, dynamicOffsets);
+        var gl = device.gl;
+        var bindings = boundComputePipeline.groupBindings[groupIndex];
+
+        for (var slot : bindings.uniforms()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.BufferBinding buf) {
+                var glBuf = device.buffer(buf.buffer());
+                long effectiveOffset = buf.offsetBytes()
+                        + (slot.dynamicIndex() >= 0 ? dynamicOffsets[slot.dynamicIndex()] : 0L);
+                gl.bindBufferRange(GL_UNIFORM_BUFFER, slot.uboSlot(), glBuf.handle,
+                        effectiveOffset, buf.sizeBytes());
+            }
+        }
+        for (var slot : bindings.storageBuffers()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.BufferBinding buf) {
+                var glBuf = device.buffer(buf.buffer());
+                gl.bindBufferRange(GL_SHADER_STORAGE_BUFFER, slot.ssboBinding(), glBuf.handle,
+                        buf.offsetBytes(), buf.sizeBytes());
+            }
+        }
+        for (var slot : bindings.storageImages()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.TextureBinding tex) {
+                var glTex = device.texture(tex.texture());
+                if ((glTex.usageMask() & GPUTextureUsage.STORAGE.mask()) == 0) {
+                    throw new IllegalArgumentException(
+                            "Texture bound to storage image binding " + slot.binding() + " lacks STORAGE usage");
+                }
+                int unit = slot.imageUnit();
+                gl.bindImageTexture(unit, glTex.handle, 0, false, 0, GL_WRITE_ONLY, glTex.internalFormat);
+                if (unit > computeMaxBoundImageUnit) {
+                    computeMaxBoundImageUnit = unit;
+                }
+            }
+        }
+        for (var slot : bindings.textures()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.TextureBinding tex) {
+                var glTex = device.texture(tex.texture());
+                int unit = slot.textureUnit();
+                gl.activeTexture(GL_TEXTURE0 + unit);
+                gl.bindTexture(GL_TEXTURE_2D, glTex.handle);
+                if (unit < device.textureUnitDirty.length) {
+                    device.textureUnitDirty[unit] = true;
+                }
+                if (unit > computeMaxBoundSamplerUnit) {
+                    computeMaxBoundSamplerUnit = unit;
+                }
+            }
+        }
+        for (var slot : bindings.samplers()) {
+            if (glGroup.entry(slot.binding()) instanceof GPUBindGroupEntry.SamplerBinding smp) {
+                var glSmp = device.sampler(smp.sampler());
+                int unit = slot.textureUnit();
+                gl.bindSampler(unit, glSmp.handle);
+                if (unit > computeMaxBoundSamplerUnit) {
+                    computeMaxBoundSamplerUnit = unit;
+                }
+            }
+        }
+    }
+
+    /// Dispatches a 3D grid of compute workgroups using {@code glDispatchCompute}.
+    @Override public void dispatchWorkgroups(int x, int y, int z) {
+        if (closed || !inComputePass || boundComputePipeline == null) {
+            throw new IllegalStateException("No active compute pass or bound compute pipeline");
+        }
+        GPUProgrammableValidation.validateDispatch(x, y, z);
+        if (x == 0 || y == 0 || z == 0) return;
+        device.gl.dispatchCompute(x, y, z);
+    }
+
+    /// Ends the active compute pass, unbinding the compute program, sampler objects, and image units.
+    @Override public void endComputePass() {
+        if (closed || !inComputePass) {
+            throw new IllegalStateException("No active compute pass");
+        }
+        var gl = device.gl;
+        gl.useProgram(0);
+        for (int unit = 0; unit <= computeMaxBoundSamplerUnit; unit++) {
+            gl.bindSampler(unit, 0);
+        }
+        for (int unit = 0; unit <= computeMaxBoundImageUnit; unit++) {
+            gl.bindImageTexture(unit, 0, 0, false, 0, GL_WRITE_ONLY, GL_RGBA8);
+        }
+        java.util.Arrays.fill(device.textureUnitDirty, true);
+        inComputePass = false;
+        boundComputePipeline = null;
+        computeMaxBoundSamplerUnit = -1;
+        computeMaxBoundImageUnit = -1;
+        boundProgram = -1;
+    }
+
+    /// Inserts an explicit {@code glMemoryBarrier} for the given hazard scope on OpenGL 4.3+,
+    /// or performs a safe no-op when compute entry points are unavailable.
+    @Override public void memoryBarrier(GPUBarrierScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (closed) {
+            throw new IllegalStateException("Closed encoder");
+        }
+        if (!device.gl.hasCompute()) {
+            return;
+        }
+        int bits = switch (scope) {
+            case COMPUTE_TO_COMPUTE -> GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT;
+            case COMPUTE_TO_GRAPHICS -> GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                    | GL_TEXTURE_FETCH_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT;
+            case GRAPHICS_TO_COMPUTE -> GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                    | GL_FRAMEBUFFER_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT;
+            case RENDER_TARGET_TO_SHADER_READ -> GL_FRAMEBUFFER_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT
+                    | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT;
+            case DEPTH_WRITE_TO_SHADER_READ -> GL_FRAMEBUFFER_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT;
+            case ALL -> GL_ALL_BARRIER_BITS;
+        };
+        device.ensureCurrent();
+        device.gl.memoryBarrier(bits);
+    }
+
     /// Closes the encoder and returns ownership to the device.
     @Override public void close() {
         if (closed) return;
@@ -964,9 +1143,13 @@ final class GLCommandEncoder implements GPUCommandEncoder, GPU3DCapability, GPUP
         target = null;
         in3dPass = false;
         inProgrammablePass = false;
+        inComputePass = false;
         programmablePass = null;
         boundRenderPipeline = null;
+        boundComputePipeline = null;
         progIndexBuffer = null;
+        computeMaxBoundSamplerUnit = -1;
+        computeMaxBoundImageUnit = -1;
         java.util.Arrays.fill(progVertexBuffers, null);
         device.finishEncoder(this);
     }

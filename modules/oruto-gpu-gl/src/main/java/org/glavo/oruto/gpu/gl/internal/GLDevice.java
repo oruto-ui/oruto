@@ -179,10 +179,19 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability, GPUProg
             }
         }
         maxAnisotropy = aniso;
+        gl.getIntegerv(GL_MAJOR_VERSION, intScratch);
+        int majorVersion = intScratch.get(JAVA_INT, 0);
+        gl.getIntegerv(GL_MINOR_VERSION, intScratch);
+        int minorVersion = intScratch.get(JAVA_INT, 0);
+        boolean computeDisabled = Boolean.getBoolean("oruto.gl.disableCompute");
+        boolean supportsCompute = !computeDisabled
+                && api == GLProfile.OPENGL_3_3
+                && (majorVersion > 4 || (majorVersion == 4 && minorVersion >= 3))
+                && gl.hasCompute();
         capabilities = new GPUCapabilities(
                 api == GLProfile.OPENGL_3_3 ? GPUBackendKind.OPENGL : GPUBackendKind.GLES3,
                 maxTex, dualSource, true, renderer, true,
-                true, false, false, uboAlignment, maxColorAttachments, 4);
+                true, supportsCompute, supportsCompute, uboAlignment, maxColorAttachments, 4);
 
         pipelines = new GLPipelines(this, intScratch, renderer, version);
 
@@ -388,6 +397,15 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability, GPUProg
         return p;
     }
 
+    /// Validates compute pipeline ownership before native operations.
+    GLComputePipeline computePipeline(GPUComputePipeline value) {
+        ensureOpen();
+        if (!(value instanceof GLComputePipeline p) || p.device != this || p.closed) {
+            throw new IllegalArgumentException("Foreign or closed compute pipeline");
+        }
+        return p;
+    }
+
     int genSampler() {
         gl.genSamplers(1, intScratch);
         return intScratch.get(JAVA_INT, 0);
@@ -443,6 +461,12 @@ public final class GLDevice implements GPUDevice, GPUReadbackCapability, GPUProg
     @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
         ensureOpen();
         return new GLRenderPipeline(this, descriptor);
+    }
+
+    @Override public GPUComputePipeline createComputePipeline(GPUComputePipelineDescriptor descriptor) {
+        ensureOpen();
+        GPUProgrammableValidation.validateComputePipeline(capabilities, descriptor);
+        return new GLComputePipeline(this, descriptor);
     }
 
     @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {

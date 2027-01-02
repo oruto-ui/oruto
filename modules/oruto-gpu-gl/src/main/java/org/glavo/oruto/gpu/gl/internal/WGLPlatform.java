@@ -161,12 +161,21 @@ final class WGLPlatform implements GLPlatform {
             if (dummyHdc.address() == 0) throw new IllegalStateException("GetDC failed for WGL device window");
             applyBestPixelFormat(dummyHdc);
             try (var local = Arena.ofConfined()) {
-                var attribs = local.allocateFrom(JAVA_INT,
-                        WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
+                // Request OpenGL 4.3 Core first so compute shaders and SSBOs are exposed when supported.
+                var attribs43 = local.allocateFrom(JAVA_INT,
+                        WGL_CONTEXT_MAJOR_VERSION_ARB, 4,
                         WGL_CONTEXT_MINOR_VERSION_ARB, 3,
                         WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
                         0);
-                hglrc = invokeCreateContextAttribs(createAttribsArb, dummyHdc, MemorySegment.NULL, attribs);
+                hglrc = invokeCreateContextAttribs(createAttribsArb, dummyHdc, MemorySegment.NULL, attribs43);
+                if (hglrc.address() == 0) {
+                    var attribs33 = local.allocateFrom(JAVA_INT,
+                            WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
+                            WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+                            WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+                            0);
+                    hglrc = invokeCreateContextAttribs(createAttribsArb, dummyHdc, MemorySegment.NULL, attribs33);
+                }
             }
             if (hglrc.address() == 0) {
                 throw new UnsupportedOperationException("OpenGL 3.3 Core context creation failed");

@@ -7,7 +7,13 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 record DXBCOperand(int file, int index, int offset, int swizzle, int modifier) {
     /// Register file codes in bits 12 through 19 of an operand.
-    static final int TEMP = 0, INPUT = 1, OUTPUT = 2, LITERAL = 4, SAMPLER = 6, BUFFER = 8, NULL = 13;
+    static final int TEMP = 0, INPUT = 1, OUTPUT = 2, LITERAL = 4, SAMPLER = 6, RESOURCE = 7, BUFFER = 8, NULL = 13,
+            UAV = 30, THREAD_ID = 32, GROUP_ID = 33, LOCAL_THREAD_ID = 34, GROUP_INDEX = 36;
+
+    /// Returns whether this register file encodes a zero-dimensional compute system value.
+    boolean isComputeBuiltIn() {
+        return file == THREAD_ID || file == GROUP_ID || file == LOCAL_THREAD_ID || file == GROUP_INDEX;
+    }
 
     /// A scalar immediate broadcasts to all active lanes.
     static DXBCOperand literal(int bits) {

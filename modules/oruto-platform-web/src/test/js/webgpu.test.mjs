@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {WebGpuRenderer} from "../../main/resources/org/glavo/oruto/platform/web/client/webgpu.js";
 
-globalThis.GPUTextureUsage = {RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8};
-globalThis.GPUBufferUsage = {VERTEX: 1, UNIFORM: 2, COPY_DST: 4};
-globalThis.GPUShaderStage = {VERTEX: 1, FRAGMENT: 2};
+globalThis.GPUTextureUsage = {RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8, STORAGE_BINDING: 16};
+globalThis.GPUBufferUsage = {VERTEX: 1, UNIFORM: 2, COPY_DST: 4, INDEX: 16, STORAGE: 128};
+globalThis.GPUShaderStage = {VERTEX: 1, FRAGMENT: 2, COMPUTE: 4};
 
 const extent = [1236, 2640];
 
@@ -448,5 +448,146 @@ test("opcodes 18..33 encode programmable pipelines, bind groups, depth-only pass
     assert.equal(renderer.bindGroupLayouts.size, 0);
     assert.equal(renderer.bindGroups.size, 0);
     assert.equal(renderer.renderPipelines.size, 0);
+    renderer.close();
+});
+
+test("opcodes 34..41 encode compute pipelines, storage usages, compute passes, barriers, and cleanup", async () => {
+    const log = [];
+    const createdBuffers = [];
+    const createdTextures = [];
+    const createdLayouts = [];
+    const createdComputePipelines = [];
+    const context = {
+        configure(spec) {
+            this.image = {
+                width: 64, height: 64, usage: spec.usage, format: spec.format,
+                createView: (options = {}) => ({image: this.image, format: options.format ?? spec.format}),
+                destroy() {}
+            };
+        },
+        getCurrentTexture() { return this.image; },
+        unconfigure() {}
+    };
+    const device = {
+        limits: {minUniformBufferOffsetAlignment: 256},
+        createShaderModule(desc) { return desc; },
+        createBindGroupLayout(desc) { createdLayouts.push(desc); return desc; },
+        createPipelineLayout(desc) { return desc; },
+        createSampler: ({magFilter}) => magFilter,
+        createRenderPipeline(desc) { return desc; },
+        createComputePipeline(desc) { createdComputePipelines.push(desc); return desc; },
+        createBindGroup(desc) { return desc; },
+        createCommandEncoder() {
+            return {
+                beginComputePass(desc) {
+                    log.push(["beginCompute", desc.label]);
+                    return {
+                        setPipeline(p) { log.push(["setComputePipeline", p.compute.entryPoint]); },
+                        setBindGroup(idx, _g, dyn) { log.push(["setComputeBindGroup", idx, dyn]); },
+                        dispatchWorkgroups(x, y, z) { log.push(["dispatch", [x, y, z]]); },
+                        end() { log.push(["endCompute"]); }
+                    };
+                },
+                copyTextureToTexture() {}, finish() {}
+            };
+        },
+        createBuffer(spec) {
+            const buffer = {...spec, destroy() {}};
+            createdBuffers.push(buffer);
+            return buffer;
+        },
+        createTexture(spec) {
+            const texture = {
+                width: spec.size[0], height: spec.size[1], usage: spec.usage, format: spec.format,
+                createView: (options = {}) => ({format: options.format ?? spec.format}), destroy() {}
+            };
+            createdTextures.push(texture);
+            return texture;
+        },
+        queue: {writeBuffer() {}, writeTexture() {}, submit() {}, async onSubmittedWorkDone() {}}
+    };
+    const renderer = new WebGpuRenderer({device, preferredFormat: "rgba8unorm"},
+        {getContext: () => context}, {entryNames: ["vs", "ps"]});
+
+    const bytes = Buffer.alloc(4096);
+    let at = 21, count = 0;
+    const op = n => { bytes[at++] = n; count++; };
+    const u8 = n => { bytes[at++] = n & 0xff; };
+    const u32 = n => { at = bytes.writeUInt32BE(n >>> 0, at); };
+    const u64 = n => { u32(Math.floor(n / 0x100000000)); u32(n % 0x100000000); };
+    const utf8 = s => {
+        const b = Buffer.from(s, "utf8");
+        u32(b.length);
+        b.copy(bytes, at);
+        at += b.length;
+    };
+
+    // buf 1: STORAGE_READ (16), buf 2: STORAGE (32), buf 3: UNIFORM (8)
+    op(1); u32(1); u32(256); u32(16);
+    op(1); u32(2); u32(256); u32(32);
+    op(1); u32(3); u32(512); u32(8);
+    // tex 4: SAMPLED | STORAGE (1 | 32 = 33), tex 5: RENDER_TARGET | STORAGE (2 | 32 = 34)
+    op(4); u32(4); u32(32); u32(32); u8(0); u32(33);
+    op(4); u32(5); u32(32); u32(32); u8(0); u32(34);
+    // layout 6: read-only storage, read-write storage, storage texture, dynamic uniform
+    op(20); u32(6); u32(4);
+    u32(0); u32(4); u8(2); utf8("inBuf");
+    u32(1); u32(4); u8(3); utf8("outBuf");
+    u32(2); u32(4); u8(8); utf8("outTex");
+    u32(3); u32(4); u8(1); utf8("params");
+    // bind group 7
+    op(22); u32(7); u32(6); u32(4);
+    u32(0); u8(0); u32(1); u64(0); u64(256);
+    u32(1); u8(0); u32(2); u64(0); u64(256);
+    u32(2); u8(1); u32(4);
+    u32(3); u8(0); u32(3); u64(0); u64(64);
+    // compute pipeline 8
+    op(34); u32(8); utf8("cs-key"); utf8("cs_main"); utf8("@compute @workgroup_size(8) fn cs_main() {}");
+    u32(1); u32(6);
+    // compute pass opcodes 36..40 + barrier opcode 41
+    op(36); utf8("fill-pass");
+    op(37); u32(8);
+    op(38); u32(0); u32(7); u32(1); u32(256);
+    op(39); u32(4); u32(2); u32(1);
+    op(40);
+    op(41); u8(1);
+    // close compute pipeline 35
+    op(35); u32(8);
+
+    bytes[0] = 2;
+    bytes.writeUInt32BE(count, 17);
+    await renderer.batch(new DataView(bytes.buffer, bytes.byteOffset, at));
+
+    // createdBuffers[0] is the per-batch uniform ring buffer reserved before decoding commands.
+    assert.ok((createdBuffers[1].usage & GPUBufferUsage.STORAGE) !== 0);
+    assert.ok((createdBuffers[2].usage & GPUBufferUsage.STORAGE) !== 0);
+    assert.ok((createdBuffers[3].usage & GPUBufferUsage.UNIFORM) !== 0);
+    // createdTextures[0] is dummy texture created in constructor.
+    assert.ok((createdTextures[1].usage & GPUTextureUsage.STORAGE_BINDING) !== 0);
+    assert.equal(createdTextures[1].format, "rgba8unorm");
+    assert.ok((createdTextures[2].usage & GPUTextureUsage.STORAGE_BINDING) !== 0);
+    assert.equal(createdTextures[2].format, "rgba8unorm");
+    // createdLayouts[0..1] are built-in 3D and 2D layouts.
+    assert.deepEqual(createdLayouts[2].entries.map(e => ({
+        binding: e.binding,
+        visibility: e.visibility,
+        buffer: e.buffer,
+        storageTexture: e.storageTexture
+    })), [
+        {binding: 0, visibility: 4, buffer: {type: "read-only-storage"}, storageTexture: undefined},
+        {binding: 1, visibility: 4, buffer: {type: "storage"}, storageTexture: undefined},
+        {binding: 2, visibility: 4, buffer: undefined, storageTexture: {access: "write-only", format: "rgba8unorm"}},
+        {binding: 3, visibility: 4, buffer: {type: "uniform", hasDynamicOffset: true}, storageTexture: undefined}
+    ]);
+    assert.equal(createdComputePipelines.length, 1);
+    assert.equal(createdComputePipelines[0].compute.entryPoint, "cs_main");
+    assert.deepEqual(log, [
+        ["beginCompute", "fill-pass"],
+        ["setComputePipeline", "cs_main"],
+        ["setComputeBindGroup", 0, [256]],
+        ["dispatch", [4, 2, 1]],
+        ["endCompute"]
+    ]);
+    assert.equal(renderer.computePipelines.size, 0);
     renderer.close();
 });

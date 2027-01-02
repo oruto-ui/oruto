@@ -40,7 +40,7 @@ public final class VulkanBuffer implements GPUBuffer {
         if ((usageMask & GPUBufferUsage.UNIFORM.mask()) != 0) {
             flags |= 0x10; // VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT
         }
-        if ((usageMask & GPUBufferUsage.STORAGE_READ.mask()) != 0) {
+        if ((usageMask & (GPUBufferUsage.STORAGE_READ.mask() | GPUBufferUsage.STORAGE.mask())) != 0) {
             flags |= 0x20; // VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
         }
         return flags == 0 ? 0x80 : flags;

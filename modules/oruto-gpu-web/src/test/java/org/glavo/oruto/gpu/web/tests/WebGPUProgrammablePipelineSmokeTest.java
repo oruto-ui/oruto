@@ -127,7 +127,7 @@ final class WebGPUProgrammablePipelineSmokeTest {
             var caps = device.capabilities();
             assertEquals(backendKind, caps.backendKind());
             assertTrue(caps.supportsProgrammablePipelines());
-            assertFalse(caps.supportsCompute());
+            assertEquals(backendKind == GPUBackendKind.WEBGPU, caps.supportsCompute());
             assertEquals(backendKind == GPUBackendKind.WEBGPU, caps.supportsStorageBuffers());
             assertEquals(256, caps.minUniformBufferOffsetAlignment());
             assertEquals(4, caps.maxColorAttachments());

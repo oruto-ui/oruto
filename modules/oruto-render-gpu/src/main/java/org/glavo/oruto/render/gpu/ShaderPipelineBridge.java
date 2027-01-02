@@ -25,9 +25,12 @@ import org.glavo.oruto.shader.ir.ShaderType;
 import org.glavo.oruto.shader.ir.Stmt;
 import org.glavo.oruto.shader.ir.TextureBinding;
 import org.glavo.oruto.shader.ir.UniformBlock;
+import org.glavo.oruto.shader.ir.WorkgroupSize;
+import org.glavo.oruto.spi.gpu.GPUBindGroupLayout;
 import org.glavo.oruto.spi.gpu.GPUBindGroupLayoutDescriptor;
 import org.glavo.oruto.spi.gpu.GPUBindGroupLayoutEntry;
 import org.glavo.oruto.spi.gpu.GPUBindingType;
+import org.glavo.oruto.spi.gpu.GPUComputePipelineDescriptor;
 import org.glavo.oruto.spi.gpu.GPUShaderFormat;
 import org.glavo.oruto.spi.gpu.GPUShaderProgram;
 import org.glavo.oruto.spi.gpu.GPUShaderStage;
@@ -212,6 +215,47 @@ public final class ShaderPipelineBridge {
         return buildLayouts(bundle.bundleName(), slots, bindingOverrides);
     }
 
+    /// Creates a {@link GPUComputePipelineDescriptor} for compute entry {@code entryName}, extracting
+    /// its {@link WorkgroupSize} metadata from {@code module} and its shader program from {@code bundle}.
+    public static GPUComputePipelineDescriptor createComputePipelineDescriptor(
+            ShaderModule module,
+            ShaderBundle bundle,
+            String entryName,
+            List<GPUBindGroupLayout> bindGroupLayouts
+    ) {
+        Objects.requireNonNull(module, "module");
+        Objects.requireNonNull(bundle, "bundle");
+        Objects.requireNonNull(entryName, "entryName");
+        Objects.requireNonNull(bindGroupLayouts, "bindGroupLayouts");
+        @Nullable ShaderFunction entry = null;
+        for (var function : module.functions()) {
+            if (function.name().equals(entryName)) {
+                entry = function;
+                break;
+            }
+        }
+        if (entry == null) {
+            throw new IllegalArgumentException("Unknown compute entry '" + entryName + "' in module '"
+                    + module.name() + "'");
+        }
+        if (entry.stage() != ShaderStage.COMPUTE) {
+            throw new IllegalArgumentException("Entry '" + entryName + "' is not a COMPUTE shader");
+        }
+        @Nullable WorkgroupSize ws = entry.workgroupSize();
+        if (ws == null) {
+            throw new IllegalArgumentException("Compute entry '" + entryName + "' is missing WorkgroupSize metadata");
+        }
+        GPUShaderProgram program = toShaderProgram(bundle, entryName);
+        return new GPUComputePipelineDescriptor(
+                bundle.bundleName() + ":" + entryName,
+                program,
+                bindGroupLayouts,
+                ws.x(),
+                ws.y(),
+                ws.z()
+        );
+    }
+
     /// Derives tightly packed per-vertex (slot 0) and optional per-instance (slot 1) buffer layouts
     /// from the non-built-in stage inputs of {@code vertexEntryName}.
     public static @Unmodifiable List<GPUVertexBufferLayout> deriveVertexLayouts(
@@ -313,6 +357,23 @@ public final class ShaderPipelineBridge {
                     collectStmtBindings(child, functionsByName, visited, stageBit, slots);
                 }
             }
+            case Stmt.StorageBufferStore store -> {
+                var buf = store.buffer();
+                recordSlot(slots, new BindingSlot(buf.set(), buf.binding()),
+                        buf.name(), GPUBindingType.STORAGE_BUFFER, stageBit);
+                collectExprBindings(store.index(), functionsByName, visited, stageBit, slots);
+                collectExprBindings(store.value(), functionsByName, visited, stageBit, slots);
+            }
+            case Stmt.StorageTextureStore store -> {
+                var tex = store.texture();
+                recordSlot(slots, new BindingSlot(tex.set(), tex.binding()),
+                        tex.name(), GPUBindingType.STORAGE_TEXTURE, stageBit);
+                collectExprBindings(store.coord(), functionsByName, visited, stageBit, slots);
+                collectExprBindings(store.value(), functionsByName, visited, stageBit, slots);
+            }
+            case Stmt.WorkgroupBarrier ignored -> {
+                // No resources referenced.
+            }
             case Stmt.Discard ignored -> {
                 // No expressions referenced.
             }
@@ -358,6 +419,14 @@ public final class ShaderPipelineBridge {
                         sampler.name(), GPUBindingType.SAMPLER, stageBit);
                 collectExprBindings(sample.uv(), functionsByName, visited, stageBit, slots);
                 collectExprBindings(sample.lod(), functionsByName, visited, stageBit, slots);
+            }
+            case Expr.StorageBufferLoad load -> {
+                var buf = load.buffer();
+                GPUBindingType type = buf.writable()
+                        ? GPUBindingType.STORAGE_BUFFER
+                        : GPUBindingType.READ_ONLY_STORAGE_BUFFER;
+                recordSlot(slots, new BindingSlot(buf.set(), buf.binding()), buf.name(), type, stageBit);
+                collectExprBindings(load.index(), functionsByName, visited, stageBit, slots);
             }
             case Expr.Call call -> {
                 for (Expr arg : call.args()) {
@@ -496,6 +565,7 @@ public final class ShaderPipelineBridge {
         return switch (stage) {
             case VERTEX -> GPUShaderStage.VERTEX;
             case FRAGMENT -> GPUShaderStage.FRAGMENT;
+            case COMPUTE -> GPUShaderStage.COMPUTE;
         };
     }
 
@@ -508,6 +578,7 @@ public final class ShaderPipelineBridge {
             case MSL_2_1 -> GPUShaderFormat.MSL_2_1;
             case WGSL -> GPUShaderFormat.WGSL;
             case GLSL_330 -> GPUShaderFormat.GLSL_330;
+            case GLSL_430 -> GPUShaderFormat.GLSL_430;
             case ESSL_3_0 -> GPUShaderFormat.ESSL_3_0;
         };
     }
@@ -518,6 +589,9 @@ public final class ShaderPipelineBridge {
             case UNIFORM_BUFFER -> GPUBindingType.UNIFORM_BUFFER;
             case SAMPLED_IMAGE -> GPUBindingType.SAMPLED_TEXTURE;
             case SAMPLER -> GPUBindingType.SAMPLER;
+            case READ_ONLY_STORAGE_BUFFER -> GPUBindingType.READ_ONLY_STORAGE_BUFFER;
+            case STORAGE_BUFFER -> GPUBindingType.STORAGE_BUFFER;
+            case STORAGE_IMAGE -> GPUBindingType.STORAGE_TEXTURE;
         };
     }
 

@@ -36,6 +36,15 @@ public final class HLSLEmitter {
         for (var sampler : module.samplers()) {
             line("SamplerState " + sampler.name() + " : register(s" + sampler.hlslRegister() + ");");
         }
+        for (var sb : module.storageBuffers()) {
+            String decl = sb.writable() ? "RWStructuredBuffer" : "StructuredBuffer";
+            String reg = (sb.writable() ? "u" : "t") + sb.hlslRegister();
+            line(decl + "<" + type(sb.elementType()) + "> " + sb.name() + " : register(" + reg + ");");
+        }
+        for (var st : module.storageTextures()) {
+            line("RWTexture2D<" + type(st.componentType()) + "4> " + st.name()
+                    + " : register(u" + st.hlslRegister() + ");");
+        }
         for (var texture : module.textures()) {
             line("uint2 dims_" + texture.name() + "() {");
             line("    uint w, h;");
@@ -83,6 +92,10 @@ public final class HLSLEmitter {
             case POSITION, FRAG_COORD -> "SV_Position";
             case VERTEX_INDEX -> "SV_VertexID";
             case FRAG_COLOR -> "SV_Target";
+            case GLOBAL_INVOCATION_ID -> "SV_DispatchThreadID";
+            case LOCAL_INVOCATION_ID -> "SV_GroupThreadID";
+            case WORKGROUP_ID -> "SV_GroupID";
+            case LOCAL_INVOCATION_INDEX -> "SV_GroupIndex";
         };
     }
 
@@ -112,6 +125,10 @@ public final class HLSLEmitter {
                         : semantic(output.builtIn(), output.semanticName(), output.semanticIndex())) + ";");
             }
             line("};");
+        }
+        if (f.stage() == ShaderStage.COMPUTE && f.workgroupSize() != null) {
+            var wg = f.workgroupSize();
+            line("[numthreads(" + wg.x() + ", " + wg.y() + ", " + wg.z() + ")]");
         }
         line(result + " " + f.name() + "(" + args + ") {");
         depth++;
@@ -164,6 +181,11 @@ public final class HLSLEmitter {
                     line("return" + (r.value() != null ? " " + expr(r.value()) : outputs ? " stageOut" : "") + ";");
                     done = true;
                 }
+                case StorageBufferStore s -> line(s.buffer().name() + "[" + expr(s.index()) + "] = "
+                        + expr(s.value()) + ";");
+                case StorageTextureStore s -> line(s.texture().name() + "[" + expr(s.coord()) + "] = "
+                        + expr(s.value()) + ";");
+                case WorkgroupBarrier _ -> line("GroupMemoryBarrierWithGroupSync();");
                 case Discard _ -> line("discard;");
             }
         }
@@ -210,6 +232,7 @@ public final class HLSLEmitter {
             case TexDimensions t -> "dims_" + t.texture().name() + "()";
             case TexSampleLod t -> t.texture().name() + ".SampleLevel(" + t.sampler().name() + ", "
                     + expr(t.uv()) + ", " + expr(t.lod()) + ")";
+            case StorageBufferLoad s -> s.buffer().name() + "[" + expr(s.index()) + "]";
             case Call c -> c.functionName() + "(" + args(c.args()) + ")";
         };
     }

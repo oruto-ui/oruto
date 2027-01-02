@@ -21,7 +21,11 @@ enum DXBCOpcode {
     UTOF(86, 1, 1), XOR(87, 1, 2),
     DCL_RESOURCE(88), DCL_CONSTANT_BUFFER(89), DCL_SAMPLER(90), DCL_INPUT(95), DCL_INPUT_SGV(96),
     DCL_INPUT_PS(98), DCL_INPUT_PS_SIV(100), DCL_OUTPUT(101), DCL_OUTPUT_SIV(103),
-    DCL_TEMPS(104), DCL_GLOBAL_FLAGS(106);
+    DCL_TEMPS(104), DCL_GLOBAL_FLAGS(106),
+    DCL_THREAD_GROUP(0x9b), DCL_UNORDERED_ACCESS_VIEW_TYPED(0x9c),
+    DCL_UNORDERED_ACCESS_VIEW_STRUCTURED(0x9e), DCL_RESOURCE_STRUCTURED(0xa2),
+    STORE_UAV_TYPED(0xa4, 1, 2), LD_STRUCTURED(0xa7, 1, 3), STORE_STRUCTURED(0xa8, 1, 3),
+    SYNC(0xbe);
 
     /// Low eleven bits of the instruction token.
     final int code;
@@ -45,7 +49,7 @@ enum DXBCOpcode {
 
     /// Indexes the supported opcodes.
     private static @Nullable DXBCOpcode[] table() {
-        var table = new @Nullable DXBCOpcode[DCL_GLOBAL_FLAGS.code + 1];
+        var table = new @Nullable DXBCOpcode[SYNC.code + 1];
         for (var opcode : values()) table[opcode.code] = opcode;
         return table;
     }
@@ -55,6 +59,17 @@ enum DXBCOpcode {
         int index = token & 2047;
         if (index >= TABLE.length || TABLE[index] == null) throw new IllegalArgumentException("Unknown SM 5 opcode");
         return TABLE[index];
+    }
+
+    /// Whether this opcode belongs to the declaration section preceding executable code.
+    boolean isDeclaration() {
+        return switch (this) {
+            case DCL_RESOURCE, DCL_CONSTANT_BUFFER, DCL_SAMPLER, DCL_INPUT, DCL_INPUT_SGV,
+                    DCL_INPUT_PS, DCL_INPUT_PS_SIV, DCL_OUTPUT, DCL_OUTPUT_SIV, DCL_TEMPS,
+                    DCL_GLOBAL_FLAGS, DCL_THREAD_GROUP, DCL_UNORDERED_ACCESS_VIEW_TYPED,
+                    DCL_UNORDERED_ACCESS_VIEW_STRUCTURED, DCL_RESOURCE_STRUCTURED -> true;
+            default -> false;
+        };
     }
 
     /// Texture instructions carry resource dimension and return type extensions.

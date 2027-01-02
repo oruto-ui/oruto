@@ -123,16 +123,19 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
     public D3D11Device(boolean warp, int index) {
         if (!Call.isAvailable()) throw new UnsupportedOperationException("Direct3D 11 runtime unavailable");
         String name = warp ? "Microsoft WARP" : "Default DXGI hardware adapter";
+        int featureLevel;
         try (var arena = Arena.ofConfined();
              @Nullable var adapter = index < 0 ? null : DXGIAdapters.acquire(arena, index)) {
             var dev = arena.allocate(ADDRESS);
             var context = arena.allocate(ADDRESS);
+            var levelOut = arena.allocate(JAVA_INT);
             if (adapter != null) name = DXGIAdapters.describe(arena, adapter, index).name();
             D3D11CreateDevice.check(adapter == null ? NULL : adapter.ptr(), adapter != null ? 0 : warp ? 5 : 1,
-                    NULL, 32, ints(arena, 0xb000), 1, 7, dev, NULL, context);
+                    NULL, 32, ints(arena, 0xb000), 1, 7, dev, levelOut, context);
+            featureLevel = levelOut.get(JAVA_INT, 0);
             device = new COM(dev.get(ADDRESS, 0));
             immediate = new COM(context.get(ADDRESS, 0));
-            // Optional ID3D11DeviceContext1 {bb2c6faa-b5fb-4082-8e6b-388b8cfa90e1} for VSSetConstantBuffers1/PSSetConstantBuffers1.
+            // Optional ID3D11DeviceContext1 {bb2c6faa-b5fb-4082-8e6b-388b8cfa90e1} for *SetConstantBuffers1.
             var iidContext1 = ints(arena, 0xbb2c6faa, 0x4082b5fb, 0x8b386b8e, 0xe190fa8c);
             var outContext1 = arena.allocate(ADDRESS);
             int hr = QueryInterface.result(immediate.ptr(), iidContext1, outContext1);
@@ -149,7 +152,7 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
                     name,
                     true,
                     true,
-                    false,
+                    featureLevel >= 0xB000,
                     true,
                     256,
                     4,
@@ -206,6 +209,14 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
         return p;
     }
 
+    /// Rejects cross-device compute pipelines.
+    D3D11ComputePipeline computePipeline(GPUComputePipeline source) {
+        if (!(source instanceof D3D11ComputePipeline p) || p.device != this) {
+            throw new IllegalArgumentException("Foreign compute pipeline");
+        }
+        return p;
+    }
+
     /// Rejects cross-device texture bindings before passing pointers to D3D.
     D3D11Texture texture(GPUTexture source) {
         if (!(source instanceof D3D11Texture t) || t.device != this) throw new IllegalArgumentException("Foreign texture");
@@ -237,6 +248,11 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
     /// Creates a programmable render pipeline backed by SM 5.0 DXBC shaders.
     @Override public GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor) {
         return new D3D11RenderPipeline(this, descriptor);
+    }
+
+    /// Creates a programmable compute pipeline backed by an SM 5.0 {@code cs_5_0} DXBC shader.
+    @Override public GPUComputePipeline createComputePipeline(GPUComputePipelineDescriptor descriptor) {
+        return new D3D11ComputePipeline(this, descriptor);
     }
 
     /// Copies encoded texture bytes in top-down order.

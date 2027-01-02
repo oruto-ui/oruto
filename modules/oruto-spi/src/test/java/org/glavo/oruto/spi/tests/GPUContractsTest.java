@@ -17,7 +17,7 @@ class GPUContractsTest {
                 () -> new GPUCapabilities(GPUBackendKind.MOCK, 0, true, true, "", false));
         assertThrows(IllegalArgumentException.class, () -> new GPUViewport(0, 0, 0, 2));
         assertThrows(IllegalArgumentException.class, () -> new GPUBufferDescriptor(-1, 1, true, ""));
-        assertThrows(IllegalArgumentException.class, () -> new GPUBufferDescriptor(1, 32, true, ""));
+        assertThrows(IllegalArgumentException.class, () -> new GPUBufferDescriptor(1, 64, true, ""));
         assertThrows(IllegalArgumentException.class, () -> new GPUTextureDescriptor(1, -1, GPUTextureFormat.R8_UNORM, 1, ""));
         assertThrows(IllegalArgumentException.class, () -> new GPUTextureDescriptor(1, 1, GPUTextureFormat.R8_UNORM, 0, ""));
         assertThrows(UnsupportedOperationException.class, () ->

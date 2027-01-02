@@ -8,6 +8,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitSnapshot;
 import org.glavo.oruto.core.input.EventRouteTrace;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import java.util.*;
 import org.jetbrains.annotations.*;
 
@@ -79,6 +80,8 @@ public final class DevToolsTelemetry {
     private long now;
     /// Optional active backend summary string (for example hybrid mode and transition reason).
     private volatile @Nullable String backendSummary;
+    /// Optional render graph snapshot from the most recent presented frame.
+    private volatile @Nullable RenderGraphStats renderGraphStats;
 
     /// Starts with empty histories and {@link #DEFAULT_EVENT_TRACE_CAPACITY}.
     public DevToolsTelemetry() {
@@ -242,6 +245,16 @@ public final class DevToolsTelemetry {
         return backendSummary;
     }
 
+    /// Records the latest render graph statistics snapshot reported by the presenter.
+    public void setRenderGraphStats(@Nullable RenderGraphStats stats) {
+        this.renderGraphStats = stats;
+    }
+
+    /// Returns the latest render graph statistics snapshot, or {@code null} when unavailable.
+    public @Nullable RenderGraphStats renderGraphStats() {
+        return renderGraphStats;
+    }
+
     /// Resets all histories.
     public synchronized void clear() {
         Arrays.fill(frames, null);
@@ -250,5 +263,6 @@ public final class DevToolsTelemetry {
         highlights.clear();
         writes.clear();
         eventTraces.clear();
+        renderGraphStats = null;
     }
 }

@@ -41,6 +41,8 @@ public enum Call {
     CreateTexture2D(5, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 7.
     CreateShaderResourceView(7, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// COM slot 8.
+    CreateUnorderedAccessView(8, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 9.
     CreateRenderTargetView(9, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 10.
@@ -51,6 +53,8 @@ public enum Call {
     CreateVertexShader(12, JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS),
     /// COM slot 15.
     CreatePixelShader(15, JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS),
+    /// COM slot 18.
+    CreateComputeShader(18, JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS),
     /// COM slot 20.
     CreateBlendState(20, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 21.
@@ -109,6 +113,8 @@ public enum Call {
     OMSetBlendState(35, null, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
     /// COM slot 36.
     OMSetDepthStencilState(36, null, ADDRESS, ADDRESS, JAVA_INT),
+    /// COM slot 41.
+    Dispatch(41, null, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
     /// COM slot 43.
     RSSetState(43, null, ADDRESS, ADDRESS),
     /// COM slot 44.
@@ -125,6 +131,16 @@ public enum Call {
     ClearRenderTargetView(50, null, ADDRESS, ADDRESS, ADDRESS),
     /// COM slot 53.
     ClearDepthStencilView(53, null, ADDRESS, ADDRESS, JAVA_INT, JAVA_FLOAT, JAVA_BYTE),
+    /// COM slot 67.
+    CSSetShaderResources(67, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// COM slot 68.
+    CSSetUnorderedAccessViews(68, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
+    /// COM slot 69.
+    CSSetShader(69, null, ADDRESS, ADDRESS, ADDRESS, JAVA_INT),
+    /// COM slot 70.
+    CSSetSamplers(70, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// COM slot 71.
+    CSSetConstantBuffers(71, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
     /// COM slot 110.
     ClearState(110, null, ADDRESS),
     /// COM slot 111.
@@ -133,6 +149,8 @@ public enum Call {
     VSSetConstantBuffers1(119, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// ID3D11DeviceContext1::PSSetConstantBuffers1 (slot 123).
     PSSetConstantBuffers1(123, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
+    /// ID3D11DeviceContext1::CSSetConstantBuffers1 (slot 124).
+    CSSetConstantBuffers1(124, null, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// IDXGIFactory::CreateSwapChain.
     CreateSwapChain(10, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
     /// IDXGISwapChain::Present.
@@ -382,7 +400,7 @@ public enum Call {
     /// Validates the returned HRESULT.
     int check(MemorySegment a0, MemorySegment a1, int a2, MemorySegment a3, long a4, MemorySegment a5) { return checked(result(a0, a1, a2, a3, a4, a5)); }
 
-    /// Typed dispatch for CreateVertexShader, CreatePixelShader.
+    /// Typed dispatch for CreateVertexShader, CreatePixelShader, CreateComputeShader.
     int result(MemorySegment a0, MemorySegment a1, long a2, MemorySegment a3, MemorySegment a4) {
         try {
             return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
@@ -394,7 +412,8 @@ public enum Call {
     /// Validates the returned HRESULT.
     int check(MemorySegment a0, MemorySegment a1, long a2, MemorySegment a3, MemorySegment a4) { return checked(result(a0, a1, a2, a3, a4)); }
 
-    /// Typed dispatch for VSSetConstantBuffers, PSSetShaderResources, PSSetSamplers, PSSetConstantBuffers.
+    /// Typed dispatch for VSSetConstantBuffers, PSSetShaderResources, PSSetSamplers, PSSetConstantBuffers,
+    /// CSSetConstantBuffers, CSSetShaderResources, CSSetSamplers.
     void run(MemorySegment a0, int a1, int a2, MemorySegment a3) {
         try {
             Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
@@ -403,7 +422,16 @@ public enum Call {
         }
     }
 
-    /// Typed dispatch for PSSetShader, VSSetShader, OMSetBlendState.
+    /// Typed dispatch for CSSetUnorderedAccessViews.
+    void run(MemorySegment a0, int a1, int a2, MemorySegment a3, MemorySegment a4) {
+        try {
+            Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3, a4);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
+
+    /// Typed dispatch for PSSetShader, VSSetShader, CSSetShader, OMSetBlendState.
     void run(MemorySegment a0, MemorySegment a1, MemorySegment a2, int a3) {
         try {
             Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);
@@ -469,7 +497,7 @@ public enum Call {
         }
     }
 
-    /// Typed dispatch for DrawIndexed.
+    /// Typed dispatch for DrawIndexed, Dispatch.
     void run(MemorySegment a0, int a1, int a2, int a3) {
         try {
             Native.handles[ordinal()].invokeExact(fn(a0), a0, a1, a2, a3);

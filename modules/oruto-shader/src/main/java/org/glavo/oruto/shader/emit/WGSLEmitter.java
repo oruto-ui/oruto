@@ -51,6 +51,21 @@ public final class WGSLEmitter {
         for (var sampler : module.samplers()) {
             line(binding(sampler.set(), sampler.binding()) + "var " + sampler.name() + ": sampler;");
         }
+        for (var sb : module.storageBuffers()) {
+            String access = sb.writable() ? "read_write" : "read";
+            line(binding(sb.set(), sb.binding()) + "var<storage, " + access + "> " + sb.name()
+                    + ": array<" + type(sb.elementType()) + ">;");
+        }
+        for (var st : module.storageTextures()) {
+            String format = switch (st.componentType()) {
+                case FLOAT -> "rgba8unorm";
+                case INT -> "rgba32sint";
+                case UINT -> "rgba32uint";
+                default -> throw new IllegalArgumentException("Unsupported storage texture type: " + st.componentType());
+            };
+            line(binding(st.set(), st.binding()) + "var " + st.name()
+                    + ": texture_storage_2d<" + format + ", write>;");
+        }
         for (var f : functions) {
             if (f.name().equals("vs_glyph_lcd") || f.outputs().stream().anyMatch(output -> output.blendIndex() != 0)) continue;
             function(f);
@@ -95,6 +110,10 @@ public final class WGSLEmitter {
             case VERTEX_INDEX -> "@builtin(vertex_index)";
             case FRAG_COLOR -> "@location(0)";
             case POSITION, FRAG_COORD -> "@builtin(position)";
+            case GLOBAL_INVOCATION_ID -> "@builtin(global_invocation_id)";
+            case LOCAL_INVOCATION_ID -> "@builtin(local_invocation_id)";
+            case WORKGROUP_ID -> "@builtin(workgroup_id)";
+            case LOCAL_INVOCATION_INDEX -> "@builtin(local_invocation_index)";
         };
         return "    " + attribute + " " + name + ": " + type(type) + ",\n";
     }
@@ -115,10 +134,11 @@ public final class WGSLEmitter {
                 .collect(Collectors.joining(", "));
         boolean vertex = f.stage() == ShaderStage.VERTEX;
         boolean fragment = f.stage() == ShaderStage.FRAGMENT;
+        boolean compute = f.stage() == ShaderStage.COMPUTE;
         if (!f.inputs().isEmpty()) {
             String fields = f.inputs().stream().map(p -> port(p.builtIn(), p.location(), p.flat(), p.name(), p.type()))
                     .collect(Collectors.joining());
-            args = "v: " + layout(fields, vertex ? "VertexIn" : "VertexOut");
+            args = "v: " + layout(fields, vertex ? "VertexIn" : compute ? "ComputeIn" : "VertexOut");
         }
         boolean color = fragment && f.outputs().size() == 1 && f.outputs().getFirst().builtIn() == ShaderBuiltIn.FRAG_COLOR;
         boolean outputs = !f.outputs().isEmpty();
@@ -129,7 +149,15 @@ public final class WGSLEmitter {
                     .collect(Collectors.joining());
             result = layout(fields, vertex ? "VertexOut" : "FragmentOut");
         }
-        String stage = vertex ? "@vertex " : fragment ? "@fragment " : "";
+        String stage;
+        if (vertex) stage = "@vertex ";
+        else if (fragment) stage = "@fragment ";
+        else if (compute && f.workgroupSize() != null) {
+            var wg = f.workgroupSize();
+            stage = "@compute @workgroup_size(" + wg.x() + ", " + wg.y() + ", " + wg.z() + ") ";
+        } else {
+            stage = "";
+        }
         String suffix = result.isEmpty() ? "" : " -> " + (color ? "@location(0) " : "") + result;
         line(stage + "fn " + f.name() + "(" + args + ")" + suffix + " {");
         depth++;
@@ -177,6 +205,11 @@ public final class WGSLEmitter {
                     line("return" + (r.value() != null ? " " + expr(r.value()) : outputs ? " stageOut" : "") + ";");
                     return true;
                 }
+                case StorageBufferStore s -> line(s.buffer().name() + "[" + expr(s.index()) + "] = "
+                        + expr(s.value()) + ";");
+                case StorageTextureStore s -> line("textureStore(" + s.texture().name()
+                        + ", vec2<i32>(" + expr(s.coord()) + "), " + expr(s.value()) + ");");
+                case WorkgroupBarrier _ -> line("workgroupBarrier();");
                 case Discard _ -> {
                     line("discard;");
                     line("return" + (outputs ? " stageOut" : !returnType.isEmpty() ? " " + returnType + "()" : "") + ";");
@@ -284,6 +317,7 @@ public final class WGSLEmitter {
             case TexDimensions t -> "textureDimensions(" + t.texture().name() + ", 0)";
             case TexSampleLod t -> "textureSampleLevel(" + t.texture().name() + ", " + t.sampler().name()
                     + ", " + expr(t.uv()) + ", " + expr(t.lod()) + ")";
+            case StorageBufferLoad s -> s.buffer().name() + "[" + expr(s.index()) + "]";
             case Call c -> c.functionName() + "(" + args(c.args(), 1) + ")";
         };
     }

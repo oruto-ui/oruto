@@ -17,4 +17,10 @@ public interface GPUProgrammableDevice {
 
     /// Creates a programmable graphics render pipeline backed by compiled shader payloads.
     GPURenderPipeline createRenderPipeline(GPURenderPipelineDescriptor descriptor);
+
+    /// Creates a programmable compute pipeline backed by a compiled compute shader payload.
+    /// Throws {@link UnsupportedOperationException} when the backend does not support compute shaders.
+    default GPUComputePipeline createComputePipeline(GPUComputePipelineDescriptor descriptor) {
+        throw new UnsupportedOperationException("Compute shaders are not supported by this backend");
+    }
 }

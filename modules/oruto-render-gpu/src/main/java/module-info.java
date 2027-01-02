@@ -9,4 +9,5 @@ module org.glavo.oruto.render.gpu {
             with org.glavo.oruto.render.gpu.DefaultGPUSceneRendererProvider;
 
     exports org.glavo.oruto.render.gpu;
+    exports org.glavo.oruto.render.gpu.graph;
 }

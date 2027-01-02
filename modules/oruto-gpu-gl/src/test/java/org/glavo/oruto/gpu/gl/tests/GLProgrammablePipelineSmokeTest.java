@@ -76,8 +76,10 @@ final class GLProgrammablePipelineSmokeTest {
         try (var device = openGLBackend().createDevice()) {
             var caps = device.capabilities();
             assertTrue(caps.supportsProgrammablePipelines());
-            assertFalse(caps.supportsCompute());
-            assertFalse(caps.supportsStorageBuffers());
+            assertEquals(caps.supportsCompute(), caps.supportsStorageBuffers());
+            if (Boolean.getBoolean("oruto.gl.disableCompute")) {
+                assertFalse(caps.supportsCompute());
+            }
             assertTrue(caps.minUniformBufferOffsetAlignment() >= 1);
             assertEquals(0, caps.minUniformBufferOffsetAlignment() & (caps.minUniformBufferOffsetAlignment() - 1));
             assertTrue(caps.maxColorAttachments() >= 1 && caps.maxColorAttachments() <= 4);

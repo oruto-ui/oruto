@@ -40,10 +40,12 @@ public final class SPIRVVerifier {
     private String entryName = "";
     /// Imported math instruction set.
     private int math;
-    /// Execution model.
-    private boolean fragment;
+    /// Execution model: 0=Vertex, 4=Fragment, 5=GLCompute.
+    private int executionModel = -1;
     /// Whether the required fragment origin was declared.
     private boolean upperLeft;
+    /// Whether the required compute LocalSize execution mode was declared.
+    private boolean localSize;
     /// Required core shader capability.
     private boolean shader;
     /// Required for size queries.
@@ -70,7 +72,12 @@ public final class SPIRVVerifier {
     /// Confirms that a bundled module exports the advertised name and execution model.
     public static void verifyEntry(byte @Unmodifiable [] bytes, String name, ShaderStage stage) {
         var verifier = parse(bytes);
-        verifier.require(verifier.entryName.equals(name) && verifier.fragment == (stage == ShaderStage.FRAGMENT));
+        int expected = switch (stage) {
+            case VERTEX -> 0;
+            case FRAGMENT -> 4;
+            case COMPUTE -> 5;
+        };
+        verifier.require(verifier.entryName.equals(name) && verifier.executionModel == expected);
     }
 
     /// Converts the stream once, retaining its verified entry metadata.
@@ -169,7 +176,7 @@ public final class SPIRVVerifier {
                 case 16 -> 5;
                 case 5 -> 6;
                 case 71, 72 -> 7;
-                case 19, 20, 21, 22, 23, 24, 25, 26, 27, 30, 32, 33, 41, 42, 43, 46 -> 8;
+                case 19, 20, 21, 22, 23, 24, 25, 26, 27, 29, 30, 32, 33, 41, 42, 43, 46 -> 8;
                 case 59 -> function ? 9 : 8;
                 default -> 9;
             };
@@ -179,7 +186,10 @@ public final class SPIRVVerifier {
             else global(op);
             at += count + 1;
         }
-        require(!function && shader && memoryModel && definedEntry && upperLeft == fragment);
+        boolean fragment = executionModel == 4;
+        boolean compute = executionModel == 5;
+        require(!function && shader && memoryModel && definedEntry
+                && upperLeft == fragment && localSize == compute);
         require(ports.equals(interfaces) && definitions.containsAll(uses));
     }
 
@@ -203,8 +213,9 @@ public final class SPIRVVerifier {
                 memoryModel = true;
             }
             case 15 -> {
-                require(entry == 0 && (operand(1) == 0 || operand(1) == 4));
-                fragment = operand(1) == 4;
+                int model = operand(1);
+                require(entry == 0 && (model == 0 || model == 4 || model == 5));
+                executionModel = model;
                 entry = use(2);
                 int start = afterString(3);
                 entryName = literal(3, start);
@@ -212,19 +223,37 @@ public final class SPIRVVerifier {
                 for (int i = start; i <= count; i++) require(interfaces.add(use(i)));
             }
             case 16 -> {
-                arity(2);
-                require(use(1) == entry && operand(2) == 7 && !upperLeft);
-                upperLeft = true;
+                require(use(1) == entry);
+                int mode = operand(2);
+                if (mode == 7) {
+                    arity(2);
+                    require(!upperLeft);
+                    upperLeft = true;
+                } else if (mode == 17) {
+                    arity(5);
+                    require(!localSize && operand(3) >= 1 && operand(4) >= 1 && operand(5) >= 1);
+                    localSize = true;
+                } else {
+                    require(false);
+                }
             }
             case 5 -> { use(1); require(afterString(2) == count + 1); }
-            case 71 -> { use(1); arity(operand(2) == 2 || operand(2) == 14 ? 2 : 3); }
-            case 72 -> { use(1); arity(operand(3) == 5 ? 3 : 4); }
+            case 71 -> {
+                use(1);
+                int dec = operand(2);
+                arity(dec == 2 || dec == 14 || dec == 24 || dec == 25 ? 2 : 3);
+            }
+            case 72 -> {
+                use(1);
+                int dec = operand(3);
+                arity(dec == 5 || dec == 24 ? 3 : 4);
+            }
             case 19, 20, 26 -> { arity(1); define(1); }
             case 21 -> { arity(3); define(1); }
             case 22 -> { arity(2); define(1); }
             case 23, 24 -> { arity(3); define(1); use(2); }
             case 25 -> { arity(8); define(1); use(2); }
-            case 27 -> { arity(2); define(1); use(2); }
+            case 27, 29 -> { arity(2); define(1); use(2); }
             case 30, 33 -> { require(count >= 2); define(1); rest(2); }
             case 32 -> { arity(3); define(1); use(3); }
             case 41, 42, 43, 46 -> { arity(op == 43 ? 3 : 2); typed(); }
@@ -232,7 +261,7 @@ public final class SPIRVVerifier {
                 arity(3);
                 typed();
                 int storage = operand(3);
-                require(storage >= 0 && storage <= 3);
+                require((storage >= 0 && storage <= 3) || storage == 12);
                 if (storage == 1 || storage == 3) ports.add(id(2));
             }
             default -> require(false);
@@ -302,9 +331,10 @@ public final class SPIRVVerifier {
                 targets.add(use(3));
                 block = false;
             }
-            case 252, 253, 255 -> { arity(0); require(op != 252 || fragment); block = false; }
+            case 252, 253, 255 -> { arity(0); require(op != 252 || executionModel == 4); block = false; }
             case 254 -> { arity(1); use(1); block = false; }
             case 62 -> { arity(2); rest(1); }
+            case 99, 224 -> { arity(3); rest(1); }
             case 12 -> { require(count >= 5); typed(); require(use(3) == math); rest(5); }
             case 57, 65, 80 -> { require(count >= 3); typed(); rest(3); }
             case 79, 82 -> { require(count >= 5); typed(); use(3); use(4); }

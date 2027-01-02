@@ -18,8 +18,8 @@ final class D3D11Texture implements GPUTexture {
     final GPUTextureDescriptor desc;
     /// Native texture.
     final COM handle;
-    /// Attachment, depth-stencil, and sampled views.
-    private @Nullable COM rtv, dsv, srv;
+    /// Attachment, depth-stencil, sampled, and unordered-access views.
+    private @Nullable COM rtv, dsv, srv, uav;
     /// Underlying resource format, also used for staging.
     private final int storage;
 
@@ -32,6 +32,10 @@ final class D3D11Texture implements GPUTexture {
         boolean target = !depth && has(GPUTextureUsage.RENDER_TARGET);
         boolean depthTarget = depth && has(GPUTextureUsage.DEPTH_ATTACHMENT);
         boolean sampled = has(GPUTextureUsage.SAMPLED);
+        boolean uavTarget = has(GPUTextureUsage.STORAGE);
+        if (depth && uavTarget) {
+            throw new IllegalArgumentException("DEPTH32_FLOAT texture cannot have STORAGE usage");
+        }
         int view = switch (desc.format()) {
             case RGBA8_UNORM -> target ? 29 : 28;
             case BGRA8_UNORM -> target ? 91 : 87;
@@ -40,13 +44,22 @@ final class D3D11Texture implements GPUTexture {
             case RGB10A2_UNORM -> 24;
             case DEPTH32_FLOAT -> 40;
         };
+        // D3D11 forbids UAVs on sRGB views; storage textures always bind a linear UNORM/float UAV view.
+        int uavFormat = uavTarget ? switch (desc.format()) {
+            case RGBA8_UNORM -> 28;
+            case BGRA8_UNORM -> 87;
+            case R8_UNORM -> 61;
+            case RGBA16_FLOAT -> 10;
+            case RGB10A2_UNORM -> 24;
+            case DEPTH32_FLOAT -> throw new AssertionError();
+        } : 0;
         if (depth) {
             storage = sampled ? 39 : 40; // R32_TYPELESS when both depth and SRV are needed, else D32_FLOAT.
         } else {
             storage = backbuffer != null ? D3D11SharedRenderTarget.format(desc.format())
                     : view == 29 ? 27 : view == 91 ? 90 : view;
         }
-        int bindFlags = (target ? 32 : 0) | (depthTarget ? 64 : 0) | (sampled ? 8 : 0);
+        int bindFlags = (target ? 32 : 0) | (depthTarget ? 64 : 0) | (sampled ? 8 : 0) | (uavTarget ? 0x80 : 0);
         try (var arena = Arena.ofConfined()) {
             handle = backbuffer != null ? backbuffer : allocate(arena, false, bindFlags);
             try {
@@ -56,6 +69,8 @@ final class D3D11Texture implements GPUTexture {
                         ints(arena, 40, 3, 0, 0, 0, 0));
                 if (sampled) srv = create(CreateShaderResourceView, device.ptr(), handle.ptr(),
                         ints(arena, depth ? 41 : view, 4, 0, 1, 0, 0));
+                if (uavTarget) uav = create(CreateUnorderedAccessView, device.ptr(), handle.ptr(),
+                        ints(arena, uavFormat, 4, 0, 0, 0));
                 device.live.add(this);
             } catch (RuntimeException | Error failure) {
                 close();
@@ -91,6 +106,12 @@ final class D3D11Texture implements GPUTexture {
     MemorySegment sampled() {
         if (srv == null) throw new IllegalStateException("Texture is not sampleable");
         return srv.ptr();
+    }
+
+    /// Borrowed unordered-access view for compute storage writes.
+    MemorySegment uav() {
+        if (uav == null) throw new IllegalStateException("Texture lacks STORAGE usage");
+        return uav.ptr();
     }
 
     /// Physical width.
@@ -145,6 +166,7 @@ final class D3D11Texture implements GPUTexture {
 
     /// Releases views before storage.
     @Override public void close() {
+        if (uav != null) uav.close();
         if (srv != null) srv.close();
         if (dsv != null) dsv.close();
         if (rtv != null) rtv.close();

@@ -57,6 +57,11 @@ public final class ProgramBinaryCache {
         return driverKey.substring(0, 16) + "-prog-" + stateCacheKey.substring(0, 32) + ".bin";
     }
 
+    /// Computes a deterministic cache key for a programmable compute pipeline state hash.
+    public String computeKey(String stateCacheKey) {
+        return driverKey.substring(0, 16) + "-comp-" + stateCacheKey.substring(0, 32) + ".bin";
+    }
+
     /// Whether disk caching is active for this device.
     public boolean isEnabled() {
         return directory != null;

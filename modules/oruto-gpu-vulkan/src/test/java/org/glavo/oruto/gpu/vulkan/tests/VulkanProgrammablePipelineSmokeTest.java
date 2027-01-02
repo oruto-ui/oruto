@@ -163,7 +163,7 @@ final class VulkanProgrammablePipelineSmokeTest {
         try (var device = new VulkanGPUBackend().createDevice()) {
             var caps = device.capabilities();
             assertTrue(caps.supportsProgrammablePipelines());
-            assertFalse(caps.supportsCompute());
+            assertTrue(caps.supportsCompute());
             assertTrue(caps.supportsStorageBuffers());
             assertTrue(caps.minUniformBufferOffsetAlignment() >= 1);
             assertEquals(0, caps.minUniformBufferOffsetAlignment() & (caps.minUniformBufferOffsetAlignment() - 1));

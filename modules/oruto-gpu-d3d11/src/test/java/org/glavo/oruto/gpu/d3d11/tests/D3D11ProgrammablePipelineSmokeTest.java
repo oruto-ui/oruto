@@ -91,7 +91,7 @@ final class D3D11ProgrammablePipelineSmokeTest {
             var caps = device.capabilities();
             assertEquals(GPUBackendKind.D3D11, caps.backendKind());
             assertTrue(caps.supportsProgrammablePipelines());
-            assertFalse(caps.supportsCompute());
+            assertTrue(caps.supportsCompute());
             assertTrue(caps.supportsStorageBuffers());
             assertEquals(256, caps.minUniformBufferOffsetAlignment());
             assertEquals(4, caps.maxColorAttachments());

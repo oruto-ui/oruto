@@ -279,20 +279,30 @@ public final class EGLPlatform implements GLPlatform {
         }
     }
 
-    /// Creates an OpenGL ES 3.0 or Desktop OpenGL 3.3 Core context on the given display.
+    /// Creates an OpenGL ES 3.0 or Desktop OpenGL Core context (preferring 4.3 Core, falling back to 3.3 Core).
     private MemorySegment createContext(Arena local, MemorySegment dpy, MemorySegment cfg) {
-        var attribs = api == GLProfile.GLES_3_0
-                ? local.allocateFrom(JAVA_INT,
+        try {
+            if (api == GLProfile.GLES_3_0) {
+                var attribs = local.allocateFrom(JAVA_INT,
                         EGL_CONTEXT_MAJOR_VERSION, 3,
                         EGL_CONTEXT_MINOR_VERSION, 0,
-                        EGL_NONE)
-                : local.allocateFrom(JAVA_INT,
-                        EGL_CONTEXT_MAJOR_VERSION, 3,
-                        EGL_CONTEXT_MINOR_VERSION, 3,
-                        EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,
                         EGL_NONE);
-        try {
-            return (MemorySegment) eglCreateContext.invokeExact(dpy, cfg, MemorySegment.NULL, attribs);
+                return (MemorySegment) eglCreateContext.invokeExact(dpy, cfg, MemorySegment.NULL, attribs);
+            }
+            // Request OpenGL 4.3 Core first so compute shaders and SSBOs are exposed when supported.
+            var attribs43 = local.allocateFrom(JAVA_INT,
+                    EGL_CONTEXT_MAJOR_VERSION, 4,
+                    EGL_CONTEXT_MINOR_VERSION, 3,
+                    EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,
+                    EGL_NONE);
+            var ctx = (MemorySegment) eglCreateContext.invokeExact(dpy, cfg, MemorySegment.NULL, attribs43);
+            if (ctx.address() != 0) return ctx;
+            var attribs33 = local.allocateFrom(JAVA_INT,
+                    EGL_CONTEXT_MAJOR_VERSION, 3,
+                    EGL_CONTEXT_MINOR_VERSION, 3,
+                    EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,
+                    EGL_NONE);
+            return (MemorySegment) eglCreateContext.invokeExact(dpy, cfg, MemorySegment.NULL, attribs33);
         } catch (Throwable t) {
             throw rethrow(t);
         }

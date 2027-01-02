@@ -1,46 +1,34 @@
 package org.glavo.oruto.render.gpu.internal;
 
+import org.glavo.oruto.render.gpu.graph.RGTransientPool;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
-import java.util.ArrayList;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Reusable render targets bucketed by visible pixel extent on one ordered queue.
+/// Reusable render targets bucketed by visible pixel extent on one ordered queue,
+/// backed by a shared {@link RGTransientPool}.
 @NotNullByDefault
 public final class OffscreenLayerPool implements AutoCloseable {
-    /// Tracks occupancy and last-used frame for one pooled attachment.
-    @NotNullByDefault
-    private static final class Entry {
-        /// Pooled GPU texture.
-        final GPUTexture texture;
-        /// True while leased to an active pass in the current frame.
-        boolean busy;
-        /// Frame index in which this attachment was most recently acquired.
-        long lastFrame;
-
-        /// Wraps a newly allocated attachment as busy in the specified frame.
-        Entry(GPUTexture texture, boolean busy, long lastFrame) {
-            this.texture = texture;
-            this.busy = busy;
-            this.lastFrame = lastFrame;
-        }
-    }
+    /// Grace period in frames before retiring an unused pooled attachment bucket.
+    private static final long IDLE_GRACE_FRAMES = RGTransientPool.DEFAULT_IDLE_GRACE_FRAMES;
+    /// Default usage mask for offscreen render targets.
+    private static final int LAYER_USAGE_MASK =
+            GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask();
 
     /// Device owning the attachments.
     private final GPUDevice device;
-    /// Deferred cleanup.
-    private final ResourceLifecycleTracker tracker;
-    /// All live pooled attachments across every size bucket used recently.
-    private final ArrayList<Entry> entries = new ArrayList<>();
-    /// Current frame counter used to trim only buckets unused in the finished frame.
-    private long frame;
-    /// Latest submission.
-    private long fence;
+    /// Shared transient texture pool providing bucketing reuse, idle sweeping, and hibernation.
+    private final RGTransientPool transientPool;
 
     /// Borrows the device and its collector.
     public OffscreenLayerPool(GPUDevice device, ResourceLifecycleTracker tracker) {
         this.device = device;
-        this.tracker = tracker;
+        this.transientPool = new RGTransientPool(device, tracker, IDLE_GRACE_FRAMES);
+    }
+
+    /// Returns the backing transient pool shared with the frame render graph.
+    public RGTransientPool transientPool() {
+        return transientPool;
     }
 
     /// Rounds a nonempty intersection up to a 64-pixel bucket within device limits.
@@ -58,63 +46,38 @@ public final class OffscreenLayerPool implements AutoCloseable {
     /// Borrows an attachment of the requested format through release or the end of this frame.
     public GPUTexture acquire(int width, int height, GPUTextureFormat format) {
         int w = bucket(width), h = bucket(height);
-        for (int i = 0; i < entries.size(); i++) {
-            Entry entry = entries.get(i);
-            if (!entry.busy && entry.texture.width() == w && entry.texture.height() == h
-                    && entry.texture.format() == format) {
-                entry.busy = true;
-                entry.lastFrame = frame;
-                return entry.texture;
-            }
-        }
-        var target = device.createTexture(new GPUTextureDescriptor(w, h, format,
-                GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask(),
-                format == GPUTextureFormat.RGBA16_FLOAT ? "Layer FP16" : "Layer"));
-        entries.add(new Entry(target, true, frame));
-        return target;
+        return transientPool.acquireDirect(
+                w,
+                h,
+                format,
+                LAYER_USAGE_MASK,
+                format == GPUTextureFormat.RGBA16_FLOAT ? "Layer FP16" : "Layer"
+        );
     }
 
     /// Returns a completed intermediate attachment for immediate reuse later in the same frame.
     public void release(GPUTexture texture) {
-        for (int i = 0; i < entries.size(); i++) {
-            Entry entry = entries.get(i);
-            if (entry.texture == texture) {
-                entry.busy = false;
-                return;
-            }
-        }
+        transientPool.releaseDirect(texture);
     }
-
-    /// Grace period in frames before retiring an unused pooled attachment bucket.
-    private static final long IDLE_GRACE_FRAMES = 16;
 
     /// Returns frame reservations and trims size buckets unused for at least {@link #IDLE_GRACE_FRAMES} frames.
     public void endFrame(long submittedFence) {
-        fence = Math.max(fence, submittedFence);
-        for (int i = entries.size() - 1; i >= 0; i--) {
-            Entry entry = entries.get(i);
-            entry.busy = false;
-            if (frame - entry.lastFrame >= IDLE_GRACE_FRAMES) {
-                entries.remove(i);
-                tracker.retireOwned(device.primaryQueue(), fence, entry.texture::close);
-            }
-        }
-        frame++;
+        transientPool.endFrame(submittedFence);
+    }
+
+    /// Immediately drops all pooled attachments so pool VRAM returns to {@code 0 B}.
+    public void hibernate() {
+        transientPool.hibernate();
     }
 
     /// Retires every attachment behind its queue fence.
     public void purgeAll() {
-        for (int i = entries.size() - 1; i >= 0; i--) {
-            tracker.retireOwned(device.primaryQueue(), fence, entries.get(i).texture::close);
-        }
-        entries.clear();
-        frame++;
+        transientPool.hibernate();
     }
 
     /// Releases completed allocations.
     @Override
     public void close() {
-        purgeAll();
-        tracker.collectReclaimable();
+        transientPool.close();
     }
 }

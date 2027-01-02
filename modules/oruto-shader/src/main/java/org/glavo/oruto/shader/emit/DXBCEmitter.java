@@ -29,7 +29,7 @@ public final class DXBCEmitter {
         for (var function : reachable) functions.put(function.name(), function);
     }
 
-    /// Emits a fresh little-endian vs_5_0 or ps_5_0 binary.
+    /// Emits a fresh little-endian vs_5_0, ps_5_0, or cs_5_0 binary.
     public static byte[] emit(ShaderModule module, String entryName) {
         return new DXBCEmitter(ShaderValidator.reachable(module, entryName)).compile();
     }
@@ -169,6 +169,19 @@ public final class DXBCEmitter {
                     }
                 }
                 case Discard _ -> code.test(DISCARD, NZ, literal(-1));
+                case StorageBufferStore s -> {
+                    var idx = expr(s.index());
+                    var val = expr(s.value());
+                    var type = s.buffer().elementType();
+                    int cols = type.isMatrix() ? width(type) : 1;
+                    int colStride = s.buffer().columnStrideBytes();
+                    int m = mask(type);
+                    for (int col = 0; col < cols; col++) {
+                        code.storeStructured(s.buffer(), idx, col * colStride, m, val.column(col));
+                    }
+                }
+                case StorageTextureStore s -> code.storeUavTyped(s.texture(), expr(s.coord()), expr(s.value()));
+                case WorkgroupBarrier _ -> code.sync();
                 case If branch -> {
                     code.test(IF, NZ, expr(branch.condition()));
                     block(branch.thenBody());
@@ -235,7 +248,21 @@ public final class DXBCEmitter {
                 case UintLit u -> { return literal(u.value()); }
                 case FloatLit f -> { return literal(Float.floatToRawIntBits(f.value())); }
                 case VarRef v -> { return locals.get(v.name()); }
-                case StageInputRef in -> { return register(INPUT, entry.inputs().indexOf(in.input()), 0, 0, width(in.type())); }
+                case StageInputRef in -> {
+                    var builtIn = in.input().builtIn();
+                    if (builtIn != null && entry.stage() == ShaderStage.COMPUTE) {
+                        code.computeBuiltIns.add(builtIn);
+                        int file = switch (builtIn) {
+                            case GLOBAL_INVOCATION_ID -> THREAD_ID;
+                            case WORKGROUP_ID -> GROUP_ID;
+                            case LOCAL_INVOCATION_ID -> LOCAL_THREAD_ID;
+                            case LOCAL_INVOCATION_INDEX -> GROUP_INDEX;
+                            default -> throw new IllegalArgumentException("Unexpected compute built-in: " + builtIn);
+                        };
+                        return register(file, 0, 0, 0, width(in.type()));
+                    }
+                    return register(INPUT, entry.inputs().indexOf(in.input()), 0, 0, width(in.type()));
+                }
                 case UniformFieldRef u -> {
                     code.buffers.add(u.block());
                     int offset = u.block().offsetBytes(u.block().fields().indexOf(u.field()));
@@ -290,6 +317,15 @@ public final class DXBCEmitter {
                     code.samplers.add(t.sampler());
                     var sampler = register(SAMPLER, t.sampler().hlslRegister(), 0, 0, 1);
                     code.texture(SAMPLE_L, dst, t.texture(), expr(t.uv()), sampler, expr(t.lod()));
+                }
+                case StorageBufferLoad s -> {
+                    var idx = expr(s.index());
+                    var type = s.buffer().elementType();
+                    int cols = type.isMatrix() ? width(type) : 1;
+                    int colStride = s.buffer().columnStrideBytes();
+                    for (int col = 0; col < cols; col++) {
+                        code.loadStructured(s.buffer(), dst.column(col), idx, col * colStride, mask);
+                    }
                 }
                 case Call c -> inline(c, dst);
                 default -> throw new AssertionError(e);

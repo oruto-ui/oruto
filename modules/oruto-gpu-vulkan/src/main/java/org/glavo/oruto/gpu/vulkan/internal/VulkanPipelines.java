@@ -87,6 +87,8 @@ final class VulkanPipelines implements AutoCloseable {
     private final Map<ProgrammablePassKey, Long> programmablePasses = new HashMap<>();
     /// Cached programmable graphics pipelines keyed by {@link GPURenderPipelineDescriptor#stateCacheKey()}.
     private final Map<String, Long> programmablePipelines = new HashMap<>();
+    /// Cached programmable compute pipelines keyed by {@link GPUComputePipelineDescriptor#stateCacheKey()}.
+    private final Map<String, Long> computePipelines = new HashMap<>();
     long meshDescriptorLayout;
     long meshLayout;
 
@@ -170,6 +172,8 @@ final class VulkanPipelines implements AutoCloseable {
                 case UNIFORM_BUFFER -> 8;
                 case SAMPLED_IMAGE -> 2;
                 case SAMPLER -> 0;
+                case READ_ONLY_STORAGE_BUFFER, STORAGE_BUFFER -> 7;
+                case STORAGE_IMAGE -> 3;
             };
             i(data, offset, binding.binding());
             i(data, offset + 4, type);
@@ -717,6 +721,49 @@ final class VulkanPipelines implements AutoCloseable {
         }
     }
 
+    /// Returns a cached compute {@code VkPipeline} keyed by {@link GPUComputePipelineDescriptor#stateCacheKey()}.
+    long computePipeline(GPUComputePipelineDescriptor descriptor, long pipelineLayout) {
+        String key = descriptor.stateCacheKey();
+        @Nullable Long existing = computePipelines.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        long created = createComputePipeline(descriptor, pipelineLayout);
+        computePipelines.put(key, created);
+        return created;
+    }
+
+    /// Compiles a SPIR-V 1.3 compute pipeline using the device's {@code VkPipelineCache}.
+    private long createComputePipeline(GPUComputePipelineDescriptor descriptor, long pipelineLayout) {
+        byte @Nullable [] csBytes = descriptor.computeShader().payload(GPUShaderFormat.SPIRV_1_3);
+        if (csBytes == null) {
+            throw new IllegalArgumentException(
+                    "Compute shader '" + descriptor.computeShader().label() + "' is missing SPIRV_1_3 payload");
+        }
+        if ((csBytes.length & 3) != 0) {
+            throw new IllegalArgumentException(
+                    "Compute shader '" + descriptor.computeShader().label()
+                            + "' SPIRV_1_3 payload length must be a multiple of 4");
+        }
+        long csModule = 0L;
+        try (var a = Arena.ofConfined()) {
+            csModule = createShaderModule(a, csBytes);
+            var info = struct(a, 96, 29); // VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO
+            // Embedded VkPipelineShaderStageCreateInfo starts at offset 24.
+            i(info, 24, 18); // VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO
+            i(info, 44, 0x20); // VK_SHADER_STAGE_COMPUTE_BIT
+            put(info, 48, csModule);
+            ptr(info, 56, a.allocateFrom(descriptor.computeShader().entryPoint()));
+            put(info, 72, pipelineLayout);
+            i(info, 88, -1); // basePipelineIndex
+            var out = a.allocate(JAVA_LONG);
+            d.check(d.vk.call(CREATE_COMPUTE_PIPELINES, d.handle, cache, 1, info, 0L, out));
+            return out.get(JAVA_LONG, 0);
+        } finally {
+            release(DESTROY_SHADER_MODULE, csModule);
+        }
+    }
+
     /// Creates a temporary {@code VkShaderModule} from SPIR-V bytecode.
     private long createShaderModule(Arena a, byte[] spirv) {
         var info = struct(a, 40, 16); // VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
@@ -801,6 +848,8 @@ final class VulkanPipelines implements AutoCloseable {
 
     /// Also handles partial initialization failures.
     private void destroy() {
+        for (long p : computePipelines.values()) release(DESTROY_PIPELINE, p);
+        computePipelines.clear();
         for (long p : programmablePipelines.values()) release(DESTROY_PIPELINE, p);
         for (long p : programmablePasses.values()) release(DESTROY_RENDER_PASS, p);
         programmablePipelines.clear();

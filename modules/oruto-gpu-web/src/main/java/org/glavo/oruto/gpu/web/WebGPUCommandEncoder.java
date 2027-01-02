@@ -16,10 +16,14 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability, 
     private boolean in3dPass;
     /// Whether the active pass is a programmable render pass.
     private boolean inProgrammablePass;
+    /// Whether the active pass is a compute pass.
+    private boolean inComputePass;
     /// Active programmable render pass descriptor for pipeline and draw validation.
     private @Nullable GPURenderPassDescriptor activePass;
     /// Active programmable pipeline bound inside the current programmable render pass.
     private @Nullable WebGPURenderPipeline activePipeline;
+    /// Active compute pipeline bound inside the current compute pass.
+    private @Nullable WebGPUComputePipeline activeComputePipeline;
     /// Active render target dimensions used for scissor clamping.
     private int targetWidth, targetHeight;
     /// True when the clamped scissor rectangle is empty so draws can be skipped cleanly.
@@ -72,6 +76,9 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability, 
     /// Physical attachment scissor clamped to the active target bounds.
     @Override public void setScissor(int x, int y, int width, int height) {
         require(true);
+        if (inComputePass) {
+            throw new IllegalStateException("Cannot call setScissor inside a compute pass");
+        }
         if (!GPUCommandValidation.clampScissor(x, y, width, height, targetWidth, targetHeight, scissorScratch)) {
             scissorEmpty = true;
             return;
@@ -89,6 +96,9 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability, 
         require(true);
         if (inProgrammablePass) {
             throw new IllegalStateException("Cannot call drawInstanced inside a programmable render pass");
+        }
+        if (inComputePass) {
+            throw new IllegalStateException("Cannot call drawInstanced inside a compute pass");
         }
         if (!(instances instanceof WebGPUBuffer buffer) || buffer.device != device || buffer.closed) {
             throw new IllegalArgumentException("Invalid instance span");
@@ -111,6 +121,7 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability, 
         require(true);
         if (in3dPass) throw new IllegalStateException("Expected end3dPass");
         if (inProgrammablePass) throw new IllegalStateException("Expected endProgrammableRenderPass");
+        if (inComputePass) throw new IllegalStateException("Expected endComputePass");
         device.commands.op(10);
         inPass = false;
     }
@@ -346,6 +357,90 @@ final class WebGPUCommandEncoder implements GPUCommandEncoder, GPU3DCapability, 
         }
         device.commands.op(32)
                 .word(indexCount).word(instanceCount).word(firstIndex).word(baseVertex).word(firstInstance);
+    }
+
+    /// Requires an active compute pass before encoding compute commands.
+    private void requireComputePass() {
+        require(true);
+        if (!inComputePass) {
+            throw new IllegalStateException("No active compute pass");
+        }
+    }
+
+    /// Starts a compute pass for dispatching compute pipelines on WebGPU.
+    /// Throws {@link UnsupportedOperationException} on WebGL2 ({@link GPUBackendKind#GLES3}).
+    @Override public void beginComputePass(String label) {
+        require(false);
+        Objects.requireNonNull(label, "label");
+        GPUProgrammableValidation.validateComputeSupport(device.capabilities());
+        device.commands.op(36).utf8(label);
+        inPass = true;
+        inComputePass = true;
+        activeComputePipeline = null;
+    }
+
+    /// Validates ownership and binds the active compute pipeline for subsequent dispatches.
+    @Override public void setComputePipeline(GPUComputePipeline pipeline) {
+        requireComputePass();
+        Objects.requireNonNull(pipeline, "pipeline");
+        if (!(pipeline instanceof WebGPUComputePipeline webPipeline)) {
+            throw new IllegalArgumentException("Foreign compute pipeline");
+        }
+        int id = webPipeline.handle(device);
+        device.commands.op(37).word(id);
+        activeComputePipeline = webPipeline;
+    }
+
+    /// Validates layout compatibility and dynamic uniform offsets before binding a compute bind group.
+    @Override public void setComputeBindGroup(int groupIndex, GPUBindGroup group, int... dynamicOffsets) {
+        requireComputePass();
+        if (activeComputePipeline == null) {
+            throw new IllegalStateException("No compute pipeline bound");
+        }
+        Objects.requireNonNull(group, "group");
+        Objects.requireNonNull(dynamicOffsets, "dynamicOffsets");
+        if (!(group instanceof WebGPUBindGroup webGroup)) {
+            throw new IllegalArgumentException("Foreign bind group");
+        }
+        int id = webGroup.handle(device);
+        GPUProgrammableValidation.validateComputeBindGroup(
+                device.capabilities(), activeComputePipeline.descriptor(), groupIndex, webGroup, dynamicOffsets);
+        var commands = device.commands.op(38).word(groupIndex).word(id).word(dynamicOffsets.length);
+        for (int offset : dynamicOffsets) {
+            commands.word(offset);
+        }
+    }
+
+    /// Validates and encodes a 3D grid of compute workgroups. Zero dimensions are safe no-ops.
+    @Override public void dispatchWorkgroups(int x, int y, int z) {
+        requireComputePass();
+        if (activeComputePipeline == null) {
+            throw new IllegalStateException("No compute pipeline bound");
+        }
+        GPUProgrammableValidation.validateDispatch(x, y, z);
+        if (x == 0 || y == 0 || z == 0) {
+            return;
+        }
+        device.commands.op(39).word(x).word(y).word(z);
+    }
+
+    /// Finishes the active compute pass.
+    @Override public void endComputePass() {
+        requireComputePass();
+        device.commands.op(40);
+        inPass = false;
+        inComputePass = false;
+        activeComputePipeline = null;
+    }
+
+    /// Emits an explicit barrier marker (opcode 41); treated as a no-op on WebGPU and WebGL2.
+    @Override public void memoryBarrier(GPUBarrierScope scope) {
+        device.check();
+        if (ended) {
+            throw new IllegalStateException("Encoder already ended");
+        }
+        Objects.requireNonNull(scope, "scope");
+        device.commands.op(41).octet(scope.ordinal());
     }
 
     /// Finishes the active programmable render pass.

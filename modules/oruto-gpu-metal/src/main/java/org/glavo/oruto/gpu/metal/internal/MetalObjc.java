@@ -28,7 +28,7 @@ public final class MetalObjc {
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
             "v", "vl", "vd", "vp", "vb", "vpl", "vpll", "vll", "vlll", "vlllpl", "vllll", "vlllll", "vlllplll", "vS", "vD", "vC",
-            "vV", "vRlpl", "vplRl", "vpllOOpllO", "O", "pppl", "pb", "vpp");
+            "vV", "vRlpl", "vplRl", "vpllOOpllO", "vOO", "O", "pppl", "pb", "vpp");
 
     /// Utility class.
     private MetalObjc() {}
