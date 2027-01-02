@@ -128,6 +128,9 @@ final class DeclarativePruningGuardrailsTest {
                 "org/glavo/oruto/image/png/",
                 "org/glavo/oruto/image/qoi/",
                 "org/glavo/oruto/image/jpeg/",
+                "org/glavo/oruto/image/bmp/",
+                "org/glavo/oruto/image/ico/",
+                "org/glavo/oruto/image/hdr/",
                 "org/glavo/oruto/image/system/"
         ));
     }

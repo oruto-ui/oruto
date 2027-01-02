@@ -14,6 +14,7 @@ dependencies {
     testRuntimeOnly(project(":oruto-image-png"))
     testRuntimeOnly(project(":oruto-image-jpeg"))
     testRuntimeOnly(project(":oruto-image-qoi"))
+    testRuntimeOnly(project(":oruto-image-hdr"))
     testRuntimeOnly(project(":oruto-gpu-d3d11"))
     testRuntimeOnly(project(":oruto-gpu-vulkan"))
     testRuntimeOnly(project(":oruto-gpu-gl"))

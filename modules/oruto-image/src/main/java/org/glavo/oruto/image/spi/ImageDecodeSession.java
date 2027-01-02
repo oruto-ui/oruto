@@ -21,6 +21,11 @@ public interface ImageDecodeSession extends AutoCloseable {
     /// Decodes a frame by zero-based index.
     ImageFrame decodeFrame(int index);
 
+    /// Decodes a multi-image entry by zero-based index.
+    default ImageFrame decodeEntry(int index) {
+        return decodeFrame(index);
+    }
+
     /// Restarts sequential decoding.
     void reset();
 

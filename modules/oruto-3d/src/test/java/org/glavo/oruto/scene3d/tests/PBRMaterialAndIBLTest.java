@@ -7,6 +7,9 @@ import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.AlphaMode;
+import org.glavo.oruto.image.EncodeOptions;
+import org.glavo.oruto.image.ImageCodecRegistry;
+import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.scene3d.Camera3D;
@@ -554,5 +557,52 @@ class PBRMaterialAndIBLTest {
         DirectionalLight3D dir = (DirectionalLight3D) resolved.punctualLights().get(1);
         // Local +Z rotated 180° around Y yields world -Z (vector toward light).
         assertEquals(-1f, dir.direction().z(), 1e-4f);
+    }
+
+    /// Round-trips an HDR equirectangular panorama through the Radiance HDR codec directly into
+    /// {@link Environment3D#fromEquirectangular(PixelBuffer)} and verifies directional HDR contrast.
+    @Test
+    void environmentLoadsRadianceHDRPanorama() {
+        int ew = 32, eh = 16;
+        byte[] hdrBytes;
+        ImageCodecRegistry codecs = ImageCodecRegistry.createDefault();
+        try (PixelBuffer src = PixelBuffer.allocateHeap(
+                ew, eh, PixelFormat.RGBA16_FLOAT, AlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB)) {
+            MemorySegment seg = src.segment();
+            for (int y = 0; y < eh; y++) {
+                long row = src.rowOffset(y);
+                boolean upper = y < eh / 2;
+                for (int x = 0; x < ew; x++) {
+                    // Bright HDR sun/softbox patch (20.0f) in the upper hemisphere vs dim lower ground.
+                    boolean sunPatch = y >= 2 && y <= 4 && x >= 14 && x <= 17;
+                    float r = sunPatch ? 20.0f : (upper ? 0.4f : 0.05f);
+                    float g = sunPatch ? 18.0f : (upper ? 0.6f : 0.10f);
+                    float b = sunPatch ? 14.0f : (upper ? 1.0f : 0.05f);
+                    long off = row + x * 8L;
+                    seg.set(ValueLayout.JAVA_SHORT_UNALIGNED, off, Float.floatToFloat16(r));
+                    seg.set(ValueLayout.JAVA_SHORT_UNALIGNED, off + 2, Float.floatToFloat16(g));
+                    seg.set(ValueLayout.JAVA_SHORT_UNALIGNED, off + 4, Float.floatToFloat16(b));
+                    seg.set(ValueLayout.JAVA_SHORT_UNALIGNED, off + 6, Float.floatToFloat16(1.0f));
+                }
+            }
+            hdrBytes = codecs.encodeToBytes(ImageFormat.HDR, src, EncodeOptions.defaults());
+        }
+
+        assertEquals(ImageFormat.HDR, codecs.probe(hdrBytes));
+        try (PixelBuffer decoded = codecs.decode(hdrBytes)) {
+            assertEquals(PixelFormat.RGBA16_FLOAT, decoded.pixelFormat());
+            assertEquals(ColorSpace.EXTENDED_LINEAR_SRGB, decoded.colorSpace());
+
+            Environment3D env = Environment3D.fromEquirectangular(decoded);
+            assertEquals(Environment3D.Kind.CUSTOM, env.kind());
+            Vec3 sky = env.sampleDiffuseIrradiance(Vec3.UNIT_Y);
+            Vec3 ground = env.sampleDiffuseIrradiance(Vec3.UNIT_Y.negate());
+            assertTrue(Float.isFinite(sky.x()) && Float.isFinite(sky.y()) && Float.isFinite(sky.z()));
+            assertTrue(Float.isFinite(ground.x()) && Float.isFinite(ground.y()) && Float.isFinite(ground.z()));
+            float skyLuma = 0.2126f * sky.x() + 0.7152f * sky.y() + 0.0722f * sky.z();
+            float groundLuma = 0.2126f * ground.x() + 0.7152f * ground.y() + 0.0722f * ground.z();
+            assertTrue(skyLuma > groundLuma * 2.0f,
+                    "HDR sky irradiance (" + skyLuma + ") should greatly exceed dim ground irradiance (" + groundLuma + ")");
+        }
     }
 }

@@ -30,6 +30,10 @@ public final class DecodeOptions {
     private final int maxDimension;
     /// Byte limit for full pixels and allocated output.
     private final long maxPixelBytes;
+    /// Maximum number of frames or entries allowed during decoding.
+    private final int maxFrameCount;
+    /// Maximum encoded input size in bytes.
+    private final long maxEncodedBytes;
     /// Destination buffer factory.
     private final PixelBufferAllocator allocator;
     /// Cooperative cancellation signal.
@@ -46,10 +50,13 @@ public final class DecodeOptions {
         applyOrientation = builder.applyOrientation;
         maxDimension = builder.maxDimension;
         maxPixelBytes = builder.maxPixelBytes;
+        maxFrameCount = builder.maxFrameCount;
+        maxEncodedBytes = builder.maxEncodedBytes;
         allocator = builder.allocator;
         cancellationToken = builder.cancellationToken;
-        if (targetWidth < 0 || targetHeight < 0 || maxDimension <= 0 || maxPixelBytes <= 0) {
-            throw new IllegalArgumentException("Invalid dimensions or byte limit");
+        if (targetWidth < 0 || targetHeight < 0 || maxDimension <= 0 || maxPixelBytes <= 0
+                || maxFrameCount <= 0 || maxEncodedBytes <= 0) {
+            throw new IllegalArgumentException("Invalid dimensions, frame count, or byte limit");
         }
     }
 
@@ -108,6 +115,16 @@ public final class DecodeOptions {
         return maxPixelBytes;
     }
 
+    /// Maximum number of frames or entries allowed during decoding.
+    public int maxFrameCount() {
+        return maxFrameCount;
+    }
+
+    /// Maximum encoded input size in bytes.
+    public long maxEncodedBytes() {
+        return maxEncodedBytes;
+    }
+
     /// Destination buffer factory.
     public PixelBufferAllocator allocator() {
         return allocator;
@@ -139,6 +156,10 @@ public final class DecodeOptions {
         private int maxDimension = 16_384;
         /// Byte limit for full pixels and allocated output.
         private long maxPixelBytes = 256L * 1024 * 1024;
+        /// Maximum number of frames or entries allowed during decoding.
+        private int maxFrameCount = 10_000;
+        /// Maximum encoded input size in bytes.
+        private long maxEncodedBytes = 64L * 1024 * 1024;
         /// Destination buffer factory.
         private PixelBufferAllocator allocator = PixelBufferAllocator.heap();
         /// Cooperative cancellation signal.
@@ -199,6 +220,18 @@ public final class DecodeOptions {
         /// Byte limit for full pixels and allocated output.
         public Builder maxPixelBytes(long value) {
             maxPixelBytes = value;
+            return this;
+        }
+
+        /// Maximum number of frames or entries allowed during decoding.
+        public Builder maxFrameCount(int value) {
+            maxFrameCount = value;
+            return this;
+        }
+
+        /// Maximum encoded input size in bytes.
+        public Builder maxEncodedBytes(long value) {
+            maxEncodedBytes = value;
             return this;
         }
 

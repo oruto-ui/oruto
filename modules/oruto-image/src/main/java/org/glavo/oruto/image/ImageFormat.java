@@ -21,8 +21,12 @@ public record ImageFormat(String id, String mimeType, @Unmodifiable List<String>
     public static final ImageFormat GIF = new ImageFormat("gif", "image/gif", List.of("gif"));
     /// ICO format.
     public static final ImageFormat ICO = new ImageFormat("ico", "image/vnd.microsoft.icon", List.of("ico"));
+    /// CUR cursor format.
+    public static final ImageFormat CUR = new ImageFormat("cur", "image/x-win-cursor", List.of("cur"));
     /// BMP format.
     public static final ImageFormat BMP = new ImageFormat("bmp", "image/bmp", List.of("bmp"));
+    /// Radiance HDR format.
+    public static final ImageFormat HDR = new ImageFormat("hdr", "image/vnd.radiance", List.of("hdr", "pic"));
     /// AVIF format.
     public static final ImageFormat AVIF = new ImageFormat("avif", "image/avif", List.of("avif"));
     /// HEIF / HEIC format.
