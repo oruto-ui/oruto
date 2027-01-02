@@ -354,7 +354,7 @@ Android API 26+ compiles apps into a GraalVM 25 Native Image shared library (`li
 
 ### 8.3 Planned and Exploratory Work
 
-- **Optional Modules**: `:oruto-webview-jcef` (JVM-only JBR/`jcefmaven` OSR bridge, isolated outside the AOT/desktop-free set) and `:oruto-remote-codec` (portable `SceneDelta` wire codec).
+- **Optional Modules**: `:oruto-webview-jcef` (JVM-only JBR/`jcefmaven` OSR bridge, isolated outside the AOT/desktop-free set), `:oruto-remote-codec` (portable `SceneDelta` + content-addressed resource wire codec), and `:oruto-continuity` (multi-device display handoff, companion panels, and in-app input/clipboard relay; see [Multi-Device Continuity](multi-device-continuity.md)).
 - **Typography**: Apple AAT support, broader language dictionaries, and continued shaping/raster parity.
 - **Graphics & Output**: Layer/surface-level hardware plane and underlay offload planning (strictly unidirectional with zero GPU-to-CPU readback: DRM KMS hardware planes for planar `NV12`/`P010` YUV video and cursors, plus OS compositor sublayers such as DirectComposition overlays, Core Animation `CALayer`, and Wayland subsurfaces), pure-CPU heavy-effect acceleration (multi-level downsampled blur and optional Java Vector API SIMD fast paths with scalar fallback in `oruto-render-cpu`), opt-in lazy CPU-to-GPU hybrid presentation promotion/demotion, and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
 - **Desktop & Focus**: Cross-boundary `NativeViewHostCapability` focus handoff, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
