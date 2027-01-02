@@ -1,17 +1,31 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import org.glavo.oruto.spi.clipboard.AsyncDataTransfer;
+import org.glavo.oruto.spi.clipboard.AsyncDataTransferItem;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
+import org.glavo.oruto.spi.storage.LocalStorageCapability;
+import org.glavo.oruto.spi.storage.StorageItem;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.platform.win32.internal.Call.*;
 import static org.glavo.oruto.spi.clipboard.DataTransfer.*;
@@ -189,6 +203,185 @@ public final class Win32Clipboard implements ClipboardCapability {
             future.completeExceptionally(failure);
         }
         return future;
+    }
+
+    /// Posts an enumeration-only pass so {@code GetClipboardData} is invoked strictly when a caller reads a format.
+    @Override
+    public synchronized CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Closed clipboard"));
+        var future = new CompletableFuture<AsyncDataTransfer>();
+        try {
+            loop.post(() -> {
+                if (future.isCancelled()) return;
+                try {
+                    future.complete(enumerateItems());
+                } catch (Throwable failure) {
+                    future.completeExceptionally(failure);
+                }
+            });
+        } catch (RuntimeException failure) {
+            future.completeExceptionally(failure);
+        }
+        return future;
+    }
+
+    /// Builds lazy clipboard items using {@code EnumClipboardFormats} without fetching format payloads.
+    private AsyncDataTransfer enumerateItems() {
+        check();
+        openClipboard();
+        try (var arena = Arena.ofConfined()) {
+            var formatIds = new LinkedHashMap<String, Integer>();
+            boolean hasBitmap = false;
+            @Unmodifiable List<Path> droppedFiles = List.of();
+            var name = arena.allocate(512, 2);
+            for (int id = EnumClipboardFormats.number(0); id != 0; id = EnumClipboardFormats.number(id)) {
+                if (id == 15) { // CF_HDROP
+                    var handle = GetClipboardData.pointer(15);
+                    if (handle.address() != 0) {
+                        droppedFiles = queryHDropFiles(handle, arena);
+                    }
+                    continue;
+                }
+                if (id == 17 || id == 8) {
+                    hasBitmap = true;
+                    continue;
+                }
+                @Nullable String mime = mime(id, name);
+                if (mime != null) {
+                    formatIds.putIfAbsent(mime, id);
+                }
+            }
+            if (hasBitmap) {
+                formatIds.putIfAbsent(IMAGE_PNG, 17);
+            }
+            return buildLazyTransfer(formatIds, droppedFiles, this::readSingleFormatAsync);
+        } finally {
+            CloseClipboard.check();
+        }
+    }
+
+    /// Extracts file paths from a native {@code CF_HDROP} handle without opening or reading file contents.
+    private static @Unmodifiable List<Path> queryHDropFiles(MemorySegment handle, Arena arena) {
+        int count = DragQueryFileW.number(handle, -1, NULL, 0);
+        if (count <= 0) return List.of();
+        var paths = new ArrayList<Path>(count);
+        for (int index = 0; index < count; index++) {
+            int size = DragQueryFileW.number(handle, index, NULL, 0) + 1;
+            var name = arena.allocate(size * 2L, 2);
+            if (DragQueryFileW.number(handle, index, name, size) > 0) {
+                paths.add(Path.of(name.getString(0, UTF_16LE)));
+            }
+        }
+        return List.copyOf(paths);
+    }
+
+    /// Fetches a single clipboard format on the owning message thread (running delayed rendering on demand).
+    private CompletableFuture<byte @Nullable []> readSingleFormatAsync(String mime) {
+        if (closed) return CompletableFuture.completedFuture(null);
+        var future = new CompletableFuture<byte @Nullable []>();
+        try {
+            loop.post(() -> {
+                if (future.isCancelled()) return;
+                try {
+                    future.complete(readSingleFormat(mime));
+                } catch (Throwable failure) {
+                    future.completeExceptionally(failure);
+                }
+            });
+        } catch (RuntimeException failure) {
+            future.completeExceptionally(failure);
+        }
+        return future;
+    }
+
+    /// Reads strictly one MIME format from the clipboard, returning {@code null} if absent or stale.
+    private byte @Nullable [] readSingleFormat(String mime) {
+        check();
+        openClipboard();
+        try {
+            int id = format(mime);
+            var handle = GetClipboardData.pointer(id);
+            if (handle.address() == 0) {
+                return IMAGE_PNG.equals(mime) ? bitmapPNG() : null;
+            }
+            byte[] bytes = copy(handle, id);
+            return switch (mime) {
+                case TEXT_PLAIN -> {
+                    int end = 0;
+                    while (end + 1 < bytes.length && (bytes[end] != 0 || bytes[end + 1] != 0)) end += 2;
+                    yield new String(bytes, 0, end, UTF_16LE).getBytes(StandardCharsets.UTF_8);
+                }
+                case TEXT_HTML -> {
+                    try {
+                        yield CFHTMLCodec.decode(bytes).getBytes(StandardCharsets.UTF_8);
+                    } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
+                        yield null;
+                    }
+                }
+                default -> bytes;
+            };
+        } finally {
+            CloseClipboard.check();
+        }
+    }
+
+    /// Constructs an {@link AsyncDataTransfer} combining lazy format items and {@code CF_HDROP} file items.
+    public static AsyncDataTransfer buildLazyTransfer(
+            Map<String, Integer> formatIds,
+            @Unmodifiable List<Path> droppedFiles,
+            Function<String, CompletableFuture<byte @Nullable []>> formatReader
+    ) {
+        var items = new ArrayList<AsyncDataTransferItem>();
+        if (!formatIds.isEmpty()) {
+            @Unmodifiable Set<String> mimes = Collections.unmodifiableSet(new LinkedHashSet<>(formatIds.keySet()));
+            items.add(new AsyncDataTransferItem() {
+                @Override
+                public @Unmodifiable Set<String> mimeTypes() {
+                    return mimes;
+                }
+
+                @Override
+                public CompletableFuture<byte @Nullable []> readBytesAsync(String mimeType) {
+                    if (!mimes.contains(mimeType)) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    return formatReader.apply(mimeType);
+                }
+            });
+        }
+        for (Path filePath : droppedFiles) {
+            items.add(filePathItem(filePath));
+        }
+        return AsyncDataTransfer.ofItems(items, null);
+    }
+
+    /// Builds a lazy multi-file {@link AsyncDataTransferItem} backed by a local {@link Path} handle.
+    public static AsyncDataTransferItem filePathItem(Path path) {
+        @Unmodifiable Set<String> mimes = Set.of(TEXT_URI_LIST, TEXT_PLAIN);
+        return new AsyncDataTransferItem() {
+            @Override
+            public @Unmodifiable Set<String> mimeTypes() {
+                return mimes;
+            }
+
+            @Override
+            public CompletableFuture<byte @Nullable []> readBytesAsync(String mimeType) {
+                return switch (mimeType) {
+                    case TEXT_URI_LIST -> CompletableFuture.completedFuture(
+                            path.toUri().toASCIIString().getBytes(StandardCharsets.UTF_8));
+                    case TEXT_PLAIN -> CompletableFuture.completedFuture(
+                            path.toString().getBytes(StandardCharsets.UTF_8));
+                    default -> CompletableFuture.completedFuture(null);
+                };
+            }
+
+            @Override
+            public CompletableFuture<@Nullable StorageItem> tryAsStorageItemAsync() {
+                return CompletableFuture.completedFuture(
+                        Files.isDirectory(path) ? LocalStorageCapability.folderOf(path)
+                                : LocalStorageCapability.fileOf(path));
+            }
+        };
     }
 
     /// Copies native data before releasing the clipboard lock.

@@ -6,11 +6,13 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmStorageBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmNavigationHistory;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPlatformBehaviorBinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
+import org.glavo.oruto.spi.storage.StorageCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
@@ -135,6 +137,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private @Nullable DesktopLaunchCapability desktopLaunch;
     /// Optional path-independent file transfer capability bound by the browser canvas.
     private @Nullable FileTransferCapability fileTransfer;
+    /// Optional handle-based browser storage capability.
+    private @Nullable StorageCapability storage;
     /// The current occupant of the canvas.
     private @Nullable WasmWindowSurface window;
     /// Last assigned window identity.
@@ -213,6 +217,13 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         this.fileTransfer = fileTransfer;
     }
 
+    /// Binds or clears the handle-based storage capability exposed by this host.
+    public void bindStorage(@Nullable StorageCapability storage) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.storage = storage;
+    }
+
     /// Raw frame hosts do not expose browser permissions unless explicitly bound.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WakeLockCapability.class) return type.cast(wake);
@@ -223,6 +234,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == DesktopLaunchCapability.class) return type.cast(desktopLaunch);
         if (type == FileTransferCapability.class) return type.cast(fileTransfer);
+        if (type == StorageCapability.class) return type.cast(storage);
         if (type == NavigationHistoryCapability.class) return type.cast(history);
         return null;
     }
@@ -322,6 +334,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             @Nullable var boundBehavior = platformBehavior instanceof WasmPlatformBehaviorBinding binding ? binding : null;
             @Nullable var boundDisplays = displays instanceof WasmDisplayBinding binding ? binding : null;
             @Nullable var boundFileTransfer = fileTransfer instanceof WasmFileTransferBinding binding ? binding : null;
+            @Nullable var boundStorage = storage instanceof WasmStorageBinding binding ? binding : null;
             clipboard = null;
             pwa = null;
             appearance = null;
@@ -329,7 +342,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             displays = null;
             desktopLaunch = null;
             fileTransfer = null;
-            Closeables.closeAll(boundClipboard, boundPWA, boundAppearance, boundBehavior, boundDisplays, boundFileTransfer);
+            Closeables.closeAll(boundClipboard, boundPWA, boundAppearance, boundBehavior, boundDisplays, boundFileTransfer, boundStorage);
         }
     }
 

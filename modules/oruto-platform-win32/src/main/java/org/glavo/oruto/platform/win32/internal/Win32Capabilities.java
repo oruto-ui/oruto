@@ -96,6 +96,16 @@ final class Win32Capabilities {
         return new Win32Dialogs(loop);
     }
 
+    /// Cached Win32 handle-based storage capability.
+    private @Nullable Win32Storage storage;
+
+    /// Returns the Win32 storage capability backed by Shell dialogs and known folders.
+    org.glavo.oruto.spi.storage.StorageCapability storage() {
+        loop.requireOpen();
+        if (storage == null) storage = new Win32Storage(dialogs());
+        return storage;
+    }
+
     /// Resolves the optional service on the UI thread.
     ClipboardCapability clipboard() {
         loop.requireOpen();

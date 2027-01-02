@@ -52,6 +52,8 @@ public final class XDGPlatformHost implements PlatformHost {
     private final XDGPower power;
     /// Asynchronous file chooser.
     private final PortalFileDialog dialogs;
+    /// Handle-based storage capability backed by XDG portals and user-dirs.
+    private final XDGStorage storage;
     /// Guards repeated closure.
     private boolean closed;
 
@@ -86,6 +88,7 @@ public final class XDGPlatformHost implements PlatformHost {
                 wl.setKeyboardRepeatListener(interactionHints::updateKeyboardRepeat);
             }
             dialogs = new PortalFileDialog(sessionBus);
+            storage = new XDGStorage(dialogs);
             capture = connected instanceof WaylandHost ?
                     new org.glavo.oruto.platform.xdg.internal.portal.PortalScreenshot(sessionBus, connected.topology()) :
                     new org.glavo.oruto.platform.xdg.internal.xcb.XCBScreenCapture(connected.topology());
@@ -180,6 +183,7 @@ public final class XDGPlatformHost implements PlatformHost {
         if (type == org.glavo.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
         if (type == org.glavo.oruto.spi.host.SystemPowerCapability.class) return type.cast(power);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
+        if (type == org.glavo.oruto.spi.storage.StorageCapability.class) return type.cast(storage);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
         if (type == InteractionHintsCapability.class) return type.cast(interactionHints);
         if (type == PlatformBehaviorCapability.class) return type.cast(platformBehavior);

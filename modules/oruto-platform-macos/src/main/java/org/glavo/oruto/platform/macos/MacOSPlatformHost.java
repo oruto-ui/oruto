@@ -132,6 +132,7 @@ public final class MacOSPlatformHost implements PlatformHost {
             return MacOSControllers.isSupported() ? type.cast(controllers) : null;
         if (type == SystemPowerCapability.class) return type.cast(desktop.power);
         if (type == InteractionHintsCapability.class) return type.cast(desktop.interactionHintsCapability);
+        if (type == org.glavo.oruto.spi.storage.StorageCapability.class) return type.cast(desktop.storage());
         return type.isInstance(desktop) ? type.cast(desktop) : null;
     }
     /// Closes panels before owner resources.

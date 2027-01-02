@@ -10,6 +10,7 @@ module org.glavo.oruto.spi {
     exports org.glavo.oruto.spi.shortcut;
     exports org.glavo.oruto.spi.clipboard;
     exports org.glavo.oruto.spi.dialog;
+    exports org.glavo.oruto.spi.storage;
     exports org.glavo.oruto.spi.ime;
     exports org.glavo.oruto.spi.font;
     exports org.glavo.oruto.spi.gpu;

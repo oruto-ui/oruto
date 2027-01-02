@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.android.internal;
 
 import java.util.concurrent.CompletableFuture;
 import org.glavo.oruto.platform.android.AndroidHostBridge;
+import org.glavo.oruto.spi.clipboard.AsyncDataTransfer;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -35,6 +36,12 @@ public final class AndroidClipboard implements ClipboardCapability {
     @Override
     public CompletableFuture<DataTransfer> readAsync() {
         return bridge.readClipboardText().thenApply(text -> text == null ? DataTransfer.empty() : DataTransfer.ofText(text));
+    }
+
+    /// Reads multi-item Android {@code ClipData} asynchronously via {@link AndroidHostBridge#readClipboardItems()}.
+    @Override
+    public CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        return bridge.readClipboardItems();
     }
 
     /// Reports format availability based on the cached snapshot.

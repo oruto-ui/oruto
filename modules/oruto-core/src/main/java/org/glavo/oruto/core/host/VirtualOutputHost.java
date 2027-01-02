@@ -16,12 +16,19 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
     private final PlatformAlarms alarms = new PlatformAlarms();
     /// Hardware-free input for the owner thread.
     private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
-    /// Exposes deterministic controller, back, wake-lock, interaction-hints, and platform-behavior injection.
+    /// Deterministic non-POSIX in-memory storage capability for headless tests.
+    private final InMemoryStorageCapability storage = new InMemoryStorageCapability();
+    /// Returns the deterministic in-memory storage capability exposed by this host.
+    public InMemoryStorageCapability storage() { return storage; }
+    /// Exposes deterministic controller, storage, back, wake-lock, interaction-hints, and platform-behavior injection.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SystemBackCapability.class) return type.cast(this);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (type == InteractionHintsCapability.class) return type.cast(hintsCapability);
         if (type == PlatformBehaviorCapability.class) return type.cast(behaviorCapability);
+        if (type == org.glavo.oruto.spi.storage.StorageCapability.class || type == InMemoryStorageCapability.class) {
+            return type.cast(storage);
+        }
         return type == org.glavo.oruto.spi.controller.ControllerCapability.class || type == VirtualControllerCapability.class
                 ? type.cast(controllers) : null;
     }

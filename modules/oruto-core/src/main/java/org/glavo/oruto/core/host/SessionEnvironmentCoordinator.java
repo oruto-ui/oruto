@@ -352,6 +352,8 @@ final class SessionEnvironmentCoordinator {
             transfer = new HostFileTransfer(host, dialogs, host.queryCapability(FileDownloadCapability.class));
         }
         if (transfer != null) environment = environment.with(Environment.FILE_TRANSFER, transfer);
+        @Nullable var storage = HostStorage.resolve(host.queryCapability(org.glavo.oruto.spi.storage.StorageCapability.class), dialogs);
+        if (storage != null) environment = environment.with(Environment.STORAGE, storage);
         display.refresh(this, true);
         return effectiveEnvironment();
     }

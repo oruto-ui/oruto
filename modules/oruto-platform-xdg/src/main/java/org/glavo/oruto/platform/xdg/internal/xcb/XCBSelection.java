@@ -33,6 +33,12 @@ final class XCBSelection implements ClipboardCapability {
     private DataTransfer data = DataTransfer.empty();
     /// Coalesced pending read.
     private @Nullable CompletableFuture<DataTransfer> pending;
+    /// Pending TARGETS-only enumeration request for lazy {@link #readItemsAsync()}.
+    private @Nullable CompletableFuture<AsyncDataTransfer> pendingTargets;
+    /// Pending single-format lazy read requested via {@link AsyncDataTransferItem#readBytesAsync(String)}.
+    private @Nullable CompletableFuture<byte @Nullable []> pendingSingle;
+    /// Target atom for {@link #pendingSingle}.
+    private int pendingSingleAtom;
     /// Monotonic read token used to ignore stale clipboard timeouts.
     private long readGeneration;
     /// Maximum wait for an unresponsive remote X11 selection owner.
@@ -98,6 +104,62 @@ final class XCBSelection implements ClipboardCapability {
         return read.copy();
     }
 
+    /// Queries advertised {@code TARGETS} without converting any payload until {@code readBytesAsync(mime)} is called.
+    @Override public CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        if (owner() == window) return CompletableFuture.completedFuture(AsyncDataTransfer.fromSnapshot(data));
+        if (pending != null || pendingSingle != null) {
+            return CompletableFuture.completedFuture(AsyncDataTransfer.empty());
+        }
+        if (pendingTargets != null) return pendingTargets.copy();
+        var read = new CompletableFuture<AsyncDataTransfer>();
+        pendingTargets = read;
+        long gen = ++readGeneration;
+        host.loop.schedule(System.nanoTime() + READ_TIMEOUT_NANOS, () -> {
+            if (gen != readGeneration || pendingTargets != read) return;
+            pendingTargets = null;
+            read.complete(AsyncDataTransfer.empty());
+        });
+        api.request("convert_selection", window, clipboard, targets, property, 0);
+        api.request("flush");
+        return read.copy();
+    }
+
+    /// Converts a single advertised target atom lazily, honoring ICCCM {@code INCR} and cancellation.
+    private CompletableFuture<byte @Nullable []> readSingleTargetAsync(int targetAtom) {
+        if (owner() == window) {
+            @Nullable String mime = formats.get(targetAtom);
+            return CompletableFuture.completedFuture(mime == null ? null : data.getBytes(mime));
+        }
+        if (pending != null || pendingTargets != null || pendingSingle != null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var future = new CompletableFuture<byte @Nullable []>();
+        pendingSingle = future;
+        pendingSingleAtom = targetAtom;
+        long gen = ++readGeneration;
+        host.loop.schedule(System.nanoTime() + READ_TIMEOUT_NANOS, () -> {
+            if (gen != readGeneration || pendingSingle != future) return;
+            pendingSingle = null;
+            pendingSingleAtom = 0;
+            chunks = null;
+            future.complete(null);
+        });
+        api.request("convert_selection", window, clipboard, targetAtom, property, 0);
+        api.request("flush");
+        return future;
+    }
+
+    /// Builds a lazy {@link AsyncDataTransfer} from enumerated target atoms without fetching payloads.
+    private AsyncDataTransfer buildLazyFromAtoms(Map<String, Integer> mimeToAtom) {
+        return org.glavo.oruto.platform.xdg.internal.XDGAsyncTransfer.buildLazyTransfer(
+                mimeToAtom.keySet(),
+                mime -> {
+                    @Nullable Integer atom = mimeToAtom.get(mime);
+                    return atom == null ? CompletableFuture.completedFuture(null) : readSingleTargetAsync(atom);
+                },
+                null);
+    }
+
     /// Serializes conversions through the private requestor property.
     private void requestNext() {
         api.request("convert_selection",window,clipboard,remaining.removeFirst(),property,0);
@@ -149,7 +211,58 @@ final class XCBSelection implements ClipboardCapability {
             if (e.get(JAVA_INT, 8) == window && e.get(JAVA_INT, 16) == clipboard) serve(e);
         } else {
             int dest = e.get(JAVA_INT, 8), prop = e.get(JAVA_INT, 20);
-            if (dest == window && e.get(JAVA_INT, 12) == clipboard && pending != null) {
+            if (dest == window && e.get(JAVA_INT, 12) == clipboard && pendingTargets != null) {
+                var read = java.util.Objects.requireNonNull(pendingTargets);
+                pendingTargets = null;
+                try {
+                    var mimeToAtom = new LinkedHashMap<String, Integer>();
+                    if (e.get(JAVA_INT, 16) == targets && prop == property) {
+                        var atoms = java.nio.ByteBuffer.wrap(api.property(window, property, 4, true))
+                                .order(java.nio.ByteOrder.nativeOrder());
+                        while (atoms.remaining() >= 4) {
+                            int atom = atoms.getInt();
+                            @Nullable String mime = formats.get(atom);
+                            if (mime != null) mimeToAtom.putIfAbsent(mime, atom);
+                        }
+                    } else {
+                        mimeToAtom.put(DataTransfer.TEXT_PLAIN, utf8);
+                    }
+                    read.complete(buildLazyFromAtoms(mimeToAtom));
+                } catch (RuntimeException failure) {
+                    read.completeExceptionally(failure);
+                }
+            } else if (dest == window && e.get(JAVA_INT, 12) == clipboard && pendingSingle != null) {
+                var read = java.util.Objects.requireNonNull(pendingSingle);
+                if (read.isCancelled()) {
+                    pendingSingle = null;
+                    pendingSingleAtom = 0;
+                    chunks = null;
+                    return;
+                }
+                try {
+                    int target = e.get(JAVA_INT, 16);
+                    if (prop == property && target == pendingSingleAtom) {
+                        var payload = api.property(window, property, target, true);
+                        if (payload.length == 0 && api.property(window, property, incr, true).length >= 4) {
+                            incremental = target;
+                            chunks = new java.io.ByteArrayOutputStream();
+                            api.request("flush");
+                            return;
+                        }
+                        pendingSingle = null;
+                        pendingSingleAtom = 0;
+                        read.complete(payload);
+                    } else {
+                        pendingSingle = null;
+                        pendingSingleAtom = 0;
+                        read.complete(null);
+                    }
+                } catch (RuntimeException failure) {
+                    pendingSingle = null;
+                    pendingSingleAtom = 0;
+                    read.completeExceptionally(failure);
+                }
+            } else if (dest == window && e.get(JAVA_INT, 12) == clipboard && pending != null) {
                 var read = java.util.Objects.requireNonNull(pending);
                 try {
                     int target = e.get(JAVA_INT,16);
@@ -189,8 +302,37 @@ final class XCBSelection implements ClipboardCapability {
 
     /// Deleting each INCR property acknowledges the chunk to the external owner.
     void propertyChanged(MemorySegment event) {
-        if (chunks == null || pending == null || event.get(JAVA_INT,4) != window
+        if (chunks == null || event.get(JAVA_INT,4) != window
                 || event.get(JAVA_INT,8) != property || event.get(JAVA_BYTE,16) != 0) return;
+        if (pendingSingle != null) {
+            var read = java.util.Objects.requireNonNull(pendingSingle);
+            if (read.isCancelled()) {
+                pendingSingle = null;
+                pendingSingleAtom = 0;
+                chunks = null;
+                return;
+            }
+            try {
+                var bytes = api.property(window, property, incremental, true);
+                if (chunks.size() + bytes.length > 32 << 20) throw new IllegalStateException("Clipboard payload too large");
+                if (bytes.length != 0) {
+                    chunks.writeBytes(bytes);
+                    return;
+                }
+                byte[] done = chunks.toByteArray();
+                chunks = null;
+                pendingSingle = null;
+                pendingSingleAtom = 0;
+                read.complete(done);
+            } catch (RuntimeException failure) {
+                pendingSingle = null;
+                pendingSingleAtom = 0;
+                chunks = null;
+                read.completeExceptionally(failure);
+            }
+            return;
+        }
+        if (pending == null) return;
         var read = java.util.Objects.requireNonNull(pending);
         try {
             var bytes = api.property(window,property,incremental,true);
@@ -212,7 +354,16 @@ final class XCBSelection implements ClipboardCapability {
     }
 
     /// Releases pending readers on disconnect.
-    void close() { setChangeListener(null); if (pending != null) pending.complete(DataTransfer.empty()); }
+    void close() {
+        setChangeListener(null);
+        if (pending != null) pending.complete(DataTransfer.empty());
+        if (pendingTargets != null) pendingTargets.complete(AsyncDataTransfer.empty());
+        if (pendingSingle != null) pendingSingle.complete(null);
+        pending = null;
+        pendingTargets = null;
+        pendingSingle = null;
+        chunks = null;
+    }
 
     /// Optional platform callback.
     private @Nullable Runnable change;

@@ -38,7 +38,7 @@ public final class MacOSObjc {
             Map.entry("IOPSGetPowerSourceDescription","ppp"), Map.entry("NSAccessibilityPostNotification","vpp"));
     /// Objective-C signatures omit self and _cmd.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
-            "f","p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
+            "f","p","pp","ppp","pppp","ppl","pl","plppp","pplppp","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
             "vP","vpl","vR","vRb","P","PP","PPp","R","RR","RRp","V","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.

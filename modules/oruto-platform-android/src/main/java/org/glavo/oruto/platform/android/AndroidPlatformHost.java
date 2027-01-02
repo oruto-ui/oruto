@@ -14,6 +14,7 @@ import org.glavo.oruto.platform.android.internal.AndroidDesktopLaunch;
 import org.glavo.oruto.platform.android.internal.AndroidDisplays;
 import org.glavo.oruto.platform.android.internal.AndroidEventLoop;
 import org.glavo.oruto.platform.android.internal.AndroidFileDialog;
+import org.glavo.oruto.platform.android.internal.AndroidStorage;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
 import org.glavo.oruto.platform.android.internal.AndroidIME;
 import org.glavo.oruto.platform.android.internal.AndroidInteractionHints;
@@ -60,6 +61,8 @@ public final class AndroidPlatformHost implements PlatformHost {
     private final AndroidClipboard clipboard;
     /// SAF file dialog adapter.
     private final AndroidFileDialog fileDialog;
+    /// SAF handle-based storage adapter.
+    private final AndroidStorage storage;
     /// External URI launcher adapter.
     private final AndroidDesktopLaunch desktopLaunch;
     /// Live appearance preference adapter.
@@ -119,6 +122,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         this.loop = new AndroidEventLoop(ops);
         this.clipboard = new AndroidClipboard(bridge);
         this.fileDialog = new AndroidFileDialog(bridge);
+        this.storage = new AndroidStorage(bridge);
         this.desktopLaunch = new AndroidDesktopLaunch(bridge);
         this.appearance = new AndroidAppearance(bridge.currentAppearance());
         this.interactionHints = new AndroidInteractionHints(bridge.currentInteractionHints());
@@ -202,6 +206,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         }
         if (capabilityType == ClipboardCapability.class) return capabilityType.cast(clipboard);
         if (capabilityType == FileDialogCapability.class) return capabilityType.cast(fileDialog);
+        if (capabilityType == org.glavo.oruto.spi.storage.StorageCapability.class) return capabilityType.cast(storage);
         if (capabilityType == DesktopLaunchCapability.class) return capabilityType.cast(desktopLaunch);
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(appearance);
         if (capabilityType == InteractionHintsCapability.class) return capabilityType.cast(interactionHints);

@@ -76,6 +76,7 @@ public final class Win32PlatformHost implements PlatformHost {
         if (capabilityType == InteractionHintsCapability.class) return capabilityType.cast(loop.interactionHints());
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(loop.appearance());
         if (capabilityType == FileDialogCapability.class) return capabilityType.cast(loop.dialogs());
+        if (capabilityType == org.glavo.oruto.spi.storage.StorageCapability.class) return capabilityType.cast(loop.storage());
         return capabilityType == ClipboardCapability.class ? capabilityType.cast(loop.clipboard()) : null;
     }
 

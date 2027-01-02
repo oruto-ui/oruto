@@ -410,6 +410,8 @@ public final class WaylandHost implements XDGDisplay {
     @Override public void write(DataTransfer value) { data.write(value); }
     /// Receives asynchronous selection data.
     @Override public CompletableFuture<DataTransfer> readAsync() { return data.readAsync(); }
+    /// Enumerates offered MIME types lazily without opening transfer pipes eagerly.
+    @Override public CompletableFuture<org.glavo.oruto.spi.clipboard.AsyncDataTransfer> readItemsAsync() { return data.readItemsAsync(); }
     /// Tests the current offer.
     @Override public boolean hasFormat(String mime) { return data.hasFormat(mime); }
 

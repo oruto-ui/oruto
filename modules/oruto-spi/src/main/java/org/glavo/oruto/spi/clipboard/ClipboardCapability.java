@@ -13,6 +13,12 @@ public interface ClipboardCapability {
     /// Reads available formats without blocking the caller.
     CompletableFuture<DataTransfer> readAsync();
 
+    /// Reads clipboard items asynchronously so callers can inspect advertised MIME types before
+    /// fetching individual formats on demand. Defaults to wrapping {@link #readAsync()}.
+    default CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        return readAsync().thenApply(AsyncDataTransfer::fromSnapshot);
+    }
+
     /// Checks availability without requesting any delayed data.
     boolean hasFormat(String mimeType);
 

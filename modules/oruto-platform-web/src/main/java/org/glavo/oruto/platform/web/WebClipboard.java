@@ -52,6 +52,11 @@ final class WebClipboard implements ClipboardCapability {
         return result.completeOnTimeout(cache, timeout, TimeUnit.MILLISECONDS);
     }
 
+    /// Exposes advertised clipboard items lazily by wrapping {@link #readAsync()} without eager byte decoding.
+    @Override public CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        return readAsync().thenApply(AsyncDataTransfer::fromSnapshot);
+    }
+
     /// Completes only the matching pending read, ignoring late replies.
     void receive(Wire wire) {
         @Nullable CompletableFuture<DataTransfer> result = pending.remove(wire.number("requestId", -1).longValue());

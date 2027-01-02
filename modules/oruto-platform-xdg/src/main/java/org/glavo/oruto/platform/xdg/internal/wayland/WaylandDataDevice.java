@@ -92,8 +92,14 @@ final class WaylandDataDevice implements ClipboardCapability {
 
     /// Invokes a live target on the platform thread.
     private DropEffect deliver(WaylandSurface window, DropAction action, float px, float py, DataTransfer data) {
+        return deliver(window, action, px, py, data, null);
+    }
+
+    /// Invokes a live target on the platform thread with optional lazy {@link AsyncDataTransfer}.
+    private DropEffect deliver(WaylandSurface window, DropAction action, float px, float py, DataTransfer data,
+                               @Nullable AsyncDataTransfer asyncData) {
         if (window.isClosed()) return DropEffect.NONE;
-        return window.drop(new HostDropEvent(action, px, py, data, host.seat.keyboard.modifiers()));
+        return window.drop(new HostDropEvent(action, px, py, data, host.seat.keyboard.modifiers(), asyncData));
     }
 
     /// Offers copy semantics for files and text.
@@ -104,7 +110,9 @@ final class WaylandDataDevice implements ClipboardCapability {
         if (drag.address() == 0 || target == null) return;
         accepted = mime(drag, DataTransfer.TEXT_URI_LIST);
         if (accepted == null) accepted = mime(drag, DataTransfer.TEXT_PLAIN);
-        DropEffect effect = deliver(target, action, x, y, DataTransfer.empty());
+        DropEffect effect = deliver(target, action, x, y, DataTransfer.empty(),
+                XDGAsyncTransfer.buildLazyTransfer(offers.getOrDefault(drag.address(), Set.of()),
+                        raw -> readBytes(drag, raw, new CompletableFuture<>()), null));
         if (effect == DropEffect.NONE) accepted = null;
         if (host.version(device) >= 3) {
             if (accepted == null) host.request(drag, 4, 0, 0);
@@ -176,6 +184,86 @@ final class WaylandDataDevice implements ClipboardCapability {
         @Nullable String type = offers.getOrDefault(selection.address(), Set.of()).stream().findFirst().orElse(null);
         if (type == null) return CompletableFuture.completedFuture(DataTransfer.empty());
         return read(selection, type);
+    }
+
+    /// Enumerates offered MIME types immediately and opens a pipe strictly when a caller reads a format.
+    @Override public CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        if (local != null) return CompletableFuture.completedFuture(AsyncDataTransfer.fromSnapshot(local));
+        if (selection.address() == 0) return CompletableFuture.completedFuture(AsyncDataTransfer.empty());
+        var offer = selection;
+        Set<String> offered = Set.copyOf(offers.getOrDefault(offer.address(), Set.of()));
+        return CompletableFuture.completedFuture(XDGAsyncTransfer.buildLazyTransfer(offered, raw -> {
+            var future = new CompletableFuture<byte @Nullable []>();
+            if (host.closing || offer.address() != selection.address()) {
+                future.complete(null);
+                return future;
+            }
+            return readBytes(offer, raw, future);
+        }, null));
+    }
+
+    /// Sends one pipe end to the source and reads raw bytes for a single MIME type on a background worker.
+    private CompletableFuture<byte @Nullable []> readBytes(MemorySegment offer, String type,
+                                                           CompletableFuture<byte @Nullable []> target) {
+        try (var scratch = Arena.ofConfined()) {
+            var pipe = scratch.allocate(8, 4);
+            if (!host.libc.pipe(pipe)) {
+                target.complete(null);
+                return target;
+            }
+            int reader = pipe.get(JAVA_INT, 0), writer = pipe.get(JAVA_INT, 4);
+            try {
+                host.request(offer, 1, type, writer);
+                host.transfers.execute(() -> {
+                    if (target.isCancelled()) {
+                        host.libc.i("close", reader);
+                        return;
+                    }
+                    try {
+                        target.complete(receiveBytes(reader, target));
+                    } catch (Throwable failure) {
+                        target.completeExceptionally(failure);
+                    }
+                });
+                return target;
+            } catch (Throwable failure) {
+                host.libc.i("close", reader);
+                target.completeExceptionally(failure);
+                return target;
+            } finally {
+                host.libc.i("close", writer);
+            }
+        }
+    }
+
+    /// Receives bounded raw bytes with timeout and cancellation support.
+    private byte @Nullable [] receiveBytes(int fd, CompletableFuture<?> cancellation) {
+        try (var scratch = Arena.ofConfined()) {
+            var data = new ByteArrayOutputStream();
+            var block = scratch.allocate(8192);
+            var poll = scratch.allocate(8, 4);
+            poll.set(JAVA_INT, 0, fd);
+            poll.set(JAVA_SHORT, 4, (short) 1);
+            long deadline = System.nanoTime() + 10_000_000_000L;
+            while (!host.closing && !cancellation.isCancelled() && System.nanoTime() < deadline && data.size() <= (32 << 20)) {
+                int ready = host.libc.i("poll", poll, 1L, 200);
+                if (ready == 0) continue;
+                if (ready < 0) {
+                    if (XDGCall.errno() == 4) continue;
+                    break;
+                }
+                int n = (int) host.libc.l("read", fd, block, block.byteSize());
+                if (n < 0) {
+                    if (XDGCall.errno() == 4) continue;
+                    break;
+                }
+                if (n == 0) return data.toByteArray();
+                data.writeBytes(block.asSlice(0, n).toArray(JAVA_BYTE));
+            }
+            return null;
+        } finally {
+            host.libc.i("close", fd);
+        }
     }
 
     /// Sends one pipe end to the source and reads on a worker.

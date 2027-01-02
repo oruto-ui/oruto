@@ -267,6 +267,11 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         return capabilities.dialogs();
     }
 
+    /// Returns the Win32 handle-based storage capability.
+    public org.glavo.oruto.spi.storage.StorageCapability storage() {
+        return capabilities.storage();
+    }
+
     /// Resolves the optional service on the UI thread.
     public ClipboardCapability clipboard() {
         return capabilities.clipboard();

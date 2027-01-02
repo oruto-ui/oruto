@@ -353,6 +353,10 @@ enum Call {
     SHGetPathFromIDListW(JAVA_INT, ADDRESS, ADDRESS),
     /// Resolves an initial directory as a shell item.
     SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// Resolves a Vista+ known folder GUID to a heap-allocated Unicode path.
+    SHGetKnownFolderPath(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
+    /// Resolves a legacy CSIDL known folder path into a caller-supplied MAX_PATH buffer.
+    SHGetFolderPathW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// SetThreadExecutionState.
     SetThreadExecutionState(JAVA_INT, JAVA_INT),
     /// FlashWindowEx.
@@ -438,7 +442,8 @@ enum Call {
                     AdjustWindowRectExForDpi, GetSystemMetricsForDpi, GetDpiForMonitor,
                     AddClipboardFormatListener, RemoveClipboardFormatListener,
                     DwmGetWindowAttribute, DwmSetWindowAttribute, DwmExtendFrameIntoClientArea,
-                    SHCreateItemFromParsingName, ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems,
+                    SHCreateItemFromParsingName, SHGetKnownFolderPath, SHGetFolderPathW,
+                    ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems,
                     SHAppBarMessage,
                     GetDisplayConfigBufferSizes, QueryDisplayConfig, DisplayConfigGetDeviceInfo,
                     UiaReturnRawElementProvider, UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaDisconnectProvider,

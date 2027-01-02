@@ -121,8 +121,11 @@ public final class WindowDesktop implements CursorCapability, DropTargetCapabili
                 if (DragQueryFileW.number(handle, index, name, size) > 0) paths.add(Path.of(name.getString(0, UTF_16LE)));
             }
             float scale = window.metrics().scaleFactor();
-            handler.onDropEvent(new HostDropEvent(DropAction.DROP, point.get(JAVA_INT, 0) / scale,
-                    point.get(JAVA_INT, 4) / scale, files(paths), modifiers));
+            var fileItems = paths.stream().map(Win32Clipboard::filePathItem).toList();
+            try (var asyncTransfer = org.glavo.oruto.spi.clipboard.AsyncDataTransfer.ofItems(fileItems, null)) {
+                handler.onDropEvent(new HostDropEvent(DropAction.DROP, point.get(JAVA_INT, 0) / scale,
+                        point.get(JAVA_INT, 4) / scale, files(paths), modifiers, asyncTransfer));
+            }
         } finally {
             DragFinish.invoke(handle);
         }

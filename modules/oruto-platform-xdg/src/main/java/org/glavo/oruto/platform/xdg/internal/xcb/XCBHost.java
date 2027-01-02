@@ -267,6 +267,8 @@ public final class XCBHost implements XDGDisplay, GlobalShortcutCapability {
     @Override public void write(DataTransfer data) { selection.write(data); }
     /// Requests UTF-8 text asynchronously.
     @Override public CompletableFuture<DataTransfer> readAsync() { return selection.readAsync(); }
+    /// Queries selection items asynchronously for per-format reads.
+    @Override public CompletableFuture<org.glavo.oruto.spi.clipboard.AsyncDataTransfer> readItemsAsync() { return selection.readItemsAsync(); }
     /// Checks for an X selection owner.
     @Override public boolean hasFormat(String mime) { return selection.hasFormat(mime); }
 

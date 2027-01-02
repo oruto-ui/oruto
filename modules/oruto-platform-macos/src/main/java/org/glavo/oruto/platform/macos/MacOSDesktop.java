@@ -6,6 +6,7 @@ import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.spi.clipboard.*;
 import org.glavo.oruto.spi.dialog.*;
+import org.glavo.oruto.spi.storage.*;
 import org.glavo.oruto.platform.macos.internal.*;
 import java.lang.foreign.*;
 import java.util.*;
@@ -198,6 +199,206 @@ final class MacOSDesktop implements DesktopLaunchCapability, ClipboardCapability
     /// Pasteboard snapshot.
     @Override public CompletableFuture<DataTransfer> readAsync() {
         try (var scope = pool()) { return CompletableFuture.completedFuture(read(board(),false)); }
+    }
+    /// Enumerates {@code NSPasteboardItem} UTIs immediately and fetches requested formats asynchronously.
+    @Override public CompletableFuture<AsyncDataTransfer> readItemsAsync() {
+        var future = new CompletableFuture<AsyncDataTransfer>();
+        Runnable task = () -> {
+            try (var scope = pool()) {
+                var pb = board();
+                long gen = number(pb, "changeCount");
+                var rawItems = ptr(pb, "pasteboardItems");
+                long count = rawItems.address() == 0 ? 0L : number(rawItems, "count");
+                var itemUTIs = new ArrayList<@Unmodifiable List<String>>((int) Math.max(0L, count));
+                for (long i = 0; i < count; i++) {
+                    var item = (MemorySegment) msg("pl", rawItems, "objectAtIndex:", i);
+                    var types = ptr(item, "types");
+                    long typeCount = types.address() == 0 ? 0L : number(types, "count");
+                    var utis = new ArrayList<String>((int) Math.max(0L, typeCount));
+                    for (long t = 0; t < typeCount; t++) {
+                        utis.add(text((MemorySegment) msg("pl", types, "objectAtIndex:", t)));
+                    }
+                    itemUTIs.add(List.copyOf(utis));
+                }
+                future.complete(MacOSPasteboardMapper.buildLazyTransfer(itemUTIs,
+                        (index, uti) -> readItemFormatAsync(gen, index, uti), null));
+            } catch (Throwable failure) {
+                future.completeExceptionally(failure);
+            }
+        };
+        if (host.loop.isPlatformThread()) task.run();
+        else host.loop.post(task);
+        return future;
+    }
+
+    /// Reads strictly one UTI from pasteboard item {@code itemIndex} if {@code changeCount} still matches.
+    private CompletableFuture<byte @Nullable []> readItemFormatAsync(long expectedChangeCount, int itemIndex, String uti) {
+        var result = new CompletableFuture<byte @Nullable []>();
+        Runnable task = () -> {
+            if (result.isCancelled()) return;
+            try (var scope = pool()) {
+                var pb = board();
+                if (number(pb, "changeCount") != expectedChangeCount) {
+                    result.complete(null);
+                    return;
+                }
+                var rawItems = ptr(pb, "pasteboardItems");
+                if (rawItems.address() == 0 || itemIndex >= number(rawItems, "count")) {
+                    result.complete(null);
+                    return;
+                }
+                var item = (MemorySegment) msg("pl", rawItems, "objectAtIndex:", (long) itemIndex);
+                if (MacOSPasteboardMapper.UTI_FILE_URL.equals(uti)) {
+                    var raw = ptr(item, "stringForType:", str(uti));
+                    if (raw.address() == 0) {
+                        result.complete(null);
+                        return;
+                    }
+                    var nsUrl = ptr(cls("NSURL"), "URLWithString:", raw);
+                    var fileUrl = nsUrl.address() == 0 ? NULL : ptr(nsUrl, "filePathURL");
+                    var resolved = fileUrl.address() != 0 ? fileUrl : nsUrl;
+                    result.complete(resolved.address() == 0 ? null
+                            : text(ptr(resolved, "absoluteString")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    return;
+                }
+                var data = ptr(item, "dataForType:", str(uti));
+                if (data.address() == 0) {
+                    var strVal = ptr(item, "stringForType:", str(uti));
+                    result.complete(strVal.address() == 0 ? null
+                            : text(strVal).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    return;
+                }
+                long length = number(data, "length");
+                if (length < 0 || length > Integer.MAX_VALUE) {
+                    result.complete(null);
+                    return;
+                }
+                result.complete(length == 0 ? new byte[0]
+                        : ptr(data, "bytes").reinterpret(length).toArray(JAVA_BYTE));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        };
+        if (host.loop.isPlatformThread()) task.run();
+        else host.loop.post(task);
+        return result;
+    }
+
+    /// Lazy macOS storage capability with security-scoped bookmark support.
+    private @Nullable LocalStorageCapability storage;
+
+    /// Returns the macOS {@link StorageCapability} backed by AppKit panels and security-scoped bookmarks.
+    StorageCapability storage() {
+        if (storage == null) {
+            storage = new MacOSStorage(this);
+        }
+        return storage;
+    }
+
+    /// {@link LocalStorageCapability} subclass managing macOS security-scoped {@code NSURL} bookmarks.
+    @NotNullByDefault
+    private static final class MacOSStorage extends LocalStorageCapability {
+        /// Owning desktop host.
+        private final MacOSDesktop desktop;
+
+        /// Creates a macOS storage capability delegating pickers to {@code desktop}.
+        MacOSStorage(MacOSDesktop desktop) {
+            super(desktop);
+            this.desktop = desktop;
+        }
+
+        /// Saves a security-scoped {@code NSURL} bookmark when supported, falling back to an in-process token.
+        @Override
+        protected CompletableFuture<@Nullable String> saveBookmarkForPathAsync(Path path) {
+            var result = new CompletableFuture<@Nullable String>();
+            Runnable task = () -> {
+                try (var scope = pool(); var a = Arena.ofConfined()) {
+                    var url = ptr(cls("NSURL"), "fileURLWithPath:", str(path.toAbsolutePath().toString()));
+                    if (url.address() == 0) {
+                        result.complete(null);
+                        return;
+                    }
+                    var errOut = a.allocate(ADDRESS);
+                    errOut.set(ADDRESS, 0, NULL);
+                    var data = (MemorySegment) msg("plppp", url,
+                            "bookmarkDataWithOptions:includingResourceValuesForKeys:relativeToURL:error:",
+                            MacOSPasteboardMapper.BOOKMARK_CREATION_SECURITY_SCOPE, NULL, NULL, errOut);
+                    if (data.address() == 0) {
+                        result.complete(super.saveBookmarkForPathAsync(path).join());
+                        return;
+                    }
+                    long length = number(data, "length");
+                    if (length <= 0 || length > Integer.MAX_VALUE) {
+                        result.complete(null);
+                        return;
+                    }
+                    byte[] bytes = ptr(data, "bytes").reinterpret(length).toArray(JAVA_BYTE);
+                    result.complete(MacOSPasteboardMapper.encodeBookmark(bytes));
+                } catch (Throwable failure) {
+                    result.complete(super.saveBookmarkForPathAsync(path).join());
+                }
+            };
+            if (desktop.host.loop.isPlatformThread()) task.run();
+            else desktop.host.loop.post(task);
+            return result;
+        }
+
+        /// Resolves a security-scoped bookmark token and ties {@code stopAccessingSecurityScopedResource} to close.
+        @Override
+        public CompletableFuture<@Nullable StorageItem> openBookmarkAsync(String bookmarkToken) {
+            byte @Nullable [] decoded = MacOSPasteboardMapper.decodeBookmark(bookmarkToken);
+            if (decoded == null) {
+                return super.openBookmarkAsync(bookmarkToken);
+            }
+            var result = new CompletableFuture<@Nullable StorageItem>();
+            Runnable task = () -> {
+                try (var scope = pool(); var a = Arena.ofConfined()) {
+                    var nsData = (MemorySegment) msg("ppl", cls("NSData"), "dataWithBytes:length:",
+                            a.allocateFrom(JAVA_BYTE, decoded), (long) decoded.length);
+                    if (nsData.address() == 0) {
+                        result.complete(null);
+                        return;
+                    }
+                    var staleOut = a.allocate(JAVA_BYTE);
+                    staleOut.set(JAVA_BYTE, 0, (byte) 0);
+                    var errOut = a.allocate(ADDRESS);
+                    errOut.set(ADDRESS, 0, NULL);
+                    var url = (MemorySegment) msg("pplppp", cls("NSURL"),
+                            "URLByResolvingBookmarkData:options:relativeToURL:bookmarkDataIsStale:error:",
+                            nsData, MacOSPasteboardMapper.BOOKMARK_RESOLUTION_SECURITY_SCOPE, NULL, staleOut, errOut);
+                    if (url.address() == 0) {
+                        result.complete(null);
+                        return;
+                    }
+                    String resolvedPath = text(ptr(url, "path"));
+                    if (resolvedPath.isBlank()) {
+                        result.complete(null);
+                        return;
+                    }
+                    boolean accessing = flag(url, "startAccessingSecurityScopedResource");
+                    MemorySegment retained = accessing ? ptr(url, "retain") : NULL;
+                    @Nullable Runnable onClose = accessing ? () -> {
+                        Runnable stop = () -> {
+                            try (var closePool = pool()) {
+                                send(retained, "stopAccessingSecurityScopedResource");
+                                send(retained, "release");
+                            }
+                        };
+                        if (desktop.host.loop.isPlatformThread()) stop.run();
+                        else desktop.host.loop.post(stop);
+                    } : null;
+                    Path path = Path.of(resolvedPath).toAbsolutePath().normalize();
+                    result.complete(java.nio.file.Files.isDirectory(path)
+                            ? wrapFolder(path, onClose)
+                            : wrapFile(path, onClose));
+                } catch (Throwable failure) {
+                    result.completeExceptionally(failure);
+                }
+            };
+            if (desktop.host.loop.isPlatformThread()) task.run();
+            else desktop.host.loop.post(task);
+            return result;
+        }
     }
     /// Checks the supported representations.
     @Override public boolean hasFormat(String mime) { return readAsync().join().hasMime(mime); }

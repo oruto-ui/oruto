@@ -28,6 +28,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.task.ProgressDeliveryPolicy;
 import org.glavo.oruto.core.task.TaskDispatchers;
+import org.glavo.oruto.core.host.HostStorage;
 import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
@@ -51,6 +52,7 @@ import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.spi.storage.StorageCapability;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.glavo.oruto.spi.surface.RemoteGPUCapability;
@@ -213,6 +215,16 @@ public final class AppContext {
             lastLocale[0] = next;
             broadcastLocale(next);
         });
+    }
+
+    /// Cached storage capability resolved lazily from the owning platform host.
+    private @Nullable StorageCapability storage;
+    /// Returns the host's handle-based {@link StorageCapability}, or {@code null} when unavailable.
+    public @Nullable StorageCapability storage() {
+        if (storage == null) {
+            storage = HostStorage.resolve(platformHost);
+        }
+        return storage;
     }
 
     /// Returns the owning platform host.

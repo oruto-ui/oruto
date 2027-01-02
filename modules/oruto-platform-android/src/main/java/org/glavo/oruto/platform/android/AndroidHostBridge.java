@@ -1,13 +1,24 @@
 package org.glavo.oruto.platform.android;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import org.glavo.oruto.spi.clipboard.AsyncDataTransfer;
+import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.host.InteractionHints;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.ime.IMEInputOptions;
+import org.glavo.oruto.spi.storage.StorageFile;
+import org.glavo.oruto.spi.storage.StorageFolder;
+import org.glavo.oruto.spi.storage.StorageFolderOptions;
+import org.glavo.oruto.spi.storage.StorageItem;
+import org.glavo.oruto.spi.storage.StorageOpenOptions;
+import org.glavo.oruto.spi.storage.StorageSaveOptions;
+import org.glavo.oruto.spi.storage.StorageWriteMode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -27,6 +38,14 @@ public interface AndroidHostBridge {
 
     /// Asynchronously reads plain UTF-8 text from the Android clipboard, completing with null if absent.
     CompletableFuture<@Nullable String> readClipboardText();
+
+    /// Asynchronously reads multi-item Android {@code ClipData} entries without eager full materialization.
+    /// Defaults to wrapping {@link #readClipboardText()}.
+    default CompletableFuture<AsyncDataTransfer> readClipboardItems() {
+        return readClipboardText().thenApply(text -> text == null
+                ? AsyncDataTransfer.empty()
+                : AsyncDataTransfer.fromSnapshot(DataTransfer.ofText(text)));
+    }
 
     /// Writes plain UTF-8 text to the Android clipboard.
     void writeClipboardText(String text);
@@ -65,5 +84,45 @@ public interface AndroidHostBridge {
     /// Requests controller vibration on Android where supported.
     default boolean setControllerRumble(long controllerId, float lowFrequency, float highFrequency, int durationMillis) {
         return false;
+    }
+
+    /// Reports whether this bridge supports persistable SAF URI bookmarks ({@code takePersistableUriPermission}).
+    default boolean supportsStorageBookmarks() {
+        return false;
+    }
+
+    /// Opens one or more documents via Android Storage Access Framework without staging copies.
+    default CompletableFuture<@Unmodifiable List<StorageFile>> openStorageFiles(StorageOpenOptions options) {
+        return CompletableFuture.completedFuture(List.of());
+    }
+
+    /// Prompts for a save destination via Android Storage Access Framework without staging copies.
+    default CompletableFuture<@Nullable StorageFile> saveStorageFile(StorageSaveOptions options) {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /// Prompts for a directory tree via Android {@code ACTION_OPEN_DOCUMENT_TREE}.
+    default CompletableFuture<@Unmodifiable List<StorageFolder>> pickStorageFolder(StorageFolderOptions options) {
+        return CompletableFuture.completedFuture(List.of());
+    }
+
+    /// Reopens a persisted SAF {@code content://} URI bookmark token.
+    default CompletableFuture<@Nullable StorageItem> openStorageBookmark(String bookmarkToken) {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /// Releases a persisted SAF {@code content://} URI bookmark permission.
+    default CompletableFuture<Void> releaseStorageBookmark(String bookmarkToken) {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /// Opens a streaming {@link InputStream} directly from an Android {@code content://} URI.
+    default CompletableFuture<@Nullable InputStream> openURIInputStream(URI contentURI) {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /// Opens a streaming {@link OutputStream} directly for an Android {@code content://} URI.
+    default CompletableFuture<@Nullable OutputStream> openURIOutputStream(URI contentURI, StorageWriteMode mode) {
+        return CompletableFuture.completedFuture(null);
     }
 }

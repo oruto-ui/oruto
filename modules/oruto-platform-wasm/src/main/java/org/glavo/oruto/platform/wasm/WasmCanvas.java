@@ -5,6 +5,7 @@ import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmStorageBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPlatformBehaviorBinding;
 import org.glavo.oruto.spi.gpu.GPUDevice;
@@ -52,6 +53,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmDesktopLaunchBinding desktopLaunch;
     /// Browser file picker and download bridge.
     private final WasmFileTransferBinding fileTransfer;
+    /// Browser File System Access storage capability.
+    private final WasmStorageBinding storage;
     /// Embedded documents survive a change of canvas graphics context.
     private final WasmNativeViewHost nativeViews;
     /// Prevents callbacks during teardown.
@@ -80,6 +83,8 @@ public final class WasmCanvas implements AutoCloseable {
         host.bindDesktopLaunch(desktopLaunch);
         fileTransfer = WasmFileTransferBinding.browser(host::checkThread);
         host.bindFileTransfer(fileTransfer);
+        storage = WasmStorageBinding.browser(host::checkThread);
+        host.bindStorage(storage);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
         events = new WasmCanvasEvents(element, host, window, clipboard, this::resize, this::close);
