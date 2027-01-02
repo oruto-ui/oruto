@@ -57,6 +57,7 @@ public final class ShaderValidator {
         for (var texture : module.textures()) {
             resource(texture.name(), texture.set(), texture.binding(), "t", texture.hlslRegister());
             require(texture.componentType().isScalar() && !texture.componentType().isBool(), "Invalid sampled type");
+            require(!texture.depth() || texture.componentType() == FLOAT, "Depth texture must use FLOAT component type");
         }
         for (var sampler : module.samplers()) {
             resource(sampler.name(), sampler.set(), sampler.binding(), "s", sampler.hlslRegister());
@@ -328,11 +329,17 @@ public final class ShaderValidator {
                 intrinsic(call);
             }
             case TexLoad tex -> require(module.textures().contains(tex.texture())
-                    && check(f, vars, tex.coord()) == IVEC2, "Invalid texture load");
+                    && !tex.texture().depth() && check(f, vars, tex.coord()) == IVEC2, "Invalid texture load");
             case TexDimensions query -> require(module.textures().contains(query.texture()), "Unknown texture");
             case TexSampleLod tex -> require(module.textures().contains(tex.texture())
-                    && tex.texture().componentType() == FLOAT && module.samplers().contains(tex.sampler())
+                    && !tex.texture().depth() && tex.texture().componentType() == FLOAT
+                    && module.samplers().contains(tex.sampler()) && !tex.sampler().comparison()
                     && check(f, vars, tex.uv()) == VEC2 && check(f, vars, tex.lod()) == FLOAT, "Invalid texture sample");
+            case TexSampleCompare tex -> require(module.textures().contains(tex.texture())
+                    && tex.texture().depth() && tex.texture().componentType() == FLOAT
+                    && module.samplers().contains(tex.sampler()) && tex.sampler().comparison()
+                    && check(f, vars, tex.uv()) == VEC2 && check(f, vars, tex.refDepth()) == FLOAT,
+                    "Invalid depth texture comparison sample");
             case StorageBufferLoad load -> {
                 require(module.storageBuffers().contains(load.buffer()),
                         "Unknown storage buffer: " + load.buffer().name());

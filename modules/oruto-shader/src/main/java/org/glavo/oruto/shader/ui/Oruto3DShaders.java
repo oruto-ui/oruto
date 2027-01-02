@@ -39,6 +39,113 @@ public final class Oruto3DShaders {
     /// Entry-point name for the instanced unlit vertex shader (pairs with {@link #FS_UNLIT}).
     public static final String VS_UNLIT_INSTANCED = "vs_mesh3d_unlit_instanced";
 
+    /// Entry-point name for the metallic-roughness PBR vertex shader (80-byte vertex layout).
+    public static final String VS_PBR = "vs_mesh3d_pbr";
+    /// Entry-point name for the metallic-roughness PBR fragment shader.
+    public static final String FS_PBR = "fs_mesh3d_pbr";
+    /// Entry-point name for the instanced metallic-roughness PBR vertex shader (pairs with {@link #FS_PBR}).
+    public static final String VS_PBR_INSTANCED = "vs_mesh3d_pbr_instanced";
+    /// Entry-point name for the depth-only shadow-map vertex shader.
+    public static final String VS_SHADOW_DEPTH = "vs_mesh3d_shadow_depth";
+    /// Entry-point name for the instanced depth-only shadow-map vertex shader.
+    public static final String VS_SHADOW_DEPTH_INSTANCED = "vs_mesh3d_shadow_depth_instanced";
+    /// Entry-point name for the octahedral IBL prefilter compute shader.
+    public static final String CS_IBL_PREFILTER = "cs_mesh3d_ibl_prefilter";
+
+    /// Total byte size of {@code PBRSceneUniforms} (set 0, binding 0, {@code b0}: 30 x vec4 std140).
+    public static final int PBR_SCENE_UNIFORM_SIZE_BYTES = 480;
+    /// Byte offset of {@code vp0..vp3} (view-projection matrix, or light VP in shadow pass).
+    public static final int PBR_SCENE_OFFSET_VP = 0;
+    /// Byte offset of {@code shadowMat0..shadowMat3} (world to shadow light clip matrix).
+    public static final int PBR_SCENE_OFFSET_SHADOW_MAT = 64;
+    /// Byte offset of {@code cameraPosAndLightCount} ({@code .xyz} camera position, {@code .w} light count 0..4).
+    public static final int PBR_SCENE_OFFSET_CAMERA_POS = 128;
+    /// Byte offset of {@code hemiSky} ({@code .rgb} linear sky color, {@code .w} hemisphere intensity).
+    public static final int PBR_SCENE_OFFSET_HEMI_SKY = 144;
+    /// Byte offset of {@code hemiGround} ({@code .rgb} linear ground color, {@code .w} IBL intensity).
+    public static final int PBR_SCENE_OFFSET_HEMI_GROUND = 160;
+    /// Byte offset of {@code shadowParams} ({@code .x} enabled, {@code .y} depth bias, {@code .z} normal offset, {@code .w} texel size).
+    public static final int PBR_SCENE_OFFSET_SHADOW_PARAMS = 176;
+    /// Byte offset of {@code fogColor} ({@code .rgb} linear fog color, {@code .w} fog mode).
+    public static final int PBR_SCENE_OFFSET_FOG_COLOR = 192;
+    /// Byte offset of {@code fogAndToneParams} ({@code .x} fogNear, {@code .y} fogFar, {@code .z} fogDensity, {@code .w} tone mapping mode).
+    public static final int PBR_SCENE_OFFSET_FOG_TONE_PARAMS = 208;
+    /// Byte offset of the 4-light block ({@code light0PosType..light3ConeShadow}).
+    public static final int PBR_SCENE_OFFSET_LIGHTS = 224;
+    /// Byte stride of each punctual light entry ({@code posType}, {@code dirRange}, {@code colorInt}, {@code coneShadow}).
+    ///
+    /// Convention: {@code dirRange.xyz} is the normalized ray travel direction pointing FROM the light
+    /// toward the scene for both directional and spot lights (so {@code L = -dirRange.xyz} for directional
+    /// lights, and spot cone alignment is {@code dot(-L, dirRange.xyz)}).
+    public static final int PBR_LIGHT_STRIDE_BYTES = 64;
+    /// Maximum number of punctual lights evaluated per PBR pass.
+    public static final int PBR_MAX_LIGHTS = 4;
+
+    /// Total byte size of {@code PBRDrawUniforms} (set 1, binding 0, {@code b1}: 12 x vec4 std140).
+    public static final int PBR_DRAW_UNIFORM_SIZE_BYTES = 192;
+    /// Byte offset of {@code model0..model3} (world model matrix; identity when instanced).
+    public static final int PBR_DRAW_OFFSET_MODEL = 0;
+    /// Byte offset of {@code normalMat0..normalMat2} (inverse-transpose upper 3x3 rows).
+    public static final int PBR_DRAW_OFFSET_NORMAL_MAT = 64;
+    /// Byte offset of {@code baseColor} (linear RGBA factor).
+    public static final int PBR_DRAW_OFFSET_BASE_COLOR = 112;
+    /// Byte offset of {@code pbrParams} ({@code .x} metallic, {@code .y} roughness, {@code .z} normalScale, {@code .w} occlusionStrength).
+    public static final int PBR_DRAW_OFFSET_PBR_PARAMS = 128;
+    /// Byte offset of {@code emissiveAndIor} ({@code .rgb} emissive * intensity, {@code .w} dielectric F0).
+    public static final int PBR_DRAW_OFFSET_EMISSIVE_IOR = 144;
+    /// Byte offset of {@code uvTransform0} ({@code .x} offsetX, {@code .y} offsetY, {@code .z} scaleX, {@code .w} scaleY).
+    public static final int PBR_DRAW_OFFSET_UV_TRANSFORM0 = 160;
+    /// Byte offset of {@code uvTransform1} ({@code .x} cosRot, {@code .y} sinRot, {@code .z} alphaCutoff, {@code .w} flags bitmask).
+    public static final int PBR_DRAW_OFFSET_UV_TRANSFORM1 = 176;
+
+    /// {@code uvTransform1.w} bit 0: material provides a tangent-space normal map.
+    public static final int PBR_FLAG_HAS_NORMAL_MAP = 1;
+    /// {@code uvTransform1.w} bit 1: bypass PBR lighting while retaining fog and tone mapping.
+    public static final int PBR_FLAG_UNLIT = 2;
+    /// {@code uvTransform1.w} bit 2: flip back-facing geometric normals toward the viewer.
+    public static final int PBR_FLAG_DOUBLE_SIDED = 4;
+
+    /// Punctual light slot disabled.
+    public static final int LIGHT_TYPE_OFF = 0;
+    /// Directional light using {@code -dirRange.xyz} as the surface-to-light vector.
+    public static final int LIGHT_TYPE_DIRECTIONAL = 1;
+    /// Point light with windowed inverse-square attenuation.
+    public static final int LIGHT_TYPE_POINT = 2;
+    /// Spot light with windowed inverse-square attenuation and smooth cone falloff.
+    public static final int LIGHT_TYPE_SPOT = 3;
+
+    /// Disable atmospheric fog.
+    public static final int FOG_MODE_NONE = 0;
+    /// Linear fog ramp between {@code fogNear} and {@code fogFar}.
+    public static final int FOG_MODE_LINEAR = 1;
+    /// Exponential fog using {@code 1 - exp(-fogDensity * dist)}.
+    public static final int FOG_MODE_EXPONENTIAL = 2;
+
+    /// Disable tone mapping (pass through linear HDR).
+    public static final int TONE_MAPPING_NONE = 0;
+    /// ACES Filmic (Narkowicz approximation) tone mapping.
+    public static final int TONE_MAPPING_ACES_FILMIC = 1;
+    /// Khronos PBR Neutral tone mapping preserving UI and brand color accuracy.
+    public static final int TONE_MAPPING_NEUTRAL_KHR = 2;
+
+    /// Total byte size of {@code IBLPrefilterUniforms} (set 0, binding 0, {@code b0}: 6 x vec4 std140).
+    public static final int IBL_PREFILTER_UNIFORM_SIZE_BYTES = 96;
+    /// Default width of the compact octahedral IBL atlas in texels.
+    ///
+    /// Tile packing (normalized UV rects {@code [u0, v0, u1, v1]}):
+    /// - Specular mip 0 ({@code r = 0.0}): {@code [0.00, 0.00, 0.50, 1.00]} ({@code 128 x 128})
+    /// - Specular mip 1 ({@code r = 1/3}): {@code [0.50, 0.00, 0.75, 0.50]} ({@code 64 x 64})
+    /// - Specular mip 2 ({@code r = 2/3}): {@code [0.75, 0.00, 1.00, 0.50]} ({@code 64 x 64})
+    /// - Specular mip 3 ({@code r = 1.0}): {@code [0.50, 0.50, 0.75, 1.00]} ({@code 64 x 64})
+    /// - Diffuse irradiance:              {@code [0.75, 0.50, 1.00, 1.00]} ({@code 64 x 64})
+    public static final int IBL_ATLAS_WIDTH = 256;
+    /// Default height of the compact octahedral IBL atlas in texels.
+    public static final int IBL_ATLAS_HEIGHT = 128;
+    /// Procedural softbox studio environment mode (three.js {@code RoomEnvironment}-style).
+    public static final int IBL_MODE_STUDIO = 0;
+    /// Clean soft neutral dome environment mode for CAD and product inspection.
+    public static final int IBL_MODE_NEUTRAL = 1;
+
     /// Static shader library.
     private Oruto3DShaders() {}
 
@@ -47,6 +154,18 @@ public final class Oruto3DShaders {
 
     /// All targets compiled once on demand.
     public static ShaderBundle compileBundle() { return Compiled.BUNDLE; }
+
+    /// Canonical, validated Slice 218 PBR & shadow-depth graphics shader module.
+    public static ShaderModule pbrModule() { return PBRSource.MODULE; }
+
+    /// Compiled Slice 218 PBR & shadow-depth bundle across all 7 graphics targets.
+    public static ShaderBundle compilePBRBundle() { return PBRCompiled.BUNDLE; }
+
+    /// Canonical, validated Slice 218 octahedral IBL prefilter compute shader module.
+    public static ShaderModule iblComputeModule() { return IBLSource.MODULE; }
+
+    /// Compiled Slice 218 octahedral IBL prefilter bundle across all 6 compute targets.
+    public static ShaderBundle compileIBLComputeBundle() { return IBLCompiled.BUNDLE; }
 
     /// Combined HLSL SM 5.0 translation unit containing all 6 entry points.
     public static String hlslSource() { return Compiled.HLSL; }
@@ -95,6 +214,34 @@ public final class Oruto3DShaders {
         static final String MSL = new String(BUNDLE.payload(VS_LIT, ShaderTarget.MSL_2_1), StandardCharsets.UTF_8);
         /// Shared WebGPU source.
         static final String WGSL = new String(BUNDLE.payload(VS_LIT, ShaderTarget.WGSL), StandardCharsets.UTF_8);
+    }
+
+    /// Lazy IR construction for the PBR & shadow-depth graphics module.
+    @NotNullByDefault
+    private static final class PBRSource {
+        /// Validated PBR & shadow-depth shader library.
+        static final ShaderModule MODULE = Oruto3DPBRShaders.buildPBRModule();
+    }
+
+    /// Lazy thread-safe compilation for the PBR & shadow-depth bundle across all 7 graphics targets.
+    @NotNullByDefault
+    private static final class PBRCompiled {
+        /// Compiled PBR & shadow-depth bundle.
+        static final ShaderBundle BUNDLE = ShaderBundle.compile("Oruto3DPBR", PBRSource.MODULE);
+    }
+
+    /// Lazy IR construction for the octahedral IBL prefilter compute module.
+    @NotNullByDefault
+    private static final class IBLSource {
+        /// Validated IBL prefilter compute shader library.
+        static final ShaderModule MODULE = Oruto3DPBRShaders.buildIBLComputeModule();
+    }
+
+    /// Lazy thread-safe compilation for the octahedral IBL prefilter bundle across all 6 compute targets.
+    @NotNullByDefault
+    private static final class IBLCompiled {
+        /// Compiled IBL prefilter compute bundle.
+        static final ShaderBundle BUNDLE = ShaderBundle.compile("Oruto3DIBL", IBLSource.MODULE);
     }
 
     // --- Uniform block: 16 x vec4 = 256 bytes std140 ---

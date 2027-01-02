@@ -45,6 +45,36 @@ final class SoftwareDrawList {
     float keyR, keyG, keyB, ambient;
     /// Directions used by two-sided shading and specular lighting.
     Vec3 view = Vec3.UNIT_Z, half = Vec3.UNIT_Z, light = Vec3.UNIT_Z;
+    /// Light kind constant for {@link DirectionalLight3D}.
+    static final int LIGHT_DIRECTIONAL = 0;
+    /// Light kind constant for {@link PointLight3D}.
+    static final int LIGHT_POINT = 1;
+    /// Light kind constant for {@link SpotLight3D}.
+    static final int LIGHT_SPOT = 2;
+    /// Number of active punctual lights (0..{@link LightRig3D#MAX_PUNCTUAL_LIGHTS}).
+    int lightCount;
+    /// Packed light kind array aligned with punctual lights.
+    final int[] lightKinds = new int[LightRig3D.MAX_PUNCTUAL_LIGHTS];
+    /// Packed light direction (toward light) for directional or world position for point/spot.
+    final float[] lightPosOrDir = new float[LightRig3D.MAX_PUNCTUAL_LIGHTS * 3];
+    /// Packed spot light emission direction (rays travel along this unit vector).
+    final float[] lightSpotDir = new float[LightRig3D.MAX_PUNCTUAL_LIGHTS * 3];
+    /// Packed linear RGB radiance multiplied by intensity.
+    final float[] lightColor = new float[LightRig3D.MAX_PUNCTUAL_LIGHTS * 3];
+    /// Packed attenuation parameters: {@code [range, cosInner, cosOuter]} per light.
+    final float[] lightParams = new float[LightRig3D.MAX_PUNCTUAL_LIGHTS * 3];
+    /// Index of the shadow-casting directional light in the punctual array, or {@code -1} when none.
+    int shadowLightIndex = -1;
+    /// Normalized direction toward the active shadow-casting directional light.
+    Vec3 shadowLightDir = Vec3.UNIT_Y;
+    /// Active optional prefiltered IBL environment.
+    @Nullable Environment3D environment;
+    /// Active distance fog configuration.
+    Fog3D fog = Fog3D.NONE;
+    /// Pre-converted linear fog RGB components.
+    float fogR, fogG, fogB;
+    /// Active tone-mapping operator.
+    ToneMapping3D toneMapping = ToneMapping3D.NONE;
 
     /// Per-slot mesh geometry.
     @Nullable Mesh3D[] meshes = new Mesh3D[16];
@@ -175,7 +205,12 @@ final class SoftwareDrawList {
         System.arraycopy(order, translucent, order, opaque, translucentCount);
         count = opaque + translucentCount;
 
-        if (!sameCamera || preparedLights != scene.lights()) prepareLighting(camera, scene.lights());
+        LightRig3D effectiveLights = scene.root() != null
+                ? scene.lights().withSceneLights(scene.root())
+                : scene.lights();
+        if (!sameCamera || !Objects.equals(preparedLights, effectiveLights)) {
+            prepareLighting(camera, effectiveLights);
+        }
         viewProjection = vp;
         cameraPosition = camPos;
         preparedCamera = camera;
@@ -205,6 +240,72 @@ final class SoftwareDrawList {
         Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
         view = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;
         half = light.add(view).normalized();
+
+        environment = lights.environment();
+        fog = lights.fog();
+        Color fogLin = fog.color().toLinearSRGB();
+        fogR = fogLin.c0();
+        fogG = fogLin.c1();
+        fogB = fogLin.c2();
+        toneMapping = lights.toneMapping();
+
+        var punctual = lights.punctualLights();
+        lightCount = Math.min(punctual.size(), LightRig3D.MAX_PUNCTUAL_LIGHTS);
+        shadowLightIndex = -1;
+        shadowLightDir = Vec3.UNIT_Y;
+        for (int i = 0; i < lightCount; i++) {
+            int o = i * 3;
+            Light3D entry = punctual.get(i);
+            switch (entry) {
+                case DirectionalLight3D d -> {
+                    Color lin = d.color().toLinearSRGB();
+                    lightKinds[i] = LIGHT_DIRECTIONAL;
+                    lightPosOrDir[o] = d.direction().x();
+                    lightPosOrDir[o + 1] = d.direction().y();
+                    lightPosOrDir[o + 2] = d.direction().z();
+                    lightColor[o] = lin.c0() * d.intensity();
+                    lightColor[o + 1] = lin.c1() * d.intensity();
+                    lightColor[o + 2] = lin.c2() * d.intensity();
+                    lightParams[o] = 0f;
+                    lightParams[o + 1] = 0f;
+                    lightParams[o + 2] = 0f;
+                    if (d.castShadow() && d.intensity() > 0f && shadowLightIndex < 0) {
+                        shadowLightIndex = i;
+                        shadowLightDir = d.direction();
+                    }
+                }
+                case PointLight3D p -> {
+                    Color lin = p.color().toLinearSRGB();
+                    lightKinds[i] = LIGHT_POINT;
+                    lightPosOrDir[o] = p.position().x();
+                    lightPosOrDir[o + 1] = p.position().y();
+                    lightPosOrDir[o + 2] = p.position().z();
+                    lightColor[o] = lin.c0() * p.intensity();
+                    lightColor[o + 1] = lin.c1() * p.intensity();
+                    lightColor[o + 2] = lin.c2() * p.intensity();
+                    lightParams[o] = p.range();
+                    lightParams[o + 1] = 0f;
+                    lightParams[o + 2] = 0f;
+                }
+                case SpotLight3D s -> {
+                    Color lin = s.color().toLinearSRGB();
+                    lightKinds[i] = LIGHT_SPOT;
+                    lightPosOrDir[o] = s.position().x();
+                    lightPosOrDir[o + 1] = s.position().y();
+                    lightPosOrDir[o + 2] = s.position().z();
+                    lightSpotDir[o] = s.direction().x();
+                    lightSpotDir[o + 1] = s.direction().y();
+                    lightSpotDir[o + 2] = s.direction().z();
+                    lightColor[o] = lin.c0() * s.intensity();
+                    lightColor[o + 1] = lin.c1() * s.intensity();
+                    lightColor[o + 2] = lin.c2() * s.intensity();
+                    lightParams[o] = s.range();
+                    lightParams[o + 1] = (float) Math.cos(s.innerConeRadians());
+                    lightParams[o + 2] = (float) Math.cos(s.outerConeRadians());
+                }
+                case HemisphereLight3D ignored -> throw new IllegalStateException("Unexpected hemisphere in punctual list");
+            }
+        }
         preparedLights = lights;
     }
 

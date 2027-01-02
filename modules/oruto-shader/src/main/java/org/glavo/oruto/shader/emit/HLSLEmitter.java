@@ -30,11 +30,13 @@ public final class HLSLEmitter {
             line("};");
         }
         for (var texture : module.textures()) {
-            line("Texture2D<" + type(texture.componentType()) + "4> " + texture.name()
+            String elem = texture.depth() ? type(texture.componentType()) : type(texture.componentType()) + "4";
+            line("Texture2D<" + elem + "> " + texture.name()
                     + " : register(t" + texture.hlslRegister() + ");");
         }
         for (var sampler : module.samplers()) {
-            line("SamplerState " + sampler.name() + " : register(s" + sampler.hlslRegister() + ");");
+            String cls = sampler.comparison() ? "SamplerComparisonState" : "SamplerState";
+            line(cls + " " + sampler.name() + " : register(s" + sampler.hlslRegister() + ");");
         }
         for (var sb : module.storageBuffers()) {
             String decl = sb.writable() ? "RWStructuredBuffer" : "StructuredBuffer";
@@ -232,6 +234,8 @@ public final class HLSLEmitter {
             case TexDimensions t -> "dims_" + t.texture().name() + "()";
             case TexSampleLod t -> t.texture().name() + ".SampleLevel(" + t.sampler().name() + ", "
                     + expr(t.uv()) + ", " + expr(t.lod()) + ")";
+            case TexSampleCompare t -> t.texture().name() + ".SampleCmpLevelZero(" + t.sampler().name() + ", "
+                    + expr(t.uv()) + ", " + expr(t.refDepth()) + ")";
             case StorageBufferLoad s -> s.buffer().name() + "[" + expr(s.index()) + "]";
             case Call c -> c.functionName() + "(" + args(c.args()) + ")";
         };

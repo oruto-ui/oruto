@@ -31,6 +31,8 @@ public final class Material3D {
 
     /// Whether hemisphere/Lambert/Blinn-Phong lighting is applied.
     private final boolean lit;
+    /// Whether metallic-roughness PBR shading is enabled (false selects legacy Blinn-Phong).
+    private final boolean pbr;
     /// Base tint color multiplying vertex colors and optional albedo texture.
     private final Color baseColor;
     /// Specular highlight intensity.
@@ -85,6 +87,7 @@ public final class Material3D {
     /// Constructs an immutable material from builder fields.
     private Material3D(Builder b) {
         this.lit = b.lit;
+        this.pbr = b.pbr;
         this.baseColor = b.baseColor;
         this.specularStrength = b.specularStrength;
         this.shininess = b.shininess;
@@ -125,6 +128,7 @@ public final class Material3D {
     public Builder toBuilder() {
         return new Builder()
                 .lit(lit)
+                .pbr(pbr)
                 .baseColor(baseColor)
                 .specularStrength(specularStrength)
                 .shininess(shininess)
@@ -157,6 +161,15 @@ public final class Material3D {
 
     /// Whether lighting is enabled.
     public boolean lit() { return lit; }
+
+    /// Whether metallic-roughness physically-based shading is used instead of legacy Blinn-Phong.
+    public boolean pbr() { return pbr; }
+
+    /// Normal-incidence dielectric Fresnel reflectance {@code ((ior - 1) / (ior + 1))^2}.
+    public float dielectricF0() {
+        float t = (ior - 1f) / (ior + 1f);
+        return t * t;
+    }
 
     /// Base tint color (multiplied with vertex color).
     public Color baseColor() { return baseColor; }
@@ -241,6 +254,8 @@ public final class Material3D {
     public static final class Builder {
         /// Lighting toggle.
         private boolean lit = true;
+        /// Metallic-roughness PBR toggle (defaults to false for legacy Blinn-Phong compatibility).
+        private boolean pbr;
         /// Base tint color.
         private Color baseColor = Color.WHITE;
         /// Specular strength.
@@ -297,6 +312,9 @@ public final class Material3D {
 
         /// Enables or disables lighting.
         public Builder lit(boolean value) { this.lit = value; return this; }
+
+        /// Enables or disables metallic-roughness PBR shading.
+        public Builder pbr(boolean value) { this.pbr = value; return this; }
 
         /// Sets base tint color.
         public Builder baseColor(Color color) { this.baseColor = Objects.requireNonNull(color); return this; }

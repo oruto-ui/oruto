@@ -16,7 +16,7 @@ enum DXBCOpcode {
     LOG(47, 1, 1), LOOP(48), LT(49, 1, 2), MAD(50, 1, 3), MIN(51, 1, 2), MAX(52, 1, 2),
     MOV(54, 1, 1), MOVC(55, 1, 3), MUL(56, 1, 2), NE(57, 1, 2), NOT(59, 1, 1),
     OR(60, 1, 2), RESINFO(61, 1, 2), RET(62), ROUND_NI(65, 1, 1), ROUND_PI(66, 1, 1),
-    ROUND_Z(67, 1, 1), SAMPLE_L(72, 1, 4), SQRT(75, 1, 1), UDIV(78, 2, 2),
+    ROUND_Z(67, 1, 1), SAMPLE_C_LZ(71, 1, 4), SAMPLE_L(72, 1, 4), SQRT(75, 1, 1), UDIV(78, 2, 2),
     ULT(79, 1, 2), UGE(80, 1, 2), UMAX(83, 1, 2), UMIN(84, 1, 2), USHR(85, 1, 2),
     UTOF(86, 1, 1), XOR(87, 1, 2),
     DCL_RESOURCE(88), DCL_CONSTANT_BUFFER(89), DCL_SAMPLER(90), DCL_INPUT(95), DCL_INPUT_SGV(96),
@@ -73,5 +73,5 @@ enum DXBCOpcode {
     }
 
     /// Texture instructions carry resource dimension and return type extensions.
-    boolean texture() { return this == LD || this == SAMPLE_L || this == RESINFO; }
+    boolean texture() { return this == LD || this == SAMPLE_L || this == SAMPLE_C_LZ || this == RESINFO; }
 }

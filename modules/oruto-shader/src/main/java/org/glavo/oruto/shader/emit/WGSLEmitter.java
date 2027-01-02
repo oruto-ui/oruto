@@ -45,11 +45,12 @@ public final class WGSLEmitter {
             line(binding(block.set(), block.binding()) + "var<uniform> " + instance(block) + ": " + block.name() + ";");
         }
         for (var tex : module.textures()) {
-            line(binding(tex.set(), tex.binding()) + "var " + tex.name() + ": texture_2d<"
-                    + type(tex.componentType()) + ">;");
+            String texType = tex.depth() ? "texture_depth_2d" : "texture_2d<" + type(tex.componentType()) + ">";
+            line(binding(tex.set(), tex.binding()) + "var " + tex.name() + ": " + texType + ";");
         }
         for (var sampler : module.samplers()) {
-            line(binding(sampler.set(), sampler.binding()) + "var " + sampler.name() + ": sampler;");
+            String smpType = sampler.comparison() ? "sampler_comparison" : "sampler";
+            line(binding(sampler.set(), sampler.binding()) + "var " + sampler.name() + ": " + smpType + ";");
         }
         for (var sb : module.storageBuffers()) {
             String access = sb.writable() ? "read_write" : "read";
@@ -317,6 +318,8 @@ public final class WGSLEmitter {
             case TexDimensions t -> "textureDimensions(" + t.texture().name() + ", 0)";
             case TexSampleLod t -> "textureSampleLevel(" + t.texture().name() + ", " + t.sampler().name()
                     + ", " + expr(t.uv()) + ", " + expr(t.lod()) + ")";
+            case TexSampleCompare t -> "textureSampleCompareLevel(" + t.texture().name() + ", " + t.sampler().name()
+                    + ", " + expr(t.uv()) + ", " + expr(t.refDepth()) + ")";
             case StorageBufferLoad s -> s.buffer().name() + "[" + expr(s.index()) + "]";
             case Call c -> c.functionName() + "(" + args(c.args(), 1) + ")";
         };

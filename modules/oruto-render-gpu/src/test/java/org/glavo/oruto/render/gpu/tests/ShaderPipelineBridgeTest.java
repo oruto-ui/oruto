@@ -236,4 +236,105 @@ class ShaderPipelineBridgeTest {
         assertEquals(GPUShaderStage.COMPUTE, descriptor.computeShader().stage());
         assertEquals("ComputeBridgeTest:cs_bridge_test", descriptor.label());
     }
+
+    /// Verifies Slice 218 PBR graphics and octahedral IBL compute shader bridging, including
+    /// depth texture and comparison sampler binding derivation, 80-byte PBR vertex/instance layouts,
+    /// and compute workgroup size extraction.
+    @Test
+    void bridgesPBRAndIBLComputeShaders() {
+        var pbrModule = Oruto3DShaders.pbrModule();
+        var pbrBundle = Oruto3DShaders.compilePBRBundle();
+
+        var moduleLayouts = ShaderPipelineBridge.deriveBindGroupLayouts(
+                pbrModule,
+                Map.of(
+                        new BindingSlot(0, 0), GPUBindingType.DYNAMIC_UNIFORM_BUFFER,
+                        new BindingSlot(1, 0), GPUBindingType.DYNAMIC_UNIFORM_BUFFER
+                ),
+                Oruto3DShaders.VS_PBR, Oruto3DShaders.FS_PBR);
+        assertEquals(2, moduleLayouts.size());
+
+        var set0 = moduleLayouts.get(0);
+        assertEquals(5, set0.entries().size());
+        assertEquals(0, set0.entries().get(0).binding());
+        assertEquals("PBRSceneUniforms", set0.entries().get(0).name());
+        assertEquals(GPUBindingType.DYNAMIC_UNIFORM_BUFFER, set0.entries().get(0).type());
+        assertEquals(GPUShaderStage.ALL_GRAPHICS_BITS, set0.entries().get(0).stageMask());
+        assertEquals(1, set0.entries().get(1).binding());
+        assertEquals("iblAtlasTex", set0.entries().get(1).name());
+        assertEquals(GPUBindingType.SAMPLED_TEXTURE, set0.entries().get(1).type());
+        assertEquals(GPUShaderStage.FRAGMENT_BIT, set0.entries().get(1).stageMask());
+        assertEquals(2, set0.entries().get(2).binding());
+        assertEquals("iblSampler", set0.entries().get(2).name());
+        assertEquals(GPUBindingType.SAMPLER, set0.entries().get(2).type());
+        assertEquals(GPUShaderStage.FRAGMENT_BIT, set0.entries().get(2).stageMask());
+        assertEquals(3, set0.entries().get(3).binding());
+        assertEquals("shadowDepthTex", set0.entries().get(3).name());
+        assertEquals(GPUBindingType.DEPTH_TEXTURE, set0.entries().get(3).type());
+        assertEquals(GPUShaderStage.FRAGMENT_BIT, set0.entries().get(3).stageMask());
+        assertEquals(4, set0.entries().get(4).binding());
+        assertEquals("shadowSampler", set0.entries().get(4).name());
+        assertEquals(GPUBindingType.COMPARISON_SAMPLER, set0.entries().get(4).type());
+        assertEquals(GPUShaderStage.FRAGMENT_BIT, set0.entries().get(4).stageMask());
+
+        var set1 = moduleLayouts.get(1);
+        assertEquals(7, set1.entries().size());
+        assertEquals(0, set1.entries().get(0).binding());
+        assertEquals("PBRDrawUniforms", set1.entries().get(0).name());
+        assertEquals(GPUBindingType.DYNAMIC_UNIFORM_BUFFER, set1.entries().get(0).type());
+        assertEquals(GPUShaderStage.ALL_GRAPHICS_BITS, set1.entries().get(0).stageMask());
+        for (int b = 1; b <= 5; b++) {
+            assertEquals(b, set1.entries().get(b).binding());
+            assertEquals(GPUBindingType.SAMPLED_TEXTURE, set1.entries().get(b).type());
+            assertEquals(GPUShaderStage.FRAGMENT_BIT, set1.entries().get(b).stageMask());
+        }
+        assertEquals(6, set1.entries().get(6).binding());
+        assertEquals("pbrSampler", set1.entries().get(6).name());
+        assertEquals(GPUBindingType.SAMPLER, set1.entries().get(6).type());
+        assertEquals(GPUShaderStage.FRAGMENT_BIT, set1.entries().get(6).stageMask());
+
+        // Bundle-level reflection must preserve DEPTH_TEXTURE and COMPARISON_SAMPLER kinds.
+        var bundleLayouts = ShaderPipelineBridge.deriveBindGroupLayouts(
+                pbrBundle, Oruto3DShaders.VS_PBR, Oruto3DShaders.FS_PBR);
+        assertEquals(2, bundleLayouts.size());
+        assertEquals(GPUBindingType.DEPTH_TEXTURE, bundleLayouts.get(0).entries().get(3).type());
+        assertEquals(GPUBindingType.COMPARISON_SAMPLER, bundleLayouts.get(0).entries().get(4).type());
+
+        // Non-instanced PBR vertex layout: 80 bytes (5 x FLOAT32X4).
+        var pbrVertexLayouts = ShaderPipelineBridge.deriveVertexLayouts(pbrModule, Oruto3DShaders.VS_PBR);
+        assertEquals(1, pbrVertexLayouts.size());
+        assertEquals(80, pbrVertexLayouts.getFirst().strideBytes());
+        assertEquals(GPUVertexStepMode.VERTEX, pbrVertexLayouts.getFirst().stepMode());
+        assertEquals(5, pbrVertexLayouts.getFirst().attributes().size());
+        for (int i = 0; i < 5; i++) {
+            var attr = pbrVertexLayouts.getFirst().attributes().get(i);
+            assertEquals(i, attr.location());
+            assertEquals(i * 16, attr.offsetBytes());
+            assertEquals(GPUVertexFormat.FLOAT32X4, attr.format());
+        }
+
+        // Instanced PBR vertex layouts: 80-byte VERTEX + 80-byte INSTANCE.
+        var instVertexLayouts = ShaderPipelineBridge.deriveVertexLayouts(pbrModule, Oruto3DShaders.VS_PBR_INSTANCED);
+        assertEquals(2, instVertexLayouts.size());
+        assertEquals(80, instVertexLayouts.get(0).strideBytes());
+        assertEquals(GPUVertexStepMode.VERTEX, instVertexLayouts.get(0).stepMode());
+        assertEquals(80, instVertexLayouts.get(1).strideBytes());
+        assertEquals(GPUVertexStepMode.INSTANCE, instVertexLayouts.get(1).stepMode());
+        assertEquals(5, instVertexLayouts.get(1).attributes().size());
+
+        // Compute IBL prefilter pipeline descriptor and workgroup size.
+        var iblModule = Oruto3DShaders.iblComputeModule();
+        var iblBundle = Oruto3DShaders.compileIBLComputeBundle();
+        var iblLayouts = ShaderPipelineBridge.deriveBindGroupLayouts(iblModule, Oruto3DShaders.CS_IBL_PREFILTER);
+        assertEquals(1, iblLayouts.size());
+        assertEquals(2, iblLayouts.getFirst().entries().size());
+        assertEquals(GPUBindingType.UNIFORM_BUFFER, iblLayouts.getFirst().entries().get(0).type());
+        assertEquals(GPUBindingType.STORAGE_TEXTURE, iblLayouts.getFirst().entries().get(1).type());
+        var iblDesc = ShaderPipelineBridge.createComputePipelineDescriptor(
+                iblModule, iblBundle, Oruto3DShaders.CS_IBL_PREFILTER, List.of());
+        assertEquals(8, iblDesc.workgroupSizeX());
+        assertEquals(8, iblDesc.workgroupSizeY());
+        assertEquals(1, iblDesc.workgroupSizeZ());
+        assertEquals(GPUShaderStage.COMPUTE, iblDesc.computeShader().stage());
+    }
 }

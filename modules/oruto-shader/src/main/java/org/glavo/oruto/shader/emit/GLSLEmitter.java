@@ -69,7 +69,8 @@ public final class GLSLEmitter {
             line("} " + instance(block) + ";");
         }
         for (var tex : module.textures()) {
-            line("uniform " + samplerType(tex.componentType()) + " " + tex.name() + ";");
+            String sampler = tex.depth() ? "sampler2DShadow" : samplerType(tex.componentType());
+            line("uniform " + sampler + " " + tex.name() + ";");
         }
         for (var sb : module.storageBuffers()) {
             String qualifier = sb.writable() ? "" : "readonly ";
@@ -442,6 +443,8 @@ public final class GLSLEmitter {
             case TexLoad t -> "texelFetch(" + t.texture().name() + ", " + expr(t.coord()) + ", 0)";
             case TexDimensions t -> "uvec2(textureSize(" + t.texture().name() + ", 0))";
             case TexSampleLod t -> "textureLod(" + t.texture().name() + ", " + expr(t.uv()) + ", " + expr(t.lod()) + ")";
+            case TexSampleCompare t -> "texture(" + t.texture().name()
+                    + ", vec3(" + expr(t.uv()) + ", " + expr(t.refDepth()) + "))";
             case StorageBufferLoad s -> s.buffer().name() + ".data[" + expr(s.index()) + "]";
             case Call c -> c.functionName() + "(" + args(c.args(), 1) + ")";
         };

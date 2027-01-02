@@ -340,6 +340,7 @@ public final class SPIRVVerifier {
             case 79, 82 -> { require(count >= 5); typed(); use(3); use(4); }
             case 81 -> { arity(4); typed(); use(3); }
             case 88, 95 -> { arity(6); typed(); use(3); use(4); require(operand(5) == 2); use(6); }
+            case 90 -> { arity(7); typed(); use(3); use(4); use(5); require(operand(6) == 2); use(7); }
             case 103 -> { require(imageQuery); arity(4); typed(); rest(3); }
             case 61, 109, 110, 111, 112, 124, 126, 127, 154, 155, 168, 200 -> {
                 arity(3);

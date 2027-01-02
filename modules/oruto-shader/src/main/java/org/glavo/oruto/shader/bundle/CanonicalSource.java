@@ -22,9 +22,15 @@ final class CanonicalSource {
             for (var field : block.fields()) source.add(field.name(), field.type());
         }
         source.add(module.textures().size());
-        for (var t : module.textures()) source.add(t.name(), t.set(), t.binding(), t.hlslRegister(), t.componentType());
+        for (var t : module.textures()) {
+            if (t.depth()) source.add(t.name(), t.set(), t.binding(), t.hlslRegister(), t.componentType(), "depth");
+            else source.add(t.name(), t.set(), t.binding(), t.hlslRegister(), t.componentType());
+        }
         source.add(module.samplers().size());
-        for (var s : module.samplers()) source.add(s.name(), s.set(), s.binding(), s.hlslRegister());
+        for (var s : module.samplers()) {
+            if (s.comparison()) source.add(s.name(), s.set(), s.binding(), s.hlslRegister(), "cmp");
+            else source.add(s.name(), s.set(), s.binding(), s.hlslRegister());
+        }
         if (!module.storageBuffers().isEmpty() || !module.storageTextures().isEmpty()) {
             source.add("storage", module.storageBuffers().size());
             for (var sb : module.storageBuffers()) {
@@ -121,6 +127,11 @@ final class CanonicalSource {
                 add("sample", t.texture().name(), t.sampler().name());
                 expr(t.uv());
                 expr(t.lod());
+            }
+            case Expr.TexSampleCompare t -> {
+                add("sample_cmp", t.texture().name(), t.sampler().name());
+                expr(t.uv());
+                expr(t.refDepth());
             }
             case Expr.StorageBufferLoad s -> {
                 add("sb_load", s.buffer().name());

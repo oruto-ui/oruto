@@ -401,24 +401,46 @@ public final class ShaderPipelineBridge {
             }
             case Expr.TexLoad texLoad -> {
                 TextureBinding tex = texLoad.texture();
+                GPUBindingType texType = tex.depth()
+                        ? GPUBindingType.DEPTH_TEXTURE
+                        : GPUBindingType.SAMPLED_TEXTURE;
                 recordSlot(slots, new BindingSlot(tex.set(), tex.binding()),
-                        tex.name(), GPUBindingType.SAMPLED_TEXTURE, stageBit);
+                        tex.name(), texType, stageBit);
                 collectExprBindings(texLoad.coord(), functionsByName, visited, stageBit, slots);
             }
             case Expr.TexDimensions texDims -> {
                 TextureBinding tex = texDims.texture();
+                GPUBindingType texType = tex.depth()
+                        ? GPUBindingType.DEPTH_TEXTURE
+                        : GPUBindingType.SAMPLED_TEXTURE;
                 recordSlot(slots, new BindingSlot(tex.set(), tex.binding()),
-                        tex.name(), GPUBindingType.SAMPLED_TEXTURE, stageBit);
+                        tex.name(), texType, stageBit);
             }
             case Expr.TexSampleLod sample -> {
                 TextureBinding tex = sample.texture();
                 SamplerBinding sampler = sample.sampler();
+                GPUBindingType texType = tex.depth()
+                        ? GPUBindingType.DEPTH_TEXTURE
+                        : GPUBindingType.SAMPLED_TEXTURE;
+                GPUBindingType samplerType = sampler.comparison()
+                        ? GPUBindingType.COMPARISON_SAMPLER
+                        : GPUBindingType.SAMPLER;
                 recordSlot(slots, new BindingSlot(tex.set(), tex.binding()),
-                        tex.name(), GPUBindingType.SAMPLED_TEXTURE, stageBit);
+                        tex.name(), texType, stageBit);
                 recordSlot(slots, new BindingSlot(sampler.set(), sampler.binding()),
-                        sampler.name(), GPUBindingType.SAMPLER, stageBit);
+                        sampler.name(), samplerType, stageBit);
                 collectExprBindings(sample.uv(), functionsByName, visited, stageBit, slots);
                 collectExprBindings(sample.lod(), functionsByName, visited, stageBit, slots);
+            }
+            case Expr.TexSampleCompare compare -> {
+                TextureBinding tex = compare.texture();
+                SamplerBinding sampler = compare.sampler();
+                recordSlot(slots, new BindingSlot(tex.set(), tex.binding()),
+                        tex.name(), GPUBindingType.DEPTH_TEXTURE, stageBit);
+                recordSlot(slots, new BindingSlot(sampler.set(), sampler.binding()),
+                        sampler.name(), GPUBindingType.COMPARISON_SAMPLER, stageBit);
+                collectExprBindings(compare.uv(), functionsByName, visited, stageBit, slots);
+                collectExprBindings(compare.refDepth(), functionsByName, visited, stageBit, slots);
             }
             case Expr.StorageBufferLoad load -> {
                 var buf = load.buffer();
@@ -592,6 +614,8 @@ public final class ShaderPipelineBridge {
             case READ_ONLY_STORAGE_BUFFER -> GPUBindingType.READ_ONLY_STORAGE_BUFFER;
             case STORAGE_BUFFER -> GPUBindingType.STORAGE_BUFFER;
             case STORAGE_IMAGE -> GPUBindingType.STORAGE_TEXTURE;
+            case DEPTH_IMAGE -> GPUBindingType.DEPTH_TEXTURE;
+            case COMPARISON_SAMPLER -> GPUBindingType.COMPARISON_SAMPLER;
         };
     }
 

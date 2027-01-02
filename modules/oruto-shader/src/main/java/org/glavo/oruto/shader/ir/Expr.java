@@ -170,6 +170,15 @@ public sealed interface Expr {
         }
     }
 
+    /// Samples a two-dimensional depth texture with hardware comparison at mip level zero.
+    @NotNullByDefault
+    record TexSampleCompare(TextureBinding texture, SamplerBinding sampler, Expr uv, Expr refDepth) implements Expr {
+        /// Scalar comparison factor in the range {@code [0, 1]}.
+        @Override public ShaderType type() {
+            return ShaderType.FLOAT;
+        }
+    }
+
     /// Reads one element from a structured storage buffer.
     @NotNullByDefault
     record StorageBufferLoad(StorageBufferBinding buffer, Expr index) implements Expr {

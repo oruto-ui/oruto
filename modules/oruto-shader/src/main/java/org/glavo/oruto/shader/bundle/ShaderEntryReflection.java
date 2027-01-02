@@ -36,9 +36,11 @@ public record ShaderEntryReflection(String name,
             size = Math.addExact(size, block.sizeBytes());
         }
         for (var t : module.textures()) resources.add(new ResourceBindingReflection(t.name(),
-                ResourceKind.SAMPLED_IMAGE, t.set(), t.binding(), t.hlslRegister()));
+                t.depth() ? ResourceKind.DEPTH_IMAGE : ResourceKind.SAMPLED_IMAGE,
+                t.set(), t.binding(), t.hlslRegister()));
         for (var s : module.samplers()) resources.add(new ResourceBindingReflection(s.name(),
-                ResourceKind.SAMPLER, s.set(), s.binding(), s.hlslRegister()));
+                s.comparison() ? ResourceKind.COMPARISON_SAMPLER : ResourceKind.SAMPLER,
+                s.set(), s.binding(), s.hlslRegister()));
         for (var sb : module.storageBuffers()) resources.add(new ResourceBindingReflection(sb.name(),
                 sb.writable() ? ResourceKind.STORAGE_BUFFER : ResourceKind.READ_ONLY_STORAGE_BUFFER,
                 sb.set(), sb.binding(), sb.hlslRegister()));

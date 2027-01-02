@@ -45,6 +45,7 @@ import org.glavo.oruto.spi.gpu.GPUCommandEncoder;
 import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.gpu.GPUTexture;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.spi.gpu.RenderGraphStats;
 import org.glavo.oruto.spi.surface.CursorShape;
 import java.time.Duration;
 import java.lang.foreign.MemorySegment;
@@ -390,6 +391,12 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
     /// Exposes the underlying external surface mailbox (for diagnostics and tests).
     public ExternalSurfaceChannel surfaceChannel() {
         return channel;
+    }
+
+    /// Returns the most recent 3D {@link RenderGraphStats} recorded by the hardware GPU renderer,
+    /// or {@code null} when no hardware 3D frame has rendered yet.
+    public @Nullable RenderGraphStats lastRenderGraphStats() {
+        return producer.lastRenderGraphStats();
     }
 
     /// Evaluates and returns the active {@link Scene3D} snapshot.
@@ -822,8 +829,15 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
     private static final class Producer3D implements External3DProducer {
         /// Latest scene snapshot written on the UI thread and read on the render thread.
         volatile @Nullable Scene3D scene;
+        /// Latest 3D render-graph statistics snapshot recorded on the render thread.
+        volatile @Nullable RenderGraphStats lastStats;
         /// Render-thread cached GPU 3D scene renderer.
         private @Nullable GPU3DSceneRenderer gpuRenderer;
+
+        /// Returns the latest 3D render-graph statistics snapshot, or {@code null} before first GPU render.
+        @Nullable RenderGraphStats lastRenderGraphStats() {
+            return lastStats;
+        }
 
         /// Executes the 3D scene pass into {@code colorTarget} and {@code depthTarget}.
         @Override
@@ -837,6 +851,7 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
                 gpuRenderer = new GPU3DSceneRenderer(device);
             }
             gpuRenderer.render(snapshot, encoder, colorTarget, depthTarget);
+            lastStats = gpuRenderer.lastRenderGraphStats();
         }
 
         /// Releases cached GPU buffers/textures when the owning device generation retires or closes.
@@ -845,6 +860,7 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
             if (gpuRenderer != null && gpuRenderer.deviceGeneration() == deviceGeneration) {
                 gpuRenderer.close();
                 gpuRenderer = null;
+                lastStats = null;
             }
         }
     }

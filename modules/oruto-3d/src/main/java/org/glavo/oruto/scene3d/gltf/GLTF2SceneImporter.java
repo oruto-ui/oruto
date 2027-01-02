@@ -220,7 +220,7 @@ final class GLTF2SceneImporter {
         for (int i = 0; i < list.size(); i++) {
             String ctx = "materials[" + i + "]";
             Map<String, @Nullable Object> matObj = GLTF2JSON.asObject(list.get(i), ctx);
-            Material3D.Builder builder = Material3D.builder();
+            Material3D.Builder builder = Material3D.builder().pbr(true);
 
             @Nullable Map<String, @Nullable Object> uvTransform = null;
 
@@ -325,7 +325,7 @@ final class GLTF2SceneImporter {
 
             @Nullable Map<String, @Nullable Object> extensions = GLTF2JSON.optObject(matObj, "extensions", ctx);
             if (extensions != null && extensions.containsKey("KHR_materials_unlit")) {
-                builder.lit(false);
+                builder.lit(false).pbr(false);
             }
 
             materials[i] = builder.build();

@@ -41,8 +41,8 @@ public final class DXBCVerifier {
     private final int[] uavTyped = new int[64];
     /// Declared compute system-value inputs indexed by operand file code (32, 33, 34, 36).
     private final boolean[] computeInputs = new boolean[37];
-    /// Declared sampler slots.
-    private final boolean[] samplers = new boolean[16];
+    /// Declared sampler slots: 0 = undeclared, 1 = regular, 2 = comparison.
+    private final int[] samplers = new int[16];
     /// Unclosed structured control flow.
     private final ArrayDeque<DXBCOpcode> stack = new ArrayDeque<>();
     /// Number of declared temporary registers.
@@ -169,9 +169,10 @@ public final class DXBCVerifier {
             }
             case DCL_SAMPLER -> {
                 int token = args.get(), reg = args.get();
-                require(flags == 0 && token == 0x106000 && reg >= 0 && reg < samplers.length && !samplers[reg],
+                require((flags == 0 || flags == 0x800) && token == 0x106000
+                        && reg >= 0 && reg < samplers.length && samplers[reg] == 0,
                         "Invalid sampler");
-                samplers[reg] = true;
+                samplers[reg] = flags == 0x800 ? 2 : 1;
             }
             case DCL_RESOURCE -> {
                 int token = args.get(), reg = args.get(), type = args.get();
@@ -319,7 +320,7 @@ public final class DXBCVerifier {
             int token = args.get();
             if (op.destinations == 2 && token == 0xd000) continue;
             int reg = args.get(), mask = token >> 4 & 15;
-            require(mask != 0 && reg >= 0 && switch (token & ~0xf0) {
+            require(mask != 0 && (op != SAMPLE_C_LZ || mask == 1) && reg >= 0 && switch (token & ~0xf0) {
                 case 0x100002 -> reg < temps;
                 case 0x102002 -> reg < outputs.length && (mask & ~declaredOutputs[reg]) == 0;
                 default -> false;
@@ -328,11 +329,17 @@ public final class DXBCVerifier {
         for (int i = 0; i < op.sources; i++) {
             if (op.texture() && i == 1) {
                 int token = args.get(), reg = args.get();
-                require(token == 0x107e46 && reg >= 0 && reg < textures.length && textures[reg] == textureType,
+                int expectedToken = op == SAMPLE_C_LZ ? 0x107006 : 0x107e46;
+                require(token == expectedToken && reg >= 0 && reg < textures.length && textures[reg] == textureType,
                         "Undeclared texture");
             } else if (op == SAMPLE_L && i == 2) {
                 int token = args.get(), reg = args.get();
-                require(token == 0x106000 && reg >= 0 && reg < samplers.length && samplers[reg], "Undeclared sampler");
+                require(token == 0x106000 && reg >= 0 && reg < samplers.length && samplers[reg] == 1,
+                        "Undeclared sampler");
+            } else if (op == SAMPLE_C_LZ && i == 2) {
+                int token = args.get(), reg = args.get();
+                require(token == 0x106000 && reg >= 0 && reg < samplers.length && samplers[reg] == 2,
+                        "Undeclared comparison sampler");
             } else {
                 source(args);
             }

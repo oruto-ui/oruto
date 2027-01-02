@@ -258,7 +258,8 @@ public final class SPIRVEmitter {
         boolean compute = entry.stage() == ShaderStage.COMPUTE;
         for (var b : module.uniforms()) uniform(b);
         for (var b : module.textures()) {
-            resource(b.name(), b.set(), b.binding(), 0, declare(25, type(b.componentType()), 1, 0, 0, 0, 1, 0));
+            int depthFlag = b.depth() ? 1 : 0;
+            resource(b.name(), b.set(), b.binding(), 0, declare(25, type(b.componentType()), 1, depthFlag, 0, 0, 1, 0));
         }
         for (var b : module.samplers()) resource(b.name(), b.set(), b.binding(), 0, declare(26));
         for (var sb : module.storageBuffers()) storageBuffer(sb);
@@ -498,6 +499,13 @@ public final class SPIRVEmitter {
                 String name = a.texture().name();
                 int sampled = result(86, declare(27, opaqueTypes.get(name)), opaque(name), opaque(a.sampler().name()));
                 yield result(88, t, sampled, uv, 2, lod);
+            }
+            case TexSampleCompare a -> {
+                int uv = expr(a.uv()), dref = expr(a.refDepth());
+                String name = a.texture().name();
+                int sampled = result(86, declare(27, opaqueTypes.get(name)), opaque(name), opaque(a.sampler().name()));
+                // OpImageSampleDrefExplicitLod (90) with ImageOperands Lod (0x2) = 0.0f.
+                yield result(90, t, sampled, uv, dref, 2, constant(FLOAT, Float.floatToRawIntBits(0f)));
             }
             case StorageBufferLoad a -> {
                 int ptr = result(65, declare(32, 12, t),

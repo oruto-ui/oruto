@@ -81,11 +81,17 @@ public final class MSLEmitter {
         }
         int nextTextureSlot = 0;
         for (var t : module.textures()) {
-            String access = t.componentType().isFloat() ? "" : ", access::read";
             String mapped = uniqueName(t.name(), "tex_");
             textureNames.put(t, mapped);
             if (t.hlslRegister() >= nextTextureSlot) nextTextureSlot = t.hlslRegister() + 1;
-            resource(mapped, "texture2d<" + type(t.componentType()) + access + ">", "texture", t.hlslRegister());
+            String decl;
+            if (t.depth()) {
+                decl = "depth2d<" + type(t.componentType()) + ">";
+            } else {
+                String access = t.componentType().isFloat() ? "" : ", access::read";
+                decl = "texture2d<" + type(t.componentType()) + access + ">";
+            }
+            resource(mapped, decl, "texture", t.hlslRegister());
         }
         for (var s : module.samplers()) {
             String mapped = uniqueName(s.name(), "smp_");
@@ -388,6 +394,9 @@ public final class MSLEmitter {
             case TexSampleLod t -> use(Objects.requireNonNull(textureNames.get(t.texture())))
                     + ".sample(" + use(Objects.requireNonNull(samplerNames.get(t.sampler())))
                     + ", " + expr(t.uv()) + ", level(" + expr(t.lod()) + "))";
+            case TexSampleCompare t -> use(Objects.requireNonNull(textureNames.get(t.texture())))
+                    + ".sample_compare(" + use(Objects.requireNonNull(samplerNames.get(t.sampler())))
+                    + ", " + expr(t.uv()) + ", " + expr(t.refDepth()) + ", level(0))";
             case StorageBufferLoad s -> use(Objects.requireNonNull(storageBufferNames.get(s.buffer())))
                     + "[" + expr(s.index()) + "]";
             case Call c -> call(c);

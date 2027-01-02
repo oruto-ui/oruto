@@ -318,6 +318,11 @@ public final class DXBCEmitter {
                     var sampler = register(SAMPLER, t.sampler().hlslRegister(), 0, 0, 1);
                     code.texture(SAMPLE_L, dst, t.texture(), expr(t.uv()), sampler, expr(t.lod()));
                 }
+                case TexSampleCompare t -> {
+                    code.samplers.add(t.sampler());
+                    var sampler = register(SAMPLER, t.sampler().hlslRegister(), 0, 0, 1);
+                    code.textureCompare(dst, t.texture(), expr(t.uv()), sampler, expr(t.refDepth()));
+                }
                 case StorageBufferLoad s -> {
                     var idx = expr(s.index());
                     var type = s.buffer().elementType();

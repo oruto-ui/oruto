@@ -170,8 +170,8 @@ final class VulkanPipelines implements AutoCloseable {
             if (binding.set() != 0) throw new IllegalStateException("Expected a single descriptor set");
             int type = switch (binding.kind()) {
                 case UNIFORM_BUFFER -> 8;
-                case SAMPLED_IMAGE -> 2;
-                case SAMPLER -> 0;
+                case SAMPLED_IMAGE, DEPTH_IMAGE -> 2;
+                case SAMPLER, COMPARISON_SAMPLER -> 0;
                 case READ_ONLY_STORAGE_BUFFER, STORAGE_BUFFER -> 7;
                 case STORAGE_IMAGE -> 3;
             };

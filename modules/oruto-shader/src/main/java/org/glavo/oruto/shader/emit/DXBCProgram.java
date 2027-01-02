@@ -167,6 +167,23 @@ final class DXBCProgram {
         words[start] |= (size - start) << 24;
     }
 
+    /// Emits SM 5.0 {@code sample_c_lz} comparing a 2D depth texture against {@code refDepth} at mip 0.
+    void textureCompare(DXBCOperand dst, TextureBinding texture, DXBCOperand coord,
+                        DXBCOperand sampler, DXBCOperand refDepth) {
+        textures.add(texture);
+        int start = size;
+        put(SAMPLE_C_LZ.code | 0x80000000);
+        put(0x800000c2); // Extended resource dimension: Texture2D.
+        put(3 | resourceType(texture.componentType()) << 6);
+        destination(dst, 1);
+        source(coord);
+        put(0x107006); // t#.xxxx
+        put(texture.hlslRegister());
+        source(sampler);
+        source(refDepth.scalar(0));
+        words[start] |= (size - start) << 24;
+    }
+
     /// Encodes a one-dimensional masked register.
     private void destination(DXBCOperand dst, int mask) {
         put(0x100002 | dst.file() << 12 | mask << 4);
@@ -221,7 +238,7 @@ final class DXBCProgram {
         header.put(0);
         header.declare(DCL_GLOBAL_FLAGS, 0x800);
         for (var b : buffers) header.declare(DCL_CONSTANT_BUFFER, 0, 0x208e46, b.hlslRegister(), b.sizeBytes() / 16);
-        for (var s : samplers) header.declare(DCL_SAMPLER, 0, 0x106000, s.hlslRegister());
+        for (var s : samplers) header.declare(DCL_SAMPLER, s.comparison() ? 0x800 : 0, 0x106000, s.hlslRegister());
         for (var t : textures) {
             header.declare(DCL_RESOURCE, 0x1800, 0x107000, t.hlslRegister(), resourceType(t.componentType()));
         }
