@@ -555,6 +555,68 @@ public final class DevToolsSession implements AutoCloseable {
         markDockDirty();
     }
 
+    /// Enables or disables the simulated soft keyboard occlusion bar (default 300dp height).
+    public void setSoftKeyboardSimulated(boolean enabled) {
+        hardware.softKeyboardEnabled = enabled;
+        syncHardwareState();
+        apply();
+        markDockDirty();
+        if (enabled && ui != null) {
+            triggerSimulatedInputAvoidance();
+        }
+    }
+
+    /// Returns whether soft-keyboard occlusion simulation is currently active.
+    public boolean isSoftKeyboardSimulated() {
+        return hardware.softKeyboardEnabled;
+    }
+
+    /// Sets the simulated soft-keyboard height in logical pixels (must be positive and finite).
+    public void setSoftKeyboardHeight(float height) {
+        if (!(height > 0f) || !Float.isFinite(height)) {
+            throw new IllegalArgumentException("softKeyboardHeight must be positive and finite, got " + height);
+        }
+        hardware.softKeyboardHeight = height;
+        if (hardware.softKeyboardEnabled) {
+            apply();
+            markDockDirty();
+            if (ui != null) triggerSimulatedInputAvoidance();
+        }
+    }
+
+    /// Returns the active simulated soft-keyboard height in logical pixels.
+    public float softKeyboardHeight() {
+        return hardware.softKeyboardHeight;
+    }
+
+    /// Dispatches a {@link org.glavo.oruto.core.scroll.BringIntoViewEvent} if a focused editor lies inside
+    /// the simulated soft-keyboard occlusion bar.
+    private void triggerSimulatedInputAvoidance() {
+        var runtime = runtime();
+        @Nullable var target = runtime.focusManager().currentFocus();
+        if (target == null) return;
+        Widget widget = target.widget();
+        if (!(widget instanceof org.glavo.oruto.core.control.TextInputClient) && !widget.avoidsInputPane()) return;
+        @Nullable Rect vp = currentAppViewportBounds();
+        if (vp == null || vp.isEmpty()) return;
+        float kh = Math.min(hardware.softKeyboardHeight, vp.height());
+        Rect pane = new Rect(0f, Math.max(0f, vp.height() - kh), vp.width(), kh);
+        @Nullable Rect bounds = widget.boundsInRoot();
+        if (bounds == null || !bounds.intersects(pane)) return;
+        Rect unobscured = new Rect(0f, 0f, vp.width(), Math.max(0f, vp.height() - kh));
+        widget.bringIntoView(org.glavo.oruto.core.scroll.BringIntoViewOptions.MINIMAL_INSTANT, unobscured);
+    }
+
+    /// Resolves the logical size of the application viewport inside DevTools.
+    private @Nullable Rect currentAppViewportBounds() {
+        @Nullable Size eff = effectiveSimulatedViewport();
+        if (eff != null) return new Rect(0f, 0f, eff.width(), eff.height());
+        if (dock != null && dock.slot.layoutGeometry() != null) {
+            return dock.slot.layoutGeometry().snappedLogicalBounds();
+        }
+        return null;
+    }
+
     /// Overrides the simulated physical display medium without discarding other active overrides.
     public void setDisplayMediumOverride(@Nullable DisplayMedium medium) {
         displayMediumOverride = medium;
@@ -693,6 +755,7 @@ public final class DevToolsSession implements AutoCloseable {
         state.rotation.set(rotationOverride);
         state.displayMedium.set(displayMediumOverride);
         state.inputModality.set(inputModalityOverride);
+        state.softKeyboardSimulated.set(hardware.softKeyboardEnabled);
     }
 
     /// Marks the dock and overlay dirty after simulation geometry or metadata changes.
@@ -720,6 +783,17 @@ public final class DevToolsSession implements AutoCloseable {
         if (eff != null) {
             env = env.with(Environment.WINDOW_SIZE_CLASS, WindowSizeClass.forWidth(eff.width()));
             env = env.with(Environment.WINDOW_HEIGHT_SIZE_CLASS, WindowHeightSizeClass.forHeight(eff.height()));
+        }
+        if (hardware.softKeyboardEnabled) {
+            @Nullable Rect vp = currentAppViewportBounds();
+            float kh = vp != null && vp.height() > 0f
+                    ? Math.min(hardware.softKeyboardHeight, vp.height())
+                    : hardware.softKeyboardHeight;
+            Rect pane = vp != null && !vp.isEmpty()
+                    ? new Rect(0f, Math.max(0f, vp.height() - kh), vp.width(), kh)
+                    : new Rect(0f, 0f, 0f, kh);
+            env = env.with(Environment.IME_INSETS, new Rect(0f, 0f, 0f, kh))
+                    .with(Environment.INPUT_PANE_RECT, pane);
         }
         host().slot.setOverrides(env);
     }

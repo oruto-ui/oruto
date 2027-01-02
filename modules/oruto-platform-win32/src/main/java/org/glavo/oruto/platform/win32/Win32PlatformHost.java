@@ -7,6 +7,9 @@ import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
 import org.glavo.oruto.platform.win32.internal.Win32SystemFonts;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.font.SystemFontProvider;
+import org.glavo.oruto.spi.host.AppActivationCapability;
+import org.glavo.oruto.spi.host.AppActivationEvent;
+import org.glavo.oruto.spi.host.AppActivationQueue;
 import org.glavo.oruto.spi.host.InteractionHintsCapability;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
@@ -27,6 +30,10 @@ public final class Win32PlatformHost implements PlatformHost {
 
     /// Owns the native class, callback and message-only window.
     private final Win32EventLoop loop;
+    /// Cold-start buffered activation queue for foreground/background and single-instance URI handoff.
+    private final AppActivationQueue activation = new AppActivationQueue();
+    /// Last published foreground/background state for deduplication.
+    private @Nullable Boolean lastForeground;
 
     /// Font discovery incurs no cost until requested.
     private @Nullable SystemFontProvider fonts;
@@ -62,6 +69,7 @@ public final class Win32PlatformHost implements PlatformHost {
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
         if (capabilityType == org.glavo.oruto.spi.host.PlatformBehaviorCapability.class) return capabilityType.cast(BEHAVIOR);
         if (capabilityType == WakeLockCapability.class) return capabilityType.cast(wakeLocks);
+        if (capabilityType == AppActivationCapability.class) return capabilityType.cast(activation);
         if (capabilityType == SystemFontProvider.class) {
             if (fonts == null) fonts = Win32SystemFonts.discover();
             return capabilityType.cast(fonts);
@@ -119,10 +127,24 @@ public final class Win32PlatformHost implements PlatformHost {
         return System.nanoTime();
     }
 
+    /// Emits a Win32 activation, deep-link, Open-With, or single-instance IPC relaunch event.
+    /// Events emitted before a listener is attached are buffered for cold-start drain.
+    public void emitActivation(AppActivationEvent event) {
+        activation.emit(java.util.Objects.requireNonNull(event, "event"));
+    }
+
+    /// Reports a deduplicated application foreground/background transition (e.g., from `WM_ACTIVATEAPP`).
+    public void notifyApplicationActive(boolean active) {
+        if (Boolean.valueOf(active).equals(lastForeground)) return;
+        lastForeground = active;
+        activation.emit(active ? new AppActivationEvent.Foreground() : new AppActivationEvent.Background());
+    }
+
     /// Retires owned windows before releasing the native callback.
     @Override
     public void close() {
         wakeLocks.releaseAll();
+        activation.close();
         loop.close();
     }
 

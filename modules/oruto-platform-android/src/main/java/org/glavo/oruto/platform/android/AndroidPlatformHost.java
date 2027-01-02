@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.android;
 
+import java.net.URI;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -26,6 +27,9 @@ import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.controller.ControllerCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.font.SystemFontProvider;
+import org.glavo.oruto.spi.host.AppActivationCapability;
+import org.glavo.oruto.spi.host.AppActivationEvent;
+import org.glavo.oruto.spi.host.AppActivationQueue;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
@@ -36,7 +40,11 @@ import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.host.SystemBackCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.surface.InputPaneCapability;
+import org.glavo.oruto.spi.surface.InputPaneGeometry;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
+import org.glavo.oruto.spi.surface.SystemBarsCapability;
+import org.glavo.oruto.spi.surface.SystemBarsConfig;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -79,6 +87,38 @@ public final class AndroidPlatformHost implements PlatformHost {
     private final AndroidAccessibility accessibility;
     /// Surface-scoped IME adapter.
     private final AndroidIME ime;
+    /// Cold-start buffered activation and deep-link queue.
+    private final AppActivationQueue activation = new AppActivationQueue();
+    /// Last reported foreground/background state for activation deduplication.
+    private @Nullable Boolean lastForeground;
+    /// Latest software-keyboard geometry derived from `WindowInsetsCompat.Type.ime()`.
+    private volatile InputPaneGeometry inputPaneGeometry = InputPaneGeometry.CLOSED;
+    /// Active input-pane observer registered on the platform thread.
+    private @Nullable Consumer<InputPaneGeometry> inputPaneListener;
+    /// Input-pane capability forwarding geometry changes and soft-keyboard show/hide requests to the bridge.
+    private final InputPaneCapability inputPane = new InputPaneCapability() {
+        @Override public InputPaneGeometry geometry() { return inputPaneGeometry; }
+        @Override public void setListener(@Nullable Consumer<InputPaneGeometry> listener) {
+            inputPaneListener = listener;
+        }
+        @Override public boolean requestHide() {
+            bridge.hideSoftKeyboard();
+            return true;
+        }
+    };
+    /// Latest applied system-bars configuration.
+    private volatile SystemBarsConfig systemBarsConfig;
+    /// System-bars capability delegating to [AndroidHostBridge].
+    private final SystemBarsCapability systemBars = new SystemBarsCapability() {
+        @Override public void apply(SystemBarsConfig config) {
+            Objects.requireNonNull(config, "config");
+            systemBarsConfig = config;
+            bridge.applySystemBars(config);
+        }
+        @Override public SystemBarsConfig current() {
+            return systemBarsConfig;
+        }
+    };
     /// Optional lazily loaded system font provider.
     private @Nullable SystemFontProvider fonts;
     /// Primary Activity window surface (Android hosts one primary window per Activity).
@@ -126,6 +166,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         this.desktopLaunch = new AndroidDesktopLaunch(bridge);
         this.appearance = new AndroidAppearance(bridge.currentAppearance());
         this.interactionHints = new AndroidInteractionHints(bridge.currentInteractionHints());
+        this.systemBarsConfig = bridge.currentSystemBars();
         this.systemBack = new AndroidSystemBack();
         float scale = bridge.currentDisplayScale();
         float safeScale = Float.isFinite(scale) && scale > 0f ? scale : 1f;
@@ -175,7 +216,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("Android platform host is closed");
             if (window != null) throw new IllegalStateException("Android supports one primary window per host");
-            var created = new AndroidWindowSurface(ops, loop, bridge, displays, ime, accessibility, descriptor);
+            var created = new AndroidWindowSurface(ops, loop, bridge, displays, ime, accessibility, inputPane, systemBars, descriptor);
             window = created;
             return created;
         }
@@ -211,6 +252,9 @@ public final class AndroidPlatformHost implements PlatformHost {
         if (capabilityType == SystemAppearanceCapability.class) return capabilityType.cast(appearance);
         if (capabilityType == InteractionHintsCapability.class) return capabilityType.cast(interactionHints);
         if (capabilityType == SystemBackCapability.class) return capabilityType.cast(systemBack);
+        if (capabilityType == AppActivationCapability.class) return capabilityType.cast(activation);
+        if (capabilityType == InputPaneCapability.class) return capabilityType.cast(inputPane);
+        if (capabilityType == SystemBarsCapability.class) return capabilityType.cast(systemBars);
         if (capabilityType == DisplayTopologyCapability.class) return capabilityType.cast(displays);
         if (capabilityType == ControllerCapability.class) return capabilityType.cast(controllers);
         return null;
@@ -276,7 +320,40 @@ public final class AndroidPlatformHost implements PlatformHost {
         runOrPost(() -> {
             @Nullable var active = window;
             if (active != null) active.activityLifecycle(state);
+            if (state == AndroidActivityState.RESUMED) {
+                if (!Boolean.TRUE.equals(lastForeground)) {
+                    lastForeground = Boolean.TRUE;
+                    activation.emit(new AppActivationEvent.Foreground());
+                }
+            } else if (state == AndroidActivityState.PAUSED || state == AndroidActivityState.STOPPED) {
+                if (!Boolean.FALSE.equals(lastForeground)) {
+                    lastForeground = Boolean.FALSE;
+                    activation.emit(new AppActivationEvent.Background());
+                }
+            }
         });
+    }
+
+    /// Forwards a deep-link or custom-scheme Android `Intent` URI into {@link AppActivationCapability}.
+    /// Events delivered before a listener is registered are buffered for cold-start drain.
+    public void onIntentURI(URI uri) {
+        Objects.requireNonNull(uri, "uri");
+        activation.emit(new AppActivationEvent.OpenURI(uri));
+    }
+
+    /// Forwards updated software-keyboard geometry mapped from Android `WindowInsetsCompat.Type.ime()`.
+    public void onInputPaneChanged(InputPaneGeometry geometry) {
+        Objects.requireNonNull(geometry, "geometry");
+        inputPaneGeometry = geometry;
+        runOrPost(() -> {
+            @Nullable var listener = inputPaneListener;
+            if (listener != null) listener.accept(geometry);
+        });
+    }
+
+    /// Applies system-bar styling through [AndroidHostBridge] and updates the cached configuration.
+    public void applySystemBars(SystemBarsConfig config) {
+        systemBars.apply(config);
     }
 
     /// Defensively copies and forwards an Android `MotionEvent` batch onto the platform thread.
@@ -409,6 +486,8 @@ public final class AndroidPlatformHost implements PlatformHost {
             window = null;
         }
         if (active != null) active.close();
+        activation.close();
+        inputPaneListener = null;
         loop.close();
     }
 

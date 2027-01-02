@@ -3,15 +3,18 @@ package org.glavo.oruto.platform.wasm;
 import org.glavo.oruto.spi.host.WakeLockCapability;
 import org.glavo.oruto.spi.host.WakeLockTracker;
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.platform.wasm.internal.WasmActivationBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmInputPaneBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmStorageBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmNavigationHistory;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPlatformBehaviorBinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
+import org.glavo.oruto.spi.host.AppActivationCapability;
 import org.glavo.oruto.spi.storage.StorageCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
@@ -22,6 +25,7 @@ import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.output.RawFrameSink;
+import org.glavo.oruto.spi.surface.InputPaneCapability;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -139,6 +143,10 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private @Nullable FileTransferCapability fileTransfer;
     /// Optional handle-based browser storage capability.
     private @Nullable StorageCapability storage;
+    /// Optional software-keyboard / visualViewport input-pane capability bound by the browser canvas.
+    private @Nullable InputPaneCapability inputPane;
+    /// Optional activation capability forwarding location URIs and visibility transitions.
+    private @Nullable AppActivationCapability activation;
     /// The current occupant of the canvas.
     private @Nullable WasmWindowSurface window;
     /// Last assigned window identity.
@@ -224,6 +232,20 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         this.storage = storage;
     }
 
+    /// Binds or clears the input-pane capability reporting mobile browser virtual keyboard geometry.
+    public void bindInputPane(@Nullable InputPaneCapability inputPane) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.inputPane = inputPane;
+    }
+
+    /// Binds or clears the activation capability forwarding location URI and visibility events.
+    public void bindActivation(@Nullable AppActivationCapability activation) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.activation = activation;
+    }
+
     /// Raw frame hosts do not expose browser permissions unless explicitly bound.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WakeLockCapability.class) return type.cast(wake);
@@ -235,6 +257,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         if (type == DesktopLaunchCapability.class) return type.cast(desktopLaunch);
         if (type == FileTransferCapability.class) return type.cast(fileTransfer);
         if (type == StorageCapability.class) return type.cast(storage);
+        if (type == InputPaneCapability.class) return type.cast(inputPane);
+        if (type == AppActivationCapability.class) return type.cast(activation);
         if (type == NavigationHistoryCapability.class) return type.cast(history);
         return null;
     }
@@ -335,6 +359,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             @Nullable var boundDisplays = displays instanceof WasmDisplayBinding binding ? binding : null;
             @Nullable var boundFileTransfer = fileTransfer instanceof WasmFileTransferBinding binding ? binding : null;
             @Nullable var boundStorage = storage instanceof WasmStorageBinding binding ? binding : null;
+            @Nullable var boundInputPane = inputPane instanceof WasmInputPaneBinding binding ? binding : null;
+            @Nullable var boundActivation = activation instanceof WasmActivationBinding binding ? binding : null;
             clipboard = null;
             pwa = null;
             appearance = null;
@@ -342,7 +368,11 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             displays = null;
             desktopLaunch = null;
             fileTransfer = null;
-            Closeables.closeAll(boundClipboard, boundPWA, boundAppearance, boundBehavior, boundDisplays, boundFileTransfer, boundStorage);
+            storage = null;
+            inputPane = null;
+            activation = null;
+            Closeables.closeAll(boundClipboard, boundPWA, boundAppearance, boundBehavior, boundDisplays,
+                    boundFileTransfer, boundStorage, boundInputPane, boundActivation);
         }
     }
 

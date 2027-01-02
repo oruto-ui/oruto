@@ -94,12 +94,44 @@ public class VirtualOutputSurface implements WindowSurface, SoftwarePresentCapab
     @Override public void setVisible(boolean visible) {
         setLifecycleState(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
     }
-    /// Exposes virtual window controls and software rendering.
+    /// Exposes virtual window controls, input pane simulation, and software rendering.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (parent == null && type == WindowStateCapability.class) return type.cast(states);
         if (parent == null && type == PointerLockCapability.class) return type.cast(pointer);
+        if (parent == null && type == InputPaneCapability.class) return type.cast(inputPane);
         if (type == NativeViewHostCapability.class) return type.cast(slots);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
+    }
+
+    /// Simulated software-keyboard geometry for deterministic tests.
+    private InputPaneGeometry inputPaneGeometry = InputPaneGeometry.CLOSED;
+    /// Active input-pane listener.
+    private @Nullable java.util.function.Consumer<InputPaneGeometry> inputPaneListener;
+    /// Capability adapter exposing {@link #inputPaneGeometry}.
+    private final InputPaneCapability inputPane = new InputPaneCapability() {
+        @Override public InputPaneGeometry geometry() { return inputPaneGeometry; }
+        @Override public void setListener(@Nullable java.util.function.Consumer<InputPaneGeometry> listener) {
+            inputPaneListener = listener;
+        }
+    };
+
+    /// Simulates a software-keyboard / input-pane geometry change on the host thread.
+    public void setInputPaneGeometry(InputPaneGeometry next) {
+        host.check();
+        Objects.requireNonNull(next, "next");
+        if (inputPaneGeometry.equals(next)) return;
+        inputPaneGeometry = next;
+        if (inputPaneListener != null) inputPaneListener.accept(next);
+    }
+
+    /// Simulates a change in static safe-area insets without modifying input-pane geometry.
+    public void setSafeInsets(Rect safeInsets) {
+        host.check();
+        Objects.requireNonNull(safeInsets, "safeInsets");
+        if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
+        var current = metrics;
+        metrics = new SurfaceMetrics(current.logicalSize(), current.physicalSize(), current.scaleFactor(), safeInsets);
+        if (listener != null) listener.onMetricsChanged(metrics);
     }
     /// Replaces the synchronous receiver.
     public synchronized void setFrameSink(@Nullable RawFrameSink value) { sink = value; }
@@ -286,6 +318,7 @@ public class VirtualOutputSurface implements WindowSurface, SoftwarePresentCapab
             if (listener != null) listener.onLifecycleChanged(state);
         } finally {
             listener = null;
+            inputPaneListener = null;
             synchronized (this) {
                 sink = null;
                 if (!lease.isLeased()) release();

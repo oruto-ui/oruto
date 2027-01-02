@@ -43,7 +43,7 @@ public final class MacOSObjc {
             "vP","vpl","vR","vRb","P","PP","PPp","R","RR","RRp","V","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
     private static final @Unmodifiable List<String> CALLBACKS = List.of(
-            "bpp","bppp","vpp","vppp","ppp","pppP","pppl","lppp","lppP",
+            "bpp","bppp","vpp","vppp","vpppp","ppp","pppP","pppl","lppp","lppP",
             "vpppNN","vpppN","Npp","RppNp","pppNp","vppb","vpl","ppppll","Rpp","ippp");
     /// Static bridge only.
     private MacOSObjc() {}

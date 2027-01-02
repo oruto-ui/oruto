@@ -33,6 +33,12 @@ final class DevToolsHardwareSimulator {
     @Nullable ControllerGlyphStyle glyphStyleOverride;
     /// Default device kind attached to virtual D-pad navigation events.
     ControllerKind virtualControllerKind = ControllerKind.ROTARY;
+    /// Default simulated soft-keyboard height in logical pixels (300dp).
+    static final float DEFAULT_SOFT_KEYBOARD_HEIGHT = 300f;
+    /// Whether the simulated soft-keyboard occlusion bar is active.
+    boolean softKeyboardEnabled;
+    /// Simulated soft-keyboard occlusion height in logical pixels.
+    float softKeyboardHeight = DEFAULT_SOFT_KEYBOARD_HEIGHT;
     /// Optional accessibility overrides.
     @Nullable Boolean contrast, reduced;
     /// Last laid-out simulated viewport rectangle inside the DevTools stage.
@@ -67,6 +73,8 @@ final class DevToolsHardwareSimulator {
         inputModalityOverride = null;
         glyphStyleOverride = null;
         virtualControllerKind = ControllerKind.ROTARY;
+        softKeyboardEnabled = false;
+        softKeyboardHeight = DEFAULT_SOFT_KEYBOARD_HEIGHT;
         reduced = null;
         contrast = null;
         simulatedViewportRect = null;

@@ -1,10 +1,12 @@
 package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.platform.wasm.internal.WasmActivationBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmInputPaneBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmStorageBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPlatformBehaviorBinding;
@@ -55,6 +57,10 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmFileTransferBinding fileTransfer;
     /// Browser File System Access storage capability.
     private final WasmStorageBinding storage;
+    /// Virtual-keyboard occlusion bridge observing `window.visualViewport`.
+    private final WasmInputPaneBinding inputPane;
+    /// Browser location URI and visibility activation bridge.
+    private final WasmActivationBinding activation;
     /// Embedded documents survive a change of canvas graphics context.
     private final WasmNativeViewHost nativeViews;
     /// Prevents callbacks during teardown.
@@ -85,6 +91,10 @@ public final class WasmCanvas implements AutoCloseable {
         host.bindFileTransfer(fileTransfer);
         storage = WasmStorageBinding.browser(host::checkThread);
         host.bindStorage(storage);
+        inputPane = WasmInputPaneBinding.browser(host::checkThread);
+        host.bindInputPane(inputPane);
+        activation = WasmActivationBinding.browser(host::checkThread);
+        host.bindActivation(activation);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
         events = new WasmCanvasEvents(element, host, window, clipboard, this::resize, this::close);
@@ -192,7 +202,8 @@ public final class WasmCanvas implements AutoCloseable {
         if (closed) return;
         closed = true;
         software.release();
-        Closeables.closeAll(events, pwa, appearance, platformBehavior, displays, fileTransfer, host);
+        Closeables.closeAll(events, pwa, appearance, platformBehavior, displays, fileTransfer,
+                inputPane, activation, host);
     }
 
     /// Looks up the canvas without selecting its graphics context.

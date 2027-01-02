@@ -4,6 +4,8 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.*;
+import java.net.URI;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.function.*;
 import static java.lang.foreign.MemorySegment.NULL;
@@ -30,6 +32,10 @@ public final class MacOSPlatformHost implements PlatformHost {
     final MacOSDisplays displays = new MacOSDisplays();
     /// Independent of window lifetimes.
     final MemorySegment screenObserver;
+    /// Application delegate receiving activation, deep-link, and Open-With events.
+    final MemorySegment appDelegate;
+    /// Cold-start buffered activation event queue.
+    final AppActivationQueue activation = new AppActivationQueue();
     /// Live windows and panels.
     final Set<MacOSSurface> surfaces = new LinkedHashSet<>();
     /// Prevents duplicate disposal.
@@ -52,6 +58,9 @@ public final class MacOSPlatformHost implements PlatformHost {
             menu(bar,"Edit","Cut","cut:","x","Copy","copy:","c","Paste","paste:","v","Select All","selectAll:","a");
             send(app,"setMainMenu:",bar);
             send(bar,"release");
+            appDelegate = ptr(cls("OrutoApplicationDelegate"),"new");
+            MacOSClasses.APP_DELEGATES.put(appDelegate.address(),this);
+            send(app,"setDelegate:",appDelegate);
             send(app,"finishLaunching");
             desktop = new MacOSDesktop(this);
             screenObserver = ptr(cls("OrutoScreenObserver"),"new");
@@ -106,10 +115,45 @@ public final class MacOSPlatformHost implements PlatformHost {
         @Override public void setListener(@Nullable Consumer<PlatformBehavior> listener) {}
     };
 
+    /// Routes `NSApplicationDelegate` activation, deep-link, and Open-With callbacks into {@link #activation}.
+    void dispatchAppDelegate(String selector, Object[] args) {
+        switch (selector) {
+            case "applicationDidBecomeActive:" -> activation.emit(new AppActivationEvent.Foreground());
+            case "applicationDidResignActive:" -> activation.emit(new AppActivationEvent.Background());
+            case "application:openURLs:" -> {
+                var urls = (MemorySegment) args[3];
+                if (urls.address() == 0) return;
+                long count = (long) msg("l", urls, "count");
+                for (long i = 0; i < count; i++) {
+                    var url = (MemorySegment) msg("pl", urls, "objectAtIndex:", i);
+                    String absolute = text(ptr(url, "absoluteString"));
+                    if (!absolute.isEmpty()) {
+                        try {
+                            activation.emit(new AppActivationEvent.OpenURI(URI.create(absolute)));
+                        } catch (IllegalArgumentException ignored) {}
+                    }
+                }
+            }
+            case "application:openFiles:" -> {
+                var filenames = (MemorySegment) args[3];
+                if (filenames.address() == 0) return;
+                long count = (long) msg("l", filenames, "count");
+                var uris = new ArrayList<URI>((int) Math.min(count, 1024));
+                for (long i = 0; i < count; i++) {
+                    String path = text((MemorySegment) msg("pl", filenames, "objectAtIndex:", i));
+                    if (!path.isEmpty()) uris.add(Path.of(path).toUri());
+                }
+                if (!uris.isEmpty()) activation.emit(new AppActivationEvent.OpenFiles(uris));
+            }
+            default -> {}
+        }
+    }
+
     /// Host services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == PlatformBehaviorCapability.class) return type.cast(BEHAVIOR);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
+        if (type == AppActivationCapability.class) return type.cast(activation);
         if (closed) return null;
         if (type == org.glavo.oruto.spi.tray.TrayCapability.class) {
             if (tray == null) {
@@ -149,6 +193,11 @@ public final class MacOSPlatformHost implements PlatformHost {
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"removeObserver:",screenObserver);
             MacOSClasses.SCREEN_OBSERVERS.remove(screenObserver.address());
             send(screenObserver,"release");
+            var app = ptr(cls("NSApplication"),"sharedApplication");
+            send(app,"setDelegate:",NULL);
+            MacOSClasses.APP_DELEGATES.remove(appDelegate.address());
+            send(appDelegate,"release");
+            activation.close();
             displays.setListener(null);
             if (tray != null) tray.close();
             if (shortcuts != null) shortcuts.close();

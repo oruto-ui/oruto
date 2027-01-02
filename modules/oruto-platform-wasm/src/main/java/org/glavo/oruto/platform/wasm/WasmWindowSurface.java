@@ -95,6 +95,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == AccessibilityCapability.class && accessibility != null) return type.cast(accessibility);
         if (type == IMEInputCapability.class && ime != null) return type.cast(ime);
+        if (type == InputPaneCapability.class) return host.queryCapability(type);
         if (type == NativeViewHostCapability.class && nativeViews != null) return type.cast(nativeViews);
         if (type == SoftwareRegionPresentCapability.class && regionFrames != null) return type.cast(this);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;

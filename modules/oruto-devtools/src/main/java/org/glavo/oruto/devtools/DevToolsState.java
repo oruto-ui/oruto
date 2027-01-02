@@ -58,6 +58,8 @@ public final class DevToolsState {
     final Signal<@Nullable DisplayMedium> displayMedium = Signal.of(null);
     /// Active input modality override, or {@code null} when inheriting the host modality.
     final Signal<@Nullable InputModality> inputModality = Signal.of(null);
+    /// Whether simulated soft-keyboard occlusion (`IME_INSETS` / `INPUT_PANE_RECT`) is active.
+    final Signal<Boolean> softKeyboardSimulated = Signal.of(false);
 
     /// Owned by a session.
     DevToolsState() {}
@@ -106,4 +108,6 @@ public final class DevToolsState {
     public ReadableSignal<@Nullable DisplayMedium> displayMediumOverride() { return displayMedium; }
     /// Active input modality override, or {@code null} when inheriting host settings.
     public ReadableSignal<@Nullable InputModality> inputModalityOverride() { return inputModality; }
+    /// Whether simulated soft-keyboard occlusion is active.
+    public ReadableSignal<Boolean> softKeyboardSimulated() { return softKeyboardSimulated; }
 }

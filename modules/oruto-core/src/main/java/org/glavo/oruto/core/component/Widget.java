@@ -1145,6 +1145,29 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         WidgetBringIntoViewSupport.dispatchBringIntoView(this, options, true);
     }
 
+    /// Bubbles a reveal request with an optional unobscured viewport rectangle in root/window coordinates.
+    public final void bringIntoView(BringIntoViewOptions options, @Nullable Rect unobscuredViewportInRoot) {
+        Objects.requireNonNull(options, "options");
+        WidgetBringIntoViewSupport.dispatchBringIntoView(this, options, unobscuredViewportInRoot, true);
+    }
+
+    /// Returns this widget's logical bounding rectangle in root/window coordinates, or {@code null} before layout.
+    public final @Nullable Rect boundsInRoot() {
+        return WidgetBringIntoViewSupport.boundsInRoot(this);
+    }
+
+    /// Marks whether this widget explicitly opts into automatic input-pane avoidance when focused.
+    public final Widget avoidInputPane(boolean enabled) {
+        checkMutation();
+        store(WidgetBringIntoViewSupport.AVOID_INPUT_PANE, enabled ? Boolean.TRUE : null);
+        return this;
+    }
+
+    /// Reports whether this widget explicitly opted into automatic input-pane avoidance.
+    public final boolean avoidsInputPane() {
+        return Boolean.TRUE.equals(property(WidgetBringIntoViewSupport.AVOID_INPUT_PANE));
+    }
+
     /// Registers or clears an opt-in callback notified after commit when clipped visibility changes.
     public final Widget onEffectiveViewportChanged(@Nullable Consumer<EffectiveViewport> listener) {
         return WidgetBringIntoViewSupport.onEffectiveViewportChanged(this, listener);

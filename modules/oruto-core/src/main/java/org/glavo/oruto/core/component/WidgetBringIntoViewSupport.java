@@ -23,6 +23,8 @@ final class WidgetBringIntoViewSupport {
     static final PropertyKey<Consumer<EffectiveViewport>> EFFECTIVE_VIEWPORT_LISTENER = new PropertyKey<>();
     /// Optional lazily created signal for effective-viewport visibility.
     static final PropertyKey<Signal<EffectiveViewport>> EFFECTIVE_VIEWPORT_SIGNAL = new PropertyKey<>();
+    /// Marker property indicating that a widget explicitly opts into automatic input-pane avoidance.
+    static final PropertyKey<Boolean> AVOID_INPUT_PANE = new PropertyKey<>();
 
     /// Static operations on the owning widget.
     private WidgetBringIntoViewSupport() {}
@@ -53,8 +55,36 @@ final class WidgetBringIntoViewSupport {
         return signal;
     }
 
+    /// Computes {@code widget}'s logical bounding rectangle in root/window coordinate space,
+    /// returning {@code null} when layout geometry has not been computed yet.
+    static @Nullable Rect boundsInRoot(Widget widget) {
+        if (!widget.isMounted() || widget.layoutGeometry() == null) return null;
+        Rect bounds = PaintOrder.bounds(widget);
+        float x = bounds.x();
+        float y = bounds.y();
+        for (@Nullable Widget ancestor = widget.parent; ancestor != null; ancestor = ancestor.parent) {
+            if (ancestor instanceof ScrollableViewport vp) {
+                x -= (float) vp.scrollTranslationX();
+                y -= (float) vp.scrollTranslationY();
+            }
+            if (ancestor.isViewportClipBoundary() && ancestor.layoutGeometry() != null) {
+                Rect ab = PaintOrder.bounds(ancestor);
+                x += ab.x();
+                y += ab.y();
+            }
+        }
+        return new Rect(x, y, bounds.width(), bounds.height());
+    }
+
     /// Executes synchronous bubbling reveal traversal with optional one-shot deferral.
     static void dispatchBringIntoView(Widget widget, BringIntoViewOptions options, boolean allowDefer) {
+        dispatchBringIntoView(widget, options, null, allowDefer);
+    }
+
+    /// Executes synchronous bubbling reveal traversal with an optional unobscured viewport rectangle
+    /// expressed in root/window coordinates.
+    static void dispatchBringIntoView(Widget widget, BringIntoViewOptions options,
+                                      @Nullable Rect unobscuredViewportInRoot, boolean allowDefer) {
         if (!widget.isMounted()) throw new IllegalStateException("Detached widget");
         widget.host().checkThread();
         @Nullable LayoutGeometry geo = widget.layoutGeometry();
@@ -64,7 +94,7 @@ final class WidgetBringIntoViewSupport {
                 @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
                 if (handler != null) {
                     Rect fallback = options.targetRect() != null ? options.targetRect() : new Rect(0f, 0f, 0f, 0f);
-                    var event = new BringIntoViewEvent(widget, fallback, options);
+                    var event = new BringIntoViewEvent(widget, fallback, options, unobscuredViewportInRoot);
                     handler.accept(event);
                     if (event.isHandled()) return;
                 }
@@ -72,7 +102,7 @@ final class WidgetBringIntoViewSupport {
             if (allowDefer) {
                 var guard = widget.mountGuard();
                 widget.runtime().scheduleAfterCommit(() -> {
-                    if (guard.isAlive()) dispatchBringIntoView(widget, options, false);
+                    if (guard.isAlive()) dispatchBringIntoView(widget, options, unobscuredViewportInRoot, false);
                 });
             }
             return;
@@ -87,7 +117,7 @@ final class WidgetBringIntoViewSupport {
                         options.targetRect().width(),
                         options.targetRect().height())
                 : widgetBounds;
-        var event = new BringIntoViewEvent(widget, initial, options);
+        var event = new BringIntoViewEvent(widget, initial, options, null);
         for (@Nullable Widget ancestor = widget.parent; ancestor != null; ancestor = ancestor.parent) {
             if (ancestor instanceof ScrollableViewport vp) {
                 Rect rect = event.targetRect();
@@ -95,6 +125,16 @@ final class WidgetBringIntoViewSupport {
                         rect.x() - (float) vp.scrollTranslationX(),
                         rect.y() - (float) vp.scrollTranslationY(),
                         rect.width(), rect.height()));
+            }
+            if (unobscuredViewportInRoot != null) {
+                @Nullable Rect ancestorRoot = boundsInRoot(ancestor);
+                event.setUnobscuredViewport(ancestorRoot == null
+                        ? unobscuredViewportInRoot
+                        : new Rect(
+                                unobscuredViewportInRoot.x() - ancestorRoot.x(),
+                                unobscuredViewportInRoot.y() - ancestorRoot.y(),
+                                unobscuredViewportInRoot.width(),
+                                unobscuredViewportInRoot.height()));
             }
             @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
             if (handler != null) {

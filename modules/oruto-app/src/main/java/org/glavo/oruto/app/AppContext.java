@@ -80,6 +80,8 @@ public final class AppContext {
     private final ResourceLifecycleTracker resourceTracker;
     /// Multi-window manager coordinating top-level windows.
     private final WindowManager windows;
+    /// Sealed lifetime handle matching the owning host model.
+    private final AppLifetime lifetime;
     /// Unified fonts, images, and SVG asset store.
     private final AppAssets assets;
     /// Shared application toast notification controller.
@@ -134,6 +136,7 @@ public final class AppContext {
     AppContext(PlatformHost platformHost,
                ResourceLifecycleTracker resourceTracker,
                WindowManager windows,
+               AppLifetime lifetime,
                AppAssets assets,
                Signal<Theme> theme,
                Signal<AppThemeMode> themeMode,
@@ -147,6 +150,7 @@ public final class AppContext {
         this.platformHost = Objects.requireNonNull(platformHost);
         this.resourceTracker = Objects.requireNonNull(resourceTracker);
         this.windows = Objects.requireNonNull(windows);
+        this.lifetime = Objects.requireNonNull(lifetime);
         this.assets = Objects.requireNonNull(assets);
         this.theme = Objects.requireNonNull(theme);
         this.themeMode = Objects.requireNonNull(themeMode);
@@ -240,6 +244,11 @@ public final class AppContext {
     /// Returns the multi-window manager.
     public WindowManager windows() {
         return windows;
+    }
+
+    /// Returns the sealed {@link AppLifetime} representing this application's hosting model.
+    public AppLifetime lifetime() {
+        return lifetime;
     }
 
     /// Installs or clears the primary window's system Back action after popup and overlay dismissal.
@@ -833,11 +842,16 @@ public final class AppContext {
         return spec;
     }
 
-    /// Disposes reactive synchronizers and shuts down the background virtual-thread executor.
+    /// Disposes reactive synchronizers, closes the lifetime, and shuts down the background virtual-thread executor.
     void close() {
         if (closed) return;
         closed = true;
         try {
+            switch (lifetime) {
+                case DesktopLifetime desktop -> desktop.close();
+                case SingleViewLifetime single -> single.close();
+                case MultiSessionLifetime _ -> {}
+            }
             scope.close();
         } finally {
             backgroundExecutor.close();

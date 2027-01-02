@@ -79,6 +79,99 @@ public final class OrutoApp {
         }
     }
 
+    /// Launches an application configured through the sealed {@link AppLifetime} contract,
+    /// allowing exhaustive Java 25 pattern matching over desktop, single-view, and multi-session hosts.
+    public static void runLifetime(AppLaunchConfig config, Consumer<AppLifetime> configure) throws IOException {
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(configure, "configure");
+        @Nullable var selector = config.platformSelector();
+        if (selector == null && config.platform().equals("headless")) {
+            try (var host = new VirtualOutputHost()) {
+                runLifetimeWithHost(host, config, configure);
+            }
+            return;
+        }
+        var env = HostEnvironmentInfo.current();
+        try (var host = createHost(config, env, false)) {
+            runLifetimeWithHost(host, config, configure);
+        }
+    }
+
+    /// Runs an application configured through {@link AppLifetime} on a caller-supplied {@link PlatformHost}.
+    public static void runLifetimeWithHost(PlatformHost host, AppLaunchConfig config,
+                                           Consumer<AppLifetime> configure) throws IOException {
+        Objects.requireNonNull(host, "host");
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(configure, "configure");
+        var env = HostEnvironmentInfo.current();
+        @Nullable var multi = host.queryCapability(MultiSessionHostCapability.class);
+        if (multi != null) {
+            try (@Nullable var catalog = config.sharedAssets() == null
+                         ? new SharedAppAssets(host.queryCapability(SystemFontProvider.class), OrutoSession.codecs(config))
+                         : null;
+                 @Nullable var pool = config.renderExecutor() == null
+                         ? RenderExecutor.sharedPool(Math.max(2, Runtime.getRuntime().availableProcessors())) : null) {
+                var shared = catalog != null ? catalog : Objects.requireNonNull(config.sharedAssets());
+                var executor = pool != null ? pool : Objects.requireNonNull(config.renderExecutor());
+                var lifetime = new MultiSessionLifetime(host, shared);
+                try {
+                    configure.accept(lifetime);
+                    multi.setSessionHandler((tabHost, surface) -> {
+                        var session = OrutoSession.create(tabHost, config, env, true, shared, executor, lifetime)
+                                .mount(surface, _ -> org.glavo.oruto.core.widgets.BoxWidget.create());
+                        lifetime.notifySessionCreated(session.context());
+                        return session;
+                    });
+                    host.eventLoop().runLoop();
+                } finally {
+                    lifetime.close();
+                }
+            }
+            return;
+        }
+
+        boolean interactive = !config.smoke() && config.previewOutput() == null;
+        try (var session = OrutoSession.create(host, config, env, interactive,
+                config.sharedAssets(), config.renderExecutor())) {
+            var lifetime = session.context().lifetime();
+            configure.accept(lifetime);
+            if (lifetime instanceof SingleViewLifetime single) {
+                @Nullable var builder = single.pendingRootBuilder();
+                if (builder != null) {
+                    session.mount(null, builder);
+                } else if (session.primaryWindow() == null) {
+                    session.mount(null, _ -> org.glavo.oruto.core.widgets.BoxWidget.create());
+                }
+            }
+            @Nullable var primary = session.primaryWindow();
+            if (primary != null && primary.isOpen()) {
+                primary.surface().setVisible(true);
+            }
+            if (!host.eventLoop().isPlatformThread()) {
+                throw new IllegalStateException("Expected platform thread");
+            }
+            if (config.smoke()) {
+                session.commitAll();
+                if (config.onSmoke() != null) config.onSmoke().accept(session.context());
+                session.commitAll();
+                if (primary != null && primary.isOpen()) {
+                    assertHealthy(primary.session());
+                    primary.session().runOnPresentBarrier(() -> {});
+                }
+                return;
+            }
+            @Nullable Path preview = config.previewOutput();
+            if (preview != null && primary != null && primary.isOpen()) {
+                session.commitAll();
+                session.commitAll();
+                assertHealthy(primary.session());
+                writePreviewPNG(primary.surface(), primary.session(), session.context().assets(), preview);
+                return;
+            }
+            host.eventLoop().runLoop();
+        }
+    }
+
     /// Applies the same provider selection and option precedence to both launch styles.
     private static PlatformHost createHost(AppLaunchConfig config, HostEnvironmentInfo env, boolean multiSession) {
         @Nullable var selector = config.platformSelector();

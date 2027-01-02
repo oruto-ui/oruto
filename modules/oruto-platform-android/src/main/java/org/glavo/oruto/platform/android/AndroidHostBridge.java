@@ -19,6 +19,7 @@ import org.glavo.oruto.spi.storage.StorageItem;
 import org.glavo.oruto.spi.storage.StorageOpenOptions;
 import org.glavo.oruto.spi.storage.StorageSaveOptions;
 import org.glavo.oruto.spi.storage.StorageWriteMode;
+import org.glavo.oruto.spi.surface.SystemBarsConfig;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -124,5 +125,13 @@ public interface AndroidHostBridge {
     /// Opens a streaming {@link OutputStream} directly for an Android {@code content://} URI.
     default CompletableFuture<@Nullable OutputStream> openURIOutputStream(URI contentURI, StorageWriteMode mode) {
         return CompletableFuture.completedFuture(null);
+    }
+
+    /// Applies edge-to-edge, visibility, icon contrast, and scrim styling to Android system bars.
+    default void applySystemBars(SystemBarsConfig config) {}
+
+    /// Returns the most recently applied Android system-bar configuration.
+    default SystemBarsConfig currentSystemBars() {
+        return SystemBarsConfig.DEFAULT;
     }
 }

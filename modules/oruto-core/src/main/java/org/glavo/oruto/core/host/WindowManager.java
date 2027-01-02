@@ -4,6 +4,7 @@ import org.glavo.oruto.spi.surface.WindowState;
 import org.glavo.oruto.spi.surface.WindowSizeConstraints;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.reactive.Subscription;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -57,12 +59,16 @@ public final class WindowManager implements AutoCloseable {
     private ControllerSelectionPolicy controllerPolicy = ControllerSelectionPolicy.automatic();
     /// Exit policy evaluated as managed windows close.
     private WindowClosePolicy closePolicy = WindowClosePolicy.EXIT_WHEN_LAST_CLOSED;
+    /// Shutdown veto listeners consulted before closing remaining windows and exiting the event loop.
+    private final List<Consumer<ShutdownRequest>> shutdownListeners = new ArrayList<>();
     /// Current primary window, if open.
     private @Nullable ManagedWindow primaryWindow;
     /// Monotonic identifier counter for managed windows.
     private long nextId;
     /// Guards against recursive exit evaluation while closing remaining windows.
     private boolean closingAll;
+    /// Guards against reentrant shutdown requests.
+    private boolean shuttingDown;
     /// Prevents evaluating exit policy during a failing window creation rollback.
     private int openingDepth;
     /// Prevents opening new windows after shutdown starts.
@@ -101,6 +107,53 @@ public final class WindowManager implements AutoCloseable {
     public WindowManager closePolicy(WindowClosePolicy policy) {
         this.closePolicy = Objects.requireNonNull(policy);
         return this;
+    }
+
+    /// Returns the active exit policy applied when managed windows close.
+    public WindowClosePolicy closePolicy() {
+        return closePolicy;
+    }
+
+    /// Subscribes a listener consulted before shutting down the application.
+    /// Any listener calling {@link ShutdownRequest#cancel()} vetoes shutdown cleanly.
+    public Subscription onShutdownRequested(Consumer<ShutdownRequest> listener) {
+        Objects.requireNonNull(listener, "listener");
+        shutdownListeners.add(listener);
+        return () -> shutdownListeners.remove(listener);
+    }
+
+    /// Requests graceful shutdown for the specified {@code reason}.
+    /// Consults {@link #onShutdownRequested} listeners; returns {@code false} if vetoed.
+    public boolean requestShutdown(ShutdownReason reason) {
+        Objects.requireNonNull(reason, "reason");
+        if (closed) return true;
+        if (shuttingDown) return true;
+        var request = new ShutdownRequest(reason);
+        for (var listener : List.copyOf(shutdownListeners)) {
+            listener.accept(request);
+        }
+        if (request.isCancelled()) return false;
+        shuttingDown = true;
+        try {
+            closeRemaining();
+            host.eventLoop().requestExit();
+            return true;
+        } finally {
+            shuttingDown = false;
+        }
+    }
+
+    /// Reassigns the primary window role to an open window managed by this manager.
+    public void setPrimaryWindow(ManagedWindow window) {
+        Objects.requireNonNull(window, "window");
+        if (closed) throw new IllegalStateException("WindowManager is closed");
+        if (!window.isOpen() || !liveWindows.contains(window)) {
+            throw new IllegalArgumentException("Window must be open and managed by this WindowManager");
+        }
+        if (primaryWindow == window) return;
+        if (primaryWindow != null) primaryWindow.setPrimary(false);
+        primaryWindow = window;
+        window.setPrimary(true);
     }
 
     /// Replaces the shared base environment inherited by subsequently opened windows.
@@ -473,16 +526,13 @@ public final class WindowManager implements AutoCloseable {
         try {
             window.markClosedAndReleasePresenter();
         } finally {
-            if (!closingAll && !closed && openingDepth == 0) {
+            if (!closingAll && !closed && !shuttingDown && openingDepth == 0) {
                 switch (closePolicy) {
                     case EXIT_WHEN_LAST_CLOSED -> {
-                        if (liveWindows.isEmpty()) host.eventLoop().requestExit();
+                        if (liveWindows.isEmpty()) requestShutdown(ShutdownReason.LAST_WINDOW_CLOSED);
                     }
                     case EXIT_WHEN_PRIMARY_CLOSED -> {
-                        if (wasPrimary) {
-                            closeRemaining();
-                            host.eventLoop().requestExit();
-                        }
+                        if (wasPrimary) requestShutdown(ShutdownReason.PRIMARY_WINDOW_CLOSED);
                     }
                     case MANUAL -> {}
                     case PLATFORM_DEFAULT -> {
@@ -490,7 +540,7 @@ public final class WindowManager implements AutoCloseable {
                             @Nullable var cap = host.queryCapability(org.glavo.oruto.spi.host.PlatformBehaviorCapability.class);
                             var behavior = cap != null ? cap.currentBehavior() : org.glavo.oruto.spi.host.PlatformBehavior.current();
                             if (behavior.quitOnLastWindowClosed()) {
-                                host.eventLoop().requestExit();
+                                requestShutdown(ShutdownReason.LAST_WINDOW_CLOSED);
                             }
                         }
                     }

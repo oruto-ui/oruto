@@ -20,9 +20,10 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
     private final InMemoryStorageCapability storage = new InMemoryStorageCapability();
     /// Returns the deterministic in-memory storage capability exposed by this host.
     public InMemoryStorageCapability storage() { return storage; }
-    /// Exposes deterministic controller, storage, back, wake-lock, interaction-hints, and platform-behavior injection.
+    /// Exposes deterministic controller, storage, back, activation, wake-lock, interaction-hints, and platform-behavior injection.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SystemBackCapability.class) return type.cast(this);
+        if (type == AppActivationCapability.class) return type.cast(activation);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (type == InteractionHintsCapability.class) return type.cast(hintsCapability);
         if (type == PlatformBehaviorCapability.class) return type.cast(behaviorCapability);
@@ -143,6 +144,7 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
         if (closed) return;
         closed = true;
         back = null;
+        activation.close();
         wakeLocks.releaseAll();
         controllers.setListener(null);
         hintsCapability.setListener(null);
@@ -203,6 +205,15 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop, Sys
         if (platformBehavior.equals(next)) return;
         platformBehavior = next;
         if (platformBehaviorListener != null) platformBehaviorListener.accept(next);
+    }
+
+    /// Cold-start buffered activation queue for deterministic activation/deep-link tests.
+    private final AppActivationQueue activation = new AppActivationQueue();
+
+    /// Delivers or buffers a deterministic {@link AppActivationEvent} on the host thread.
+    public void emitActivation(AppActivationEvent event) {
+        check();
+        activation.emit(Objects.requireNonNull(event, "event"));
     }
 
     /// Simulated idle policy shared by all windows.

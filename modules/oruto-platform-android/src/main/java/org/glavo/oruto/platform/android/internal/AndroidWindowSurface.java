@@ -16,6 +16,7 @@ import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.PacedWakeupController;
 import org.glavo.oruto.spi.surface.FramePacingMode;
 import org.glavo.oruto.spi.surface.HibernationCapability;
+import org.glavo.oruto.spi.surface.InputPaneCapability;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.glavo.oruto.spi.surface.PopupAnchor;
@@ -25,6 +26,7 @@ import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SurfaceEventListener;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
+import org.glavo.oruto.spi.surface.SystemBarsCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +54,10 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     private final AndroidIME ime;
     /// Surface-scoped accessibility adapter queried by `WindowHostSession`.
     private final AndroidAccessibility accessibility;
+    /// Optional input-pane capability reporting soft-keyboard occlusion.
+    private final @Nullable InputPaneCapability inputPane;
+    /// Optional system-bars capability controlling status/navigation bars.
+    private final @Nullable SystemBarsCapability systemBars;
     /// Input normalizer translating Android `MotionEvent` batches.
     private final AndroidInputNormalizer inputNormalizer = new AndroidInputNormalizer();
     /// Open in-window popup overlays.
@@ -81,6 +87,14 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     public AndroidWindowSurface(AndroidNativeOps ops, AndroidEventLoop loop, AndroidHostBridge bridge,
                          AndroidDisplays displays, AndroidIME ime, AndroidAccessibility accessibility,
                          WindowDescriptor descriptor) {
+        this(ops, loop, bridge, displays, ime, accessibility, null, null, descriptor);
+    }
+
+    /// Creates an initially hibernated Android primary window surface with optional input-pane and system-bar controls.
+    public AndroidWindowSurface(AndroidNativeOps ops, AndroidEventLoop loop, AndroidHostBridge bridge,
+                         AndroidDisplays displays, AndroidIME ime, AndroidAccessibility accessibility,
+                         @Nullable InputPaneCapability inputPane, @Nullable SystemBarsCapability systemBars,
+                         WindowDescriptor descriptor) {
         this.ops = Objects.requireNonNull(ops);
         software = new AndroidSoftwarePresenter(this, ops);
         this.loop = Objects.requireNonNull(loop);
@@ -88,6 +102,8 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
         this.displays = Objects.requireNonNull(displays);
         this.ime = Objects.requireNonNull(ime);
         this.accessibility = Objects.requireNonNull(accessibility);
+        this.inputPane = inputPane;
+        this.systemBars = systemBars;
         float scale = sanitizeScale(bridge.currentDisplayScale());
         this.metrics = buildMetrics(
                 Math.max(1, Math.round(descriptor.initialLogicalSize().width() * scale)),
@@ -107,6 +123,8 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
         }
         if (capabilityType == IMEInputCapability.class) return capabilityType.cast(ime);
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(accessibility);
+        if (capabilityType == InputPaneCapability.class && inputPane != null) return capabilityType.cast(inputPane);
+        if (capabilityType == SystemBarsCapability.class && systemBars != null) return capabilityType.cast(systemBars);
         return null;
     }
 

@@ -9,11 +9,16 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.RedactionReason;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.InputModality;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
@@ -34,6 +39,9 @@ import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.host.SystemPowerCapability;
 import org.glavo.oruto.spi.host.SystemPowerState;
+import org.glavo.oruto.spi.surface.InputPaneCapability;
+import org.glavo.oruto.spi.surface.InputPaneGeometry;
+import org.glavo.oruto.spi.surface.InputPaneState;
 import org.glavo.oruto.spi.surface.Surface;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
 import org.glavo.oruto.spi.surface.WindowSurface;
@@ -70,6 +78,10 @@ final class SessionEnvironmentCoordinator {
     private static final SharedCapabilitySubscription<DisplayTopologyCapability, Runnable> TOPOLOGY_SUBS =
             new SharedCapabilitySubscription<>(group -> () -> group.forEach(Runnable::run),
                     DisplayTopologyCapability::setListener);
+    /// Shares one host-scoped input-pane listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<InputPaneCapability, Consumer<InputPaneGeometry>> INPUT_PANE_SUBS =
+            new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
+                    InputPaneCapability::setListener);
 
     /// Owning session exposed via {@link WindowHostSession#CURRENT}.
     private final WindowHostSession session;
@@ -97,8 +109,16 @@ final class SessionEnvironmentCoordinator {
     private final @Nullable PlatformBehaviorCapability platformBehavior;
     /// Optional display topology capability.
     private final @Nullable DisplayTopologyCapability topology;
+    /// Optional software-keyboard / input-pane capability (surface-scoped preferred over host-scoped).
+    private final @Nullable InputPaneCapability inputPane;
+    /// Whether {@link #inputPane} came from {@link #host} (shared) rather than {@link #surface} (exclusive).
+    private final boolean sharedInputPane;
     /// Optional clipboard capability.
     private final @Nullable ClipboardCapability clipboard;
+    /// Last applied input-pane geometry snapshot.
+    private InputPaneGeometry lastInputPane = InputPaneGeometry.CLOSED;
+    /// Last computed dynamic IME insets derived from {@link #lastInputPane}.
+    private Rect lastImeInsets = Rect.EMPTY;
 
     /// Shared host registrations, including those acquired before a failed attachment.
     private final EffectScope subscriptions = new EffectScope();
@@ -132,6 +152,18 @@ final class SessionEnvironmentCoordinator {
         this.navigation = new SessionBackNavigation(session);
         @Nullable var hostTopology = host.queryCapability(DisplayTopologyCapability.class);
         topology = hostTopology != null ? hostTopology : ownerWindow.queryCapability(DisplayTopologyCapability.class);
+        @Nullable var surfaceInputPane = surface.queryCapability(InputPaneCapability.class);
+        if (surfaceInputPane == null && surface != ownerWindow) {
+            surfaceInputPane = ownerWindow.queryCapability(InputPaneCapability.class);
+        }
+        if (surfaceInputPane != null) {
+            inputPane = surfaceInputPane;
+            sharedInputPane = false;
+        } else {
+            @Nullable var hostInputPane = host.queryCapability(InputPaneCapability.class);
+            inputPane = hostInputPane;
+            sharedInputPane = hostInputPane != null;
+        }
         display = new SessionDisplayCalibration(surface, ui, presenter, pump, topology);
         desktop = host.queryCapability(DesktopLaunchCapability.class);
         power = host.queryCapability(SystemPowerCapability.class);
@@ -183,6 +215,15 @@ final class SessionEnvironmentCoordinator {
         }
         if (topology != null) {
             subscriptions.onDispose(TOPOLOGY_SUBS.observe(topology, () -> session.whenIdle(this::onDisplayTopologyChanged)));
+        }
+        if (inputPane != null) {
+            if (sharedInputPane) {
+                subscriptions.onDispose(INPUT_PANE_SUBS.observe(inputPane,
+                        value -> session.input(() -> onInputPaneChanged(value))));
+            } else {
+                inputPane.setListener(value -> session.input(() -> onInputPaneChanged(value)));
+                subscriptions.onDispose(() -> inputPane.setListener(null));
+            }
         }
         if (surface == ownerWindow) navigation.attach(subscriptions);
     }
@@ -316,10 +357,17 @@ final class SessionEnvironmentCoordinator {
     /// Updates the platform viewport and display-derived environment without remounting.
     void configure(SurfaceMetrics metrics, boolean allowBarrier) {
         var next = withSizeClasses(environment, metrics);
+        Rect imeInsets = computeImeInsets(lastInputPane, metrics);
+        Rect paneRect = lastInputPane.state() == InputPaneState.OPEN ? lastInputPane.occludedRect() : Rect.EMPTY;
         if (next != environment || environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()
-                || !environment.get(Environment.SAFE_INSETS).equals(metrics.safeInsets())) {
+                || !environment.get(Environment.SAFE_INSETS).equals(metrics.safeInsets())
+                || !environment.get(Environment.IME_INSETS).equals(imeInsets)
+                || !environment.get(Environment.INPUT_PANE_RECT).equals(paneRect)) {
+            lastImeInsets = imeInsets;
             environment = next.with(Environment.RENDER_SCALE, metrics.scaleFactor())
-                    .with(Environment.SAFE_INSETS, metrics.safeInsets());
+                    .with(Environment.SAFE_INSETS, metrics.safeInsets())
+                    .with(Environment.IME_INSETS, imeInsets)
+                    .with(Environment.INPUT_PANE_RECT, paneRect);
             if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         }
         display.refresh(this, allowBarrier);
@@ -328,10 +376,17 @@ final class SessionEnvironmentCoordinator {
 
     /// Populates host-owned capabilities and returns the effective environment to mount.
     Environment prepareMountEnvironment(Environment env) {
+        if (inputPane != null) {
+            lastInputPane = inputPane.geometry();
+        }
+        lastImeInsets = computeImeInsets(lastInputPane, surface.metrics());
+        Rect paneRect = lastInputPane.state() == InputPaneState.OPEN ? lastInputPane.occludedRect() : Rect.EMPTY;
         environment = withSizeClasses(env, surface.metrics()).with(WindowHostSession.CURRENT, session)
                 .with(Environment.WINDOW_FOCUSED, session.isWindowFocused())
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
+                .with(Environment.IME_INSETS, lastImeInsets)
+                .with(Environment.INPUT_PANE_RECT, paneRect)
                 .with(Environment.INPUT_MODALITY, session.inputModality())
                 .with(Environment.CONTROLLER_GLYPH_STYLE, session.controllerGlyphStyle())
                 .with(Environment.CONFIRM_BUTTON_POLICY, session.confirmButtonPolicy());
@@ -392,6 +447,9 @@ final class SessionEnvironmentCoordinator {
         if (session.isClosed()) return;
         var base = withSizeClasses(environment.overlay(overrides), surface.metrics())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
+                .with(Environment.IME_INSETS, lastImeInsets)
+                .with(Environment.INPUT_PANE_RECT,
+                        lastInputPane.state() == InputPaneState.OPEN ? lastInputPane.occludedRect() : Rect.EMPTY)
                 .with(WindowHostSession.CURRENT, session)
                 .with(Environment.WINDOW_FOCUSED, session.isWindowFocused())
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor());
@@ -478,6 +536,81 @@ final class SessionEnvironmentCoordinator {
     private void onDisplayTopologyChanged() {
         if (session.isClosed()) return;
         display.refresh(this, true);
+    }
+
+    /// Applies dynamic software-keyboard geometry updates without mutating static {@link Environment#SAFE_INSETS},
+    /// and automatically dispatches a {@link org.glavo.oruto.core.scroll.BringIntoViewEvent} when the focused
+    /// text input becomes occluded.
+    private void onInputPaneChanged(InputPaneGeometry next) {
+        if (session.isClosed()) return;
+        InputPaneGeometry prev = lastInputPane;
+        Rect prevIme = lastImeInsets;
+        SurfaceMetrics metrics = surface.metrics();
+        Rect imeInsets = computeImeInsets(next, metrics);
+        Rect paneRect = next.state() == InputPaneState.OPEN ? next.occludedRect() : Rect.EMPTY;
+        lastInputPane = next;
+        lastImeInsets = imeInsets;
+        if (!environment.get(Environment.IME_INSETS).equals(imeInsets)
+                || !environment.get(Environment.INPUT_PANE_RECT).equals(paneRect)) {
+            environment = environment
+                    .with(Environment.IME_INSETS, imeInsets)
+                    .with(Environment.INPUT_PANE_RECT, paneRect);
+            if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
+        }
+        boolean opened = next.state() == InputPaneState.OPEN && prev.state() != InputPaneState.OPEN;
+        boolean grew = next.state() == InputPaneState.OPEN && (
+                imeInsets.x() > prevIme.x()
+                        || imeInsets.y() > prevIme.y()
+                        || imeInsets.width() > prevIme.width()
+                        || imeInsets.height() > prevIme.height());
+        if ((opened || grew) && !paneRect.isEmpty()) {
+            avoidFocusedInput(paneRect, imeInsets, metrics);
+        }
+    }
+
+    /// Computes edge-snapped logical IME insets from an {@link InputPaneGeometry} snapshot.
+    private static Rect computeImeInsets(InputPaneGeometry geometry, SurfaceMetrics metrics) {
+        if (geometry.state() != InputPaneState.OPEN || geometry.occludedRect().isEmpty()) {
+            return Rect.EMPTY;
+        }
+        Rect o = geometry.occludedRect();
+        float vpW = metrics.logicalSize().width();
+        float vpH = metrics.logicalSize().height();
+        if (!(vpW > 0f) || !(vpH > 0f)) return Rect.EMPTY;
+        if (o.y() + o.height() >= vpH - 1f && o.y() > 0f) {
+            return new Rect(0f, 0f, 0f, Math.clamp(vpH - o.y(), 0f, vpH));
+        }
+        if (o.y() <= 1f && o.height() < vpH && o.width() >= vpW * 0.5f) {
+            return new Rect(0f, Math.clamp(o.y() + o.height(), 0f, vpH), 0f, 0f);
+        }
+        if (o.x() <= 1f && o.width() < vpW) {
+            return new Rect(Math.clamp(o.x() + o.width(), 0f, vpW), 0f, 0f, 0f);
+        }
+        if (o.x() + o.width() >= vpW - 1f && o.x() > 0f) {
+            return new Rect(0f, 0f, Math.clamp(vpW - o.x(), 0f, vpW), 0f);
+        }
+        return Rect.EMPTY;
+    }
+
+    /// Dispatches a {@link org.glavo.oruto.core.scroll.BringIntoViewEvent} with the unobscured viewport when
+    /// the currently focused text input or avoidance-opted widget intersects {@code paneRect}.
+    private void avoidFocusedInput(Rect paneRect, Rect imeInsets, SurfaceMetrics metrics) {
+        @Nullable FocusTarget target = ui.focusManager().currentFocus();
+        if (target == null) return;
+        Widget widget = target.widget();
+        if (!(widget instanceof TextInputClient) && !widget.avoidsInputPane()) return;
+        @Nullable Rect bounds = widget.boundsInRoot();
+        if (bounds == null || !bounds.intersects(paneRect)) return;
+        float vpW = metrics.logicalSize().width();
+        float vpH = metrics.logicalSize().height();
+        float left = imeInsets.x();
+        float top = imeInsets.y();
+        float right = imeInsets.width();
+        float bottom = imeInsets.height();
+        Rect unobscured = new Rect(left, top,
+                Math.max(0f, vpW - left - right),
+                Math.max(0f, vpH - top - bottom));
+        widget.bringIntoView(BringIntoViewOptions.MINIMAL_INSTANT, unobscured);
     }
 
     /// Dispatches Back through popups, Escape overlays, LIFO backStack, and backHandler.

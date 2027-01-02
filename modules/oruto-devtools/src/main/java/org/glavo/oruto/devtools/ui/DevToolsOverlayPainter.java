@@ -38,6 +38,19 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
         if (simulated != null && !simulated.isEmpty()) {
             paintSimulatedBezel(canvas, area, simulated);
         }
+        if (session.isSoftKeyboardSimulated()) {
+            Rect frame = (simulated != null && !simulated.isEmpty()) ? simulated : area;
+            float kh = Math.min(session.softKeyboardHeight(), frame.height());
+            if (kh > 0f && frame.width() > 0f) {
+                float top = frame.maxY() - kh;
+                var kbRect = new Rect(frame.x(), top, frame.width(), kh);
+                canvas.fillRect(kbRect, Brush.solid(Color.srgb8(30, 41, 59, 175)));
+                canvas.fillRect(new Rect(kbRect.x(), kbRect.y(), kbRect.width(), 1f),
+                        Brush.solid(Color.srgb8(96, 165, 250, 220)));
+                pill(canvas, kbRect, kbRect.x() + 10f, kbRect.y() + 10f,
+                        "Simulated Soft Keyboard (" + Math.round(session.softKeyboardHeight()) + "dp)");
+            }
+        }
         if (session.isDirtyFlashEnabled()) {
             long now = session.nowNanos();
             for (var flash : session.telemetry().flashes()) {

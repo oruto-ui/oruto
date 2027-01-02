@@ -255,7 +255,18 @@ public final class VirtualListWidget<T> extends ContainerWidget implements Scrol
         Rect rect = event.targetRect();
         BringIntoViewOptions options = event.options();
         double max = Math.max(0d, contentExtent() - viewport);
-        double raw = BringIntoViewOptions.computeAxisDelta(rect.y(), rect.height(), viewport,
+        double vpY = 0d;
+        double vpH = viewport;
+        @Nullable Rect uv = event.unobscuredViewport();
+        if (uv != null) {
+            double top = Math.max(0d, uv.y());
+            double bottom = Math.min(viewport, uv.y() + uv.height());
+            if (bottom > top) {
+                vpY = top;
+                vpH = bottom - top;
+            }
+        }
+        double raw = BringIntoViewOptions.computeAxisDelta(rect.y() - vpY, rect.height(), vpH,
                 options.verticalAlignmentRatio());
         double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, max);
         double applied = next - offset;

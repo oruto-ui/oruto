@@ -3,12 +3,14 @@ package org.glavo.oruto.widgets.osk;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
@@ -34,6 +36,19 @@ import org.jetbrains.annotations.Nullable;
 public final class OSKHostWidget extends ContainerWidget {
     /// Application content mounted above the keyboard tray.
     private final Widget content;
+    /// Environment scope publishing dynamic {@link Environment#IME_INSETS} and {@link Environment#INPUT_PANE_RECT}
+    /// to {@link #content} while the software keyboard tray is visible.
+    private final EnvironmentProvider contentScope;
+    /// Last published dynamic IME insets sent to {@link #contentScope}.
+    private Rect publishedImeInsets = Rect.EMPTY;
+    /// Last published occluded rectangle sent to {@link #contentScope}.
+    private Rect publishedInputPaneRect = Rect.EMPTY;
+    /// Guards against queuing redundant post-commit environment updates from {@link #measure}.
+    private boolean pendingInputPaneSync;
+    /// Pending IME insets to publish after the current commit.
+    private Rect pendingImeInsets = Rect.EMPTY;
+    /// Pending occluded rectangle to publish after the current commit.
+    private Rect pendingInputPaneRect = Rect.EMPTY;
     /// Bottom-docked virtual keyboard widget.
     private final OSKKeyboardWidget keyboard;
     /// Optional safe-area wrapper applied to the keyboard tray.
@@ -68,6 +83,7 @@ public final class OSKHostWidget extends ContainerWidget {
     /// Wraps {@code content} with a bottom-docked {@link OSKKeyboardWidget}.
     private OSKHostWidget(Widget content) {
         this.content = Objects.requireNonNull(content);
+        this.contentScope = new EnvironmentProvider(Environment.empty(), content);
         this.keyboard = new OSKKeyboardWidget(this::activeClient).onDismiss(this::hide);
         this.safeTray = SafeAreaWidget.of(keyboard).left(false).top(false).right(false).bottom(true);
         this.trayActivity = org.glavo.oruto.core.widgets.ActivityWidget.of(
@@ -75,7 +91,7 @@ public final class OSKHostWidget extends ContainerWidget {
                         ? org.glavo.oruto.core.widgets.ActivityMode.VISIBLE
                         : org.glavo.oruto.core.widgets.ActivityMode.HIDDEN),
                 safeTray);
-        children(content, trayActivity);
+        children(contentScope, trayActivity);
         onFocusIn(this::handleFocusIn);
         onFocusOut(this::handleFocusOut);
         onNavigation(EventPhase.CAPTURING, this::handleNavigation);
@@ -156,12 +172,46 @@ public final class OSKHostWidget extends ContainerWidget {
         keyboard.resetComposition();
         focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, null);
         if (!visible.peek()) {
+            applyContentInputPane(Rect.EMPTY, Rect.EMPTY);
             return;
         }
         visible.set(false);
+        pendingImeInsets = Rect.EMPTY;
+        pendingInputPaneRect = Rect.EMPTY;
+        applyContentInputPane(Rect.EMPTY, Rect.EMPTY);
         if (isMounted()) {
             markDirty(DirtyDomain.LAYOUT);
         }
+    }
+
+    /// Publishes dynamic {@link Environment#IME_INSETS} and {@link Environment#INPUT_PANE_RECT} to {@link #contentScope}.
+    private void applyContentInputPane(Rect imeInsets, Rect occludedRect) {
+        if (publishedImeInsets.equals(imeInsets) && publishedInputPaneRect.equals(occludedRect)) {
+            return;
+        }
+        publishedImeInsets = imeInsets;
+        publishedInputPaneRect = occludedRect;
+        contentScope.setOverrides(Environment.empty()
+                .with(Environment.IME_INSETS, imeInsets)
+                .with(Environment.INPUT_PANE_RECT, occludedRect));
+    }
+
+    /// Defers publishing input-pane geometry from {@link #measure} until phase 8 (post-commit).
+    private void scheduleContentInputPane(Rect imeInsets, Rect occludedRect) {
+        pendingImeInsets = imeInsets;
+        pendingInputPaneRect = occludedRect;
+        if (!isMounted() || pendingInputPaneSync) return;
+        pendingInputPaneSync = true;
+        var guard = mountGuard();
+        runtime().scheduleAfterCommit(() -> {
+            pendingInputPaneSync = false;
+            if (!guard.isAlive()) return;
+            if (!visible.peek()) {
+                applyContentInputPane(Rect.EMPTY, Rect.EMPTY);
+            } else {
+                applyContentInputPane(pendingImeInsets, pendingInputPaneRect);
+            }
+        });
     }
 
     /// Tracks visibility changes for layout invalidation.
@@ -303,10 +353,11 @@ public final class OSKHostWidget extends ContainerWidget {
         float width = boundedWidth ? limits.maxWidth() : 0f;
         float height = boundedHeight ? limits.maxHeight() : 0f;
         if (!visible.peek()) {
-            var contentMetrics = cx.layout(content, limits);
-            cx.place(content, 0f, 0f);
+            var contentMetrics = cx.layout(contentScope, limits);
+            cx.place(contentScope, 0f, 0f);
             cx.layout(trayActivity, BoxConstraints.tightFor(0f, 0f));
             cx.place(trayActivity, 0f, contentMetrics.height());
+            scheduleContentInputPane(Rect.EMPTY, Rect.EMPTY);
             var size = limits.constrain(new Size(contentMetrics.width(), contentMetrics.height()));
             return LayoutMetrics.of(size.width(), size.height());
         }
@@ -318,13 +369,17 @@ public final class OSKHostWidget extends ContainerWidget {
         float contentMaxHeight = boundedHeight
                 ? Math.max(0f, height - trayMetrics.height())
                 : Float.POSITIVE_INFINITY;
-        var contentMetrics = cx.layout(content, BoxConstraints.loose(new Size(
+        var contentMetrics = cx.layout(contentScope, BoxConstraints.loose(new Size(
                 boundedWidth ? width : Float.POSITIVE_INFINITY,
                 contentMaxHeight)));
         float finalWidth = boundedWidth ? width : Math.max(contentMetrics.width(), trayMetrics.width());
         float finalHeight = boundedHeight ? height : contentMetrics.height() + trayMetrics.height();
-        cx.place(content, 0f, 0f);
-        cx.place(trayActivity, 0f, Math.max(0f, finalHeight - trayMetrics.height()));
+        float trayTop = Math.max(0f, finalHeight - trayMetrics.height());
+        cx.place(contentScope, 0f, 0f);
+        cx.place(trayActivity, 0f, trayTop);
+        Rect imeInsets = trayMetrics.height() > 0f ? new Rect(0f, 0f, 0f, trayMetrics.height()) : Rect.EMPTY;
+        Rect occluded = trayMetrics.height() > 0f ? new Rect(0f, trayTop, finalWidth, trayMetrics.height()) : Rect.EMPTY;
+        scheduleContentInputPane(imeInsets, occluded);
         return LayoutMetrics.of(finalWidth, finalHeight);
     }
 }

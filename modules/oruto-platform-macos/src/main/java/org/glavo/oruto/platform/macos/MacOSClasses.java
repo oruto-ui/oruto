@@ -13,6 +13,8 @@ final class MacOSClasses {
     static final Map<Long,MacOSSurface> ROUTES = new HashMap<>();
     /// Screen observers live independently of visible windows.
     static final Map<Long,MacOSPlatformHost> SCREEN_OBSERVERS = new HashMap<>();
+    /// Application delegates receiving activation, deep-link, and Open-With callbacks.
+    static final Map<Long,MacOSPlatformHost> APP_DELEGATES = new HashMap<>();
     /// Targets retained by their status items.
     /// Live application menu targets indexed by receiver.
     static final Map<Long,MacOSAppMenu> MENUS = new HashMap<>();
@@ -63,6 +65,17 @@ final class MacOSClasses {
                     if (name.equals("trayAction:")) {
                         @Nullable var tray = TRAYS.get(receiver);
                         if (tray != null) tray.dispatch((MemorySegment)args[2]);
+                        return NULL;
+                    }
+                    if (name.startsWith("application")) {
+                        @Nullable var host = APP_DELEGATES.get(receiver);
+                        if (host != null) {
+                            try {
+                                host.dispatchAppDelegate(name, args);
+                            } catch (Throwable error) {
+                                host.report(error);
+                            }
+                        }
                         return NULL;
                     }
                     if (name.equals("screensChanged:") || name.equals("clipboardChanged:")
@@ -119,6 +132,10 @@ final class MacOSClasses {
         var observer = subclass("NSObject","OrutoScreenObserver");
         methods(observer,"vppp","screensChanged: clipboardChanged: powerChanged: colorsChanged: interactionHintsChanged: trayAction: appMenuAction:");
         call("objc_registerClassPair",observer);
+        var appDelegate = subclass("NSObject","OrutoApplicationDelegate");
+        methods(appDelegate,"vppp","applicationDidBecomeActive: applicationDidResignActive:");
+        methods(appDelegate,"vpppp","application:openURLs: application:openFiles:");
+        call("objc_registerClassPair",appDelegate);
         var view = subclass("NSView","OrutoContentView");
         call("class_addProtocol",view,lookup("objc_getProtocol","NSTextInputClient"));
         methods(view,"bpp","isFlipped acceptsFirstResponder hasMarkedText");

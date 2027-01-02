@@ -281,7 +281,10 @@ public final class DevToolsDrawerWidget extends ContainerWidget implements Overl
                                 () -> session.appRoot().environment().get(Environment.HIGH_CONTRAST)),
                         simButton("Reduced motion", () -> session.setReducedMotionOverride(
                                 !session.appRoot().environment().get(Environment.REDUCED_MOTION)),
-                                () -> session.appRoot().environment().get(Environment.REDUCED_MOTION))),
+                                () -> session.appRoot().environment().get(Environment.REDUCED_MOTION)),
+                        simButton("Simulate Soft Keyboard",
+                                () -> session.setSoftKeyboardSimulated(!session.isSoftKeyboardSimulated()),
+                                session::isSoftKeyboardSimulated)),
                 row(simButton("Overdraw", () -> session.setOverdrawEnabled(!session.isOverdrawEnabled()),
                                 session::isOverdrawEnabled),
                         simButton("Layers", () -> session.setLayerBoundsEnabled(!session.isLayerBoundsEnabled()),

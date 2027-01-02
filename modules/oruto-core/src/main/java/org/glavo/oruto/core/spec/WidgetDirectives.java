@@ -639,4 +639,34 @@ public final class WidgetDirectives {
         return Math.abs(a.width() - b.width()) <= 1e-2f
                 && Math.abs(a.height() - b.height()) <= 1e-2f;
     }
+
+    /// Opts a widget into automatic input-pane (soft keyboard) avoidance.
+    ///
+    /// When the widget gains focus while {@link Environment#INPUT_PANE_RECT} occludes it,
+    /// a {@link org.glavo.oruto.core.scroll.BringIntoViewEvent} with the unobscured viewport
+    /// is dispatched so enclosing scroll containers keep the widget visible above the keyboard.
+    public static WidgetDirective avoidInputPane() {
+        return widget -> {
+            widget.avoidInputPane(true);
+            widget.onFocusIn(_ -> {
+                if (!widget.isMounted()) return;
+                Rect pane = widget.environment().get(Environment.INPUT_PANE_RECT);
+                if (pane.isEmpty()) return;
+                @Nullable Rect bounds = widget.boundsInRoot();
+                if (bounds == null || !bounds.intersects(pane)) return;
+                Rect ime = widget.environment().get(Environment.IME_INSETS);
+                @Nullable Widget root = widget.runtime().root();
+                if (root == null || root.layoutGeometry() == null) return;
+                var size = root.layoutGeometry().snappedLogicalBounds();
+                float left = ime.x();
+                float top = ime.y();
+                float right = ime.width();
+                float bottom = ime.height();
+                Rect unobscured = new Rect(left, top,
+                        Math.max(0f, size.width() - left - right),
+                        Math.max(0f, size.height() - top - bottom));
+                widget.bringIntoView(org.glavo.oruto.core.scroll.BringIntoViewOptions.MINIMAL_INSTANT, unobscured);
+            });
+        };
+    }
 }

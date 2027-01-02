@@ -111,6 +111,10 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
     private @Nullable WebWindowSurface primary;
     /// Last published number of attached tabs.
     private volatile int connected;
+    /// Activation queue exposed only for standalone {@link WebSessionMode#MIRROR_SINGLE_WINDOW}.
+    private final @Nullable AppActivationQueue activation;
+    /// Last published mirror visibility state used to deduplicate foreground/background transitions.
+    private boolean mirrorVisible;
     /// Prevents further sessions after shutdown.
     private boolean closed;
     /// Last identifier assigned to a surface.
@@ -140,6 +144,12 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
             throw new IllegalArgumentException("Use setSessionHandler for isolated browser sessions");
         }
         handler = config.sessionMode() == WebSessionMode.PER_TAB_INDEPENDENT ? sessionHandler : null;
+        if (mirror == null && config.sessionMode() == WebSessionMode.MIRROR_SINGLE_WINDOW) {
+            activation = new AppActivationQueue();
+            activation.emit(new AppActivationEvent.Background());
+        } else {
+            activation = null;
+        }
         shared = new WebClipboard(config, text -> tabs.keySet().forEach(peer -> peer.text(text)));
         server = new WebServer(config, this::connected, this::route, this::disconnected, mirror);
         services = new WebHostServices(this, server);
@@ -259,6 +269,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
     /// Exposes endpoint discovery and the current session clipboard.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WakeLockCapability.class) return type.cast(services.wake);
+        if (type == AppActivationCapability.class && activation != null) return type.cast(activation);
         if (type == NavigationHistoryCapability.class && handler != null) return type.cast(services.history);
         if (type == MultiSessionHostCapability.class && config.isolatedSessions()) return type.cast(this);
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(services.files);
@@ -272,6 +283,13 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
 
     /// Allocates a host-local surface identifier.
     @Override public long nextId() { return ++sequence; }
+
+    /// Updates standalone mirror foreground/background state from browser viewer visibility.
+    void onMirrorVisibilityChanged(boolean visible) {
+        if (activation == null || closed || mirrorVisible == visible) return;
+        mirrorVisible = visible;
+        activation.emit(visible ? new AppActivationEvent.Foreground() : new AppActivationEvent.Background());
+    }
 
     /// Creates the primary window in mirrored mode on the host thread.
     @Override public WindowSurface createWindow(WindowDescriptor descriptor) {
@@ -397,6 +415,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
         }
         services.appearanceListener = null;
         services.behaviorListener = null;
+        if (activation != null) activation.close();
         try {
             gamepads.setListener(null);
             shared.close();

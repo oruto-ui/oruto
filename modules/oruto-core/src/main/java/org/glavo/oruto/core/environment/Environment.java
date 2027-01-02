@@ -129,6 +129,11 @@ public final class Environment {
     public static final EnvironmentKey<@Nullable Color> SYSTEM_ACCENT_COLOR = EnvironmentKey.of(() -> null);
     /// Logical distances from the left, top, right and bottom edges in x, y, width and height respectively.
     public static final EnvironmentKey<Rect> SAFE_INSETS = EnvironmentKey.of(() -> Rect.EMPTY);
+    /// Dynamic software-keyboard / input-pane insets (left, top, right, bottom in x, y, width, height).
+    /// Kept separate from {@link #SAFE_INSETS} so keyboard transitions avoid unnecessary full-tree relayouts.
+    public static final EnvironmentKey<Rect> IME_INSETS = EnvironmentKey.of(() -> Rect.EMPTY);
+    /// Occluded rectangle of the active software keyboard or floating input pane in logical surface coordinates.
+    public static final EnvironmentKey<Rect> INPUT_PANE_RECT = EnvironmentKey.of(() -> Rect.EMPTY);
     /// Deflated inner corner radii propagated by rounded containers for concentric nesting.
     public static final EnvironmentKey<@Nullable CornerRadii> CONTAINER_CORNER_RADII = EnvironmentKey.of(() -> null);
     /// Device pixels per logical unit on the actual host.
@@ -264,6 +269,8 @@ public final class Environment {
     public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
         return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE))
                 .with(SAFE_INSETS, hostSurfaceEnv.get(SAFE_INSETS))
+                .with(IME_INSETS, hostSurfaceEnv.get(IME_INSETS))
+                .with(INPUT_PANE_RECT, hostSurfaceEnv.get(INPUT_PANE_RECT))
                 .with(DISPLAY_MEDIUM, hostSurfaceEnv.get(DISPLAY_MEDIUM))
                 .with(SUBPIXEL_LAYOUT, hostSurfaceEnv.get(SUBPIXEL_LAYOUT))
                 .with(DISPLAY_COLOR_SPACE, hostSurfaceEnv.get(DISPLAY_COLOR_SPACE))

@@ -54,6 +54,10 @@ public final class XDGPlatformHost implements PlatformHost {
     private final PortalFileDialog dialogs;
     /// Handle-based storage capability backed by XDG portals and user-dirs.
     private final XDGStorage storage;
+    /// Cold-start buffered activation queue for foreground/background and single-instance URI handoff.
+    private final AppActivationQueue activation = new AppActivationQueue();
+    /// Last published foreground/background state for deduplication.
+    private @Nullable Boolean lastForeground;
     /// Guards repeated closure.
     private boolean closed;
 
@@ -166,6 +170,7 @@ public final class XDGPlatformHost implements PlatformHost {
     /// Exposes protocol clipboard services and shared desktop portals.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WakeLockCapability.class) return type.cast(wake);
+        if (type == AppActivationCapability.class) return type.cast(activation);
         if (closed) return null;
         if (type == org.glavo.oruto.spi.tray.TrayCapability.class && bus!=null) {
             if (tray==null) tray=new StatusNotifierTray(bus,loop::post);
@@ -199,12 +204,26 @@ public final class XDGPlatformHost implements PlatformHost {
         return type == ClipboardCapability.class ? type.cast(display) : null;
     }
 
+    /// Emits an XDG activation, deep-link, Open-With, or single-instance IPC relaunch event.
+    /// Events emitted before a listener is attached are buffered for cold-start drain.
+    public void emitActivation(AppActivationEvent event) {
+        activation.emit(Objects.requireNonNull(event, "event"));
+    }
+
+    /// Reports a deduplicated application foreground/background transition.
+    public void notifyApplicationActive(boolean active) {
+        if (Boolean.valueOf(active).equals(lastForeground)) return;
+        lastForeground = active;
+        activation.emit(active ? new AppActivationEvent.Foreground() : new AppActivationEvent.Background());
+    }
+
     /// Disconnects the display and releases the poll descriptor.
     @Override public void close() {
         loop.check();
         if (closed) return;
         closed = true;
         wake.releaseAll();
+        activation.close();
         controllers.close();
         power.setListener(null);
         appearance.setListener(null);

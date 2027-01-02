@@ -56,7 +56,12 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
 
     /// Suspends the window and its popups when no tab is visible.
     private void refreshVisibility() {
-        visible(shown && !viewers.isEmpty() && hidden.size() < viewers.size());
+        boolean hasVisible = shown && !viewers.isEmpty() && hidden.size() < viewers.size();
+        visible(hasVisible);
+        if (host instanceof WebPlatformHost web && host.mirror() == null
+                && host.config().sessionMode() == WebSessionMode.MIRROR_SINGLE_WINDOW) {
+            web.onMirrorVisibilityChanged(hasVisible);
+        }
         for (var popup : popups.values()) popup.visible(lifecycleState() == SurfaceLifecycleState.ACTIVE);
     }
 

@@ -30,7 +30,7 @@ public final class ManagedWindow implements AutoCloseable {
     /// Optional singleton lookup key.
     private final @Nullable String key;
     /// Whether this window holds the primary role.
-    private final boolean primary;
+    private boolean primary;
     /// Optional owning window whose closure cascades to this window.
     private final @Nullable ManagedWindow owner;
     /// Original window descriptor.
@@ -91,6 +91,9 @@ public final class ManagedWindow implements AutoCloseable {
 
     /// Whether this window is designated as the primary window.
     public boolean isPrimary() { return primary; }
+
+    /// Updates whether this window holds the primary role.
+    void setPrimary(boolean primary) { this.primary = primary; }
 
     /// Optional owning window whose closure cascades to this window.
     public @Nullable ManagedWindow owner() { return owner; }

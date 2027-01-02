@@ -5,6 +5,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.RenderExecutor;
+import org.glavo.oruto.core.host.WindowClosePolicy;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -12,6 +13,7 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
+import org.glavo.oruto.spi.host.MultiSessionHostCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -42,9 +44,24 @@ public final class OrutoSession implements AutoCloseable {
     /// Prevents reentrant teardown.
     private boolean closed;
 
+    /// Reports whether {@code host} represents a single-view embedded/mobile/Wasm/mirror platform host.
+    static boolean isSingleViewHost(PlatformHost host) {
+        if (host.queryCapability(MultiSessionHostCapability.class) != null) return false;
+        String name = host.name();
+        return "android".equals(name) || "wasm".equals(name) || "kms".equals(name)
+                || "tui".equals(name) || "swing".equals(name) || "web".equals(name);
+    }
+
     /// Creates an isolated context without entering the host event loop.
     static OrutoSession create(PlatformHost host, AppLaunchConfig config, HostEnvironmentInfo environment,
                                boolean interactive, @Nullable SharedAppAssets shared, @Nullable RenderExecutor executor) {
+        return create(host, config, environment, interactive, shared, executor, null);
+    }
+
+    /// Creates an isolated context with an optional parent {@link MultiSessionLifetime}.
+    static OrutoSession create(PlatformHost host, AppLaunchConfig config, HostEnvironmentInfo environment,
+                               boolean interactive, @Nullable SharedAppAssets shared, @Nullable RenderExecutor executor,
+                               @Nullable AppLifetime lifetimeOverride) {
         checkThread(host);
         var tracker = new ResourceLifecycleTracker();
         try {
@@ -55,11 +72,25 @@ public final class OrutoSession implements AutoCloseable {
                 if (executor == null) {
                     executor = "web".equals(host.name()) ? RenderExecutor.dedicatedThread() : RenderExecutor.inline();
                 }
+                WindowClosePolicy effectiveClosePolicy = isSingleViewHost(host) && "web".equals(host.name())
+                        ? WindowClosePolicy.MANUAL
+                        : config.closePolicy();
                 var windows = new WindowManager(host, tracker,
                         surface -> new AppPresenter(surface, assets, null, null, config.atlasBudgetBytes()), executor)
-                        .controllerPolicy(config.controllerPolicy()).closePolicy(config.closePolicy());
+                        .controllerPolicy(config.controllerPolicy()).closePolicy(effectiveClosePolicy);
                 try {
-                    return new OrutoSession(config, environment, host, tracker, assets, windows, interactive);
+                    AppLifetime lifetime;
+                    if (lifetimeOverride != null) {
+                        lifetime = lifetimeOverride;
+                    } else if (isSingleViewHost(host)) {
+                        AppLifecycleState initialState = "web".equals(host.name())
+                                ? AppLifecycleState.BACKGROUND
+                                : AppLifecycleState.ACTIVE;
+                        lifetime = new SingleViewLifetime(host, windows, initialState);
+                    } else {
+                        lifetime = new DesktopLifetime(host, windows);
+                    }
+                    return new OrutoSession(config, environment, host, tracker, assets, windows, lifetime, interactive);
                 } catch (RuntimeException | Error failure) {
                     try (windows) { throw failure; }
                 }
@@ -80,7 +111,8 @@ public final class OrutoSession implements AutoCloseable {
 
     /// Installs the environment before any root builder can open further windows.
     private OrutoSession(AppLaunchConfig config, HostEnvironmentInfo environment, PlatformHost host,
-                         ResourceLifecycleTracker tracker, AppAssets assets, WindowManager windows, boolean interactive) {
+                         ResourceLifecycleTracker tracker, AppAssets assets, WindowManager windows,
+                         AppLifetime lifetime, boolean interactive) {
         this.config = config;
         this.environment = environment;
         var theme = Signal.of(switch (config.themeMode()) {
@@ -96,9 +128,12 @@ public final class OrutoSession implements AutoCloseable {
                 .with(Environment.TEXT_DIRECTION, config.textDirectionResolver().apply(locale))
                 .with(Environment.WRITING_MODE, config.writingModeResolver().apply(locale))
                 .with(Environment.HIGH_CONTRAST, theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
-        context = new AppContext(host, tracker, windows, assets, theme, Signal.of(config.themeMode()), Signal.of(locale),
+        context = new AppContext(host, tracker, windows, lifetime, assets, theme, Signal.of(config.themeMode()), Signal.of(locale),
                 config.followSystemLocale(), config.writingModeResolver(), config.textDirectionResolver(),
                 interactive, config.adaptThemeToDisplayMedium(), config.atlasBudgetBytes());
+        if (lifetime instanceof SingleViewLifetime single) {
+            single.bindContext(context);
+        }
         windows.baseEnvironment(base
                 .with(AppContext.CURRENT, context)
                 .with(org.glavo.oruto.core.task.TaskDispatchers.KEY, context.taskDispatchers()));
@@ -136,8 +171,12 @@ public final class OrutoSession implements AutoCloseable {
     OrutoSession mount(@Nullable WindowSurface existing, Function<AppContext, Widget> rootBuilder) {
         try {
             var descriptor = config.windowDescriptor();
-            if (existing == null) openWindow(applicationWindow(descriptor, rootBuilder));
-            else adoptWindow(existing, descriptor, rootBuilder);
+            ManagedWindow managed = existing == null
+                    ? openWindow(applicationWindow(descriptor, rootBuilder))
+                    : adoptWindow(existing, descriptor, rootBuilder);
+            if (context.lifetime() instanceof SingleViewLifetime single) {
+                single.recordMountedRoot(managed.runtime().root());
+            }
             return this;
         } catch (RuntimeException | Error failure) {
             try (this) { throw failure; }

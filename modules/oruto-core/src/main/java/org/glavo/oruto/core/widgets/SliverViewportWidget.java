@@ -362,10 +362,23 @@ public final class SliverViewportWidget extends ContainerWidget
         Rect rect = event.targetRect();
         BringIntoViewOptions options = event.options();
         boolean horiz = axis == ScrollAxis.HORIZONTAL;
+        double vpStart = 0d;
+        double vpExtent = viewport;
+        @Nullable Rect uv = event.unobscuredViewport();
+        if (uv != null) {
+            double uvStart = horiz ? uv.x() : uv.y();
+            double uvEnd = uvStart + (horiz ? uv.width() : uv.height());
+            double clampedStart = Math.max(0d, uvStart);
+            double clampedEnd = Math.min(viewport, uvEnd);
+            if (clampedEnd > clampedStart) {
+                vpStart = clampedStart;
+                vpExtent = clampedEnd - clampedStart;
+            }
+        }
         double raw = BringIntoViewOptions.computeAxisDelta(
-                horiz ? rect.x() : rect.y(),
+                (horiz ? rect.x() : rect.y()) - vpStart,
                 horiz ? rect.width() : rect.height(),
-                viewport,
+                vpExtent,
                 horiz ? options.horizontalAlignmentRatio() : options.verticalAlignmentRatio());
         double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, limit());
         double applied = next - offset;

@@ -134,9 +134,23 @@ public final class ScrollViewWidget extends ContainerWidget implements Scrollabl
     @Override public void handleBringIntoView(BringIntoViewEvent event) {
         Rect rect = event.targetRect();
         BringIntoViewOptions options = event.options();
-        double rawDx = BringIntoViewOptions.computeAxisDelta(rect.x(), rect.width(), viewportWidth,
+        double vpX = 0d, vpY = 0d, vpW = viewportWidth, vpH = viewportHeight;
+        @Nullable Rect uv = event.unobscuredViewport();
+        if (uv != null) {
+            double left = Math.max(0d, uv.x());
+            double top = Math.max(0d, uv.y());
+            double right = Math.min(viewportWidth, uv.x() + uv.width());
+            double bottom = Math.min(viewportHeight, uv.y() + uv.height());
+            if (right > left && bottom > top) {
+                vpX = left;
+                vpY = top;
+                vpW = right - left;
+                vpH = bottom - top;
+            }
+        }
+        double rawDx = BringIntoViewOptions.computeAxisDelta(rect.x() - vpX, rect.width(), vpW,
                 options.horizontalAlignmentRatio());
-        double rawDy = BringIntoViewOptions.computeAxisDelta(rect.y(), rect.height(), viewportHeight,
+        double rawDy = BringIntoViewOptions.computeAxisDelta(rect.y() - vpY, rect.height(), vpH,
                 options.verticalAlignmentRatio());
         double nextX = rawDx == 0d ? scrollX : Math.clamp(scrollX + rawDx, 0d, maxX());
         double nextY = rawDy == 0d ? scrollY : Math.clamp(scrollY + rawDy, 0d, maxY());

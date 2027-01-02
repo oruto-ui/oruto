@@ -19,6 +19,8 @@ public final class SafeAreaWidget extends ContainerWidget {
     private boolean left = true, top = true, right = true, bottom = true;
     /// Whether to consume enabled edges.
     private boolean consume = true;
+    /// Whether dynamic {@link Environment#IME_INSETS} are also applied and consumed.
+    private boolean ime;
     /// Minimum physical edge padding.
     private Rect floor = Rect.EMPTY;
 
@@ -36,15 +38,30 @@ public final class SafeAreaWidget extends ContainerWidget {
     private Environment remaining(Environment env) {
         if (!consume) return env;
         var r = env.get(Environment.SAFE_INSETS);
-        return env.with(Environment.SAFE_INSETS, new Rect(left ? 0 : r.x(), top ? 0 : r.y(),
+        var next = env.with(Environment.SAFE_INSETS, new Rect(left ? 0 : r.x(), top ? 0 : r.y(),
                 right ? 0 : r.width(), bottom ? 0 : r.height()));
+        if (ime) {
+            var k = env.get(Environment.IME_INSETS);
+            var remIme = new Rect(left ? 0 : k.x(), top ? 0 : k.y(),
+                    right ? 0 : k.width(), bottom ? 0 : k.height());
+            next = next.with(Environment.IME_INSETS, remIme);
+            if (remIme.equals(Rect.EMPTY)) {
+                next = next.with(Environment.INPUT_PANE_RECT, Rect.EMPTY);
+            }
+        }
+        return next;
     }
 
     /// Applies a minimum even on edges excluded from system insets.
     private Rect padding() {
         var r = environment().get(Environment.SAFE_INSETS);
-        return new Rect(Math.max(floor.x(), left ? r.x() : 0), Math.max(floor.y(), top ? r.y() : 0),
-                Math.max(floor.width(), right ? r.width() : 0), Math.max(floor.height(), bottom ? r.height() : 0));
+        var k = ime ? environment().get(Environment.IME_INSETS) : Rect.EMPTY;
+        float padL = left ? Math.max(r.x(), k.x()) : 0f;
+        float padT = top ? Math.max(r.y(), k.y()) : 0f;
+        float padR = right ? Math.max(r.width(), k.width()) : 0f;
+        float padB = bottom ? Math.max(r.height(), k.height()) : 0f;
+        return new Rect(Math.max(floor.x(), padL), Math.max(floor.y(), padT),
+                Math.max(floor.width(), padR), Math.max(floor.height(), padB));
     }
 
     /// Includes the left inset.
@@ -90,6 +107,21 @@ public final class SafeAreaWidget extends ContainerWidget {
         scope.derive(this::remaining);
         markDirty(DirtyDomain.LAYOUT);
         return this;
+    }
+
+    /// Controls whether dynamic {@link Environment#IME_INSETS} are also applied using {@code max(safeInset, imeInset)}
+    /// and consumed for descendants (default {@code false}).
+    public SafeAreaWidget ime(boolean enabled) {
+        checkMutation();
+        ime = enabled;
+        scope.derive(this::remaining);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Reports whether dynamic {@link Environment#IME_INSETS} are applied by this wrapper.
+    public boolean isIMEEnabled() {
+        return ime;
     }
 
     /// Sets a minimum padding for each physical edge.
