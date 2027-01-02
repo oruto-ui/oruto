@@ -44,6 +44,7 @@
 │  Scene (oruto-scene) + Shader IR (oruto-shader) + PDF (oruto-print)     │
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Rasterizer (oruto-render-cpu)│ GPU Batcher (oruto-render-gpu)      │
+│  + opt. render-cpu-simd (Vector)  │                                     │
 ├───────────────────────────────────┴─────────────────────────────────────┤
 │  Hosts & Backends: platform-{win32,macos,xdg,sdl3,kms,android,web,wasm} │
 │    gpu-{d3d11,vulkan,metal,gl,web} | tui-native | output-spout          │
@@ -57,12 +58,12 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-`modules/` holds **73 published JPMS modules** plus `oruto-bom` (a Gradle platform BOM aligning all module versions). Verification and benchmark suites live under `internal/`. Both use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
+`modules/` holds **74 published JPMS modules** plus `oruto-bom` (a Gradle platform BOM aligning all module versions). Verification and benchmark suites live under `internal/`. Both use flat Gradle paths such as `:oruto-core` and `:oruto-arch-checks`.
 
 `examples/` contains `:examples:common` and six runnable applications (`gallery`, `launcher`, `chat`, `android-demo`, `tui-demo`, and `benchmark`).
 
 ```text
-Core & Linker-Free (50 published modules)
+Core & Linker-Free (51 published modules)
   base
   i18n                (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi                 ──► base
@@ -77,6 +78,7 @@ Core & Linker-Free (50 published modules)
   shader              (standalone; pure-Java shader IR, bundles & target codegen)
   print               ──► base, font, scene
   render-cpu          ──► scene                          (provides SoftwareRendererProvider)
+  render-cpu-simd     ──► render-cpu, jdk.incubator.vector (optional TileKernelProvider SIMD fast path)
   render-gpu          ──► scene, spi                     (provides GPUSceneRendererProvider)
   core                ──► base, font, text, image, scene (+ static optional svg for OpenType SVG glyphs)
   theme               ──► core                           (neutral tokens, skins, adaptive policies & Spectrum 2 baseline)
@@ -338,7 +340,7 @@ Android API 26+ compiles apps into a GraalVM 25 Native Image shared library (`li
 
 ### 8.2 Guardrails, Packaging, and Runtime Tuning
 
-- **Static Guardrails (`:oruto-arch-checks`)**: Run automatically during `./gradlew check --configuration-cache`, verifying linker-free/desktop-free isolation across 48 core modules, 7 examples, and the gallery Wasm source set; desktop bridge isolation (`oruto-platform-swing`); FFM hygiene (`invokeWithArguments`, cached downcalls, `reachability-metadata.json`) across all 21 FFM modules; constant `Class` literals for `ServiceLoader`; declarative pruning; and acronym casing.
+- **Static Guardrails (`:oruto-arch-checks`)**: Run automatically during `./gradlew check --configuration-cache`, verifying linker-free/desktop-free isolation across 51 core modules, 7 examples, and the gallery Wasm source set; desktop bridge isolation (`oruto-platform-swing`); FFM hygiene (`invokeWithArguments`, cached downcalls, `reachability-metadata.json`) across all 21 FFM modules; constant `Class` literals for `ServiceLoader`; declarative pruning; and acronym casing.
 - **GraalVM 25 Native Binary (Opt-In)**: With `GRAALVM_HOME` set (or via `.github/workflows/native-image.yml`), run:
   ```sh
   ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4
