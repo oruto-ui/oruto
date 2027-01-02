@@ -1,0 +1,62 @@
+name: Deploy Gallery to Cloudflare
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oruto-demo-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.repository == 'oruto-ui/oruto' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1
+        with:
+          distribution: graalvm
+          version: '25.6'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Install Binaryen
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o binaryen.tar.gz \
+            https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz
+          echo "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd  binaryen.tar.gz" | sha256sum -c -
+          mkdir binaryen
+          tar -xzf binaryen.tar.gz --strip-components=1 -C binaryen
+          echo "$PWD/binaryen/bin" >> "$GITHUB_PATH"
+      - name: Build the browser gallery
+        run: |
+          chmod +x gradlew
+          ./gradlew :examples:gallery:webDist -Poruto.wasm.optimize=true --configuration-cache
+      - name: Package Worker assets
+        working-directory: examples/gallery/build
+        run: |
+          cp -R web cloudflare
+          gzip -9n cloudflare/oruto-gallery.js.wasm
+          oversized=$(find cloudflare -type f -size +25M -print -quit)
+          if [[ -n "$oversized" ]]; then
+            echo "::error::$oversized exceeds the 25 MiB Cloudflare asset limit"
+            exit 1
+          fi
+          du -h web/oruto-gallery.js.wasm cloudflare/oruto-gallery.js.wasm.gz >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Deploy oruto-demo
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.177.0'
+          command: deploy --config examples/gallery/cloudflare/wrangler.toml

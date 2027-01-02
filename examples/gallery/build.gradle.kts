@@ -246,7 +246,11 @@ val webDistributions = fontPolicies.associateWith { policy ->
         description = "Stage browser-local gallery assets with the $policy font policy."
         inputs.property("fontPolicy", policy)
         inputs.property("optimize", optimizeWeb)
-        from(optimizeWeb.map { if (it) listOf(optimizeWebImage, streamWebImage) else listOf(buildWebImage) })
+        if (optimizeWeb.get()) {
+            from(optimizeWebImage, streamWebImage)
+        } else {
+            from(buildWebImage)
+        }
         configureGalleryWebStaticAssets(policy)
         into(stagedDir)
     }
