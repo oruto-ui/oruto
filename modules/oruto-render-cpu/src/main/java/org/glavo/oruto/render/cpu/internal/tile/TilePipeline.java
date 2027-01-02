@@ -22,6 +22,8 @@ import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.surface.SoftwarePixelLayout;
+import org.glavo.oruto.spi.surface.SoftwareRefreshHint;
 import org.glavo.oruto.spi.surface.SoftwareRegionSession;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -102,6 +104,14 @@ public final class TilePipeline {
         render(scene, list, clear, factor, target, resources, null, damage);
     }
 
+    /// Selects the refresh hint submitted with a streamed frame.
+    @FunctionalInterface
+    public interface RefreshHintSelector {
+        /// Computes a waveform hint for {@code physicalDamage} on a frame with {@code layout}.
+        SoftwareRefreshHint select(@Nullable IntDamageRegion physicalDamage, int width, int height,
+                                   SoftwarePixelLayout layout);
+    }
+
     /// Renders with the same sample for backdrop planning and drawing.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
                        CPURenderTarget target, SceneRenderResources resources, @Nullable EvaluatedPose pose,
@@ -111,7 +121,7 @@ public final class TilePipeline {
             empty(target.width(), target.height(), System.nanoTime() - start, 0);
             return;
         }
-        bins.packed = !target.pixelFormat().hasAlpha();
+        bins.packed = !target.pixelFormat().hasAlpha() && !target.pixelFormat().isSubByte();
         try {
             prepare(scene, list, clear, factor, target.width(), target.height(), target.colorSpace(),
                     resources, pose, damage, true);
@@ -133,6 +143,13 @@ public final class TilePipeline {
     public boolean renderRegions(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
                                  SoftwareRegionSession session, SceneRenderResources resources, @Nullable EvaluatedPose pose,
                                  @Nullable DamageRegion damage) {
+        return renderRegions(scene, list, clear, factor, session, resources, pose, damage, null);
+    }
+
+    /// Streams one flattened scene into bounded transfer leases, optionally forwarding a refresh hint.
+    public boolean renderRegions(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
+                                 SoftwareRegionSession session, SceneRenderResources resources, @Nullable EvaluatedPose pose,
+                                 @Nullable DamageRegion damage, @Nullable RefreshHintSelector hintSelector) {
         long start = System.nanoTime();
         long rasterNanos = 0, acquireNanos = 0, submitNanos = 0;
         int regionCount = 0;
@@ -141,7 +158,12 @@ public final class TilePipeline {
         if (!constraints.retainsPixels()) damage = null;
         if (damage != null && damage.isEmpty()) {
             long submitStart = System.nanoTime();
-            session.commitFrame(IntDamageRegion.EMPTY);
+            if (hintSelector != null) {
+                session.commitFrame(IntDamageRegion.EMPTY,
+                        hintSelector.select(IntDamageRegion.EMPTY, width, height, constraints.pixelLayout()));
+            } else {
+                session.commitFrame(IntDamageRegion.EMPTY);
+            }
             submitNanos = System.nanoTime() - submitStart;
             empty(width, height, Math.max(0L, submitStart - start), submitNanos);
             return true;
@@ -152,6 +174,9 @@ public final class TilePipeline {
             case RGB565 -> ScenePixelFormat.RGB565;
             case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
             case L8_UNORM -> ScenePixelFormat.L8_UNORM;
+            case I1 -> ScenePixelFormat.I1;
+            case I2 -> ScenePixelFormat.I2;
+            case I4 -> ScenePixelFormat.I4;
         };
         var alpha = !format.hasAlpha() || clear.alpha() == 1f ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
         // Every leased pixel must be initialized, even for reduced-precision displays.
@@ -197,7 +222,12 @@ public final class TilePipeline {
                 }
             }
             long commitStart = System.nanoTime();
-            session.commitFrame(physical);
+            if (hintSelector != null) {
+                session.commitFrame(physical,
+                        hintSelector.select(physical, width, height, constraints.pixelLayout()));
+            } else {
+                session.commitFrame(physical);
+            }
             submitNanos += System.nanoTime() - commitStart;
             completed(damage, physical, acquireNanos, rasterNanos, submitNanos, regionCount);
             return true;

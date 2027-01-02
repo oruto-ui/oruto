@@ -37,7 +37,7 @@ class OpaqueCoverageTest {
             for (var mode : SceneAlphaMode.values()) {
                 for (var order : ScenePixelFormat.values()) {
                     if (!order.hasAlpha() && mode != SceneAlphaMode.OPAQUE) continue;
-                    int rowStride = w * order.bytesPerPixel() + 7;
+                    int rowStride = order.packedRowBytes(w) + 7;
                     byte[] aBytes = new byte[rowStride * h];
                     byte[] bBytes = new byte[rowStride * h];
                     for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {

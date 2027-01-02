@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.spi.surface.SoftwarePixelLayout;
 import org.glavo.oruto.spi.surface.SurfaceRotation;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
@@ -74,7 +75,7 @@ public final class CPURenderTarget {
         }
         int scanoutWidth = rotation.scanoutWidth(width, height);
         int scanoutHeight = rotation.scanoutHeight(width, height);
-        if (strideBytes < (long) pixelFormat.bytesPerPixel() * scanoutWidth
+        if (strideBytes < pixelFormat.packedRowBytes(scanoutWidth)
                 || segment.byteSize() < (long) strideBytes * scanoutHeight) {
             throw new IllegalArgumentException("Invalid pixel storage");
         }
@@ -82,6 +83,20 @@ public final class CPURenderTarget {
         if (!pixelFormat.hasAlpha() && colorSpace != ColorSpace.SRGB && colorSpace != ColorSpace.LINEAR_SRGB) {
             throw new IllegalArgumentException("Expected sRGB or linear sRGB for " + pixelFormat);
         }
+    }
+
+    /// Maps a software presentation layout to its matching scene pixel format.
+    static ScenePixelFormat toSceneFormat(SoftwarePixelLayout layout) {
+        return switch (layout) {
+            case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
+            case RGB565 -> ScenePixelFormat.RGB565;
+            case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
+            case L8_UNORM -> ScenePixelFormat.L8_UNORM;
+            case I1 -> ScenePixelFormat.I1;
+            case I2 -> ScenePixelFormat.I2;
+            case I4 -> ScenePixelFormat.I4;
+        };
     }
 
     /// Borrows storage with dithering enabled by default for RGB565 and RGB565_SWAPPED.

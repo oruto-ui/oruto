@@ -59,6 +59,32 @@ public record HardwareSimulationPreset(
                     .simulatedDelayMillis(120)
                     .build();
 
+    /// 128x64 monochrome 1-bit OLED / e-paper panel previewing MSB-first {@code I1} packing and crisp legibility.
+    public static final HardwareSimulationPreset OLED_128X64_I1 =
+            builder("oled-128x64-i1", "128×64 I1")
+                    .viewportSize(new Size(128f, 64f))
+                    .rotation(SurfaceRotation.DEGREES_0)
+                    .renderScale(1f)
+                    .displayMedium(DisplayMedium.OLED)
+                    .pixelLayoutHint(SoftwarePixelLayout.I1)
+                    .reducedMotion(true)
+                    .highContrast(true)
+                    .simulatedDelayMillis(0)
+                    .build();
+
+    /// 400x300 16-level grayscale e-paper panel previewing MSB-first {@code I4} dithering and GC16 refreshes.
+    public static final HardwareSimulationPreset E_PAPER_400X300_I4 =
+            builder("epaper-400x300-i4", "E-Paper I4")
+                    .viewportSize(new Size(400f, 300f))
+                    .rotation(SurfaceRotation.DEGREES_0)
+                    .renderScale(1f)
+                    .displayMedium(DisplayMedium.E_PAPER)
+                    .pixelLayoutHint(SoftwarePixelLayout.I4)
+                    .reducedMotion(true)
+                    .highContrast(true)
+                    .simulatedDelayMillis(120)
+                    .build();
+
     /// 720p OLED handheld gaming profile with Steam Deck glyph prompts.
     public static final HardwareSimulationPreset HANDHELD_720P_GAMEPAD =
             builder("handheld-720p-gamepad", "720p Gamepad")
@@ -99,6 +125,8 @@ public record HardwareSimulationPreset(
     public static final @Unmodifiable List<HardwareSimulationPreset> BUILT_IN = List.of(
             EMBEDDED_320X240_ROTARY,
             E_PAPER_400X300,
+            OLED_128X64_I1,
+            E_PAPER_400X300_I4,
             HANDHELD_720P_GAMEPAD,
             PORTRAIT_90_TOUCH,
             TV_REMOTE_OVERSCAN

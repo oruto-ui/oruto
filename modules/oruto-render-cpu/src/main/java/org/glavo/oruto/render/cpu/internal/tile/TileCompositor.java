@@ -67,7 +67,8 @@ final class TileCompositor {
         int tile = y * bins.pitch + x;
         if (bins.backdrop.owner(tile) != tile) return;
         int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
-        if (target.rotation == SurfaceRotation.DEGREES_0 && target.format.hasAlpha()
+        if (target.rotation == SurfaceRotation.DEGREES_0
+                && (target.format.hasAlpha() || (target.format.isSubByte() && !target.dither))
                 && bins.backdrop.margin(tile) == 0 && !tileOverlapsUnmatchedHole(x * 32, y * 32, w, h)
                 && uniform(target, tile, x * 32, y * 32, w, h)) {
             return;

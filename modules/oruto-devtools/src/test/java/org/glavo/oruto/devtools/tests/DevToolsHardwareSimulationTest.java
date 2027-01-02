@@ -229,6 +229,10 @@ final class DevToolsHardwareSimulationTest {
 
         var rotated = HardwareSimulationPreset.EMBEDDED_320X240_ROTARY.withRotation(SurfaceRotation.DEGREES_270);
         assertEquals(new Size(240f, 320f), rotated.effectiveLogicalViewport());
-        assertEquals(5, HardwareSimulationPreset.BUILT_IN.size());
+        assertEquals(7, HardwareSimulationPreset.BUILT_IN.size());
+        assertEquals(org.glavo.oruto.spi.surface.SoftwarePixelLayout.I1,
+                HardwareSimulationPreset.OLED_128X64_I1.pixelLayoutHint());
+        assertEquals(org.glavo.oruto.spi.surface.SoftwarePixelLayout.I4,
+                HardwareSimulationPreset.E_PAPER_400X300_I4.pixelLayoutHint());
     }
 }

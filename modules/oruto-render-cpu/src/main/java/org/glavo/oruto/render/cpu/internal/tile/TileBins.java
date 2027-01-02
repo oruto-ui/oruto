@@ -37,6 +37,8 @@ final class TileBins {
     private boolean hasRegionPartition;
     /// Whether a dense frame is being visited in region order.
     boolean regionOrder;
+    /// Total entries populated in {@link #dirtyTiles} when {@link #regionOrder} is active.
+    private int regionTileCount;
     /// Number of selected outputs.
     int dirtyCount;
     /// All tiles can be visited without consulting membership.
@@ -96,6 +98,7 @@ final class TileBins {
     /// Selects dirty outputs including horizontal LCD fringes.
     void select(Commands t, float scale, @Nullable DamageRegion damage) {
         hasRegionPartition = regionOrder = false;
+        regionTileCount = 0;
         pitch = Math.ceilDiv(t.width, 32);
         rows = Math.ceilDiv(t.height, 32);
         int size = Math.multiplyExact(rows, pitch);
@@ -244,6 +247,7 @@ final class TileBins {
             ends[k] = count;
         }
         if (dirtyTiles.length < count) dirtyTiles = new int[count];
+        regionTileCount = count;
         for (int k = 0; k < regions.size(); k++) {
             var rect = regions.get(k);
             int index = starts[k];
@@ -264,7 +268,8 @@ final class TileBins {
             Arrays.fill(head, 0, dirtyCount, -1);
             Arrays.fill(covered, 0, dirtyCount, false);
         } else {
-            for (int k = 0; k < dirtyCount; k++) {
+            int listCount = regionOrder ? regionTileCount : dirtyCount;
+            for (int k = 0; k < listCount; k++) {
                 int tile = dirtyTiles[k];
                 head[tile] = -1;
                 covered[tile] = false;

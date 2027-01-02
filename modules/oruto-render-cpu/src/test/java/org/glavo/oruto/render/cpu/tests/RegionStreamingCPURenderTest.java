@@ -54,15 +54,19 @@ final class RegionStreamingCPURenderTest {
     /// Reference render with identical encoding.
     private byte[] reference(Scene scene, @Nullable EvaluatedPose pose, SoftwarePixelLayout layout) {
         int w = (int) scene.viewportSize().width(), h = (int) scene.viewportSize().height();
-        var image = new byte[w * h * layout.bytesPerPixel()];
+        int rowBytes = layout.packedRowBytes(w);
+        var image = new byte[rowBytes * h];
         ScenePixelFormat format = switch (layout) {
             case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
             case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
             case RGB565 -> ScenePixelFormat.RGB565;
             case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
             case L8_UNORM -> ScenePixelFormat.L8_UNORM;
+            case I1 -> ScenePixelFormat.I1;
+            case I2 -> ScenePixelFormat.I2;
+            case I4 -> ScenePixelFormat.I4;
         };
-        var target = CPURenderTarget.of(MemorySegment.ofArray(image), w, h, w * layout.bytesPerPixel(),
+        var target = CPURenderTarget.of(MemorySegment.ofArray(image), w, h, rowBytes,
                 format, layout.hasAlpha() ? SceneAlphaMode.PREMULTIPLIED : SceneAlphaMode.OPAQUE,
                 ColorSpace.SRGB, true);
         renderer.render(scene, pose, target, SceneRenderResources.EMPTY, null);
@@ -77,14 +81,15 @@ final class RegionStreamingCPURenderTest {
             var pose = EvaluatedPose.sample(scene.compositionTracks(), 5);
             for (var layout : SoftwarePixelLayout.values()) {
                 var expected = reference(scene, pose, layout);
-                int bpp = layout.bytesPerPixel();
+                int tileBytes = layout.packedRowBytes(32) * 32;
+                int rowBytes = layout.packedRowBytes(w);
                 for (var limits : List.of(
-                        new SoftwareRegionConstraints(1024 * bpp, 0, 0, layout, true, true, true),
+                        new SoftwareRegionConstraints(tileBytes, 0, 0, layout, true, true, true),
                         new SoftwareRegionConstraints(16384, 0, 0, layout, true, false, true),
                         new SoftwareRegionConstraints(32768, 99, 75, layout, true, false, true),
                         new SoftwareRegionConstraints(65536, 0, 0, layout, true, false, true),
-                        new SoftwareRegionConstraints(w * bpp * 32, 0, 0, layout, true, true, true),
-                        new SoftwareRegionConstraints(w * bpp * 64, 0, 0, layout, true, true, true))) {
+                        new SoftwareRegionConstraints(Math.max(tileBytes, rowBytes * 32), 0, 0, layout, true, true, true),
+                        new SoftwareRegionConstraints(Math.max(tileBytes, rowBytes * 64), 0, 0, layout, true, true, true))) {
                     try (var session = new RegionRecorder(w, h, limits, false, false)) {
                         assertTrue(renderer.renderRegions(scene, pose, session, SceneRenderResources.EMPTY, null));
                         assertTrue(session.committed);
@@ -118,7 +123,7 @@ final class RegionStreamingCPURenderTest {
     /// Rejects budgets and dimensions that cannot fit a tile, including negative limits.
     @Test void constraints() {
         for (var layout : SoftwarePixelLayout.values()) {
-            int budget = 1024 * layout.bytesPerPixel();
+            int budget = layout.packedRowBytes(32) * 32;
             assertThrows(IllegalArgumentException.class, () ->
                     new SoftwareRegionConstraints(budget - 1, 0, 0, layout, false, false, true));
             assertThrows(IllegalArgumentException.class, () ->

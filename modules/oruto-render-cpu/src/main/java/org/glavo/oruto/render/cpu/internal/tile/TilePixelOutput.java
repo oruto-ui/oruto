@@ -39,6 +39,10 @@ final class TilePixelOutput {
 
     /// Fills a uniform-color tile directly into the destination segment.
     void writeUniform(TileOutput target, float[] color, int x, int y, int right, int bottom) {
+        if (target.format.isSubByte()) {
+            writeUniformSubByte(target, color, x, y, right, bottom);
+            return;
+        }
         int bpp = target.format.bytesPerPixel();
         if (bpp == 8) encodeFloat16Row(target, color, 0, 8);
         else encodeRow(target, color, 0, 4);
@@ -52,6 +56,38 @@ final class TilePixelOutput {
         long offset = target.offset + (long) y * target.stride + (long) x * bpp;
         for (int j = y; j < bottom; j++, offset += target.stride) {
             MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, offset, bytes);
+        }
+    }
+
+    /// Packs a solid-color tile into repeated MSB-first bit patterns for {@code I1}, {@code I2}, or {@code I4}.
+    private void writeUniformSubByte(TileOutput target, float[] color, int x, int y, int right, int bottom) {
+        int startX = Math.max(x, target.left);
+        int endX = Math.min(right, target.right);
+        int startY = Math.max(y, target.top);
+        int endY = Math.min(bottom, target.bottom);
+        if (endX <= startX || endY <= startY) return;
+        int bits = target.format.bitsPerPixel();
+        int max = (1 << bits) - 1;
+        float luma = 0.2126f * color[0] + 0.7152f * color[1] + 0.0722f * color[2];
+        int q = quantize(luma, target.srgb, max, 0f);
+        byte fill = switch (bits) {
+            case 1 -> q == 0 ? (byte) 0x00 : (byte) 0xFF;
+            case 2 -> (byte) (q * 0x55);
+            case 4 -> (byte) ((q << 4) | q);
+            default -> throw new AssertionError("Unsupported sub-byte bits: " + bits);
+        };
+        int pixelCount = endX - startX;
+        int byteCount = target.format.packedRowBytes(pixelCount);
+        if (row.length < byteCount) row = new byte[byteCount];
+        java.util.Arrays.fill(row, 0, byteCount, fill);
+        int remBits = (pixelCount * bits) & 7;
+        if (remBits != 0) {
+            // Clear unused trailing bits in the final partial byte at the right frame edge.
+            row[byteCount - 1] &= (byte) (0xFF << (8 - remBits));
+        }
+        long offset = target.offset + (long) startY * target.stride + ((long) startX * bits) / 8L;
+        for (int j = startY; j < endY; j++, offset += target.stride) {
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, offset, byteCount);
         }
     }
 
@@ -71,6 +107,14 @@ final class TilePixelOutput {
     /// Encodes one contiguous portion of the central output.
     private void writeRect(TileOutput target, float[] data, int x0, int y0, int tileWidth,
                            int x, int y, int w, int h) {
+        if (target.format.isSubByte()) {
+            if (target.rotation != SurfaceRotation.DEGREES_0) {
+                writeRotatedSubByteRect(target, data, x0, y0, tileWidth, x, y, w, h);
+            } else {
+                writeSubByteRect(target, data, x0, y0, tileWidth, x, y, w, h);
+            }
+            return;
+        }
         if (target.rotation != SurfaceRotation.DEGREES_0) {
             writeRotatedRect(target, data, x0, y0, tileWidth, x, y, w, h);
             return;
@@ -176,6 +220,202 @@ final class TilePixelOutput {
         for (int r = 0; r < scanRows; r++) {
             MemorySegment.copy(rotatedTile, r * scanRowBytes, target.storage, JAVA_BYTE,
                     base + (long) r * target.stride, scanRowBytes);
+        }
+    }
+
+    /// Writes unrotated MSB-first packed rows for {@code I1}, {@code I2}, or {@code I4}.
+    private void writeSubByteRect(TileOutput target, float[] data, int x0, int y0, int tileWidth,
+                                  int x, int y, int w, int h) {
+        int end = Math.min(x + w, target.right);
+        x = Math.max(x, target.left);
+        if (end <= x) return;
+        int startY = Math.max(y, target.top);
+        int endY = Math.min(y + h, target.bottom);
+        if (endY <= startY) return;
+        int bits = target.format.bitsPerPixel();
+        int pixelCount = end - x;
+        int byteCount = target.format.packedRowBytes(pixelCount);
+        if (row.length < byteCount) row = new byte[byteCount];
+        long xByteOffset = ((long) x * bits) / 8L;
+        for (int j = startY; j < endY; j++) {
+            int p = 4 * ((j - y0) * tileWidth + x - x0);
+            encodeSubByteRow(target, data, p, x, j, pixelCount);
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE,
+                    target.offset + (long) j * target.stride + xByteOffset, byteCount);
+        }
+    }
+
+    /// Quantizes and packs {@code pixelCount} pixels MSB-first into {@link #row} with zero allocations.
+    private void encodeSubByteRow(TileOutput target, float[] data, int p, int x, int y, int pixelCount) {
+        int bits = target.format.bitsPerPixel();
+        boolean srgb = target.srgb;
+        boolean dither = target.dither;
+        int rowMask = (y & 3) << 2;
+        if (bits == 1) {
+            int b = 0;
+            for (int k = 0; k < pixelCount; k += 8) {
+                int packed = 0;
+                int count = Math.min(8, pixelCount - k);
+                for (int bit = 0; bit < count; bit++, p += 4, x++) {
+                    float d = dither ? BAYER4[rowMask | (x & 3)] : 0f;
+                    float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                    packed |= quantize(luma, srgb, 1, d) << (7 - bit);
+                }
+                row[b++] = (byte) packed;
+            }
+        } else if (bits == 2) {
+            int b = 0;
+            for (int k = 0; k < pixelCount; k += 4) {
+                int packed = 0;
+                int count = Math.min(4, pixelCount - k);
+                for (int s = 0; s < count; s++, p += 4, x++) {
+                    float d = dither ? BAYER4[rowMask | (x & 3)] : 0f;
+                    float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                    packed |= quantize(luma, srgb, 3, d) << (6 - (s << 1));
+                }
+                row[b++] = (byte) packed;
+            }
+        } else {
+            int b = 0;
+            for (int k = 0; k < pixelCount; k += 2) {
+                int packed = 0;
+                int count = Math.min(2, pixelCount - k);
+                for (int n = 0; n < count; n++, p += 4, x++) {
+                    float d = dither ? BAYER4[rowMask | (x & 3)] : 0f;
+                    float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                    packed |= quantize(luma, srgb, 15, d) << (4 - (n << 2));
+                }
+                row[b++] = (byte) packed;
+            }
+        }
+    }
+
+    /// Quantizes, rotates inside L1-resident scratch storage, and packs MSB-first sub-byte scanout rows.
+    /// Partial leading/trailing bytes created by unaligned rotated frame dimensions are updated safely
+    /// via masked read-modify-write so neighboring tile pixels remain intact.
+    private void writeRotatedSubByteRect(TileOutput target, float[] data, int x0, int y0, int tileWidth,
+                                         int x, int y, int w, int h) {
+        int startX = Math.max(x, target.left);
+        int endX = Math.min(x + w, target.right);
+        int startY = Math.max(y, target.top);
+        int endY = Math.min(y + h, target.bottom);
+        if (endX <= startX || endY <= startY) return;
+        int rw = endX - startX;
+        int rh = endY - startY;
+        int bits = target.format.bitsPerPixel();
+        int ppb = target.format.requiredXAlignment();
+        int max = (1 << bits) - 1;
+        boolean srgb = target.srgb;
+        boolean dither = target.dither;
+        int totalPixels = rw * rh;
+        if (rotatedTile.length < totalPixels) rotatedTile = new byte[totalPixels];
+        var rot = target.rotation;
+        int scanW;
+        int scanH;
+        int scanX;
+        int scanY;
+        switch (rot) {
+            case DEGREES_90 -> {
+                scanW = rh;
+                scanH = rw;
+                scanX = target.height - endY;
+                scanY = startX;
+                for (int j = startY; j < endY; j++) {
+                    int p = 4 * ((j - y0) * tileWidth + startX - x0);
+                    int rowMask = (j & 3) << 2;
+                    int dstCol = endY - 1 - j;
+                    for (int k = 0; k < rw; k++, p += 4) {
+                        float d = dither ? BAYER4[rowMask | ((startX + k) & 3)] : 0f;
+                        float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                        rotatedTile[k * scanW + dstCol] = (byte) quantize(luma, srgb, max, d);
+                    }
+                }
+            }
+            case DEGREES_180 -> {
+                scanW = rw;
+                scanH = rh;
+                scanX = target.width - endX;
+                scanY = target.height - endY;
+                for (int j = startY; j < endY; j++) {
+                    int p = 4 * ((j - y0) * tileWidth + startX - x0);
+                    int rowMask = (j & 3) << 2;
+                    int dstRow = (endY - 1 - j) * scanW;
+                    for (int k = 0; k < rw; k++, p += 4) {
+                        float d = dither ? BAYER4[rowMask | ((startX + k) & 3)] : 0f;
+                        float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                        rotatedTile[dstRow + (rw - 1 - k)] = (byte) quantize(luma, srgb, max, d);
+                    }
+                }
+            }
+            case DEGREES_270 -> {
+                scanW = rh;
+                scanH = rw;
+                scanX = startY;
+                scanY = target.width - endX;
+                for (int j = startY; j < endY; j++) {
+                    int p = 4 * ((j - y0) * tileWidth + startX - x0);
+                    int rowMask = (j & 3) << 2;
+                    int dstCol = j - startY;
+                    for (int k = 0; k < rw; k++, p += 4) {
+                        float d = dither ? BAYER4[rowMask | ((startX + k) & 3)] : 0f;
+                        float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                        rotatedTile[(rw - 1 - k) * scanW + dstCol] = (byte) quantize(luma, srgb, max, d);
+                    }
+                }
+            }
+            default -> throw new AssertionError(rot);
+        }
+
+        int leadOffset = scanX & (ppb - 1);
+        int endXScan = scanX + scanW;
+        int firstByte = scanX / ppb;
+        int fullStart = leadOffset == 0 ? scanX : scanX + (ppb - leadOffset);
+        int fullEnd = (endXScan / ppb) * ppb;
+        int fullBytes = Math.max(0, (fullEnd - fullStart) / ppb);
+        if (row.length < fullBytes) row = new byte[fullBytes];
+        long base = target.offset + (long) scanY * target.stride;
+
+        for (int r = 0; r < scanH; r++) {
+            long rowOff = base + (long) r * target.stride;
+            int srcBase = r * scanW;
+            if (leadOffset != 0) {
+                int count = Math.min(scanW, ppb - leadOffset);
+                int mask = 0;
+                int val = 0;
+                for (int i = 0; i < count; i++) {
+                    int shift = (ppb - 1 - (leadOffset + i)) * bits;
+                    mask |= max << shift;
+                    val |= (rotatedTile[srcBase + i] & max) << shift;
+                }
+                long addr = rowOff + firstByte;
+                int prev = target.storage.get(JAVA_BYTE, addr) & 0xFF;
+                target.storage.set(JAVA_BYTE, addr, (byte) ((prev & ~mask) | val));
+            }
+            if (fullBytes > 0) {
+                int src = srcBase + (fullStart - scanX);
+                for (int b = 0; b < fullBytes; b++) {
+                    int packed = 0;
+                    for (int i = 0; i < ppb; i++) {
+                        packed |= (rotatedTile[src++] & max) << ((ppb - 1 - i) * bits);
+                    }
+                    row[b] = (byte) packed;
+                }
+                MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, rowOff + (fullStart / ppb), fullBytes);
+            }
+            if (fullEnd < endXScan && fullEnd >= fullStart) {
+                int count = endXScan - fullEnd;
+                int mask = 0;
+                int val = 0;
+                int src = srcBase + (fullEnd - scanX);
+                for (int i = 0; i < count; i++) {
+                    int shift = (ppb - 1 - i) * bits;
+                    mask |= max << shift;
+                    val |= (rotatedTile[src + i] & max) << shift;
+                }
+                long addr = rowOff + (fullEnd / ppb);
+                int prev = target.storage.get(JAVA_BYTE, addr) & 0xFF;
+                target.storage.set(JAVA_BYTE, addr, (byte) ((prev & ~mask) | val));
+            }
         }
     }
 

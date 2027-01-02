@@ -66,24 +66,30 @@ final class DirtyTileBitmapRenderTest {
         var renderer = new CPURenderer(4);
         try (var shared = Arena.ofShared(); var confined = Arena.ofConfined()) {
             for (var arena : new Arena[]{shared, confined}) for (var format : ScenePixelFormat.values()) {
-                int stride = W * format.bytesPerPixel() + 11;
-                var pixels = arena.allocate(stride * H);
+                int stride = format.packedRowBytes(W) + 11;
+                var pixels = arena.allocate((long) stride * H);
                 var space = format == ScenePixelFormat.RGBA16_FLOAT ? ColorSpace.EXTENDED_LINEAR_SRGB : ColorSpace.SRGB;
                 var dst = CPURenderTarget.of(pixels, W, H, stride, format, SceneAlphaMode.OPAQUE, space);
                 renderer.render(scene(Color.WHITE, false), dst);
                 pixels.fill((byte) 77);
                 renderer.render(scene(Color.BLACK, false), dst, SceneRenderResources.EMPTY, damage);
                 assertTrue(renderer.lastRenderStats().dirtyTiles() >= 64);
+                long holeX = format.isSubByte()
+                        ? 301L / format.requiredXAlignment()
+                        : 301L * format.bytesPerPixel();
+                long hitX = format.isSubByte()
+                        ? 60L / format.requiredXAlignment()
+                        : 60L * format.bytesPerPixel();
                 for (int y = 0; y < H; y++) {
-                    assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) y * stride + 301L * format.bytesPerPixel()));
+                    assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) y * stride + holeX));
                     assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) (y + 1) * stride - 1));
                 }
                 if (format == ScenePixelFormat.RGBA16_FLOAT) {
                     assertEquals(Float.floatToFloat16(1f), pixels.get(
                             ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN),
-                            90L * stride + 60L * format.bytesPerPixel()));
+                            90L * stride + hitX));
                 } else {
-                    assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 90L * stride + 60L * format.bytesPerPixel()));
+                    assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 90L * stride + hitX));
                 }
             }
         }

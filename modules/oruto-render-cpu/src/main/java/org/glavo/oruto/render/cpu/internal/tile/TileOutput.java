@@ -81,12 +81,25 @@ final class TileOutput {
         stride = target.strideBytes();
     }
 
+    /// Returns true when internal tile seams on rotated sub-byte scanout targets stay byte-aligned.
+    boolean hasByteAlignedSeams() {
+        if (!format.isSubByte() || rotation == SurfaceRotation.DEGREES_0) return true;
+        int ppb = format.requiredXAlignment();
+        return switch (rotation) {
+            case DEGREES_90 -> height % ppb == 0;
+            case DEGREES_180 -> width % ppb == 0;
+            case DEGREES_270, DEGREES_0 -> true;
+        };
+    }
+
     /// Selects direct writes or compact staging. Returns whether helpers may paint the frame.
     boolean bind(CPURenderTarget target, TileBins bins, boolean parallel) {
         borrow(target);
         width = target.width();
         height = target.height();
-        int bpp = format.bytesPerPixel();
+        if (parallel && !hasByteAlignedSeams()) {
+            parallel = false;
+        }
         offset = 0;
         left = bins.left * 32;
         right = (int) Math.min(width, bins.right * 32L);
@@ -107,8 +120,10 @@ final class TileOutput {
             scanTop = scanBox.y();
             scanRight = scanBox.right();
             scanBottom = scanBox.bottom();
-            leftBytes = scanLeft * bpp;
-            int bytes = scanBox.width() * bpp;
+            int ppb = format.requiredXAlignment();
+            if (format.isSubByte() && (scanLeft % ppb != 0)) return false;
+            leftBytes = format.packedRowBytes(scanLeft);
+            int bytes = format.packedRowBytes(scanBox.width());
             long size = (long) bytes * scanBox.height();
             if (size > LIMIT || !storage.isAccessibleBy(Thread.currentThread())) return false;
             if (staging.byteSize() < size) staging = MemorySegment.ofArray(new byte[(int) size]);
@@ -121,8 +136,10 @@ final class TileOutput {
         scanTop = top;
         scanRight = right;
         scanBottom = bottom;
-        leftBytes = left * bpp;
-        int bytes = right * bpp - leftBytes;
+        int ppb = format.requiredXAlignment();
+        if (format.isSubByte() && (left % ppb != 0)) return false;
+        leftBytes = format.packedRowBytes(left);
+        int bytes = format.packedRowBytes(right) - leftBytes;
         long size = (long) bytes * (bottom - top);
         if (size > LIMIT || !storage.isAccessibleBy(Thread.currentThread())) return false;
         if (staging.byteSize() < size) staging = MemorySegment.ofArray(new byte[(int) size]);
@@ -136,10 +153,26 @@ final class TileOutput {
     void present(CPURenderTarget target, TileBins bins) {
         if (storage != staging) return;
         if (damage != null && (!bins.fullFrame || damage.size() > 1)) {
-            int bpp = format.bytesPerPixel();
             var region = rotation == SurfaceRotation.DEGREES_0
                     ? damage : rotation.toScanoutDamage(damage, width, height);
             if (region == null || region.isEmpty()) return;
+            if (format.isSubByte()) {
+                int ppb = format.requiredXAlignment();
+                for (var run : region.rects()) {
+                    if (run.x() % ppb != 0) {
+                        copyRows(target, (long) scanTop * target.strideBytes() + leftBytes, scanTop, scanBottom);
+                        return;
+                    }
+                    int xByte = run.x() / ppb;
+                    int runBytes = format.packedRowBytes(run.width());
+                    for (int y = run.y(); y < run.bottom(); y++) {
+                        MemorySegment.copy(staging, (long) (y - scanTop) * stride + xByte - leftBytes,
+                                target.segment(), (long) y * target.strideBytes() + xByte, runBytes);
+                    }
+                }
+                return;
+            }
+            int bpp = format.bytesPerPixel();
             for (var run : region.rects()) {
                 int x = run.x() * bpp;
                 for (int y = run.y(); y < run.bottom(); y++) {
@@ -177,14 +210,16 @@ final class TileOutput {
         scanTop = top;
         scanRight = right;
         scanBottom = bottom;
-        int bpp = format.bytesPerPixel();
+        int leftByteOffset = format.isSubByte()
+                ? (int) (((long) left * format.bitsPerPixel()) / 8L)
+                : left * format.bytesPerPixel();
         if (parallel && !shared(storage)) {
-            stride = bounds.width() * bpp;
+            stride = format.packedRowBytes(bounds.width());
             int size = Math.multiplyExact(stride, bounds.height());
             if (staging.byteSize() < size) staging = MemorySegment.ofArray(new byte[size]);
             storage = staging;
         }
-        offset = -(long) top * stride - (long) left * bpp;
+        offset = -(long) top * stride - leftByteOffset;
         return parallel;
     }
 

@@ -16,6 +16,7 @@ import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.host.DisplayMedium;
+import org.glavo.oruto.spi.surface.SoftwarePixelLayout;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SoftwareRefreshHint;
 import org.glavo.oruto.spi.surface.SoftwareRegionPresentCapability;
@@ -136,7 +137,9 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
             long beginWait = System.nanoTime() - beginStart;
             if (session == null) return false;
             try (session) {
-                if (!renderer.renderRegions(scene, pose, session, resources, logicalDamage)) return false;
+                if (!renderer.renderRegions(scene, pose, session, resources, logicalDamage, this::nextRefreshHint)) {
+                    return false;
+                }
                 var stats = renderer.lastRenderStats();
                 lastStats = new RenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
                         stats.renderNanos(), session.lastSyncedBytes(),
@@ -151,13 +154,7 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
         long acquireWaitNanos = System.nanoTime() - acquireStart;
         if (frame == null) return false;
         try (frame) {
-            var format = switch (frame.pixelLayout()) {
-                case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
-                case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
-                case RGB565 -> ScenePixelFormat.RGB565;
-                case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
-                case L8_UNORM -> ScenePixelFormat.L8_UNORM;
-            };
+            var format = CPURenderTarget.toSceneFormat(frame.pixelLayout());
             var alpha = !format.hasAlpha() || (scene.backgroundColor().alpha() == 1f && underlayHolePunchRects.isEmpty())
                     ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
             boolean dither = format == ScenePixelFormat.RGB565 || format == ScenePixelFormat.RGB565_SWAPPED;
@@ -165,7 +162,7 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
                     format, alpha, ColorSpace.SRGB, dither, frame.rotation());
             renderer.render(scene, pose, target, resources, logicalDamage);
             @Nullable var physical = renderer.lastRenderedPhysicalDamageRegion();
-            var hint = nextRefreshHint(physical, frame.width(), frame.height());
+            var hint = nextRefreshHint(physical, frame.width(), frame.height(), frame.pixelLayout());
             long submitStart = System.nanoTime();
             frame.presentExact(physical, hint);
             long submitNanos = System.nanoTime() - submitStart;
@@ -177,8 +174,9 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
         }
     }
 
-    /// Selects the refresh waveform hint for the completed frame based on display medium and damage ratio.
-    private SoftwareRefreshHint nextRefreshHint(@Nullable IntDamageRegion physical, int width, int height) {
+    /// Selects the refresh waveform hint for the completed frame based on display medium, layout, and damage ratio.
+    private SoftwareRefreshHint nextRefreshHint(@Nullable IntDamageRegion physical, int width, int height,
+                                                SoftwarePixelLayout layout) {
         if (displayMedium != DisplayMedium.E_PAPER) {
             return SoftwareRefreshHint.AUTO;
         }
@@ -189,6 +187,12 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
         }
         if (!physical.isEmpty()) {
             partialRefreshCount++;
+            boolean multiLevelGrayscale = layout == SoftwarePixelLayout.I2
+                    || layout == SoftwarePixelLayout.I4
+                    || layout == SoftwarePixelLayout.L8_UNORM;
+            if (multiLevelGrayscale && physical.totalPixels() * 4L >= area) {
+                return SoftwareRefreshHint.GRAYSCALE_QUALITY;
+            }
         }
         return SoftwareRefreshHint.FAST_PARTIAL;
     }

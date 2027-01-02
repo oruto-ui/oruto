@@ -94,8 +94,15 @@ public final class CPURenderer {
     /// Streams sampled decorators and returns false if a region lease becomes unavailable.
     public boolean renderRegions(Scene scene, @Nullable EvaluatedPose pose, SoftwareRegionSession session,
                                  SceneRenderResources resources, @Nullable DamageRegion logicalDamage) {
+        return renderRegions(scene, pose, session, resources, logicalDamage, null);
+    }
+
+    /// Streams sampled decorators and forwards refresh waveform hints to the session.
+    boolean renderRegions(Scene scene, @Nullable EvaluatedPose pose, SoftwareRegionSession session,
+                          SceneRenderResources resources, @Nullable DamageRegion logicalDamage,
+                          @Nullable TilePipeline.RefreshHintSelector hintSelector) {
         return pipeline.renderRegions(scene, null, scene.backgroundColor(), scene.scaleFactor(), session, resources,
-                pose, logicalDamage);
+                pose, logicalDamage, hintSelector);
     }
 
     /// Exact pixels written by the last partial update, or null after a full repaint.

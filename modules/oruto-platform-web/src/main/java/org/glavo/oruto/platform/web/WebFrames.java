@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 final class WebFrames extends RetainedSoftwareFrameBase implements SoftwarePresentCapability {
     /// Opcode 1 header: opcode + two 64-bit identities + six 32-bit dimensions + flags.
-    private static final int HEADER = 1 + 2 * Long.BYTES + 6 * Integer.BYTES + 1;
+    static final int HEADER = 1 + 2 * Long.BYTES + 6 * Integer.BYTES + 1;
     /// Opcode 3 batch header: opcode + two 64-bit identities + two 32-bit dimensions + flags + rect count.
     private static final int BATCH_HEADER = 1 + 2 * Long.BYTES + 2 * Integer.BYTES + 1 + Short.BYTES;
     /// Opcode 3 per-rectangle entry header: x, y, width, height, and PNG payload length.
@@ -32,12 +32,12 @@ final class WebFrames extends RetainedSoftwareFrameBase implements SoftwarePrese
     /// Minimum covered-to-bounds ratio that collapses a multi-rect batch to its bounding box.
     private static final double BOUND_COLLAPSE_RATIO = 0.70;
     /// Explicit pure-Java PNG codec registry.
-    private static final ImageCodecRegistry CODECS =
+    static final ImageCodecRegistry CODECS =
             ImageCodecRegistry.builder().register(new org.glavo.oruto.image.png.PNGImageCodecProvider()).build();
     /// Active surface identity.
-    private final long surfaceId;
+    final long surfaceId;
     /// Per-host encoder settings.
-    private final EncodeOptions options;
+    final EncodeOptions options;
     /// Outstanding acknowledgments by tab.
     private final Map<Connection, Stream> viewers = new HashMap<>();
     /// Most recently presented extent.
@@ -54,6 +54,8 @@ final class WebFrames extends RetainedSoftwareFrameBase implements SoftwarePrese
     private boolean gpu;
     /// Latest accepted frame.
     private long version;
+    /// Monotonic packet sequence shared across streamed regions.
+    private long nextRegionPacketId;
     /// Whether backing storage is suspended.
     private boolean suspended;
     /// Rejects later acquisitions.
@@ -351,6 +353,45 @@ final class WebFrames extends RetainedSoftwareFrameBase implements SoftwarePrese
 
     /// Allows lazy allocation on the first resumed presentation.
     synchronized void resume() { suspended = false; }
+
+    /// Returns whether region streaming is currently blocked by closure, suspension, or active GPU mode.
+    synchronized boolean isRegionBlocked() {
+        return closed || gpu || suspended;
+    }
+
+    /// Reserves the next monotonic packet ID and captures whether the frame resizes the backing store.
+    synchronized long beginRegionPacket(int frameWidth, int frameHeight) {
+        if (closed || gpu || suspended) return -1L;
+        nextRegionPacketId = Math.max(nextRegionPacketId, version) + 1;
+        version = nextRegionPacketId;
+        var nextFull = new IntRect(0, 0, frameWidth, frameHeight);
+        if (!nextFull.equals(full)) {
+            retained = new byte[Math.multiplyExact(Math.multiplyExact(frameWidth, frameHeight), 4)];
+            full = nextFull;
+        }
+        return nextRegionPacketId;
+    }
+
+    /// Copies a completed streamed region into retained backing storage and broadcasts its encoded packet.
+    synchronized void deliverRegionPacket(IntRect rect, MemorySegment pixels, int strideBytes,
+                                          int frameWidth, int frameHeight, byte @Unmodifiable [] packet) {
+        if (closed || gpu || suspended) return;
+        var nextFull = new IntRect(0, 0, frameWidth, frameHeight);
+        if (!nextFull.equals(full)) {
+            retained = new byte[Math.multiplyExact(Math.multiplyExact(frameWidth, frameHeight), 4)];
+            full = nextFull;
+        }
+        int dstRowBytes = frameWidth * 4;
+        int copyBytes = rect.width() * 4;
+        var retainedSegment = MemorySegment.ofArray(retained);
+        for (int row = 0; row < rect.height(); row++) {
+            MemorySegment.copy(pixels, (long) row * strideBytes,
+                    retainedSegment, (long) (rect.y() + row) * dstRowBytes + rect.x() * 4L, copyBytes);
+        }
+        for (var peer : viewers.keySet()) {
+            peer.binary(packet);
+        }
+    }
 
     /// Retires backing storage and all tab bindings.
     synchronized void close() {

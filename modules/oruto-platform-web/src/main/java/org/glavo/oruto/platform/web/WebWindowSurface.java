@@ -15,9 +15,12 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     private final WebNativeViewHost nativeViews = new WebNativeViewHost(this);
     /// Live browser display gamut and dynamic-range capability.
     private final WebDisplayTopology displayTopology;
+    /// Two-slot async ping-pong region presenter overlapping rasterization with PNG streaming.
+    private final WebRegionStreamer regionStreamer;
 
-    /// Exposes optional browser child slots and display color capabilities.
+    /// Exposes optional browser child slots, async region streaming, and display color capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == SoftwareRegionPresentCapability.class) return type.cast(regionStreamer);
         if (type == PointerLockCapability.class) return type.cast(lock);
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == DisplayTopologyCapability.class) return type.cast(displayTopology);
@@ -39,6 +42,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
         super(host, size, 1);
         this.title = title;
         this.displayTopology = new WebDisplayTopology(id, size, 1f);
+        this.regionStreamer = new WebRegionStreamer(frames);
     }
 
     /// Updates the title of every mirrored tab.
@@ -67,6 +71,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
 
     /// Suspends both the window and its child canvases.
     @Override public void hibernate() {
+        regionStreamer.hibernate();
         super.hibernate();
         for (var popup : popups.values()) popup.hibernate();
     }
@@ -74,6 +79,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     /// Resumes the child canvases with the owner.
     @Override public void resume() {
         super.resume();
+        regionStreamer.resume();
         for (var popup : popups.values()) popup.resume();
     }
 
@@ -168,6 +174,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
                 peer.text(Wire.message("wake_lock", id, "enabled", false));
         }
         nativeViews.close();
+        regionStreamer.close();
         hidden.clear();
         super.close();
     }

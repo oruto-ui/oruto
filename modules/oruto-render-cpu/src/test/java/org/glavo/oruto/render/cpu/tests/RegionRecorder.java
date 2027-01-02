@@ -51,7 +51,7 @@ final class RegionRecorder implements SoftwareRegionSession {
         this.width = width;
         this.height = height;
         this.constraints = constraints;
-        image = new byte[width * height * constraints.pixelLayout().bytesPerPixel()];
+        image = new byte[constraints.pixelLayout().packedRowBytes(width) * height];
         arena = confined ? Arena.ofConfined() : null;
         buffers = new MemorySegment[async ? 2 : 1];
         pending = new CompletableFuture<?>[buffers.length];
@@ -77,7 +77,10 @@ final class RegionRecorder implements SoftwareRegionSession {
     @Override public @Nullable SoftwareRegion acquireRegion(IntRect rect) {
         assertFalse(closed || committed || leased);
         if (invalidate && acquired.size() == 1) return null;
-        assertEquals(0, (rect.x() | rect.y()) & 31);
+        assertEquals(0, rect.x() % constraints.alignX());
+        assertEquals(0, rect.y() % constraints.alignY());
+        assertTrue(rect.right() == width || rect.right() % constraints.alignX() == 0);
+        assertTrue(rect.bottom() == height || rect.bottom() % constraints.alignY() == 0);
         assertTrue(!rect.isEmpty() && rect.right() <= width && rect.bottom() <= height);
         assertTrue(constraints.maxRegionWidth() == 0 || rect.width() <= constraints.maxRegionWidth());
         assertTrue(constraints.maxRegionHeight() == 0 || rect.height() <= constraints.maxRegionHeight());
@@ -107,7 +110,7 @@ final class RegionRecorder implements SoftwareRegionSession {
         Lease(IntRect rect, int index) {
             this.rect = rect;
             this.index = index;
-            int bytes = rect.width() * pixelLayout().bytesPerPixel();
+            int bytes = pixelLayout().packedRowBytes(rect.width());
             assertTrue((long) bytes * rect.height() <= constraints.maxRegionBytes());
             stride = (bytes + 4L) * rect.height() <= constraints.maxRegionBytes() ? bytes + 4 : bytes;
             pixels = buffers[index].asSlice(0, (long) stride * rect.height()).fill((byte) 73);
@@ -127,17 +130,22 @@ final class RegionRecorder implements SoftwareRegionSession {
             assertTrue(leased && !submitted);
             submitted = true;
             if (failUpload && acquired.size() == 2) throw new IllegalStateException("Transfer failed");
-            synced += (long) rect.width() * rect.height() * pixelLayout().bytesPerPixel();
+            synced += (long) pixelLayout().packedRowBytes(rect.width()) * rect.height();
             if (buffers.length == 1) transfer();
             else pending[index] = CompletableFuture.runAsync(this::transfer);
         }
 
         /// Copies packed rows into their final destination.
         private void transfer() {
-            int bpp = pixelLayout().bytesPerPixel();
+            var layout = pixelLayout();
+            int rowBytes = layout.packedRowBytes(rect.width());
+            int dstStride = layout.packedRowBytes(width);
+            int dstXBytes = layout.isSubByte()
+                    ? (rect.x() / layout.requiredXAlignment())
+                    : rect.x() * layout.bytesPerPixel();
             for (int y = 0; y < rect.height(); y++) {
                 MemorySegment.copy(pixels, (long) y * stride, MemorySegment.ofArray(image),
-                        ((long) (rect.y() + y) * width + rect.x()) * bpp, (long) rect.width() * bpp);
+                        (long) (rect.y() + y) * dstStride + dstXBytes, rowBytes);
             }
         }
 
