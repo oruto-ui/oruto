@@ -51,6 +51,16 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     private final @Nullable WheelFocusPolicy wheelFocusPolicy;
     /// Optional spin-button placement mode.
     private final @Nullable NumberFieldSpinMode spinMode;
+    /// Optional horizontal drag-scrubbing flag.
+    private final @Nullable Boolean dragScrub;
+    /// Optional drag-scrubbing sensitivity in value units per logical pixel.
+    private final @Nullable Double dragSensitivity;
+    /// Optional pointer-lock preference while drag scrubbing.
+    private final @Nullable Boolean dragPointerLock;
+    /// Optional bounded range fill-bar display flag.
+    private final @Nullable Boolean showRangeFill;
+    /// Optional callback invoked once after a successful drag scrub commits a changed value.
+    private final @Nullable DoubleConsumer onDragCommit;
 
     /// Full immutable constructor.
     private NumberField(
@@ -73,7 +83,12 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
             @Nullable Boolean readOnly,
             @Nullable ReadableBooleanSignal invalid,
             @Nullable WheelFocusPolicy wheelFocusPolicy,
-            @Nullable NumberFieldSpinMode spinMode
+            @Nullable NumberFieldSpinMode spinMode,
+            @Nullable Boolean dragScrub,
+            @Nullable Double dragSensitivity,
+            @Nullable Boolean dragPointerLock,
+            @Nullable Boolean showRangeFill,
+            @Nullable DoubleConsumer onDragCommit
     ) {
         super(modifiers);
         this.initial = initial;
@@ -95,12 +110,18 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         this.invalid = invalid;
         this.wheelFocusPolicy = wheelFocusPolicy;
         this.spinMode = spinMode;
+        this.dragScrub = dragScrub;
+        this.dragSensitivity = dragSensitivity;
+        this.dragPointerLock = dragPointerLock;
+        this.showRangeFill = showRangeFill;
+        this.onDragCommit = onDragCommit;
     }
 
     /// Creates an uncontrolled number field spec.
     public static NumberField of(double initial) {
         return new NumberField(WidgetModifiers.EMPTY, initial, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null);
     }
 
     /// Creates a controlled number field spec backed by an unboxed {@link ReadableDoubleSignal}.
@@ -108,21 +129,23 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(onChange, "onChange");
         return new NumberField(WidgetModifiers.EMPTY, 0, source, null, onChange::accept,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null);
     }
 
     /// Creates a controlled number field spec backed by a boxed {@link ReadableSignal}.
     public static NumberField controlled(ReadableSignal<Double> source, Consumer<Double> onChange) {
         return new NumberField(WidgetModifiers.EMPTY, 0, null, Objects.requireNonNull(source, "source"),
                 Objects.requireNonNull(onChange, "onChange"), null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected NumberField withModifiers(WidgetModifiers next) {
         return new NumberField(next, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy attaching a primitive change listener.
@@ -130,21 +153,24 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         Objects.requireNonNull(listener, "listener");
         return new NumberField(modifiers, initial, doubleSource, boxedSource, listener::accept,
                 min, max, step, stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions,
-                minDigits, maxDigits, suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                minDigits, maxDigits, suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy restricting values to {@code [min, max]}.
     public NumberField range(double min, double max) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting the step increment.
     public NumberField step(double step) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy enabling or disabling adaptive decimal stepping.
@@ -156,7 +182,8 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     public NumberField stepMode(NumberFieldStepMode mode) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 Objects.requireNonNull(mode, "mode"), fixedIntegerDigits, fixedFractionDigits, evaluateExpressions,
-                minDigits, maxDigits, suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                minDigits, maxDigits, suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy enabling zero-padded fixed digit columns (for example {@code 0025.500}).
@@ -166,42 +193,48 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         }
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, integerDigits, fractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy enabling or disabling safe arithmetic expression evaluation.
     public NumberField evaluateExpressions(boolean enabled) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, enabled, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting fraction digit bounds.
     public NumberField fractionDigits(int minDigits, int maxDigits) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting the unit suffix.
     public NumberField suffix(String suffix) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                Objects.requireNonNull(suffix, "suffix"), size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                Objects.requireNonNull(suffix, "suffix"), size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting control size.
     public NumberField size(ControlSize size) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, Objects.requireNonNull(size, "size"), readOnly, invalid, wheelFocusPolicy, spinMode);
+                suffix, Objects.requireNonNull(size, "size"), readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy toggling read-only mode.
     public NumberField readOnly(boolean enabled) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, enabled, invalid, wheelFocusPolicy, spinMode);
+                suffix, size, enabled, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting static invalid state.
@@ -213,21 +246,67 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     public NumberField invalid(ReadableBooleanSignal signal) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, Objects.requireNonNull(signal, "signal"), wheelFocusPolicy, spinMode);
+                suffix, size, readOnly, Objects.requireNonNull(signal, "signal"), wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting mouse-wheel focus policy.
     public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, Objects.requireNonNull(policy, "policy"), spinMode);
+                suffix, size, readOnly, invalid, Objects.requireNonNull(policy, "policy"), spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
     }
 
     /// Returns a copy setting the spin-button placement mode (`INLINE`, `COMPACT`, or `HIDDEN`).
     public NumberField spinMode(NumberFieldSpinMode mode) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
                 stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
-                suffix, size, readOnly, invalid, wheelFocusPolicy, Objects.requireNonNull(mode, "mode"));
+                suffix, size, readOnly, invalid, wheelFocusPolicy, Objects.requireNonNull(mode, "mode"),
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
+    }
+
+    /// Returns a copy enabling or disabling Blender-style horizontal drag scrubbing on the field surface.
+    public NumberField dragScrub(boolean enabled) {
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                enabled, dragSensitivity, dragPointerLock, showRangeFill, onDragCommit);
+    }
+
+    /// Returns a copy setting drag-scrubbing sensitivity in value units per logical pixel.
+    public NumberField dragSensitivity(double unitsPerLogicalPx) {
+        if (!Double.isFinite(unitsPerLogicalPx) || unitsPerLogicalPx <= 0.0) {
+            throw new IllegalArgumentException("Invalid drag sensitivity");
+        }
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, unitsPerLogicalPx, dragPointerLock, showRangeFill, onDragCommit);
+    }
+
+    /// Returns a copy enabling or disabling pointer lock during drag scrubbing.
+    public NumberField dragPointerLock(boolean enabled) {
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, enabled, showRangeFill, onDragCommit);
+    }
+
+    /// Returns a copy enabling or disabling the bounded proportional range fill bar behind the value text.
+    public NumberField showRangeFill(boolean enabled) {
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, enabled, onDragCommit);
+    }
+
+    /// Returns a copy attaching a callback invoked once when a drag scrub commits a changed value.
+    public NumberField onDragCommit(@Nullable DoubleConsumer listener) {
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode,
+                dragScrub, dragSensitivity, dragPointerLock, showRangeFill, listener);
     }
 
     @Override
@@ -255,6 +334,11 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         if (invalid != null) field.invalid(invalid);
         if (wheelFocusPolicy != null) field.wheelFocusPolicy(wheelFocusPolicy);
         if (spinMode != null) field.spinMode(spinMode);
+        if (dragScrub != null) field.dragScrub(dragScrub);
+        if (dragSensitivity != null) field.dragSensitivity(dragSensitivity);
+        if (dragPointerLock != null) field.dragPointerLock(dragPointerLock);
+        if (showRangeFill != null) field.showRangeFill(showRangeFill);
+        if (onDragCommit != null) field.onDragCommit(onDragCommit);
         return field;
     }
 }

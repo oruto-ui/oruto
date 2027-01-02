@@ -399,6 +399,10 @@ final class SessionEnvironmentCoordinator {
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
         @Nullable var primarySelection = host.queryCapability(org.glavo.oruto.spi.clipboard.PrimarySelectionCapability.class);
         if (primarySelection != null) environment = environment.with(Environment.PRIMARY_SELECTION, primarySelection);
+        @Nullable var pointerLock = session.pointerLockCapability();
+        if (pointerLock != null && !env.containsLocal(Environment.POINTER_LOCK)) {
+            environment = environment.with(Environment.POINTER_LOCK, pointerLock);
+        }
         environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> session.input(task)));
         @Nullable var dialogs = host.queryCapability(FileDialogCapability.class);
         if (dialogs != null) environment = environment.with(Environment.FILE_DIALOG, dialogs);
@@ -457,6 +461,10 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.INPUT_MODALITY, session.inputModality())
                 .with(Environment.CONTROLLER_GLYPH_STYLE, session.controllerGlyphStyle())
                 .with(Environment.CONFIRM_BUTTON_POLICY, session.confirmButtonPolicy());
+        @Nullable var pointerLock = session.pointerLockCapability();
+        if (pointerLock != null && !overrides.containsLocal(Environment.POINTER_LOCK)) {
+            environment = environment.with(Environment.POINTER_LOCK, pointerLock);
+        }
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         display.syncPresenterColor(environment, true);
     }

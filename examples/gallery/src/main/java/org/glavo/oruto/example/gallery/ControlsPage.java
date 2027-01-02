@@ -185,7 +185,8 @@ final class ControlsPage {
                                         feedbackCard(state),
                                         workspace(m),
                                         matrixAndOSKCard(state),
-                                        WheelAndTilePreview.card(state))
+                                        WheelAndTilePreview.card(state),
+                                        ScrubAndRadialPreview.card(state))
                                         .gap(14f)
                                         .crossAxisAlignment(CrossAxisAlignment.STRETCH))
                                 .paddingBlock(12f)),

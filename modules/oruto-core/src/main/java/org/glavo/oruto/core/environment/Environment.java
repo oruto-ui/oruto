@@ -32,6 +32,7 @@ import org.glavo.oruto.spi.clipboard.PrimarySelectionCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.storage.StorageCapability;
+import org.glavo.oruto.spi.surface.PointerLockCapability;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import java.util.concurrent.Executor;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -82,6 +83,9 @@ public final class Environment {
     });
     /// Optional X11/Wayland primary selection (middle-click paste) distinct from {@link #CLIPBOARD}.
     public static final EnvironmentKey<@Nullable PrimarySelectionCapability> PRIMARY_SELECTION =
+            EnvironmentKey.of(() -> null);
+    /// Optional unbounded relative mouse input capability for the owning window.
+    public static final EnvironmentKey<@Nullable PointerLockCapability> POINTER_LOCK =
             EnvironmentKey.of(() -> null);
     /// Marshals background completions onto the UI thread. Headless inline callbacks must run on that thread.
     public static final EnvironmentKey<Executor> UI_EXECUTOR = EnvironmentKey.of(() -> Runnable::run);

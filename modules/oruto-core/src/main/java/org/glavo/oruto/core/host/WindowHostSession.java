@@ -81,6 +81,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final WindowPresentationController windowPresentation;
     /// Optional relative mouse input.
     private final @Nullable PointerLockCapability pointerLock;
+    /// Optional client listener forwarded from {@link #pointerLockChanged(boolean)} without clobbering host cursor restoration.
+    private @Nullable Consumer<Boolean> clientPointerLockListener;
+    /// Delegating capability exposed to widgets via {@code Environment.POINTER_LOCK}.
+    private final @Nullable PointerLockCapability widgetPointerLock;
     /// Coordinates controller routing, prompt state and visual feedback.
     private final SessionControllerAndCursorCoordinator controllers;
     /// Lazily subscribed semantic adapter.
@@ -163,6 +167,19 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         windowPresentation = new WindowPresentationController(surface);
         @Nullable var cursor = surface.queryCapability(CursorCapability.class);
         pointerLock = surface.queryCapability(PointerLockCapability.class);
+        widgetPointerLock = pointerLock == null ? null : new PointerLockCapability() {
+            @Override public boolean isPointerLocked() {
+                return WindowHostSession.this.isPointerLocked();
+            }
+
+            @Override public boolean setPointerLocked(boolean locked) {
+                return !closed && WindowHostSession.this.setPointerLocked(locked);
+            }
+
+            @Override public void setPointerLockListener(@Nullable Consumer<Boolean> listener) {
+                clientPointerLockListener = listener;
+            }
+        };
         this.ui = Objects.requireNonNull(runtime);
         this.presenter = Objects.requireNonNull(presenter);
         this.tracker = Objects.requireNonNull(tracker);
@@ -773,6 +790,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 pointerLock.setPointerLockListener(null);
                 if (!surfaceClosed) pointerLock.setPointerLocked(false);
             }
+            clientPointerLockListener = null;
             if (!surfaceClosed) surface.setEventListener(null);
         } catch (RuntimeException | Error ex) {
             failure = ex;
@@ -956,6 +974,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Overlays updated base environment bindings while preserving host-owned surface bindings.
     void updateBaseEnvironment(Environment overrides) { envCoordinator.updateBaseEnvironment(overrides); }
 
+    /// Delegating relative mouse input capability exposed to widgets without replacing host listeners.
+    @Nullable PointerLockCapability pointerLockCapability() { return widgetPointerLock; }
+
     /// Whether the platform has confirmed pointer lock.
     public boolean isPointerLocked() { return !closed && pointerLock != null && pointerLock.isPointerLocked(); }
 
@@ -965,9 +986,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         return pointerLock != null && (!locked || windowFocused) && pointerLock.setPointerLocked(locked);
     }
 
-    /// Reapplies the hovered cursor when the native cursor becomes visible.
+    /// Reapplies the hovered cursor when the native cursor becomes visible and notifies any widget listener.
     private void pointerLockChanged(boolean locked) {
         if (!closed && !locked) controllers.restoreCursor();
+        @Nullable Consumer<Boolean> listener = clientPointerLockListener;
+        if (!closed && listener != null) listener.accept(locked);
     }
 
     /// Registers a nested Back action before the application fallback. Run the result to unsubscribe.

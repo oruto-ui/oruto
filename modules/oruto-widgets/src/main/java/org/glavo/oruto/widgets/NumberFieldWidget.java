@@ -8,6 +8,8 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusOrigin;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.*;
@@ -15,6 +17,8 @@ import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.spi.surface.PointerLockCapability;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
@@ -31,6 +35,23 @@ import java.text.NumberFormat;
 public final class NumberFieldWidget extends Component implements org.glavo.oruto.core.focus.FocusEditable {
     /// Horizontal text inset matching {@code TextInputSkin.INSET}.
     private static final float INPUT_INSET = 8f;
+    /// Fine-precision multiplier applied while holding {@code Shift} during drag scrubbing.
+    private static final BigDecimal SHIFT_FACTOR = new BigDecimal("0.1");
+    /// Mouse drag activation threshold in logical pixels.
+    private static final float MOUSE_TOUCH_SLOP = 4f;
+    /// Touch drag activation threshold in logical pixels.
+    private static final float TOUCH_TOUCH_SLOP = 8f;
+
+    /// Drag-scrub gesture phase.
+    @NotNullByDefault
+    private enum ScrubState {
+        /// No drag scrub gesture is active.
+        IDLE,
+        /// Pointer is pressed on the field surface awaiting travel past touch slop.
+        PENDING,
+        /// Horizontal drag scrubbing is actively adjusting the value.
+        SCRUBBING
+    }
 
     @Override public boolean supportsEditMode(@Nullable PartId part) {
         return part == null && !SkinDrawing.isEffectivelyDisabled(this) && !locked.peek();
@@ -93,6 +114,40 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private float rotaryRemainder;
     /// Spin-button placement mode inside the trailing accessory area.
     private NumberFieldSpinMode spinMode = NumberFieldSpinMode.INLINE;
+    /// Enables Blender-style horizontal drag scrubbing on the non-button field surface.
+    private boolean dragScrub;
+    /// Explicit sensitivity in units per logical pixel, or {@code Double.NaN} for automatic sizing.
+    private double dragSensitivity = Double.NaN;
+    /// Requests {@link PointerLockCapability} during drag scrubbing when enabled.
+    private boolean dragPointerLock = true;
+    /// Renders a theme-tinted proportional fill bar behind the value text when bounds are finite.
+    private boolean showRangeFill;
+    /// Optional callback invoked once when a drag scrub commits a changed value.
+    private @Nullable DoubleConsumer onDragCommit;
+    /// Current drag-scrub state machine phase.
+    private ScrubState scrubState = ScrubState.IDLE;
+    /// Pointer id owning the active pending/scrub gesture, or {@code -1}.
+    private int scrubPointerId = -1;
+    /// Pointer anchor X coordinate recorded at {@link PointerAction#DOWN}.
+    private float scrubAnchorX;
+    /// Previous logical pointer X coordinate for unlocked relative deltas.
+    private float scrubLastX;
+    /// Drag activation slop selected for the active pointer device class.
+    private float scrubTouchSlop = MOUSE_TOUCH_SLOP;
+    /// Field value captured when the pointer went down for rollback on cancel.
+    private double preDragValue;
+    /// Un-snapped high-precision accumulator preventing mid-drag jumps when toggling {@code Shift}.
+    private BigDecimal scrubAccumulator = BigDecimal.ZERO;
+    /// Active pointer-lock capability acquired for the current scrub session.
+    private @Nullable PointerLockCapability activePointerLock;
+    /// Whether pointer lock is currently confirmed active during scrubbing.
+    private boolean scrubPointerLocked;
+    /// Requests re-anchoring unlocked {@link #scrubLastX} after mid-drag pointer-lock revocation.
+    private boolean scrubNeedsAnchorReset;
+    /// Escape-cancel subscription active only while {@link #scrubState} is {@link ScrubState#SCRUBBING}.
+    private @Nullable Subscription scrubEscapeSubscription;
+    /// Whether the active scrub session modified the field value relative to {@link #preDragValue}.
+    private boolean scrubChanged;
     private @Nullable TextFieldWidget field;
 
     private NumberFieldWidget(double initial, @Nullable ReadableDoubleSignal external, DoubleConsumer listener) {
@@ -102,11 +157,14 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         change = java.util.Objects.requireNonNull(listener, "listener");
         onKey(EventPhase.CAPTURING, this::key);
         onPointer(EventPhase.CAPTURING, this::pointer);
+        // Captured scrub MOVE/UP/CANCEL/secondary-DOWN samples route AT_TARGET directly to this widget.
+        onPointer(EventPhase.AT_TARGET, this::pointer);
         onFocusOut(event -> {
             var next = event.relatedTarget();
             for (@Nullable Widget w = next == null ? null : next.widget(); w != null; w = w.parent()) {
                 if (w == this) return;
             }
+            releaseScrubResources();
             if (isMounted()) commit(0);
         });
         focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, java.util.List.of(
@@ -328,6 +386,100 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         return spinMode;
     }
 
+    /// Enables or disables Blender-style horizontal drag scrubbing on the non-button field surface.
+    public NumberFieldWidget dragScrub(boolean enabled) {
+        checkMutation();
+        dragScrub = enabled;
+        if (!enabled && scrubState != ScrubState.IDLE) {
+            releaseScrubResources();
+        }
+        return this;
+    }
+
+    /// Reports whether horizontal drag scrubbing is enabled.
+    public boolean isDragScrub() {
+        return dragScrub;
+    }
+
+    /// Sets horizontal drag sensitivity in value units per logical pixel.
+    public NumberFieldWidget dragSensitivity(double unitsPerLogicalPx) {
+        checkMutation();
+        if (!Double.isFinite(unitsPerLogicalPx) || unitsPerLogicalPx <= 0.0) {
+            throw new IllegalArgumentException("Invalid drag sensitivity");
+        }
+        dragSensitivity = unitsPerLogicalPx;
+        return this;
+    }
+
+    /// Returns the effective drag sensitivity in value units per logical pixel.
+    public double resolvedDragSensitivity() {
+        if (Double.isFinite(dragSensitivity) && dragSensitivity > 0.0) {
+            return dragSensitivity;
+        }
+        if (hasFiniteRange()) {
+            return (max - min) / 200.0;
+        }
+        return step;
+    }
+
+    /// Enables or disables {@link PointerLockCapability} requests while drag scrubbing (default {@code true}).
+    public NumberFieldWidget dragPointerLock(boolean enabled) {
+        checkMutation();
+        dragPointerLock = enabled;
+        return this;
+    }
+
+    /// Reports whether pointer lock is requested during drag scrubbing.
+    public boolean isDragPointerLock() {
+        return dragPointerLock;
+    }
+
+    /// Enables or disables the proportional bounded range fill bar rendered behind the value text.
+    public NumberFieldWidget showRangeFill(boolean enabled) {
+        checkMutation();
+        showRangeFill = enabled;
+        if (field != null) {
+            field.backgroundOverlay(enabled ? this::paintRangeFill : null);
+            field.markDirty(DirtyDomain.PAINT);
+        }
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Reports whether bounded range fill bar rendering is enabled.
+    public boolean showsRangeFill() {
+        return showRangeFill;
+    }
+
+    /// Sets or clears the callback invoked once when a drag scrub commits a changed value.
+    public NumberFieldWidget onDragCommit(@Nullable DoubleConsumer listener) {
+        checkMutation();
+        onDragCommit = listener;
+        return this;
+    }
+
+    /// Reports whether this field has explicit finite {@code min} and {@code max} bounds with {@code max > min}.
+    public boolean hasFiniteRange() {
+        double span = max - min;
+        return Double.isFinite(min) && Double.isFinite(max) && max > min && Double.isFinite(span) && span > 0.0;
+    }
+
+    /// Returns the normalized bounded value fraction clamped strictly to {@code [0, 1]} (or {@code 0} if unbounded).
+    public double rangeFillFraction() {
+        if (!hasFiniteRange()) return 0.0;
+        return Math.clamp((value() - min) / (max - min), 0.0, 1.0);
+    }
+
+    /// Reports whether a horizontal drag scrub gesture is actively adjusting the value.
+    public boolean isScrubbing() {
+        return scrubState == ScrubState.SCRUBBING;
+    }
+
+    /// Reports horizontal resize cursor feedback while actively scrubbing.
+    @Override protected CursorShape pointerCursor(CursorShape fallback) {
+        return scrubState == ScrubState.SCRUBBING ? CursorShape.RESIZE_EW : fallback;
+    }
+
     /// Computes the effective step magnitude for {@code currentValue} when stepping by {@code steps}.
     private BigDecimal effectiveStep(double currentValue, int steps) {
         if (stepMode == NumberFieldStepMode.CURSOR_DIGIT) {
@@ -345,7 +497,7 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         return BigDecimal.valueOf(Math.max(step, decadeStep));
     }
 
-    /// Handles mouse-wheel stepping and direct digit selection in {@link NumberFieldStepMode#CURSOR_DIGIT} mode.
+    /// Handles mouse-wheel stepping, horizontal drag scrubbing, and direct digit selection.
     private void pointer(RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
         if (event.action() == PointerAction.SCROLL && event.scrollDeltaY() != 0f) {
@@ -360,10 +512,261 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
             cx.stopPropagation();
             return;
         }
+        if (scrubState != ScrubState.IDLE) {
+            handleScrubPointer(cx);
+            return;
+        }
+        if (dragScrub && event.action() == PointerAction.DOWN && event.button() <= 1
+                && !locked.peek() && !SkinDrawing.isEffectivelyDisabled(this)
+                && draft.peek() == null && field != null && isScrubSurfaceTarget(cx.target())) {
+            beginPendingScrub(event);
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
         if (event.action() == PointerAction.DOWN && event.button() <= 1
                 && stepMode == NumberFieldStepMode.CURSOR_DIGIT
                 && draft.peek() == null && field != null && cx.target() == field.input()) {
             selectDigitAtPointer(cx.localX());
+        }
+    }
+
+    /// Returns whether {@code target} belongs to the non-button field surface eligible for drag scrubbing.
+    private boolean isScrubSurfaceTarget(Widget target) {
+        if (field == null) return false;
+        for (@Nullable Widget w = target; w != null; w = w.parent()) {
+            if (w instanceof ActionButtonWidget || w instanceof CompactSpinButton) return false;
+            if (w == field || w == this) return true;
+        }
+        return false;
+    }
+
+    /// Records the pointer anchor and defers focus/selection until drag slop or release decides intent.
+    private void beginPendingScrub(PointerEvent event) {
+        scrubState = ScrubState.PENDING;
+        scrubPointerId = event.pointerId();
+        scrubAnchorX = event.x();
+        scrubLastX = event.x();
+        scrubTouchSlop = event.kind() == PointerKind.TOUCH ? TOUCH_TOUCH_SLOP : MOUSE_TOUCH_SLOP;
+        preDragValue = value();
+        scrubAccumulator = BigDecimal.valueOf(preDragValue);
+        scrubChanged = false;
+        scrubNeedsAnchorReset = false;
+        runtime().inputDispatcher().setPointerCapture(
+                event.pointerId(), this, null, PointerCaptureMode.INTERRUPTIBLE);
+    }
+
+    /// Processes move, cancel, secondary-click rollback, and release events for an active drag scrub.
+    private void handleScrubPointer(RoutedEventContext<PointerEvent> cx) {
+        var event = cx.event();
+        var action = event.action();
+        // Right-click during active scrubbing immediately rolls back and skips onDragCommit.
+        if (action == PointerAction.DOWN && event.button() == 2 && scrubState == ScrubState.SCRUBBING) {
+            cancelScrub();
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
+        if (event.pointerId() != scrubPointerId) return;
+        if (action == PointerAction.CANCEL) {
+            if (scrubState == ScrubState.SCRUBBING) cancelScrub();
+            else releaseScrubResources();
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
+        if (action == PointerAction.MOVE) {
+            if (scrubState == ScrubState.PENDING) {
+                float totalDx = (event.relativeDeltaX() != 0f && event.x() == scrubAnchorX)
+                        ? event.relativeDeltaX()
+                        : (event.x() - scrubAnchorX);
+                if (Math.abs(totalDx) >= scrubTouchSlop) {
+                    enterScrubbing(totalDx, event);
+                }
+            } else if (scrubState == ScrubState.SCRUBBING) {
+                float dx;
+                if (scrubNeedsAnchorReset) {
+                    scrubNeedsAnchorReset = false;
+                    dx = event.relativeDeltaX();
+                } else if (scrubPointerLocked) {
+                    dx = event.relativeDeltaX();
+                } else if (event.relativeDeltaX() != 0f && event.x() == scrubLastX) {
+                    dx = event.relativeDeltaX();
+                } else {
+                    dx = event.x() - scrubLastX;
+                }
+                scrubLastX = event.x();
+                applyScrubDelta(dx, event.modifiersMask());
+            }
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
+        if (action == PointerAction.UP && event.button() <= 1) {
+            if (scrubState == ScrubState.PENDING) {
+                releaseScrubResources();
+                focusFieldAfterClick(cx);
+            } else if (scrubState == ScrubState.SCRUBBING) {
+                commitScrub();
+            }
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+    }
+
+    /// Transitions from pending press to active horizontal scrubbing with optional pointer lock.
+    private void enterScrubbing(float initialDx, PointerEvent event) {
+        scrubState = ScrubState.SCRUBBING;
+        scrubLastX = event.x();
+        if (field != null) {
+            int caret = field.input().selectionEndUTF16();
+            field.input().select(caret, caret);
+            field.markDirty(DirtyDomain.PAINT);
+        }
+        scrubEscapeSubscription = runtime().inputDispatcher().subscribeEscapeCancel(mountScope(), () -> {
+            if (scrubState == ScrubState.SCRUBBING) {
+                cancelScrub();
+                return true;
+            }
+            return false;
+        });
+        if (dragPointerLock) {
+            @Nullable PointerLockCapability cap = environment().get(Environment.POINTER_LOCK);
+            if (cap != null) {
+                activePointerLock = cap;
+                cap.setPointerLockListener(locked -> {
+                    if (scrubState != ScrubState.SCRUBBING) return;
+                    if (!locked && scrubPointerLocked) {
+                        scrubPointerLocked = false;
+                        scrubNeedsAnchorReset = true;
+                    } else if (locked) {
+                        scrubPointerLocked = true;
+                    }
+                });
+                try {
+                    boolean accepted = cap.setPointerLocked(true);
+                    if (accepted && scrubState == ScrubState.SCRUBBING && activePointerLock == cap) {
+                        scrubPointerLocked = true;
+                    } else {
+                        cap.setPointerLockListener(null);
+                        activePointerLock = null;
+                        scrubPointerLocked = false;
+                    }
+                } catch (RuntimeException ignored) {
+                    cap.setPointerLockListener(null);
+                    activePointerLock = null;
+                    scrubPointerLocked = false;
+                }
+            }
+        }
+        markDirty(DirtyDomain.PAINT);
+        applyScrubDelta(initialDx, event.modifiersMask());
+    }
+
+    /// Applies an incremental horizontal drag delta with {@code Shift} precision and {@code Ctrl}/{@code Meta} snap.
+    private void applyScrubDelta(float dx, int modifiersMask) {
+        if (dx == 0f && (modifiersMask & (KeyEvent.CTRL | KeyEvent.META)) == 0) return;
+        double sens = resolvedDragSensitivity();
+        BigDecimal delta = BigDecimal.valueOf(dx).multiply(BigDecimal.valueOf(sens));
+        if ((modifiersMask & KeyEvent.SHIFT) != 0) {
+            delta = delta.multiply(SHIFT_FACTOR);
+        }
+        scrubAccumulator = scrubAccumulator.add(delta);
+        BigDecimal minBd = BigDecimal.valueOf(min);
+        BigDecimal maxBd = BigDecimal.valueOf(max);
+        if (scrubAccumulator.compareTo(minBd) < 0) scrubAccumulator = minBd;
+        if (scrubAccumulator.compareTo(maxBd) > 0) scrubAccumulator = maxBd;
+
+        double next;
+        if ((modifiersMask & (KeyEvent.CTRL | KeyEvent.META)) != 0) {
+            BigDecimal stepBd = BigDecimal.valueOf(step);
+            BigDecimal snapUnit = stepBd.compareTo(BigDecimal.ONE) < 0 ? stepBd.multiply(BigDecimal.TEN) : stepBd;
+            BigDecimal snapped = scrubAccumulator.divide(snapUnit, 0, RoundingMode.HALF_UP).multiply(snapUnit);
+            if (snapped.compareTo(minBd) < 0) snapped = minBd;
+            if (snapped.compareTo(maxBd) > 0) snapped = maxBd;
+            next = snapped.doubleValue();
+        } else {
+            int sensScale = BigDecimal.valueOf(sens).stripTrailingZeros().scale();
+            int targetScale = Math.clamp(Math.max(precision(), Math.max(0, sensScale) + 1), 0, 10);
+            next = scrubAccumulator.setScale(targetScale, RoundingMode.HALF_UP).doubleValue();
+        }
+        next = Math.clamp(next, min, max);
+        if (next != source.peek()) {
+            scrubChanged = true;
+            if (local != null) local.set(next);
+            change.accept(next);
+            markDirty(DirtyDomain.PAINT);
+            if (field != null && showRangeFill) field.markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Commits the active scrub session, releasing lock/capture and invoking {@link #onDragCommit} once if changed.
+    private void commitScrub() {
+        double finalValue = value();
+        boolean changed = scrubChanged || finalValue != preDragValue;
+        releaseScrubResources();
+        if (changed && onDragCommit != null) {
+            onDragCommit.accept(finalValue);
+        }
+    }
+
+    /// Rolls back to {@link #preDragValue}, fires {@code onChange}, releases resources, and skips {@link #onDragCommit}.
+    private void cancelScrub() {
+        double restoreValue = preDragValue;
+        boolean shouldRestore = scrubChanged || value() != restoreValue;
+        releaseScrubResources();
+        if (shouldRestore) {
+            if (local != null) local.set(restoreValue);
+            change.accept(restoreValue);
+            markDirty(DirtyDomain.PAINT);
+            if (field != null && showRangeFill) field.markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Releases escape subscriptions, pointer lock, and pointer capture without committing or rolling back.
+    private void releaseScrubResources() {
+        if (scrubEscapeSubscription != null) {
+            var sub = scrubEscapeSubscription;
+            scrubEscapeSubscription = null;
+            sub.close();
+        }
+        if (activePointerLock != null) {
+            var cap = activePointerLock;
+            activePointerLock = null;
+            scrubPointerLocked = false;
+            try {
+                cap.setPointerLockListener(null);
+                cap.setPointerLocked(false);
+            } catch (RuntimeException ignored) {
+                // Best-effort unlock during teardown or unsupported host revocation.
+            }
+        }
+        scrubPointerLocked = false;
+        scrubNeedsAnchorReset = false;
+        if (scrubPointerId >= 0) {
+            int pid = scrubPointerId;
+            scrubPointerId = -1;
+            if (isMounted()) {
+                runtime().inputDispatcher().releasePointerCapture(pid);
+            }
+        }
+        if (scrubState != ScrubState.IDLE) {
+            scrubState = ScrubState.IDLE;
+            markDirty(DirtyDomain.PAINT);
+            if (field != null && showRangeFill) field.markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Focuses the inner text editor and selects all text (or the clicked digit in {@code CURSOR_DIGIT} mode).
+    private void focusFieldAfterClick(RoutedEventContext<PointerEvent> cx) {
+        if (field == null) return;
+        focusManager().requestFocus(new FocusTarget(field.input()), FocusOrigin.POINTER);
+        if (stepMode == NumberFieldStepMode.CURSOR_DIGIT && draft.peek() == null) {
+            @Nullable var inputBounds = field.input().boundsInRoot();
+            float localX = inputBounds != null ? (cx.logicalX() - inputBounds.x()) : cx.localX();
+            selectDigitAtPointer(localX);
+        } else {
+            field.input().select(0, field.input().text().length());
         }
     }
 
@@ -541,6 +944,13 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
 
     private void key(RoutedEventContext<KeyEvent> cx) {
         var event = cx.event();
+        if (scrubState == ScrubState.SCRUBBING && event.action() == KeyAction.DOWN
+                && event.physicalKey() == PhysicalKey.ESCAPE) {
+            cancelScrub();
+            cx.preventDefault();
+            cx.stopPropagation();
+            return;
+        }
         if (cx.target() != input() || input().hasPreedit() || !input().acceptsEdits()
                 || event.action() == KeyAction.UP) return;
         if (stepMode == NumberFieldStepMode.CURSOR_DIGIT && draft.peek() == null) {
@@ -687,11 +1097,40 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         canvas.fillRect(new Rect(digitRect.x(), digitRect.maxY() - 1f, digitRect.width(), 2f), Brush.solid(accent));
     }
 
+    /// Paints the subtle theme-tinted proportional fill bar behind the value text for bounded fields.
+    private void paintRangeFill(Canvas canvas, Rect localArea) {
+        if (!showRangeFill || !hasFiniteRange() || localArea.isEmpty()) return;
+        float frac = (float) rangeFillFraction();
+        if (frac <= 0f) return;
+        float fillW = localArea.width() * frac;
+        Color accent = Theme.from(environment()).palette().accent();
+        float alphaScale = scrubState == ScrubState.SCRUBBING ? 0.24f : 0.14f;
+        Color tint = Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), accent.alpha() * alphaScale);
+        canvas.fillRect(new Rect(localArea.x(), localArea.y(), fillW, localArea.height()), Brush.solid(tint));
+        if (frac < 1f) {
+            Color edge = Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), accent.alpha() * 0.45f);
+            canvas.fillRect(new Rect(localArea.x() + fillW - 1.5f, localArea.y(), 1.5f, localArea.height()),
+                    Brush.solid(edge));
+        }
+    }
+
+    @Override protected void onUnmount() {
+        releaseScrubResources();
+        super.onUnmount();
+    }
+
     @Override protected Widget build(BuildContext cx) {
+        mountScope().onDispose(this::releaseScrubResources);
+        mountScope().effect(() -> {
+            if (!showRangeFill) return;
+            source.get();
+            if (field != null) field.markDirty(DirtyDomain.PAINT);
+        });
         var editor = TextFieldWidget.controlled(Signal.computed(this::display), draft::set)
                 .inputMode(IMEInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
                 .onSubmit(() -> commit(0));
         field = editor;
+        if (showRangeFill) editor.backgroundOverlay(this::paintRangeFill);
         editor.input().focusEditable(this);
         editor.input().addOverlayPainter((canvas, bounds) -> paintActiveDigit(editor.input(), canvas, bounds));
         if (semanticName() != null) editor.input().semanticName(semanticName());

@@ -1,6 +1,8 @@
 package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
@@ -12,6 +14,7 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
@@ -38,6 +41,8 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     private final Signal<Boolean> locked = Signal.of(false);
     /// Supplies the current validation state while resolving the field border.
     private BooleanSupplier invalid = () -> false;
+    /// Optional painter rendered between the field background fill and its border and children.
+    private @Nullable BiConsumer<Canvas, Rect> backgroundOverlay;
 
     TextFieldWidget(String initial, @Nullable ReadableSignal<String> external, Consumer<String> change) {
         var local = Signal.of(initial);
@@ -68,6 +73,41 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
 
     /// Paints the themed field surface without changing the editor's layout or focus target.
     @Override public boolean paintsDecoration() { return theme().metrics().framedFields(); }
+
+    /// Records the field background, optional custom underlay (such as a range fill bar), and border.
+    @Override public @Nullable Consumer<Canvas> recordPrimaryPaint(Rect localArea, float scale, boolean ePaper) {
+        var overlay = backgroundOverlay;
+        if (overlay == null) return super.recordPrimaryPaint(localArea, scale, ePaper);
+        boolean framed = paintsDecoration();
+        var shape = RoundedRect.of(localArea, presented(StyleKey.CORNER_RADII));
+        var shadow = ePaper ? null : presented(StyleKey.SHADOW);
+        var background = presented(StyleKey.BACKGROUND);
+        float borderWidth = presented(StyleKey.BORDER_WIDTH);
+        var borderColor = presented(StyleKey.BORDER_COLOR);
+        return canvas -> {
+            if (framed) {
+                if (shadow != null && shadow.color().alpha() > 0f && !shadow.inset()) {
+                    canvas.drawShadow(shape, shadow);
+                }
+                canvas.fillRoundedRect(shape, background);
+            }
+            canvas.withClip(shape, c -> overlay.accept(c, localArea));
+            if (framed) {
+                if (shadow != null && shadow.color().alpha() > 0f && shadow.inset()) {
+                    canvas.drawShadow(shape, shadow);
+                }
+                if (borderWidth > 0f && borderColor.alpha() > 0f) {
+                    canvas.strokeRoundedRect(shape, borderWidth, Brush.solid(borderColor));
+                }
+            }
+        };
+    }
+
+    /// Installs or clears a custom painter rendered behind the field border and text content.
+    void backgroundOverlay(@Nullable BiConsumer<Canvas, Rect> painter) {
+        backgroundOverlay = painter;
+        markDirty(DirtyDomain.PAINT);
+    }
 
     private Theme theme() { return Theme.from(environment()); }
     private ThemePalette palette() { return theme().palette(); }
