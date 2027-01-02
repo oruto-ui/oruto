@@ -361,6 +361,14 @@ public final class WidgetCatalogRegistry {
                         "Swatch trigger and full interactive sRGB/OKLCH color picker panel with presets.",
                         List.of("color", "oklch", "swatch", "alpha", "palette"), ALL_PACKS,
                         CatalogSelectionPreviews::colorPickerCard, CatalogSelectionPreviews::colorPickerDetail),
+                entry("curve-editor", CatalogCategory.SELECTION, "CurveEditor", "Curve Editor",
+                        "Visual cubic-bezier easing and multi-keyframe piecewise curve editor with live preview.",
+                        List.of("curve", "easing", "bezier", "keyframe", "animation", "tangent"), ALL_PACKS,
+                        CatalogCreativePreviews::curveEditorCard, CatalogCreativePreviews::curveEditorDetail),
+                entry("gradient-editor", CatalogCategory.SELECTION, "GradientEditor", "Gradient Editor",
+                        "Multi-stop gradient bar with alpha checkerboard, tear-off pins, and OKLab/sRGB switching.",
+                        List.of("gradient", "stop", "oklab", "srgb", "alpha", "color"), ALL_PACKS,
+                        CatalogCreativePreviews::gradientEditorCard, CatalogCreativePreviews::gradientEditorDetail),
 
                 // --- NAVIGATION (11) ---
                 entry("tabs", CatalogCategory.NAVIGATION, "Tabs", "Tabs",
