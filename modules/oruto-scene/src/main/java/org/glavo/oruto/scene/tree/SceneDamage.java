@@ -1,13 +1,19 @@
 package org.glavo.oruto.scene.tree;
 
 import java.util.ArrayList;
+import java.util.List;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Affine;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.BlendMode;
+import org.glavo.oruto.scene.RectClip;
+import org.glavo.oruto.spi.surface.SoftwareCopyRect;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Conservative damage in logical coordinates of the current viewport.
 @NotNullByDefault
@@ -370,5 +376,366 @@ public final class SceneDamage {
             }
             return Rect.ofLTRB(lower(left), lower(top), upper(right), upper(bottom));
         }
+    }
+
+    /// Physical scroll copy operations paired with the conservative post-blit damage that must be repainted.
+    @NotNullByDefault
+    public record ScrollBlitPlan(@Unmodifiable List<SoftwareCopyRect> copyRects, IntDamageRegion postBlitDamage) {
+        /// Freezes the copy operation list.
+        public ScrollBlitPlan {
+            copyRects = List.copyOf(copyRects);
+        }
+    }
+
+    /// Tolerance for treating a transformed coordinate or scroll delta as an exact integer physical pixel.
+    private static final double INTEGER_EPSILON = 1e-4;
+    /// Minimum shifted interior area in physical pixels before emitting a scroll blit.
+    private static final long MIN_COPY_AREA_PIXELS = 4096L;
+
+    /// Computes a provably safe scroll blit plan between two consecutive scenes, or {@code null} when
+    /// no exact integer scroll blit is safe or beneficial.
+    public static @Nullable ScrollBlitPlan computeScrollBlitPlan(
+            Scene previous, @Nullable EvaluatedPose previousPose,
+            Scene current, @Nullable EvaluatedPose currentPose,
+            int surfaceWidth, int surfaceHeight) {
+        if (surfaceWidth <= 0 || surfaceHeight <= 0) return null;
+        var before = previousPose == null ? EvaluatedPose.EMPTY : previousPose;
+        var after = currentPose == null ? EvaluatedPose.EMPTY : currentPose;
+        var size = current.viewportSize();
+        var viewport = new Rect(0, 0, size.width(), size.height());
+        if (viewport.isEmpty() || !size.equals(previous.viewportSize())
+                || previous.scaleFactor() != current.scaleFactor()
+                || !previous.backgroundColor().equals(current.backgroundColor())
+                || previous.root() == current.root()
+                || previous.hasBackdropEffects() || current.hasBackdropEffects()) {
+            return null;
+        }
+        if (!before.valuesEqual(after)) return null;
+        double scale = current.scaleFactor();
+        var rootSpace = new Space(1, 0, 0, 0, 1, 0, viewport);
+        @Nullable ScrollCandidate best = findBestScrollCandidate(
+                previous.root(), current.root(), rootSpace, before, scale, surfaceWidth, surfaceHeight, true, null);
+        if (best == null) return null;
+
+        var surfaceBounds = new IntRect(0, 0, surfaceWidth, surfaceHeight);
+        var copyRect = best.copyRect;
+        var clip = best.clip;
+        var dstRect = copyRect.destinationRect();
+
+        // Newly exposed strips inside the clip viewport after shifting.
+        var postBlit = IntDamageRegion.of(clip).subtract(dstRect);
+
+        // Compare scroll child content in the destination (shifted) space so surviving rows match at their new positions.
+        var v = best.nextNode.viewport();
+        var shiftedChildSpace = best.space.clip(v).translate(v.x() - best.nextNode.scrollX(), v.y() - best.nextNode.scrollY());
+        var interiorLogical = DamageRegion.builder();
+        if (best.oldNode.child() != best.nextNode.child()) {
+            compareScrollChild(best.oldNode.child(), best.nextNode.child(), shiftedChildSpace, before, interiorLogical);
+        }
+        var interiorPhysical = toPhysicalRegion(interiorLogical.build(), scale, surfaceBounds).intersect(dstRect);
+        postBlit = postBlit.union(interiorPhysical);
+
+        // Collect normal damage outside the candidate ScrollNode, plus every node painted strictly above it
+        // (both in the previous and current frames) so sticky headers, floating controls, and scrollbars never ghost.
+        var outsideLogical = DamageRegion.builder();
+        var overlayLogical = DamageRegion.builder();
+        var tracker = new BlitWalkState(best.nextNode.nodeId());
+        collectOutsideAndOverlays(previous.root(), current.root(), rootSpace, before, tracker, outsideLogical, overlayLogical);
+        var outsidePhysical = toPhysicalRegion(outsideLogical.build(), scale, surfaceBounds);
+        postBlit = postBlit.union(outsidePhysical);
+
+        var overlayPhysical = toPhysicalRegion(overlayLogical.build(), scale, surfaceBounds).intersect(clip);
+        if (!overlayPhysical.isEmpty()) {
+            postBlit = postBlit.union(overlayPhysical);
+            // Also repaint where old foreground pixels were shifted into by CopyRect.
+            for (var r : overlayPhysical.rects()) {
+                var shifted = shiftAndClip(r, best.shiftX, best.shiftY, dstRect);
+                if (!shifted.isEmpty()) postBlit = postBlit.union(shifted);
+            }
+        }
+
+        postBlit = postBlit.intersect(surfaceBounds);
+        long clipArea = (long) clip.width() * clip.height();
+        long clipDirty = postBlit.intersect(clip).totalPixels();
+        if (clipDirty * 4L >= clipArea * 3L) {
+            return null;
+        }
+        return new ScrollBlitPlan(List.of(copyRect), postBlit);
+    }
+
+    /// Valid integer scroll candidate discovered during scene comparison.
+    @NotNullByDefault
+    private record ScrollCandidate(ScrollNode oldNode, ScrollNode nextNode, Space space,
+                                   IntRect clip, int shiftX, int shiftY, SoftwareCopyRect copyRect) {}
+
+    /// Paint-order state separating nodes behind, inside, and strictly above the chosen {@link ScrollNode}.
+    @NotNullByDefault
+    private static final class BlitWalkState {
+        /// Identifier of the chosen scroll node.
+        final long targetId;
+        /// Whether traversal has entered the target scroll node.
+        boolean entered;
+        /// Whether traversal has exited the target scroll node (all subsequent nodes are foreground overlays).
+        boolean exited;
+
+        /// Creates a walk state targeting {@code targetId}.
+        BlitWalkState(long targetId) {
+            this.targetId = targetId;
+        }
+    }
+
+    /// Checks whether a finite value lies within {@link #INTEGER_EPSILON} of an integer.
+    private static boolean isExactInteger(double value) {
+        return Double.isFinite(value) && Math.abs(value - Math.rint(value)) <= INTEGER_EPSILON;
+    }
+
+    /// Converts a logical damage region to physical integer bounds by rounding outward.
+    private static IntDamageRegion toPhysicalRegion(DamageRegion logical, double scale, IntRect surfaceBounds) {
+        if (logical.isEmpty()) return IntDamageRegion.EMPTY;
+        var out = IntDamageRegion.EMPTY;
+        for (var r : logical.rects()) {
+            var pr = toPhysicalRect(r, scale, surfaceBounds);
+            if (!pr.isEmpty()) out = out.union(pr);
+        }
+        return out;
+    }
+
+    /// Converts a single logical rectangle to physical pixel coordinates by rounding outward and clamping.
+    private static IntRect toPhysicalRect(Rect r, double scale, IntRect surfaceBounds) {
+        if (r.isEmpty()) return IntRect.EMPTY;
+        int left = (int) Math.floor(r.x() * scale);
+        int top = (int) Math.floor(r.y() * scale);
+        int right = (int) Math.ceil(r.maxX() * scale);
+        int bottom = (int) Math.ceil(r.maxY() * scale);
+        if (right <= left || bottom <= top) return IntRect.EMPTY;
+        int x0 = Math.max(surfaceBounds.x(), left);
+        int y0 = Math.max(surfaceBounds.y(), top);
+        int x1 = Math.min(surfaceBounds.right(), right);
+        int y1 = Math.min(surfaceBounds.bottom(), bottom);
+        return x1 <= x0 || y1 <= y0 ? IntRect.EMPTY : new IntRect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// Shifts a physical rectangle by {@code (dx, dy)} and intersects it with {@code clip}.
+    private static IntRect shiftAndClip(IntRect rect, int dx, int dy, IntRect clip) {
+        long x0 = (long) rect.x() + dx;
+        long y0 = (long) rect.y() + dy;
+        long x1 = x0 + rect.width();
+        long y1 = y0 + rect.height();
+        int ix0 = (int) Math.max(clip.x(), x0);
+        int iy0 = (int) Math.max(clip.y(), y0);
+        int ix1 = (int) Math.min(clip.right(), x1);
+        int iy1 = (int) Math.min(clip.bottom(), y1);
+        return ix1 <= ix0 || iy1 <= iy0 ? IntRect.EMPTY : new IntRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
+    }
+
+    /// Searches matching subtrees for the largest safe exact-integer {@link ScrollNode} translation candidate.
+    private static @Nullable ScrollCandidate findBestScrollCandidate(
+            SceneNode old, SceneNode next, Space space, EvaluatedPose pose, double scale,
+            int surfaceWidth, int surfaceHeight, boolean safeAncestors, @Nullable ScrollCandidate best) {
+        if (!safeAncestors || space.clip.isEmpty() || old == next || old.nodeId() != next.nodeId()) {
+            return best;
+        }
+        if (old instanceof GroupNode a && next instanceof GroupNode b) {
+            var ac = a.children();
+            var bc = b.children();
+            if (ac.size() == bc.size()) {
+                for (int i = 0; i < ac.size(); i++) {
+                    if (ac.get(i).nodeId() != bc.get(i).nodeId()) return best;
+                }
+                for (int i = 0; i < ac.size(); i++) {
+                    best = findBestScrollCandidate(ac.get(i), bc.get(i), space, pose, scale,
+                            surfaceWidth, surfaceHeight, true, best);
+                }
+            }
+            return best;
+        }
+        if (old instanceof TransformNode a && next instanceof TransformNode b
+                && a.transform().equals(b.transform()) && a.compositionSlot() == b.compositionSlot()) {
+            return findBestScrollCandidate(a.child(), b.child(), space.transform(a, pose), pose, scale,
+                    surfaceWidth, surfaceHeight, true, best);
+        }
+        if (old instanceof ClipNode a && next instanceof ClipNode b
+                && a.clip().equals(b.clip()) && a.compositionSlot() == b.compositionSlot()) {
+            boolean rectClip = a.effectiveClip(pose) instanceof RectClip;
+            return findBestScrollCandidate(a.child(), b.child(), space.clip(a.effectiveClipBounds(pose)), pose, scale,
+                    surfaceWidth, surfaceHeight, rectClip, best);
+        }
+        if (old instanceof LayerNode a && next instanceof LayerNode b
+                && a.spec().equals(b.spec()) && a.compositionSlot() == b.compositionSlot()) {
+            boolean safeLayer = a.effectiveOpacity(pose) == 1f
+                    && a.spec().blendMode() == BlendMode.SRC_OVER
+                    && a.spec().backdropBlurRadius() == 0f;
+            return findBestScrollCandidate(a.child(), b.child(), space.clip(a.spec().bounds()), pose, scale,
+                    surfaceWidth, surfaceHeight, safeLayer, best);
+        }
+        if (old instanceof ScrollNode a && next instanceof ScrollNode b && a.viewport().equals(b.viewport())) {
+            boolean pureAxisAligned = space.b == 0.0 && space.c == 0.0 && space.a > 0.0 && space.d > 0.0;
+            if (pureAxisAligned && (a.scrollX() != b.scrollX() || a.scrollY() != b.scrollY())) {
+                var v = a.viewport();
+                var clipped = space.project(v);
+                if (!clipped.isEmpty()) {
+                    double l = clipped.x() * scale;
+                    double t = clipped.y() * scale;
+                    double r = clipped.maxX() * scale;
+                    double bt = clipped.maxY() * scale;
+                    double sx = (a.scrollX() - b.scrollX()) * space.a * scale;
+                    double sy = (a.scrollY() - b.scrollY()) * space.d * scale;
+                    if (isExactInteger(l) && isExactInteger(t) && isExactInteger(r) && isExactInteger(bt)
+                            && isExactInteger(sx) && isExactInteger(sy)) {
+                        int clipX = (int) Math.rint(l);
+                        int clipY = (int) Math.rint(t);
+                        int clipR = (int) Math.rint(r);
+                        int clipB = (int) Math.rint(bt);
+                        int clipW = clipR - clipX;
+                        int clipH = clipB - clipY;
+                        int shiftX = (int) Math.rint(sx);
+                        int shiftY = (int) Math.rint(sy);
+                        if (clipX >= 0 && clipY >= 0 && clipR <= surfaceWidth && clipB <= surfaceHeight
+                                && (shiftX != 0 || shiftY != 0)
+                                && Math.abs(shiftX) < clipW && Math.abs(shiftY) < clipH) {
+                            int copyW = clipW - Math.abs(shiftX);
+                            int copyH = clipH - Math.abs(shiftY);
+                            long copyArea = (long) copyW * copyH;
+                            if (copyArea >= MIN_COPY_AREA_PIXELS) {
+                                int srcX = clipX + Math.max(0, -shiftX);
+                                int srcY = clipY + Math.max(0, -shiftY);
+                                int dstX = clipX + Math.max(0, shiftX);
+                                int dstY = clipY + Math.max(0, shiftY);
+                                var cr = new SoftwareCopyRect(srcX, srcY, copyW, copyH, dstX, dstY);
+                                if (cr.within(surfaceWidth, surfaceHeight)
+                                        && (best == null || copyArea > best.copyRect.area())) {
+                                    best = new ScrollCandidate(a, b, space,
+                                            new IntRect(clipX, clipY, clipW, clipH), shiftX, shiftY, cr);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (pureAxisAligned && a.scrollX() == b.scrollX() && a.scrollY() == b.scrollY()) {
+                var v = a.viewport();
+                return findBestScrollCandidate(a.child(), b.child(),
+                        space.clip(v).translate(v.x() - a.scrollX(), v.y() - a.scrollY()),
+                        pose, scale, surfaceWidth, surfaceHeight, true, best);
+            }
+        }
+        return best;
+    }
+
+    /// Compares scroll content inside the post-scroll coordinate space so entering/leaving rows only damage their bounds.
+    private static void compareScrollChild(SceneNode old, SceneNode next, Space nextSpace,
+                                           EvaluatedPose pose, DamageRegion.Builder damage) {
+        if (nextSpace.clip.isEmpty() || old == next) return;
+        if (old.nodeId() == next.nodeId() && old instanceof GroupNode a && next instanceof GroupNode b) {
+            var ac = a.children();
+            var bc = b.children();
+            var priorNodes = new NodeMap(ac.size());
+            var nextNodes = new NodeMap(bc.size());
+            for (var child : ac) {
+                if (!priorNodes.putIfAbsent(child.nodeId(), child)) {
+                    damage.add(nextSpace.clip);
+                    return;
+                }
+            }
+            for (var child : bc) {
+                if (!nextNodes.putIfAbsent(child.nodeId(), child)) {
+                    damage.add(nextSpace.clip);
+                    return;
+                }
+            }
+            long[] order = new long[ac.size()];
+            int orderSize = 0;
+            for (var child : ac) {
+                if (nextNodes.containsKey(child.nodeId())) {
+                    order[orderSize++] = child.nodeId();
+                } else {
+                    extent(child, nextSpace, pose, damage);
+                }
+            }
+            int idx = 0;
+            for (var child : bc) {
+                @Nullable SceneNode prior = priorNodes.get(child.nodeId());
+                if (prior == null) {
+                    extent(child, nextSpace, pose, damage);
+                } else if (order[idx++] != child.nodeId()) {
+                    extent(prior, nextSpace, pose, damage);
+                    extent(child, nextSpace, pose, damage);
+                } else {
+                    compare(prior, child, nextSpace, pose, pose, damage);
+                }
+            }
+            return;
+        }
+        compare(old, next, nextSpace, pose, pose, damage);
+    }
+
+    /// Collects changed regions outside the chosen {@link ScrollNode} and bounds of every node painted after it.
+    private static void collectOutsideAndOverlays(SceneNode old, SceneNode next, Space space, EvaluatedPose pose,
+                                                  BlitWalkState state, DamageRegion.Builder outside,
+                                                  DamageRegion.Builder overlays) {
+        if (space.clip.isEmpty()) return;
+        if (!state.entered && old.nodeId() == state.targetId && next.nodeId() == state.targetId
+                && old instanceof ScrollNode && next instanceof ScrollNode) {
+            state.entered = true;
+            state.exited = true;
+            return;
+        }
+        if (state.exited) {
+            extent(old, space, pose, overlays);
+            if (old != next) extent(next, space, pose, overlays);
+            return;
+        }
+        if (old == next) return;
+        if (old.nodeId() == next.nodeId()) {
+            if (old instanceof GroupNode a && next instanceof GroupNode b) {
+                var ac = a.children();
+                var bc = b.children();
+                if (ac.size() == bc.size()) {
+                    boolean aligned = true;
+                    for (int i = 0; i < ac.size(); i++) {
+                        if (ac.get(i).nodeId() != bc.get(i).nodeId()) {
+                            aligned = false;
+                            break;
+                        }
+                    }
+                    if (aligned) {
+                        for (int i = 0; i < ac.size(); i++) {
+                            collectOutsideAndOverlays(ac.get(i), bc.get(i), space, pose, state, outside, overlays);
+                        }
+                        return;
+                    }
+                }
+                if (!state.entered) {
+                    compareChildren(a, b, space, pose, pose, outside);
+                } else {
+                    extent(old, space, pose, overlays);
+                    extent(next, space, pose, overlays);
+                }
+                return;
+            }
+            if (old instanceof TransformNode a && next instanceof TransformNode b
+                    && a.transform().equals(b.transform()) && a.compositionSlot() == b.compositionSlot()) {
+                collectOutsideAndOverlays(a.child(), b.child(), space.transform(a, pose), pose, state, outside, overlays);
+                return;
+            }
+            if (old instanceof ClipNode a && next instanceof ClipNode b
+                    && a.clip().equals(b.clip()) && a.compositionSlot() == b.compositionSlot()) {
+                collectOutsideAndOverlays(a.child(), b.child(), space.clip(a.effectiveClipBounds(pose)), pose, state, outside, overlays);
+                return;
+            }
+            if (old instanceof LayerNode a && next instanceof LayerNode b
+                    && a.spec().equals(b.spec()) && a.compositionSlot() == b.compositionSlot()) {
+                collectOutsideAndOverlays(a.child(), b.child(), space.clip(a.spec().bounds()), pose, state, outside, overlays);
+                return;
+            }
+            if (old instanceof ScrollNode a && next instanceof ScrollNode b
+                    && a.viewport().equals(b.viewport()) && a.scrollX() == b.scrollX() && a.scrollY() == b.scrollY()) {
+                var v = a.viewport();
+                collectOutsideAndOverlays(a.child(), b.child(),
+                        space.clip(v).translate(v.x() - a.scrollX(), v.y() - a.scrollY()),
+                        pose, state, outside, overlays);
+                return;
+            }
+        }
+        compare(old, next, space, pose, pose, outside);
     }
 }

@@ -1,7 +1,14 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
 import {probeWebGl2, WebGl2Renderer} from "./webgl2.js";
 import {bindVideo} from "./video.js";
-import {decodeRasterPacket} from "./raster.js";
+import {
+    decodeRasterPacket,
+    decodeLZ4Block,
+    unfilterPlanarToRGBA,
+    ENCODING_RAW_RGBA,
+    ENCODING_PLANAR_LZ4,
+    ENCODING_PLANAR_DEFLATE
+} from "./raster.js";
 
 import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "./mirror.js";
 
@@ -316,6 +323,7 @@ function detectClientPlatform() {
     return "unknown";
 }
 const clientPlatform = detectClientPlatform();
+const deflateRawSupported = typeof DecompressionStream === "function";
 let capsPayload = null;
 function sendCaps(surfaceId) {
     if (capsPayload) send("client_caps", capsPayload, surfaceId);
@@ -349,7 +357,8 @@ async function negotiate(ws, id, allowGpu = serverAllowGpu, allowGl2 = serverAll
                 if (gpu === candidate) fallback(e.error);
             });
             capsPayload = {webgpu: true, webgl2: false, gpuApi: "webgpu", preferredFormat,
-                maxTextureDimension: device.limits.maxTextureDimension2D, clientPlatform};
+                maxTextureDimension: device.limits.maxTextureDimension2D, clientPlatform,
+                deflateRaw: deflateRawSupported};
             console.info("Browser renderer: WebGPU");
         } else if (allowGl2 && !webgl2Failed && rendererOverride !== "raster" && rendererOverride !== "webgpu") {
             const gl2 = probeWebGl2();
@@ -357,19 +366,22 @@ async function negotiate(ws, id, allowGpu = serverAllowGpu, allowGl2 = serverAll
                 gpu = gl2;
                 gpuApi = "webgl2";
                 capsPayload = {webgpu: false, webgl2: true, gpuApi: "webgl2", preferredFormat: "rgba8unorm",
-                    maxTextureDimension: gl2.maxTextureDimension, clientPlatform};
+                    maxTextureDimension: gl2.maxTextureDimension, clientPlatform,
+                    deflateRaw: deflateRawSupported};
                 console.info("Browser renderer: WebGL2");
             } else {
                 gpu = null;
                 gpuApi = "raster";
-                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
-                console.info("Browser renderer: Raster PNG");
+                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform,
+                    deflateRaw: deflateRawSupported};
+                console.info("Browser renderer: Raster Planar+LZ4");
             }
         } else {
             gpu = null;
             gpuApi = "raster";
-            capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
-            console.info("Browser renderer: Raster PNG");
+            capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform,
+                deflateRaw: deflateRawSupported};
+            console.info("Browser renderer: Raster Planar+LZ4");
         }
         for (const sid of surfaces.keys()) sendCaps(sid);
     } catch (error) {
@@ -395,7 +407,8 @@ function fallback(error) {
     } else if (failedApi === "webgl2") {
         webgl2Failed = true;
     }
-    capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
+    capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform,
+        deflateRaw: deflateRawSupported};
     for (const [id, surface] of surfaces) {
         if (surface.renderer || id === primary) {
             resetGpu(id);
@@ -404,7 +417,7 @@ function fallback(error) {
     }
 }
 
-// A canvas cannot switch context types. Replacement also retires queued PNG decodes.
+// A canvas cannot switch context types. Replacement also retires queued raster updates.
 function browserControls(canvas, report) {
     const listeners = new AbortController();
     const options = {signal: listeners.signal};
@@ -632,54 +645,143 @@ function register(id, canvas) {
     }
 }
 
+let copyScratchCanvas = null;
+let planarScratch = new Uint8Array(0);
+
+function ensurePlanarScratch(needed) {
+    if (planarScratch.length < needed) planarScratch = new Uint8Array(needed);
+    return planarScratch;
+}
+
+function rectsOverlap(cr) {
+    return cr.srcX < cr.dstX + cr.width && cr.dstX < cr.srcX + cr.width
+        && cr.srcY < cr.dstY + cr.height && cr.dstY < cr.srcY + cr.height;
+}
+
+async function inflateDeflateRaw(payload, expectedLength) {
+    if (!deflateRawSupported) throw new Error("DecompressionStream unavailable");
+    const stream = new Blob([payload]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const reader = stream.getReader();
+    const out = new Uint8Array(expectedLength);
+    let pos = 0;
+    while (true) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (pos + value.byteLength > expectedLength) {
+            await reader.cancel();
+            throw new Error("Deflate output overrun");
+        }
+        out.set(value, pos);
+        pos += value.byteLength;
+    }
+    if (pos !== expectedLength) throw new Error("Deflate output truncated");
+    return out;
+}
+
+function ensureImageData(surface, w, h) {
+    const needed = w * h * 4;
+    if (!surface.rgbaBacking || surface.rgbaBacking.length < needed) {
+        surface.rgbaBacking = new Uint8ClampedArray(needed);
+    }
+    const view = surface.rgbaBacking.byteLength === needed
+        ? surface.rgbaBacking
+        : surface.rgbaBacking.subarray(0, needed);
+    return {view, imageData: new ImageData(view, w, h)};
+}
+
+function commitRasterFrame(surface, ctx, width, height, reset, copyRects, decodedRects) {
+    const {canvas} = surface;
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    } else if (reset) {
+        ctx.clearRect(0, 0, width, height);
+    }
+    for (const cr of copyRects) {
+        if (rectsOverlap(cr)) {
+            if (!copyScratchCanvas) copyScratchCanvas = document.createElement("canvas");
+            if (copyScratchCanvas.width < cr.width) copyScratchCanvas.width = cr.width;
+            if (copyScratchCanvas.height < cr.height) copyScratchCanvas.height = cr.height;
+            const sctx = copyScratchCanvas.getContext("2d");
+            sctx.clearRect(0, 0, cr.width, cr.height);
+            sctx.drawImage(canvas, cr.srcX, cr.srcY, cr.width, cr.height, 0, 0, cr.width, cr.height);
+            ctx.clearRect(cr.dstX, cr.dstY, cr.width, cr.height);
+            ctx.drawImage(copyScratchCanvas, 0, 0, cr.width, cr.height, cr.dstX, cr.dstY, cr.width, cr.height);
+        } else {
+            ctx.clearRect(cr.dstX, cr.dstY, cr.width, cr.height);
+            ctx.drawImage(canvas, cr.srcX, cr.srcY, cr.width, cr.height, cr.dstX, cr.dstY, cr.width, cr.height);
+        }
+    }
+    for (const entry of decodedRects) {
+        ctx.putImageData(entry.imageData, entry.x, entry.y);
+    }
+}
+
 // Decode in submission order per surface. A retired stream cannot acknowledge a new session.
 function tile(data) {
     const view = new DataView(data);
     if (data.byteLength >= 1 && view.getUint8(0) === 2) return batch(view);
     const pkt = decodeRasterPacket(data);
     if (!pkt) return socket.close(4001);
-    const {surfaceId: id, frameId, width, height, reset, rects} = pkt;
+    const {surfaceId: id, frameId, width, height, reset, copyRects, rects} = pkt;
     const surface = surfaces.get(id);
     if (!surface || surface.renderer) return;
     const {canvas} = surface;
     const session = socket;
-    surface.queue = surface.queue.then(async () => {
+    const hasDeflate = rects.some(r => r.encoding === ENCODING_PLANAR_DEFLATE);
+    const apply = async () => {
         if (surfaces.get(id) !== surface) return;
-        const decoded = await Promise.allSettled(
-            rects.map(r => createImageBitmap(new Blob([r.png], {type: "image/png"})))
-        );
-        const bitmaps = [];
-        try {
-            for (const result of decoded) {
-                if (result.status === "fulfilled") bitmaps.push(result.value);
-            }
-            if (surfaces.get(id) !== surface) return;
-            for (let i = 0; i < rects.length; i++) {
-                const result = decoded[i];
-                if (result.status !== "fulfilled") throw result.reason;
-                const bitmap = result.value;
-                if (bitmap.width !== rects[i].w || bitmap.height !== rects[i].h) {
-                    throw new Error("Invalid frame region");
-                }
-            }
-            const ctx = canvas.getContext("2d");
-            if (canvas.width !== width || canvas.height !== height) {
-                canvas.width = width;
-                canvas.height = height;
-            } else if (reset) {
-                ctx.clearRect(0, 0, width, height);
-            }
+        // Inflate all deflate-raw payloads before touching the canvas so CopyRect + rects commit atomically.
+        const inflated = hasDeflate ? new Array(rects.length) : null;
+        if (hasDeflate) {
             for (let i = 0; i < rects.length; i++) {
                 const r = rects[i];
-                ctx.clearRect(r.x, r.y, r.w, r.h);
-                ctx.drawImage(decoded[i].value, r.x, r.y);
+                if (r.encoding === ENCODING_PLANAR_DEFLATE) {
+                    inflated[i] = await inflateDeflateRaw(r.payload, r.uncompressedBytes);
+                }
             }
-            send("frame_ack", {frameId}, id);
-            if (id === primary) status.hidden = true;
-        } finally {
-            for (const bitmap of bitmaps) bitmap.close();
+            if (surfaces.get(id) !== surface) return;
         }
-    }).catch(() => session.close(4002, "Frame decode failed"));
+        const ctx = canvas.getContext("2d");
+        const needsSeparateBuffers = rects.length > 1;
+        const decodedRects = new Array(rects.length);
+        for (let i = 0; i < rects.length; i++) {
+            const r = rects[i];
+            const rgbaLen = r.w * r.h * 4;
+            let imageData;
+            let target;
+            if (needsSeparateBuffers) {
+                target = new Uint8ClampedArray(rgbaLen);
+                imageData = new ImageData(target, r.w, r.h);
+            } else {
+                const reused = ensureImageData(surface, r.w, r.h);
+                target = reused.view;
+                imageData = reused.imageData;
+            }
+            if (r.encoding === ENCODING_RAW_RGBA) {
+                target.set(r.payload);
+            } else if (r.encoding === ENCODING_PLANAR_LZ4) {
+                const planar = ensurePlanarScratch(r.uncompressedBytes).subarray(0, r.uncompressedBytes);
+                if (!decodeLZ4Block(r.payload, planar, r.uncompressedBytes)) {
+                    throw new Error("Invalid LZ4 block");
+                }
+                if (!unfilterPlanarToRGBA(planar, r.w, r.h, r.planarFlags, target)) {
+                    throw new Error("Invalid planar payload");
+                }
+            } else if (r.encoding === ENCODING_PLANAR_DEFLATE) {
+                if (!unfilterPlanarToRGBA(inflated[i], r.w, r.h, r.planarFlags, target)) {
+                    throw new Error("Invalid planar deflate payload");
+                }
+            } else {
+                throw new Error("Unsupported raster encoding");
+            }
+            decodedRects[i] = {x: r.x, y: r.y, imageData};
+        }
+        commitRasterFrame(surface, ctx, width, height, reset, copyRects, decodedRects);
+        send("frame_ack", {frameId}, id);
+        if (id === primary) status.hidden = true;
+    };
+    surface.queue = surface.queue.then(apply).catch(() => session.close(4002, "Frame decode failed"));
 }
 
 function place(element, bounds) {
@@ -992,7 +1094,8 @@ function message(m) {
                 gpu = null;
                 gpuApi = "raster";
                 if (previousApi === "webgpu") previousGpu?.device?.destroy();
-                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform};
+                capsPayload = {webgpu: false, webgl2: false, gpuApi: "raster", clientPlatform,
+        deflateRaw: deflateRawSupported};
                 sendCaps(id);
             } else negotiate(socket, id, serverAllowGpu, serverAllowGl2);
             appearance();

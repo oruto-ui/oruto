@@ -75,13 +75,13 @@ final class WebMirrorEndpointTest {
         }
     }
 
-    /// Acknowledges a complete raster packet (Opcode 1 or Opcode 3).
+    /// Acknowledges a unified Opcode 1 raster packet.
     private static boolean ack(WebProbe tab) {
         var frame = ByteBuffer.wrap(tab.tile());
         byte op = frame.get();
-        assertTrue(op == 1 || op == 3, "Expected raster opcode 1 or 3, got " + op);
+        assertEquals(1, op, "Expected unified raster opcode 1");
         tab.send("{\"type\":\"frame_ack\",\"frameId\":" + frame.getLong(9) + "}");
-        return (frame.get(op == 1 ? 41 : 25) & 1) == 0;
+        return (frame.get(25) & 1) == 0;
     }
 
     /// Exercises both roles, popup routing and geometry authority.

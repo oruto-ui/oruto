@@ -44,8 +44,10 @@ public final class WebMirrorConfig {
     public boolean webGL2Enabled() { return server.webGL2Enabled(); }
     /// Explicitly trusted browser origins.
     public @Unmodifiable Set<String> allowedOrigins() { return server.allowedOrigins(); }
-    /// Compression level of raster updates.
-    public int pngCompressionLevel() { return server.pngCompressionLevel(); }
+    /// Raster compression policy for software frames.
+    public WebRasterCompressionMode rasterCompressionMode() { return server.rasterCompressionMode(); }
+    /// Deflate compression level (`0..9`) used when {@code PLANAR_DEFLATE} is selected.
+    public int deflateCompressionLevel() { return server.deflateCompressionLevel(); }
     /// Maximum request header size in bytes.
     public int maxHttpHeaderBytes() { return server.maxHttpHeaderBytes(); }
     /// Maximum reassembled input size in bytes.
@@ -79,8 +81,10 @@ public final class WebMirrorConfig {
         public Builder webGPUEnabled(boolean value) { server.webGPUEnabled(value); return this; }
         /// Enables or disables WebGL2 negotiation independently of WebGPU.
         public Builder webGL2Enabled(boolean value) { server.webGL2Enabled(value); return this; }
-        /// Selects PNG compression effort.
-        public Builder pngCompressionLevel(int value) { server.pngCompressionLevel(value); return this; }
+        /// Selects the raster compression policy for software updates.
+        public Builder rasterCompressionMode(WebRasterCompressionMode value) { server.rasterCompressionMode(value); return this; }
+        /// Selects raw deflate compression effort from zero to nine when {@code PLANAR_DEFLATE} is used.
+        public Builder deflateCompressionLevel(int value) { server.deflateCompressionLevel(value); return this; }
         /// Limits HTTP request headers.
         public Builder maxHttpHeaderBytes(int value) { server.maxHttpHeaderBytes(value); return this; }
         /// Limits inbound messages after reassembly.

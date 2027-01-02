@@ -16,6 +16,8 @@ module org.glavo.oruto.example.benchmark {
     requires org.glavo.oruto.charts;
     requires org.glavo.oruto.scene3d;
     requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.platform.web;
+    requires java.net.http;
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
 

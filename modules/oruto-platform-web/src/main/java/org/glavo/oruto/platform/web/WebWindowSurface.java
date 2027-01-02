@@ -15,7 +15,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     private final WebNativeViewHost nativeViews = new WebNativeViewHost(this);
     /// Live browser display gamut and dynamic-range capability.
     private final WebDisplayTopology displayTopology;
-    /// Two-slot async ping-pong region presenter overlapping rasterization with PNG streaming.
+    /// Two-slot async ping-pong region presenter overlapping rasterization with Planar+LZ4/Deflate streaming.
     private final WebRegionStreamer regionStreamer;
 
     /// Exposes optional browser child slots, async region streaming, and display color capabilities.

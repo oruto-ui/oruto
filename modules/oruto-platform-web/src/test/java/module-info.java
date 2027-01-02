@@ -9,7 +9,6 @@ open module org.glavo.oruto.platform.web.tests {
     requires org.glavo.oruto.core;
     requires org.glavo.oruto.render.cpu;
     requires org.glavo.oruto.render.gpu;
-    requires org.glavo.oruto.image;
 
     requires org.glavo.oruto.webview;
     requires org.glavo.oruto.media;

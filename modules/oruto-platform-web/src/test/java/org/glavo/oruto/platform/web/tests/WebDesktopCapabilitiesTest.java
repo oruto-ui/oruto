@@ -63,7 +63,7 @@ final class WebDesktopCapabilitiesTest {
             run(host, () -> {
                 try (var tab = new WebProbe(host)) {
                     assertEquals("default", message(tab, "cursor").get("cursor"));
-                    assertEquals(1, tab.tile()[41]);
+                    assertEquals(1, tab.tile()[25]);
                     host.eventLoop().post(() -> {
                         cursor.setCursor(CursorShape.POINTER);
                         cursor.setCursor(CursorShape.POINTER);
@@ -92,7 +92,7 @@ final class WebDesktopCapabilitiesTest {
                     assertEquals("ew-resize", message(tab, "cursor").get("cursor"));
                     until(host, () -> window.lifecycleState() == SurfaceLifecycleState.ACTIVE);
                     paint(frames);
-                    assertEquals(1, tab.tile()[41]);
+                    assertEquals(1, tab.tile()[25]);
                 }
             });
         }

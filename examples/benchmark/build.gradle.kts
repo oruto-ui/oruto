@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":oruto-svg"))
     implementation(project(":oruto-theme-fluent2"))
     implementation(project(":oruto-render-cpu"))
+    implementation(project(":oruto-platform-web"))
     runtimeOnly(project(":oruto-platform-kms"))
     testImplementation(project(":oruto-test"))
 }

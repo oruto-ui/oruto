@@ -2,8 +2,10 @@ package org.glavo.oruto.spi.surface;
 
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// One streamed frame using the single-writer, multi-slot in-flight overlap model.
 /// Only one {@link SoftwareRegion} write lease may be open at a time; close or present it before
@@ -41,6 +43,13 @@ public interface SoftwareRegionSession extends AutoCloseable {
     /// such as e-paper partial, grayscale quality, or full clean.
     default void commitFrame(@Nullable IntDamageRegion totalPhysicalDamage, SoftwareRefreshHint hint) {
         commitFrame(totalPhysicalDamage);
+    }
+
+    /// Drains all in-flight regions for this frame and forwards a refresh hint along with optional
+    /// preceding in-place scroll copy blits.
+    default void commitFrame(@Nullable IntDamageRegion totalPhysicalDamage, SoftwareRefreshHint hint,
+                             @Unmodifiable List<SoftwareCopyRect> copyRects) {
+        commitFrame(totalPhysicalDamage, hint);
     }
 
     /// Bytes copied or uploaded in this frame, or zero when unavailable.

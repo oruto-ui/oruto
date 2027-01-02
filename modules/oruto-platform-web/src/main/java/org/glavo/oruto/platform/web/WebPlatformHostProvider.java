@@ -50,6 +50,13 @@ public final class WebPlatformHostProvider implements PlatformHostProvider {
             case "raster" -> config.webGPUEnabled(false).webGL2Enabled(false);
             default -> throw new IllegalArgumentException("Unsupported web.mode: " + mode);
         }
+        String rasterCompression = options.getOrDefault("web.rasterCompression", "auto");
+        switch (rasterCompression) {
+            case "auto" -> config.rasterCompressionMode(WebRasterCompressionMode.AUTO);
+            case "fast" -> config.rasterCompressionMode(WebRasterCompressionMode.FAST);
+            case "compact" -> config.rasterCompressionMode(WebRasterCompressionMode.COMPACT);
+            default -> throw new IllegalArgumentException("Unsupported web.rasterCompression: " + rasterCompression);
+        }
         @Nullable String path = options.get("web.unixSocket");
         if (path != null) config.listenAddress(new WebListenAddress.UnixDomain(Path.of(path), true));
         else {

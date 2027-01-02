@@ -20,7 +20,7 @@ Oruto's architecture already provides most of the underlying primitives required
 1. **Immutable `Scene` Decoupled from Host Surfaces**:
    Single-writer UI commits produce immutable `Scene` snapshots rendered against abstract `Surface` capabilities (`oruto-spi`), independent of whether the target is a local window or a remote peer.
 2. **Live Web Mirroring & Remote GPU Ladder (`oruto-platform-web`)**:
-   `WebMirrorEndpoint` + `MirroringSurfacePresenter` stream native windows and owned popups to browsers with zero GPU readback, zero idle cost when unobserved, separate `observeToken` / `controlToken` credentials, per-peer pointer ID namespacing, and an automatic **WebGPU → WebGL2 → Dirty-Region PNG** rendering ladder (`WebGPUSession`).
+   `WebMirrorEndpoint` + `MirroringSurfacePresenter` stream native windows and owned popups to browsers with zero GPU readback, zero idle cost when unobserved, separate `observeToken` / `controlToken` credentials, per-peer pointer ID namespacing, and an automatic **WebGPU → WebGL2 → Dirty-Region Planar+LZ4/Deflate Raster** rendering ladder (`WebGPUSession`).
 3. **In-Memory `SceneDeltaEngine` (`oruto-scene`)**:
    Already computes incremental `Scene` diffs, coalesces consecutive updates for slow consumers, emits full snapshots for recovery, and attaches ordered `ReliableRecord` control messages.
 4. **Adopted External Surfaces, Live Subtree Transfer, & Multi-Input Bridging (`oruto-core`)**:
@@ -39,7 +39,7 @@ Extends the existing live web mirror into active handoff ("move this window to a
 
 - **Handoff lifecycle**: When transferred to a remote browser, the local native window can hide and enter `HIBERNATED` (releasing framework VRAM to `0 B`) while enabling `allowRemoteResize(true)` so the remote device's logical size and DPI drive layout. Pulling back un-hibernates the local window cleanly.
 - **Transport & browser capability reality**:
-  - Over plain LAN `http://`, browsers disable WebGPU (`navigator.gpu`), but **`WebGL2` does not require a Secure Context**—`oruto-platform-web` automatically uses WebGL2 hardware-accelerated rendering rather than dropping to software PNG.
+  - Over plain LAN `http://`, browsers disable WebGPU (`navigator.gpu`), but **`WebGL2` does not require a Secure Context**—`oruto-platform-web` automatically uses WebGL2 hardware-accelerated rendering rather than dropping to software raster.
   - However, **Secure Context (`https://` / `wss://`)** is required for: encrypted transport of `controlToken` and input streams, WebGPU, Async Clipboard API (`navigator.clipboard.read/write`), Service Worker / PWA installation, and Gamepad API in newer Chromium/Safari releases.
   - Practical pairing options: QR code + mDNS discovery, paired with reverse-proxy / Tailscale HTTPS or guided local TLS when full browser capabilities are desired, and native-to-native encryption in Tier 3.
 

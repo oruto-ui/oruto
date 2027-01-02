@@ -1,15 +1,10 @@
 package org.glavo.oruto.platform.web;
 
 import java.lang.foreign.MemorySegment;
-import java.nio.ByteBuffer;
 import java.util.Objects;
-import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
-import org.glavo.oruto.image.AlphaMode;
-import org.glavo.oruto.image.ImageFormat;
-import org.glavo.oruto.image.PixelBuffer;
-import org.glavo.oruto.image.PixelFormat;
+import org.glavo.oruto.platform.web.internal.protocol.WebRasterEncoder;
 import org.glavo.oruto.spi.surface.AsyncSoftwareRegionRing;
 import org.glavo.oruto.spi.surface.SoftwarePixelLayout;
 import org.glavo.oruto.spi.surface.SoftwareRegion;
@@ -22,7 +17,8 @@ import org.jetbrains.annotations.Nullable;
 /// Two-slot ping-pong region presenter for {@link WebWindowSurface}.
 ///
 /// While the CPU renderer rasterizes dirty region {@code N + 1} into the spare slot, a dedicated
-/// background worker PNG-encodes region {@code N} and queues its Opcode 1 WebSocket packet.
+/// background worker encodes region {@code N} directly from the off-heap slot into a unified
+/// Opcode 1 ({@code PLANAR_LZ4} / {@code PLANAR_DEFLATE} / {@code RAW_RGBA}) WebSocket packet.
 @NotNullByDefault
 final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCloseable {
     /// Two reusable slots enable raster/encode overlap without unbounded memory growth.
@@ -38,6 +34,8 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
     private final SoftwareRegionConstraints constraints;
     /// Optional hook invoked during async region consumption for deterministic testing.
     private final @Nullable AsyncSoftwareRegionRing.RegionConsumer consumerOverride;
+    /// Reusable encoder owned exclusively by the ring consumer thread.
+    private final WebRasterEncoder regionEncoder = new WebRasterEncoder();
     /// Lazily initialized 2-slot ring shared across frames.
     private @Nullable AsyncSoftwareRegionRing ring;
     /// Monotonic frame identifier counter.
@@ -50,6 +48,10 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
     private int currentHeight;
     /// Whether the current frame resizes the backing store.
     private boolean currentReset;
+    /// Whether the current frame began with a full baseline reset.
+    private boolean frameWasReset;
+    /// Highest packet identifier emitted during the active frame session.
+    private long lastPacketId;
     /// Cumulative bytes encoded across regions in the current frame.
     private long syncedBytes;
     /// Last recorded frame size for detecting resizes.
@@ -59,7 +61,7 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
     /// Whether storage has been permanently retired.
     private boolean closed;
 
-    /// Creates a standard 2-slot streamer backed by PNG encoding and {@link WebFrames}.
+    /// Creates a standard 2-slot streamer backed by {@link WebRasterEncoder} and {@link WebFrames}.
     WebRegionStreamer(WebFrames frames) {
         this(frames, DEFAULT_MAX_REGION_BYTES, null);
     }
@@ -93,12 +95,14 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
         currentWidth = physicalWidth;
         currentHeight = physicalHeight;
         currentReset = physicalWidth != lastWidth || physicalHeight != lastHeight;
+        frameWasReset = currentReset;
+        lastPacketId = 0L;
         syncedBytes = 0L;
         sessionActive = true;
         return new Session(id, physicalWidth, physicalHeight, ring);
     }
 
-    /// Encodes a completed region into an Opcode 1 PNG packet on the ring worker thread and delivers it.
+    /// Encodes a completed region directly from its strided off-heap segment as a unified Opcode 1 packet.
     private void encodeAndDeliver(IntRect rect, MemorySegment pixels, int strideBytes, SoftwarePixelLayout layout) {
         int width;
         int height;
@@ -111,26 +115,18 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
         }
         long packetId = frames.beginRegionPacket(width, height);
         if (packetId < 0L) return;
-        byte[] png;
-        try (var buffer = PixelBuffer.wrapBorrowed(pixels, rect.width(), rect.height(), strideBytes,
-                PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
-            png = WebFrames.CODECS.encodeToBytes(ImageFormat.PNG, buffer, frames.options);
-        }
-        byte[] packet = ByteBuffer.allocate(WebFrames.HEADER + png.length)
-                .put((byte) 1)
-                .putLong(frames.surfaceId)
-                .putLong(packetId)
-                .putInt(width)
-                .putInt(height)
-                .putInt(rect.x())
-                .putInt(rect.y())
-                .putInt(rect.width())
-                .putInt(rect.height())
-                .put((byte) (reset ? 1 : 0))
-                .put(png)
-                .array();
-        frames.deliverRegionPacket(rect, pixels, strideBytes, width, height, packet);
+        int pixelCount = Math.multiplyExact(rect.width(), rect.height());
+        int encoding = pixelCount <= WebRasterEncoder.TINY_RECT_MAX_PIXELS
+                ? WebRasterEncoder.ENCODING_RAW_RGBA
+                : frames.shouldUseDeflateForRegion(pixelCount)
+                        ? WebRasterEncoder.ENCODING_PLANAR_DEFLATE
+                        : WebRasterEncoder.ENCODING_PLANAR_LZ4;
+        byte[] packet = regionEncoder.encodeSingleFrame(
+                frames.surfaceId, packetId, width, height, reset, rect,
+                pixels, 0L, strideBytes, encoding, frames.deflateLevel);
+        frames.deliverRegionPacket(rect, pixels, strideBytes, width, height, reset, packetId, packet);
         synchronized (this) {
+            lastPacketId = packetId;
             syncedBytes += (long) rect.width() * rect.height() * 4L;
         }
     }
@@ -159,6 +155,7 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
         if (toClose != null) {
             toClose.close();
         }
+        regionEncoder.close();
     }
 
     /// One streamed frame bound to the shared 2-slot ring.
@@ -206,10 +203,15 @@ final class WebRegionStreamer implements SoftwareRegionPresentCapability, AutoCl
             }
             ring.drain();
             committed = true;
+            long completedPacketId;
+            boolean wasFull;
             synchronized (WebRegionStreamer.this) {
+                completedPacketId = lastPacketId;
+                wasFull = frameWasReset || totalPhysicalDamage == null;
                 lastWidth = width;
                 lastHeight = height;
             }
+            frames.markRegionFrameComplete(completedPacketId, wasFull);
         }
 
         /// Returns cumulative uncompressed region bytes delivered during this frame.

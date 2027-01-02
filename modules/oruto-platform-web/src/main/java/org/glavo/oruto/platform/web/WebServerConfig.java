@@ -38,8 +38,10 @@ public final class WebServerConfig {
     private final boolean webGpuEnabled;
     /// Whether viewers may negotiate remote WebGL2 command streams.
     private final boolean webGl2Enabled;
-    /// PNG compression effort.
-    private final int pngCompressionLevel;
+    /// Policy selecting between low-latency LZ4 and compact Deflate raster encoding.
+    private final WebRasterCompressionMode rasterCompressionMode;
+    /// Deflate compression level (`0..9`) used when {@code PLANAR_DEFLATE} is selected.
+    private final int deflateCompressionLevel;
     /// Clipboard reply deadline.
     private final long clipboardReadTimeoutMillis;
     /// Optional Progressive Web App manifest, icons, and minimal Service Worker configuration.
@@ -65,11 +67,12 @@ public final class WebServerConfig {
         webGpuEnabled = b.webGpuEnabled;
         webGl2Enabled = b.webGl2Enabled != null ? b.webGl2Enabled : b.webGpuEnabled;
         if (maxUploadBytes < 1) throw new IllegalArgumentException("Invalid upload limit");
-        pngCompressionLevel = b.pngCompressionLevel;
+        rasterCompressionMode = Objects.requireNonNull(b.rasterCompressionMode);
+        deflateCompressionLevel = b.deflateCompressionLevel;
         clipboardReadTimeoutMillis = b.clipboardReadTimeoutMillis;
         pwa = b.pwa;
-        if (maxHttpHeaderBytes < 1 || maxWebSocketPayloadBytes < 1 || pngCompressionLevel < 0
-                || pngCompressionLevel > 9 || clipboardReadTimeoutMillis < 1) {
+        if (maxHttpHeaderBytes < 1 || maxWebSocketPayloadBytes < 1 || deflateCompressionLevel < 0
+                || deflateCompressionLevel > 9 || clipboardReadTimeoutMillis < 1) {
             throw new IllegalArgumentException("Invalid server limits");
         }
     }
@@ -132,8 +135,11 @@ public final class WebServerConfig {
     /// Allows the browser to probe and advertise WebGL2.
     public boolean webGL2Enabled() { return webGl2Enabled; }
 
-    /// PNG compression level.
-    public int pngCompressionLevel() { return pngCompressionLevel; }
+    /// Raster compression policy for Opcode 1 software frames.
+    public WebRasterCompressionMode rasterCompressionMode() { return rasterCompressionMode; }
+
+    /// Deflate compression level (`0..9`) used when {@code PLANAR_DEFLATE} is selected.
+    public int deflateCompressionLevel() { return deflateCompressionLevel; }
 
     /// Clipboard request timeout in milliseconds.
     public long clipboardReadTimeoutMillis() { return clipboardReadTimeoutMillis; }
@@ -260,12 +266,20 @@ public final class WebServerConfig {
             return this;
         }
 
-        /// PNG effort.
-        private int pngCompressionLevel = 1;
+        /// Adaptive policy defaulting to low-latency PLANAR_LZ4.
+        private WebRasterCompressionMode rasterCompressionMode = WebRasterCompressionMode.AUTO;
+        /// Deflate compression level used strictly when PLANAR_DEFLATE is active.
+        private int deflateCompressionLevel = 1;
 
-        /// Selects PNG compression from zero to nine.
-        public Builder pngCompressionLevel(int value) {
-            pngCompressionLevel = value;
+        /// Selects the raster compression policy for software frames.
+        public Builder rasterCompressionMode(WebRasterCompressionMode value) {
+            rasterCompressionMode = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Selects raw deflate compression effort from zero to nine when {@code PLANAR_DEFLATE} is used.
+        public Builder deflateCompressionLevel(int value) {
+            deflateCompressionLevel = value;
             return this;
         }
 

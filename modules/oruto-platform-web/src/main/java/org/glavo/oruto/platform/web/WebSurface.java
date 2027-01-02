@@ -75,7 +75,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     WebSurface(WebSurfaceOwner host, Size size, float scale) {
         this.host = host;
         id = host.nextId();
-        frames = new WebFrames(id, host.config().pngCompressionLevel());
+        frames = new WebFrames(id, host.config().rasterCompressionMode(), host.config().deflateCompressionLevel());
         input = new WebInput(this);
         metrics = dimensions(size, scale);
     }
@@ -199,6 +199,9 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     /// Dispatches acknowledgements and browser input on the host thread.
     void receive(Connection peer, Wire m) {
         if (closed()) return;
+        if (m.type().equals("client_caps")) {
+            frames.updateClientCaps(peer, m.flag("deflateRaw"));
+        }
         if (gpu.receive(peer, m)) return;
         if (m.type().equals("drop")) {
             if (dropHandler != null) host.services().files.drop(m, dropHandler);

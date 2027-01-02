@@ -1,6 +1,5 @@
 package org.glavo.oruto.platform.web.tests;
 
-import java.nio.ByteBuffer;
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
@@ -16,10 +15,10 @@ import static org.glavo.oruto.platform.web.tests.WebProbe.run;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Tests {@link SoftwareRegionPresentCapability} adoption on {@code WebWindowSurface} using
-/// a 2-slot {@code AsyncSoftwareRegionRing} to stream Opcode 1 PNG regions over WebSocket.
+/// a 2-slot {@code AsyncSoftwareRegionRing} to stream unified Opcode 1 regions over WebSocket.
 @NotNullByDefault
 final class WebAsyncRegionOverlapTest {
-    /// Verifies WebWindowSurface exposes a 2-slot async region capability and streams valid PNG regions.
+    /// Verifies WebWindowSurface exposes a 2-slot async region capability and streams valid Opcode 1 packets.
     @Test
     void streamsTwoPingPongRegionsOverWebSocket() {
         try (var host = new WebPlatformHost();
@@ -50,31 +49,27 @@ final class WebAsyncRegionOverlapTest {
                         assertEquals(128L * 64L * 4L, session.lastSyncedBytes());
                     }
 
-                    // Expect two Opcode 1 binary packets covering (0,0,64,64) and (64,0,64,64).
-                    var p0 = ByteBuffer.wrap(tab.tile());
-                    assertEquals((byte) 1, p0.get());
-                    assertEquals(window.surfaceId(), p0.getLong());
-                    long id0 = p0.getLong();
-                    assertEquals(128, p0.getInt());
-                    assertEquals(64, p0.getInt());
-                    assertEquals(0, p0.getInt());
-                    assertEquals(0, p0.getInt());
-                    assertEquals(64, p0.getInt());
-                    assertEquals(64, p0.getInt());
-                    assertEquals((byte) 1, p0.get());
+                    // Expect two unified Opcode 1 packets covering (0,0,64,64) and (64,0,64,64).
+                    var p0 = RasterTestDecoder.decode(tab.tile());
+                    assertEquals(window.surfaceId(), p0.surfaceId());
+                    assertEquals(128, p0.width());
+                    assertEquals(64, p0.height());
+                    assertTrue(p0.reset());
+                    assertTrue(p0.copyRects().isEmpty());
+                    assertEquals(1, p0.rects().size());
+                    assertEquals(new IntRect(0, 0, 64, 64), p0.rects().getFirst().rect());
+                    assertEquals(0x40404040, p0.rects().getFirst().pixel(0, 0));
 
-                    var p1 = ByteBuffer.wrap(tab.tile());
-                    assertEquals((byte) 1, p1.get());
-                    assertEquals(window.surfaceId(), p1.getLong());
-                    long id1 = p1.getLong();
-                    assertTrue(id1 > id0);
-                    assertEquals(128, p1.getInt());
-                    assertEquals(64, p1.getInt());
-                    assertEquals(64, p1.getInt());
-                    assertEquals(0, p1.getInt());
-                    assertEquals(64, p1.getInt());
-                    assertEquals(64, p1.getInt());
-                    assertEquals((byte) 0, p1.get());
+                    var p1 = RasterTestDecoder.decode(tab.tile());
+                    assertEquals(window.surfaceId(), p1.surfaceId());
+                    assertTrue(p1.frameId() > p0.frameId());
+                    assertEquals(128, p1.width());
+                    assertEquals(64, p1.height());
+                    assertFalse(p1.reset());
+                    assertTrue(p1.copyRects().isEmpty());
+                    assertEquals(1, p1.rects().size());
+                    assertEquals(new IntRect(64, 0, 64, 64), p1.rects().getFirst().rect());
+                    assertEquals(0xC0C0C0C0, p1.rects().getFirst().pixel(0, 0));
                 }
             });
         }

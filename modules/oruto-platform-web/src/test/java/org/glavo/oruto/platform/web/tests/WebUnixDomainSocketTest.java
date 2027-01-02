@@ -6,9 +6,9 @@ import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import java.io.UncheckedIOException;
 import java.net.UnixDomainSocketAddress;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.FutureTask;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -54,12 +54,16 @@ final class WebUnixDomainSocketTest {
                 try (var peer = new ProtocolPeer(endpoint)) {
                     var response = peer.upgrade("localhost", "\r\nOrigin: https://localhost", cookie);
                     assertTrue(response.startsWith("HTTP/1.1 101"));
-                    var tile = ByteBuffer.wrap(peer.frame(2));
-                    assertEquals(1, tile.get(0));
-                    assertEquals(8, tile.getInt(17));
-                    assertEquals(6, tile.getInt(21));
-                    assertEquals(1, tile.get(41));
-                    assertEquals(0x89504e47, tile.getInt(42));
+                    var frame = RasterTestDecoder.decode(peer.frame(2));
+                    assertEquals(8, frame.width());
+                    assertEquals(6, frame.height());
+                    assertTrue(frame.reset());
+                    assertEquals(1, frame.rects().size());
+                    var canvas = new byte[8 * 6 * 4];
+                    RasterTestDecoder.applyToCanvas(canvas, 8, 6, frame);
+                    var expected = new byte[8 * 6 * 4];
+                    Arrays.fill(expected, (byte) -1);
+                    assertArrayEquals(expected, canvas);
                 } finally {
                     host.eventLoop().requestExit();
                 }

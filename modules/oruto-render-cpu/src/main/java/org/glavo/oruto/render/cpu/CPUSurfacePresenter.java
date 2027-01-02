@@ -21,11 +21,17 @@ import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SoftwareRefreshHint;
 import org.glavo.oruto.spi.surface.SoftwareRegionPresentCapability;
 import org.glavo.oruto.spi.surface.Surface;
+import java.lang.foreign.MemorySegment;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.scene.tree.SceneDamage;
+import org.glavo.oruto.spi.surface.SoftwareCopyRect;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.UnmodifiableView;
 
 /// Renders translucent scenes with premultiplied alpha. Use one presenter per render thread.
@@ -47,6 +53,18 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
 
     /// Active physical underlay hole-punch rectangles cleared to `alpha = 0` during the primary UI pass.
     private @UnmodifiableView List<IntRect> underlayHolePunchRects = List.of();
+    /// Previous scene retained for safe integer scroll blit detection across consecutive frames.
+    private @Nullable Scene previousScene;
+    /// Surface identity matching {@link #previousScene}.
+    private long previousSurfaceId;
+    /// Surface generation matching {@link #previousScene}.
+    private long previousSurfaceGeneration;
+    /// Physical width matching {@link #previousScene}.
+    private int previousWidth;
+    /// Physical height matching {@link #previousScene}.
+    private int previousHeight;
+    /// Scale factor matching {@link #previousScene}.
+    private float previousScale;
 
     /// Configures physical pixel rectangles where the primary UI pass punches `alpha = 0` for hardware underlays.
     @Override
@@ -105,6 +123,7 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
 
     /// Releases retained raster scratch storage between presentations.
     @Override public void hibernate() {
+        clearPreviousScene();
         renderer.trimScratchMemory();
     }
 
@@ -130,6 +149,57 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int height = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         if (width <= 0 || height <= 0) return false;
+        boolean poseEmpty = pose == null || pose.isEmpty();
+        @Nullable SceneDamage.ScrollBlitPlan scrollPlan = null;
+        if (logicalDamage != null && poseEmpty && previousScene != null
+                && previousSurfaceId == surface.surfaceId()
+                && previousSurfaceGeneration == surface.surfaceGeneration()
+                && previousWidth == width && previousHeight == height
+                && previousScale == scene.scaleFactor()) {
+            scrollPlan = SceneDamage.computeScrollBlitPlan(previousScene, null, scene, null, width, height);
+        }
+        @Nullable var capability = surface.queryCapability(SoftwarePresentCapability.class);
+        if (scrollPlan != null && !scrollPlan.copyRects().isEmpty() && capability != null) {
+            long acquireStart = System.nanoTime();
+            @Nullable var frame = capability.acquireFrame(width, height);
+            long acquireWaitNanos = System.nanoTime() - acquireStart;
+            if (frame != null) {
+                try (frame) {
+                    if (frame.supportsCopyRect()
+                            && frame.rotation() == SurfaceRotation.DEGREES_0
+                            && (frame.pixelLayout() == SoftwarePixelLayout.RGBA8_UNORM
+                                || frame.pixelLayout() == SoftwarePixelLayout.BGRA8_UNORM)) {
+                        applyCopyRects(frame.pixels(), frame.strideBytes(), 4, scrollPlan.copyRects());
+                        var format = CPURenderTarget.toSceneFormat(frame.pixelLayout());
+                        var alpha = !format.hasAlpha()
+                                || (scene.backgroundColor().alpha() == 1f && underlayHolePunchRects.isEmpty())
+                                ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
+                        var target = CPURenderTarget.of(frame.pixels(), frame.width(), frame.height(),
+                                frame.strideBytes(), format, alpha, ColorSpace.SRGB, false, frame.rotation());
+                        var postBlitLogical = toLogicalRegion(scrollPlan.postBlitDamage(), scene.scaleFactor());
+                        renderer.render(scene, pose, target, resources, postBlitLogical);
+                        @Nullable var rendered = renderer.lastRenderedPhysicalDamageRegion();
+                        var physical = rendered == null
+                                ? null
+                                : rendered.union(scrollPlan.postBlitDamage())
+                                        .intersect(new IntRect(0, 0, frame.width(), frame.height()));
+                        var activeCopies = physical == null
+                                ? List.<SoftwareCopyRect>of()
+                                : filterEffectiveCopies(scrollPlan.copyRects(), physical);
+                        var hint = nextRefreshHint(physical, frame.width(), frame.height(), frame.pixelLayout());
+                        long submitStart = System.nanoTime();
+                        frame.presentExact(physical, hint, activeCopies);
+                        long submitNanos = System.nanoTime() - submitStart;
+                        var stats = renderer.lastRenderStats();
+                        int transferRegions = physical == null ? 1 : physical.size();
+                        lastStats = new RenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
+                                stats.renderNanos(), frame.lastSyncedBytes(), acquireWaitNanos, submitNanos, transferRegions);
+                        recordPreviousScene(surface, scene, poseEmpty, width, height);
+                        return true;
+                    }
+                }
+            }
+        }
         @Nullable var regions = surface.queryCapability(SoftwareRegionPresentCapability.class);
         if (regions != null && regions.prefersRegionPresentation()) {
             long beginStart = System.nanoTime();
@@ -144,10 +214,10 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
                 lastStats = new RenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
                         stats.renderNanos(), session.lastSyncedBytes(),
                         beginWait + stats.acquireWaitNanos(), stats.submitNanos(), stats.transferRegions());
+                recordPreviousScene(surface, scene, poseEmpty, width, height);
                 return true;
             }
         }
-        @Nullable var capability = surface.queryCapability(SoftwarePresentCapability.class);
         if (capability == null) return false;
         long acquireStart = System.nanoTime();
         @Nullable var frame = capability.acquireFrame(width, height);
@@ -170,8 +240,90 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
             int transferRegions = physical == null ? 1 : physical.size();
             lastStats = new RenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
                     stats.renderNanos(), frame.lastSyncedBytes(), acquireWaitNanos, submitNanos, transferRegions);
+            recordPreviousScene(surface, scene, poseEmpty, width, height);
             return true;
         }
+    }
+
+    /// Drops retained scroll-blit baseline state.
+    private void clearPreviousScene() {
+        previousScene = null;
+        previousSurfaceId = 0L;
+        previousSurfaceGeneration = 0L;
+        previousWidth = 0;
+        previousHeight = 0;
+        previousScale = 0f;
+    }
+
+    /// Records the presented scene as the baseline for the next frame when no borrowed pose is active.
+    private void recordPreviousScene(Surface surface, Scene scene, boolean poseEmpty, int width, int height) {
+        if (!poseEmpty) {
+            clearPreviousScene();
+            return;
+        }
+        previousScene = scene;
+        previousSurfaceId = surface.surfaceId();
+        previousSurfaceGeneration = surface.surfaceGeneration();
+        previousWidth = width;
+        previousHeight = height;
+        previousScale = scene.scaleFactor();
+    }
+
+    /// Executes overlapping-safe in-place pixel copy blits directly on the frame buffer.
+    private static void applyCopyRects(MemorySegment pixels, int strideBytes, int bytesPerPixel,
+                                       List<SoftwareCopyRect> copyRects) {
+        for (var cr : copyRects) {
+            if (cr.isEmpty()) continue;
+            long rowBytes = (long) cr.width() * bytesPerPixel;
+            if (cr.dstY() > cr.srcY()) {
+                for (int row = cr.height() - 1; row >= 0; row--) {
+                    long srcOff = (long) (cr.srcY() + row) * strideBytes + (long) cr.srcX() * bytesPerPixel;
+                    long dstOff = (long) (cr.dstY() + row) * strideBytes + (long) cr.dstX() * bytesPerPixel;
+                    MemorySegment.copy(pixels, srcOff, pixels, dstOff, rowBytes);
+                }
+            } else {
+                for (int row = 0; row < cr.height(); row++) {
+                    long srcOff = (long) (cr.srcY() + row) * strideBytes + (long) cr.srcX() * bytesPerPixel;
+                    long dstOff = (long) (cr.dstY() + row) * strideBytes + (long) cr.dstX() * bytesPerPixel;
+                    MemorySegment.copy(pixels, srcOff, pixels, dstOff, rowBytes);
+                }
+            }
+        }
+    }
+
+    /// Converts physical post-blit damage bounds outward into logical coordinates for tile rasterization.
+    private static DamageRegion toLogicalRegion(IntDamageRegion physical, float scale) {
+        if (physical.isEmpty()) return DamageRegion.EMPTY;
+        double inv = 1.0 / scale;
+        var builder = DamageRegion.builder();
+        for (var r : physical.rects()) {
+            double x0 = r.x() * inv;
+            double y0 = r.y() * inv;
+            double x1 = r.right() * inv;
+            double y1 = r.bottom() * inv;
+            float fx0 = (float) x0;
+            if (fx0 > x0) fx0 = Math.nextDown(fx0);
+            float fy0 = (float) y0;
+            if (fy0 > y0) fy0 = Math.nextDown(fy0);
+            float fx1 = (float) x1;
+            if (fx1 < x1) fx1 = Math.nextUp(fx1);
+            float fy1 = (float) y1;
+            if (fy1 < y1) fy1 = Math.nextUp(fy1);
+            builder.add(Rect.ofLTRB(fx0, fy0, fx1, fy1));
+        }
+        return builder.build();
+    }
+
+    /// Drops any copy operation whose entire destination rectangle is already overwritten by post-blit damage.
+    private static @Unmodifiable List<SoftwareCopyRect> filterEffectiveCopies(List<SoftwareCopyRect> copyRects,
+                                                                              IntDamageRegion physical) {
+        var kept = new ArrayList<SoftwareCopyRect>(copyRects.size());
+        for (var cr : copyRects) {
+            if (!cr.isEmpty() && !IntDamageRegion.of(cr.destinationRect()).subtract(physical).isEmpty()) {
+                kept.add(cr);
+            }
+        }
+        return List.copyOf(kept);
     }
 
     /// Selects the refresh waveform hint for the completed frame based on display medium, layout, and damage ratio.
