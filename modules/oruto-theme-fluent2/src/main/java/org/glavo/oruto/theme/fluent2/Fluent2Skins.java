@@ -5,6 +5,7 @@ import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.theme.SkinRegistry;
 import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ArcSliderWidget;
 import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.ButtonMatrixWidget;
 import org.glavo.oruto.widgets.CheckboxWidget;
@@ -46,6 +47,7 @@ final class Fluent2Skins {
             .withRaw(RadioGroupWidget.class, Fluent2RadioGroupSkin::new)
             .with(ToggleSwitchWidget.class, Fluent2ToggleSwitchSkin::new)
             .with(SliderWidget.class, Fluent2SliderSkin::new)
+            .with(ArcSliderWidget.class, Fluent2ArcSliderSkin::new)
             .with(RangeSlider.class, Fluent2RangeSliderSkin::new)
             .with(ProgressBarWidget.class, Fluent2ProgressBarSkin::new)
             .with(ProgressRingWidget.class, Fluent2ProgressRingSkin::new)

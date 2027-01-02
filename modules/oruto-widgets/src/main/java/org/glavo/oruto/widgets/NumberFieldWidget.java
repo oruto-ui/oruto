@@ -1,6 +1,10 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
@@ -8,7 +12,10 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
@@ -22,6 +29,9 @@ import java.text.NumberFormat;
 /// Locale-aware numeric editor. Drafts are committed on Enter, stepping or focus loss.
 @NotNullByDefault
 public final class NumberFieldWidget extends Component implements org.glavo.oruto.core.focus.FocusEditable {
+    /// Horizontal text inset matching {@code TextInputSkin.INSET}.
+    private static final float INPUT_INSET = 8f;
+
     @Override public boolean supportsEditMode(@Nullable PartId part) {
         return part == null && !SkinDrawing.isEffectivelyDisabled(this) && !locked.peek();
     }
@@ -29,6 +39,28 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
         if (!supportsEditMode(part) || delta == 0) return supportsEditMode(part);
         commit(delta);
+        return true;
+    }
+
+    /// Accumulates fractional rotary detents in {@link NumberFieldStepMode#CURSOR_DIGIT} mode and steps exact digits.
+    @Override public boolean handleRotaryDelta(@Nullable PartId part, float deltaDetents) {
+        if (!supportsEditMode(part)) return false;
+        if (stepMode != NumberFieldStepMode.CURSOR_DIGIT) {
+            return false;
+        }
+        int whole = (int) deltaDetents;
+        float frac = deltaDetents - whole;
+        if (frac != 0f) {
+            rotaryRemainder += frac;
+            int extra = (int) rotaryRemainder;
+            if (extra != 0) {
+                rotaryRemainder -= extra;
+                whole += extra;
+            }
+        }
+        if (whole != 0) {
+            commit(whole);
+        }
         return true;
     }
     private final ReadableDoubleSignal source;
@@ -40,6 +72,10 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private double step = 1;
     private int minDigits;
     private int maxDigits = -1;
+    /// Optional fixed zero-padded integer digit count, or zero when disabled.
+    private int fixedIntegerDigits;
+    /// Optional fixed zero-padded fraction digit count when {@link #fixedIntegerDigits} is positive.
+    private int fixedFractionDigits = -1;
     private String unit = "";
     private ControlSize size = ControlSize.M;
     private final Signal<Boolean> locked = Signal.of(false);
@@ -47,8 +83,14 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private boolean evaluateExpressions = true;
     /// Controls whether mouse-wheel events modify this field while unfocused.
     private WheelFocusPolicy wheelFocusPolicy = WheelFocusPolicy.STRONG_FOCUS;
-    /// Enables decimal-decade adaptive stepping matching Qt's `AdaptiveDecimalStepType`.
-    private boolean adaptiveStep;
+    /// Active stepping strategy (`FIXED`, `ADAPTIVE_DECADE`, or `CURSOR_DIGIT`).
+    private NumberFieldStepMode stepMode = NumberFieldStepMode.FIXED;
+    /// Active decimal exponent (`10^digitExponent`) selected in {@link NumberFieldStepMode#CURSOR_DIGIT} mode.
+    private int digitExponent;
+    /// Tracks whether {@link #digitExponent} has been explicitly chosen by user or API.
+    private boolean digitExponentExplicit;
+    /// Residual fractional rotary encoder detents awaiting a full integer step.
+    private float rotaryRemainder;
     /// Spin-button placement mode inside the trailing accessory area.
     private NumberFieldSpinMode spinMode = NumberFieldSpinMode.INLINE;
     private @Nullable TextFieldWidget field;
@@ -59,7 +101,7 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         source = external == null ? java.util.Objects.requireNonNull(local) : external;
         change = java.util.Objects.requireNonNull(listener, "listener");
         onKey(EventPhase.CAPTURING, this::key);
-        onPointer(EventPhase.CAPTURING, this::wheel);
+        onPointer(EventPhase.CAPTURING, this::pointer);
         onFocusOut(event -> {
             var next = event.relatedTarget();
             for (@Nullable Widget w = next == null ? null : next.widget(); w != null; w = w.parent()) {
@@ -94,12 +136,17 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
             throw new IllegalArgumentException("Invalid bounds");
         min = lower;
         max = upper;
+        clampDigitExponent();
         return this;
     }
     public NumberFieldWidget step(double value) {
         checkMutation();
         if (!Double.isFinite(value) || value <= 0) throw new IllegalArgumentException("Invalid step");
         step = value;
+        if (!digitExponentExplicit) {
+            digitExponent = defaultDigitExponent();
+        }
+        clampDigitExponent();
         return this;
     }
     public NumberFieldWidget fractionDigits(int lower, int upper) {
@@ -107,7 +154,36 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         if (lower < 0 || upper < lower || upper > 340) throw new IllegalArgumentException("Invalid precision");
         minDigits = lower;
         maxDigits = upper;
+        if (fixedIntegerDigits > 0) {
+            fixedFractionDigits = upper;
+        }
+        clampDigitExponent();
         return this;
+    }
+
+    /// Configures zero-padded fixed digit columns (for example {@code 0025.500}) to prevent layout jitter.
+    public NumberFieldWidget fixedWidthDigits(int integerDigits, int fractionDigits) {
+        checkMutation();
+        if (integerDigits < 1 || fractionDigits < 0 || integerDigits + fractionDigits > 340) {
+            throw new IllegalArgumentException("Invalid fixed width digits");
+        }
+        fixedIntegerDigits = integerDigits;
+        fixedFractionDigits = fractionDigits;
+        minDigits = fractionDigits;
+        maxDigits = fractionDigits;
+        clampDigitExponent();
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns the configured fixed integer digit count, or {@code 0} when disabled.
+    public int fixedIntegerDigits() {
+        return fixedIntegerDigits;
+    }
+
+    /// Returns the configured fixed fraction digit count, or {@code -1} when disabled.
+    public int fixedFractionDigits() {
+        return fixedFractionDigits;
     }
     public NumberFieldWidget suffix(String value) { checkBeforeMount(); unit = value; return this; }
     public NumberFieldWidget size(ControlSize value) { checkBeforeMount(); size = value; return this; }
@@ -158,14 +234,86 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
 
     /// Enables or disables decimal-decade adaptive step sizing (Qt `AdaptiveDecimalStepType`).
     public NumberFieldWidget adaptiveStep(boolean enabled) {
-        checkMutation();
-        adaptiveStep = enabled;
-        return this;
+        return stepMode(enabled ? NumberFieldStepMode.ADAPTIVE_DECADE : NumberFieldStepMode.FIXED);
     }
 
     /// Reports whether decimal-decade adaptive step sizing is enabled.
     public boolean isAdaptiveStep() {
-        return adaptiveStep;
+        return stepMode == NumberFieldStepMode.ADAPTIVE_DECADE;
+    }
+
+    /// Configures the stepping mode ({@code FIXED}, {@code ADAPTIVE_DECADE}, or {@code CURSOR_DIGIT}).
+    public NumberFieldWidget stepMode(NumberFieldStepMode mode) {
+        checkMutation();
+        stepMode = java.util.Objects.requireNonNull(mode, "mode");
+        rotaryRemainder = 0f;
+        if (mode == NumberFieldStepMode.CURSOR_DIGIT && !digitExponentExplicit) {
+            digitExponent = defaultDigitExponent();
+        }
+        clampDigitExponent();
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Returns the active stepping mode.
+    public NumberFieldStepMode stepMode() {
+        return stepMode;
+    }
+
+    /// Returns the active decimal digit exponent ({@code 10^digitExponent}) used in {@link NumberFieldStepMode#CURSOR_DIGIT} mode.
+    public int digitExponent() {
+        clampDigitExponent();
+        return digitExponent;
+    }
+
+    /// Sets the active decimal digit exponent, clamped strictly to valid integer and fraction digit columns.
+    public NumberFieldWidget digitExponent(int exponent) {
+        checkMutation();
+        digitExponentExplicit = true;
+        int clamped = Math.clamp(exponent, minDigitExponent(), maxDigitExponent());
+        if (clamped != digitExponent) {
+            digitExponent = clamped;
+            rotaryRemainder = 0f;
+            if (field != null) field.input().markDirty(DirtyDomain.PAINT);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Computes the default exponent from {@link #step} (rounded {@code log10(step)}, defaulting to {@code 0}).
+    private int defaultDigitExponent() {
+        if (step <= 0.0 || !Double.isFinite(step)) return 0;
+        return Math.clamp((int) Math.round(Math.log10(step)), minDigitExponent(), maxDigitExponent());
+    }
+
+    /// Returns the lowest selectable decimal exponent (negative fraction places).
+    private int minDigitExponent() {
+        if (fixedFractionDigits >= 0) return -fixedFractionDigits;
+        return -precision();
+    }
+
+    /// Returns the highest selectable decimal exponent across fixed columns, bounds, or current magnitude.
+    private int maxDigitExponent() {
+        if (fixedIntegerDigits > 0) return fixedIntegerDigits - 1;
+        double boundAbs = Math.max(Math.abs(min), Math.abs(max));
+        if (Double.isFinite(boundAbs) && boundAbs < 1e15) {
+            int digits = integerDigitCount(boundAbs);
+            return Math.max(0, digits - 1);
+        }
+        double valAbs = Math.abs(value());
+        int valDigits = integerDigitCount(valAbs);
+        return Math.max(0, Math.min(15, Math.max(valDigits - 1, digitExponent)));
+    }
+
+    /// Returns the number of base-10 integer digits needed for {@code absValue}.
+    private static int integerDigitCount(double absValue) {
+        if (!(absValue >= 1.0)) return 1;
+        return (int) Math.floor(Math.log10(absValue)) + 1;
+    }
+
+    /// Clamps {@link #digitExponent} into {@code [minDigitExponent(), maxDigitExponent()]}.
+    private void clampDigitExponent() {
+        digitExponent = Math.clamp(digitExponent, minDigitExponent(), maxDigitExponent());
     }
 
     /// Configures spin-button placement mode (`INLINE`, `COMPACT`, or `HIDDEN`). Must be set before mounting.
@@ -182,7 +330,11 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
 
     /// Computes the effective step magnitude for {@code currentValue} when stepping by {@code steps}.
     private BigDecimal effectiveStep(double currentValue, int steps) {
-        if (!adaptiveStep || steps == 0) return BigDecimal.valueOf(step);
+        if (stepMode == NumberFieldStepMode.CURSOR_DIGIT) {
+            clampDigitExponent();
+            return BigDecimal.ONE.scaleByPowerOfTen(digitExponent);
+        }
+        if (stepMode != NumberFieldStepMode.ADAPTIVE_DECADE || steps == 0) return BigDecimal.valueOf(step);
         double absVal = Math.abs(currentValue);
         if (absVal == 0.0) return BigDecimal.valueOf(step);
         boolean movingAway = (currentValue >= 0.0 && steps > 0) || (currentValue <= 0.0 && steps < 0);
@@ -193,19 +345,103 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         return BigDecimal.valueOf(Math.max(step, decadeStep));
     }
 
-    /// Handles mouse-wheel stepping according to {@link #wheelFocusPolicy}.
-    private void wheel(RoutedEventContext<PointerEvent> cx) {
+    /// Handles mouse-wheel stepping and direct digit selection in {@link NumberFieldStepMode#CURSOR_DIGIT} mode.
+    private void pointer(RoutedEventContext<PointerEvent> cx) {
         var event = cx.event();
-        if (event.action() != PointerAction.SCROLL || event.scrollDeltaY() == 0f) return;
-        if (locked.peek() || SkinDrawing.isEffectivelyDisabled(this)) return;
-        if (wheelFocusPolicy == WheelFocusPolicy.STRONG_FOCUS
-                && (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) == 0) {
+        if (event.action() == PointerAction.SCROLL && event.scrollDeltaY() != 0f) {
+            if (locked.peek() || SkinDrawing.isEffectivelyDisabled(this)) return;
+            if (wheelFocusPolicy == WheelFocusPolicy.STRONG_FOCUS
+                    && (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) == 0) {
+                return;
+            }
+            int direction = event.scrollDeltaY() > 0f ? 1 : -1;
+            commit(direction);
+            cx.preventDefault();
+            cx.stopPropagation();
             return;
         }
-        int direction = event.scrollDeltaY() > 0f ? 1 : -1;
-        commit(direction);
-        cx.preventDefault();
-        cx.stopPropagation();
+        if (event.action() == PointerAction.DOWN && event.button() <= 1
+                && stepMode == NumberFieldStepMode.CURSOR_DIGIT
+                && draft.peek() == null && field != null && cx.target() == field.input()) {
+            selectDigitAtPointer(cx.localX());
+        }
+    }
+
+    /// Selects the digit exponent whose glyph rectangle is closest to {@code localX} inside {@link #field}.
+    private void selectDigitAtPointer(float localX) {
+        if (field == null) return;
+        @Nullable TextLayoutResult layout = field.input().lastLayoutResult();
+        if (layout == null) return;
+        String text = field.input().text();
+        if (text.isEmpty()) return;
+        char decSep = DecimalFormatSymbols.getInstance(environment().get(Environment.LOCALE)).getDecimalSeparator();
+        float xInLayout = localX - INPUT_INSET;
+        @Nullable Integer bestExp = null;
+        float bestDist = Float.POSITIVE_INFINITY;
+        int sepIdx = text.indexOf(decSep);
+        if (sepIdx < 0) sepIdx = text.length();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (!Character.isDigit(ch)) continue;
+            int exp = exponentOfDigitIndex(text, i, sepIdx);
+            var rects = layout.selectionRects(i, i + 1);
+            if (rects.isEmpty()) continue;
+            var r = rects.getFirst();
+            float dist;
+            if (xInLayout >= r.x() && xInLayout <= r.maxX()) {
+                dist = 0f;
+            } else {
+                dist = Math.min(Math.abs(xInLayout - r.x()), Math.abs(xInLayout - r.maxX()));
+            }
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestExp = exp;
+            }
+        }
+        if (bestExp != null) {
+            digitExponent(bestExp);
+        }
+    }
+
+    /// Computes the decimal place exponent of the digit at {@code index} relative to {@code sepIdx}.
+    private static int exponentOfDigitIndex(String text, int index, int sepIdx) {
+        if (index < sepIdx) {
+            int digitsRight = 0;
+            for (int i = index + 1; i < sepIdx; i++) {
+                if (Character.isDigit(text.charAt(i))) digitsRight++;
+            }
+            return digitsRight;
+        }
+        int digitsAfter = 0;
+        for (int i = sepIdx + 1; i <= index; i++) {
+            if (Character.isDigit(text.charAt(i))) digitsAfter++;
+        }
+        return -digitsAfter;
+    }
+
+    /// Finds the UTF-16 {@code [start, end)} span for {@code exponent} in {@code text}, or {@code null} if absent.
+    static int @Nullable [] digitRangeInDisplay(String text, int exponent, char decimalSep) {
+        int sepIdx = text.indexOf(decimalSep);
+        if (sepIdx < 0) sepIdx = text.length();
+        if (exponent >= 0) {
+            int seen = 0;
+            for (int i = sepIdx - 1; i >= 0; i--) {
+                if (Character.isDigit(text.charAt(i))) {
+                    if (seen == exponent) return new int[]{i, i + 1};
+                    seen++;
+                }
+            }
+            return null;
+        }
+        int target = -exponent;
+        int seen = 0;
+        for (int i = sepIdx + 1; i < text.length(); i++) {
+            if (Character.isDigit(text.charAt(i))) {
+                seen++;
+                if (seen == target) return new int[]{i, i + 1};
+            }
+        }
+        return null;
     }
 
     /// Replaces the primitive value change listener.
@@ -226,11 +462,32 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
     private String display() {
         var editing = draft.get();
         if (editing != null) return editing;
-        var format = NumberFormat.getNumberInstance(environment().get(Environment.LOCALE));
+        double clamped = Math.clamp(source.get(), min, max);
+        var locale = environment().get(Environment.LOCALE);
+        if (fixedIntegerDigits > 0 && fixedFractionDigits >= 0) {
+            var symbols = DecimalFormatSymbols.getInstance(locale);
+            BigDecimal bd = BigDecimal.valueOf(clamped).setScale(fixedFractionDigits, RoundingMode.HALF_UP);
+            boolean neg = bd.signum() < 0;
+            String plain = bd.abs().toPlainString();
+            int dot = plain.indexOf('.');
+            String intPart = dot >= 0 ? plain.substring(0, dot) : plain;
+            String fracPart = dot >= 0 ? plain.substring(dot + 1) : "";
+            var sb = new StringBuilder(fixedIntegerDigits + fixedFractionDigits + 2);
+            if (neg) sb.append(symbols.getMinusSign());
+            for (int i = intPart.length(); i < fixedIntegerDigits; i++) sb.append('0');
+            sb.append(intPart);
+            if (fixedFractionDigits > 0) {
+                sb.append(symbols.getDecimalSeparator());
+                sb.append(fracPart);
+                for (int i = fracPart.length(); i < fixedFractionDigits; i++) sb.append('0');
+            }
+            return sb.toString();
+        }
+        var format = NumberFormat.getNumberInstance(locale);
         format.setGroupingUsed(false);
         format.setMinimumFractionDigits(minDigits);
         format.setMaximumFractionDigits(precision());
-        return format.format(Math.clamp(source.get(), min, max));
+        return format.format(clamped);
     }
 
     private void commit(int steps) {
@@ -267,10 +524,14 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
             }
         }
         var stepAmount = effectiveStep(number.doubleValue(), steps);
-        double result = number.add(stepAmount.multiply(BigDecimal.valueOf(steps)))
-                .setScale(Math.max(precision(), stepAmount.stripTrailingZeros().scale()), RoundingMode.HALF_UP)
-                .doubleValue();
-        double next = Math.clamp(result, min, max);
+        BigDecimal nextBd = number.add(stepAmount.multiply(BigDecimal.valueOf(steps)));
+        int targetScale = Math.max(precision(), Math.max(0, stepAmount.stripTrailingZeros().scale()));
+        BigDecimal minBd = BigDecimal.valueOf(min);
+        BigDecimal maxBd = BigDecimal.valueOf(max);
+        if (nextBd.compareTo(minBd) < 0) nextBd = minBd;
+        if (nextBd.compareTo(maxBd) > 0) nextBd = maxBd;
+        double next = nextBd.setScale(targetScale, RoundingMode.HALF_UP).doubleValue();
+        next = Math.clamp(next, min, max);
         if (next != source.peek()) {
             if (local != null) local.set(next);
             change.accept(next);
@@ -282,6 +543,20 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         var event = cx.event();
         if (cx.target() != input() || input().hasPreedit() || !input().acceptsEdits()
                 || event.action() == KeyAction.UP) return;
+        if (stepMode == NumberFieldStepMode.CURSOR_DIGIT && draft.peek() == null) {
+            if (event.physicalKey() == PhysicalKey.LEFT) {
+                digitExponent(digitExponent + 1);
+                cx.preventDefault();
+                cx.stopPropagation();
+                return;
+            }
+            if (event.physicalKey() == PhysicalKey.RIGHT) {
+                digitExponent(digitExponent - 1);
+                cx.preventDefault();
+                cx.stopPropagation();
+                return;
+            }
+        }
         int jump = (event.modifiersMask() & KeyEvent.SHIFT) != 0 ? 10 : 1;
         int steps = switch (event.physicalKey()) {
             case UP -> jump;
@@ -386,12 +661,39 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
         }
     }
 
+    /// Paints the active digit capsule and crisp accent underline in {@link NumberFieldStepMode#CURSOR_DIGIT} mode.
+    private void paintActiveDigit(TextInput input, Canvas canvas, Rect localBounds) {
+        if (stepMode != NumberFieldStepMode.CURSOR_DIGIT || draft.peek() != null
+                || locked.peek() || SkinDrawing.isEffectivelyDisabled(this)) {
+            return;
+        }
+        boolean focused = (input.pseudoStateMask() & (PseudoState.FOCUSED.mask() | PseudoState.EDITED.mask())) != 0
+                || (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) != 0;
+        if (!focused) return;
+        @Nullable TextLayoutResult layout = input.lastLayoutResult();
+        if (layout == null || layout.writingMode().isVertical()) return;
+        String text = input.text();
+        char decSep = DecimalFormatSymbols.getInstance(environment().get(Environment.LOCALE)).getDecimalSeparator();
+        int @Nullable [] range = digitRangeInDisplay(text, digitExponent(), decSep);
+        if (range == null) return;
+        var rects = layout.selectionRects(range[0], range[1]);
+        if (rects.isEmpty()) return;
+        var r = rects.getFirst();
+        float top = (localBounds.height() - layout.extent().height()) * 0.5f;
+        var digitRect = new Rect(INPUT_INSET + r.x(), top + r.y(), Math.max(4f, r.width()), r.height());
+        Color accent = Theme.from(environment()).palette().accent();
+        Color capsule = Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), accent.alpha() * 0.16f);
+        canvas.fillRoundedRect(SkinDrawing.rounded(digitRect.outset(1f, 0.5f), 2f), Brush.solid(capsule));
+        canvas.fillRect(new Rect(digitRect.x(), digitRect.maxY() - 1f, digitRect.width(), 2f), Brush.solid(accent));
+    }
+
     @Override protected Widget build(BuildContext cx) {
         var editor = TextFieldWidget.controlled(Signal.computed(this::display), draft::set)
                 .inputMode(IMEInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
                 .onSubmit(() -> commit(0));
         field = editor;
         editor.input().focusEditable(this);
+        editor.input().addOverlayPainter((canvas, bounds) -> paintActiveDigit(editor.input(), canvas, bounds));
         if (semanticName() != null) editor.input().semanticName(semanticName());
         var suffix = FormFieldWidget.caption(environment(), () -> unit);
         suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,

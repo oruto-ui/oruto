@@ -11,6 +11,7 @@ import org.glavo.oruto.widgets.AutocompleteOption;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.NumberField;
+import org.glavo.oruto.widgets.NumberFieldStepMode;
 import org.glavo.oruto.widgets.PasswordField;
 import org.glavo.oruto.widgets.PinInput;
 import org.glavo.oruto.widgets.SearchField;
@@ -90,10 +91,11 @@ final class CatalogInputPreviews {
         }).range(0, 4096).step(16).suffix(" px").evaluateExpressions(true).disabled(ctx.disabled());
     }
 
-    /// Detail preview for NumberField arithmetic expressions and adaptive step.
+    /// Detail preview for NumberField arithmetic expressions, adaptive step, and cursor-digit stepping.
     static WidgetSpec numberFieldDetail(CatalogPreviewContext ctx, StudioMessages m) {
         var width = Signal.ofDouble(1920.0);
         var opacity = Signal.ofDouble(85.0);
+        var frequency = Signal.ofDouble(25.5);
         return col(
                 caption("Expression Evaluation (try typing 1920/2)"),
                 NumberField.controlled(width, v -> {
@@ -103,7 +105,14 @@ final class CatalogInputPreviews {
                         .suffix(" px").disabled(ctx.disabled()),
                 caption("Percentage with Fraction Digits"),
                 NumberField.controlled(opacity, opacity::set)
-                        .range(0, 100).step(0.5).fractionDigits(1, 2).suffix(" %").disabled(ctx.disabled()));
+                        .range(0, 100).step(0.5).fractionDigits(1, 2).suffix(" %").disabled(ctx.disabled()),
+                caption("HMI Cursor-Digit Mode (Left/Right select digit, Up/Down step 10^k)"),
+                NumberField.controlled(frequency, frequency::set)
+                        .range(0, 9999.999)
+                        .stepMode(NumberFieldStepMode.CURSOR_DIGIT)
+                        .fixedWidthDigits(4, 3)
+                        .suffix(" Hz")
+                        .disabled(ctx.disabled()));
     }
 
     /// Card preview for SearchField.

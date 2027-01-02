@@ -17,6 +17,7 @@ import org.glavo.oruto.theme.material3.color.DynamicSchemeResolver;
 import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ArcSliderWidget;
 import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.CardSkin;
 import org.glavo.oruto.widgets.CheckboxWidget;
@@ -82,6 +83,7 @@ public final class Material3Theme {
             .with(ToggleSwitchWidget.class, M3ToggleSwitchSkin::new)
             .withRaw(SegmentedControlWidget.class, M3SegmentedButtonSkin::new)
             .with(SliderWidget.class, M3SliderSkin::new)
+            .with(ArcSliderWidget.class, M3ArcSliderSkin::new)
             .with(RangeSlider.class, M3RangeSliderSkin::new)
             .with(ProgressBarWidget.class, M3ProgressBarSkin::new)
             .with(ProgressRingWidget.class, M3ProgressRingSkin::new)

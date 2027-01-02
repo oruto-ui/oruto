@@ -29,8 +29,12 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     private final @Nullable Double min, max;
     /// Optional step.
     private final @Nullable Double step;
-    /// Optional adaptive step flag.
-    private final @Nullable Boolean adaptiveStep;
+    /// Optional stepping mode.
+    private final @Nullable NumberFieldStepMode stepMode;
+    /// Optional fixed-width zero-padded integer digit count.
+    private final @Nullable Integer fixedIntegerDigits;
+    /// Optional fixed-width fraction digit count.
+    private final @Nullable Integer fixedFractionDigits;
     /// Optional expression evaluation flag.
     private final @Nullable Boolean evaluateExpressions;
     /// Optional fraction digit bounds.
@@ -58,7 +62,9 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
             @Nullable Double min,
             @Nullable Double max,
             @Nullable Double step,
-            @Nullable Boolean adaptiveStep,
+            @Nullable NumberFieldStepMode stepMode,
+            @Nullable Integer fixedIntegerDigits,
+            @Nullable Integer fixedFractionDigits,
             @Nullable Boolean evaluateExpressions,
             @Nullable Integer minDigits,
             @Nullable Integer maxDigits,
@@ -77,7 +83,9 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         this.min = min;
         this.max = max;
         this.step = step;
-        this.adaptiveStep = adaptiveStep;
+        this.stepMode = stepMode;
+        this.fixedIntegerDigits = fixedIntegerDigits;
+        this.fixedFractionDigits = fixedFractionDigits;
         this.evaluateExpressions = evaluateExpressions;
         this.minDigits = minDigits;
         this.maxDigits = maxDigits;
@@ -92,7 +100,7 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     /// Creates an uncontrolled number field spec.
     public static NumberField of(double initial) {
         return new NumberField(WidgetModifiers.EMPTY, initial, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled number field spec backed by an unboxed {@link ReadableDoubleSignal}.
@@ -100,85 +108,100 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(onChange, "onChange");
         return new NumberField(WidgetModifiers.EMPTY, 0, source, null, onChange::accept,
-                null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled number field spec backed by a boxed {@link ReadableSignal}.
     public static NumberField controlled(ReadableSignal<Double> source, Consumer<Double> onChange) {
         return new NumberField(WidgetModifiers.EMPTY, 0, null, Objects.requireNonNull(source, "source"),
                 Objects.requireNonNull(onChange, "onChange"), null, null, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected NumberField withModifiers(WidgetModifiers next) {
         return new NumberField(next, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy attaching a primitive change listener.
     public NumberField onChange(DoubleConsumer listener) {
         Objects.requireNonNull(listener, "listener");
         return new NumberField(modifiers, initial, doubleSource, boxedSource, listener::accept,
-                min, max, step, adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix,
-                size, readOnly, invalid, wheelFocusPolicy, spinMode);
+                min, max, step, stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions,
+                minDigits, maxDigits, suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy restricting values to {@code [min, max]}.
     public NumberField range(double min, double max) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy setting the step increment.
     public NumberField step(double step) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy enabling or disabling adaptive decimal stepping.
     public NumberField adaptiveStep(boolean enabled) {
+        return stepMode(enabled ? NumberFieldStepMode.ADAPTIVE_DECADE : NumberFieldStepMode.FIXED);
+    }
+
+    /// Returns a copy selecting the stepping mode ({@code FIXED}, {@code ADAPTIVE_DECADE}, or {@code CURSOR_DIGIT}).
+    public NumberField stepMode(NumberFieldStepMode mode) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                enabled, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, spinMode);
+                Objects.requireNonNull(mode, "mode"), fixedIntegerDigits, fixedFractionDigits, evaluateExpressions,
+                minDigits, maxDigits, suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
+    }
+
+    /// Returns a copy enabling zero-padded fixed digit columns (for example {@code 0025.500}).
+    public NumberField fixedWidthDigits(int integerDigits, int fractionDigits) {
+        if (integerDigits < 1 || fractionDigits < 0 || integerDigits + fractionDigits > 340) {
+            throw new IllegalArgumentException("Invalid fixed width digits");
+        }
+        return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
+                stepMode, integerDigits, fractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy enabling or disabling safe arithmetic expression evaluation.
     public NumberField evaluateExpressions(boolean enabled) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, enabled, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, enabled, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy setting fraction digit bounds.
     public NumberField fractionDigits(int minDigits, int maxDigits) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy setting the unit suffix.
     public NumberField suffix(String suffix) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits,
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
                 Objects.requireNonNull(suffix, "suffix"), size, readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy setting control size.
     public NumberField size(ControlSize size) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix,
-                Objects.requireNonNull(size, "size"), readOnly, invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, Objects.requireNonNull(size, "size"), readOnly, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy toggling read-only mode.
     public NumberField readOnly(boolean enabled) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, enabled,
-                invalid, wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, enabled, invalid, wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy setting static invalid state.
@@ -189,22 +212,22 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
     /// Returns a copy binding reactive invalid state.
     public NumberField invalid(ReadableBooleanSignal signal) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                Objects.requireNonNull(signal, "signal"), wheelFocusPolicy, spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, Objects.requireNonNull(signal, "signal"), wheelFocusPolicy, spinMode);
     }
 
     /// Returns a copy setting mouse-wheel focus policy.
     public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, Objects.requireNonNull(policy, "policy"), spinMode);
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, Objects.requireNonNull(policy, "policy"), spinMode);
     }
 
     /// Returns a copy setting the spin-button placement mode (`INLINE`, `COMPACT`, or `HIDDEN`).
     public NumberField spinMode(NumberFieldSpinMode mode) {
         return new NumberField(modifiers, initial, doubleSource, boxedSource, onChange, min, max, step,
-                adaptiveStep, evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
-                invalid, wheelFocusPolicy, Objects.requireNonNull(mode, "mode"));
+                stepMode, fixedIntegerDigits, fixedFractionDigits, evaluateExpressions, minDigits, maxDigits,
+                suffix, size, readOnly, invalid, wheelFocusPolicy, Objects.requireNonNull(mode, "mode"));
     }
 
     @Override
@@ -220,9 +243,12 @@ public final class NumberField extends AbstractWidgetSpec<NumberField> {
         }
         if (min != null && max != null) field.range(min, max);
         if (step != null) field.step(step);
-        if (adaptiveStep != null) field.adaptiveStep(adaptiveStep);
+        if (stepMode != null) field.stepMode(stepMode);
         if (evaluateExpressions != null) field.evaluateExpressions(evaluateExpressions);
         if (minDigits != null && maxDigits != null) field.fractionDigits(minDigits, maxDigits);
+        if (fixedIntegerDigits != null && fixedFractionDigits != null) {
+            field.fixedWidthDigits(fixedIntegerDigits, fixedFractionDigits);
+        }
         if (suffix != null) field.suffix(suffix);
         if (size != null) field.size(size);
         if (readOnly != null) field.readOnly(readOnly);

@@ -77,13 +77,13 @@ final class WidgetCatalogTest {
 
     /// Verifies every registered control renders cleanly across all supported theme packs in Light and Dark.
     @Test void allEntriesRenderAcrossSupportedThemesAndAppearances() throws IOException {
-        assertEquals(112, WidgetCatalogRegistry.entryCount());
+        assertEquals(115, WidgetCatalogRegistry.entryCount());
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker);
              var platform = HeadlessTestPlatform.create(new Size(640f, 480f), 1f, Color.WHITE)) {
             var chain = fonts.chain(Locale.ENGLISH);
             var cases = WidgetCatalogRegistry.matrixCases(fonts);
-            assertEquals(1080, cases.size());
+            assertEquals(1116, cases.size());
             for (var c : cases) {
                 var root = c.spec().get().materialize();
                 var env = c.theme().environment()
