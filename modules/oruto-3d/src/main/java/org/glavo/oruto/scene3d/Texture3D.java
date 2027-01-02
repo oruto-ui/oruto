@@ -1,6 +1,7 @@
 package org.glavo.oruto.scene3d;
 
 import org.glavo.oruto.spi.gpu.GPUFilterMode;
+import org.glavo.oruto.spi.gpu.GPUSamplerDescriptor;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -22,9 +23,14 @@ public final class Texture3D {
     private final byte @Unmodifiable [] rgba8Pixels;
     /// Default sampling filter.
     private final GPUFilterMode filterMode;
+    /// Whether texels are encoded in sRGB color space ({@code true}) or linear space ({@code false}).
+    private final boolean srgb;
+    /// Sampling filter, addressing, and anisotropy descriptor for GPU texture bindings.
+    private final GPUSamplerDescriptor samplerDescriptor;
 
     /// Validates dimensions and copies pixel data into an immutable backing array.
-    private Texture3D(int width, int height, byte[] pixels, GPUFilterMode filterMode) {
+    private Texture3D(int width, int height, byte[] pixels, GPUFilterMode filterMode,
+                      GPUSamplerDescriptor samplerDescriptor, boolean srgb) {
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid texture dimensions");
         long expected = (long) width * height * 4L;
         if (pixels.length != expected) {
@@ -34,12 +40,36 @@ public final class Texture3D {
         this.width = width;
         this.height = height;
         this.rgba8Pixels = pixels.clone();
-        this.filterMode = Objects.requireNonNull(filterMode);
+        this.filterMode = Objects.requireNonNull(filterMode, "filterMode");
+        this.samplerDescriptor = Objects.requireNonNull(samplerDescriptor, "samplerDescriptor");
+        this.srgb = srgb;
     }
 
-    /// Creates an immutable RGBA8 texture asset copying {@code pixels}.
+    /// Derives a default clamp-to-edge sampler descriptor for {@code filterMode}.
+    private static GPUSamplerDescriptor defaultSampler(GPUFilterMode filterMode) {
+        Objects.requireNonNull(filterMode, "filterMode");
+        return filterMode == GPUFilterMode.NEAREST
+                ? GPUSamplerDescriptor.NEAREST_CLAMP
+                : GPUSamplerDescriptor.LINEAR_CLAMP;
+    }
+
+    /// Creates an immutable sRGB RGBA8 texture asset copying {@code pixels} with clamp-to-edge sampling.
     public static Texture3D ofRGBA8(int width, int height, byte[] pixels, GPUFilterMode filterMode) {
-        return new Texture3D(width, height, pixels, filterMode);
+        return ofRGBA8(width, height, pixels, filterMode, true);
+    }
+
+    /// Creates an immutable RGBA8 texture asset copying {@code pixels} with clamp-to-edge sampling
+    /// and explicit color-space tagging.
+    public static Texture3D ofRGBA8(int width, int height, byte[] pixels, GPUFilterMode filterMode, boolean srgb) {
+        return new Texture3D(width, height, pixels, filterMode, defaultSampler(filterMode), srgb);
+    }
+
+    /// Creates an immutable RGBA8 texture asset copying {@code pixels} with explicit sampler settings
+    /// and color-space tagging.
+    public static Texture3D ofRGBA8(int width, int height, byte[] pixels,
+                                    GPUSamplerDescriptor samplerDescriptor, boolean srgb) {
+        Objects.requireNonNull(samplerDescriptor, "samplerDescriptor");
+        return new Texture3D(width, height, pixels, samplerDescriptor.magFilter(), samplerDescriptor, srgb);
     }
 
     /// Unique cache identifier for this texture instance.
@@ -53,6 +83,12 @@ public final class Texture3D {
 
     /// Default texture sampling filter.
     public GPUFilterMode filterMode() { return filterMode; }
+
+    /// Whether texel RGB channels are encoded in sRGB ({@code true}) or linear space ({@code false}).
+    public boolean srgb() { return srgb; }
+
+    /// Sampler filtering, wrapping, comparison, and anisotropy descriptor for GPU rendering.
+    public GPUSamplerDescriptor samplerDescriptor() { return samplerDescriptor; }
 
     /// Returns a defensive copy of the raw RGBA8 pixels.
     public byte[] copyRGBA8Pixels() { return rgba8Pixels.clone(); }

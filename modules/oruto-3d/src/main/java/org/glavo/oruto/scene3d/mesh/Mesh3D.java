@@ -141,9 +141,20 @@ public final class Mesh3D {
         MemorySegment.copy(indices, 0, dst, ValueLayout.JAVA_INT_UNALIGNED, byteOffset, indices.length);
     }
 
-    /// Returns {@code true} when per-vertex tangents have been computed via {@link #computeTangents()}.
+    /// Returns {@code true} when per-vertex tangents have been computed or supplied.
     public boolean hasTangents() {
         return tangents != null;
+    }
+
+    /// Returns a new immutable mesh attaching a defensive copy of explicit per-vertex tangents
+    /// ({@code vertexCount() * 4} floats: {@code tx, ty, tz, handedness}).
+    ///
+    /// Canonical 64-byte vertex data, indices, and topology are preserved unchanged.
+    ///
+    /// @throws IllegalArgumentException if {@code tangents4.length != vertexCount() * 4}
+    public Mesh3D withTangents(float[] tangents4) {
+        Objects.requireNonNull(tangents4, "tangents4");
+        return new Mesh3D(vertices.clone(), indices.clone(), topology, tangents4.clone());
     }
 
     /// Returns a defensive copy of the optional per-vertex tangent sidecar array ({@code 4 floats} per vertex:

@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene3d;
 
+import org.glavo.oruto.scene3d.animation.SkinnedMesh3D;
 import org.glavo.oruto.scene3d.math.Transform3D;
 import org.glavo.oruto.scene3d.mesh.Mesh3D;
 import java.util.ArrayList;
@@ -9,11 +10,12 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable scene-graph node rendering a single {@link Mesh3D} with a {@link Material3D} and optional children.
+/// Immutable scene-graph node rendering a single {@link Mesh3D} with a {@link Material3D},
+/// optional {@link SkinnedMesh3D} deformation payload, and optional children.
 @NotNullByDefault
 public record MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3D localTransform,
                          boolean visible, boolean pickable, @Nullable Object userData,
-                         @Unmodifiable List<Object3D> children) implements Object3D {
+                         @Unmodifiable List<Object3D> children, @Nullable SkinnedMesh3D skin) implements Object3D {
     /// Validates non-null core fields and snapshots {@code children} immutably.
     public MeshNode3D {
         Objects.requireNonNull(id);
@@ -23,14 +25,21 @@ public record MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3
         children = List.copyOf(children);
     }
 
+    /// Backward-compatible 8-argument constructor creating an unskinned mesh node.
+    public MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3D localTransform,
+                      boolean visible, boolean pickable, @Nullable Object userData,
+                      @Unmodifiable List<Object3D> children) {
+        this(id, mesh, material, localTransform, visible, pickable, userData, children, null);
+    }
+
     /// Creates a visible, pickable leaf mesh node at the identity transform.
     public static MeshNode3D of(String id, Mesh3D mesh, Material3D material) {
-        return new MeshNode3D(id, mesh, material, Transform3D.IDENTITY, true, true, null, List.of());
+        return new MeshNode3D(id, mesh, material, Transform3D.IDENTITY, true, true, null, List.of(), null);
     }
 
     /// Creates a visible, pickable leaf mesh node with the given local transform.
     public static MeshNode3D of(String id, Mesh3D mesh, Material3D material, Transform3D transform) {
-        return new MeshNode3D(id, mesh, material, transform, true, true, null, List.of());
+        return new MeshNode3D(id, mesh, material, transform, true, true, null, List.of(), null);
     }
 
     /// Creates a fluent builder for a {@link MeshNode3D}.
@@ -38,24 +47,39 @@ public record MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3
         return new Builder(Objects.requireNonNull(id), Objects.requireNonNull(mesh), Objects.requireNonNull(material));
     }
 
+    /// Returns a copy with an updated mesh geometry while preserving all other fields.
+    public MeshNode3D withMesh(Mesh3D next) {
+        return new MeshNode3D(id, next, material, localTransform, visible, pickable, userData, children, skin);
+    }
+
     /// Returns a copy with an updated local transform.
     public MeshNode3D withTransform(Transform3D next) {
-        return new MeshNode3D(id, mesh, material, next, visible, pickable, userData, children);
+        return new MeshNode3D(id, mesh, material, next, visible, pickable, userData, children, skin);
     }
 
     /// Returns a copy with an updated material.
     public MeshNode3D withMaterial(Material3D next) {
-        return new MeshNode3D(id, mesh, next, localTransform, visible, pickable, userData, children);
+        return new MeshNode3D(id, mesh, next, localTransform, visible, pickable, userData, children, skin);
     }
 
     /// Returns a copy with updated visibility.
     public MeshNode3D withVisible(boolean next) {
-        return new MeshNode3D(id, mesh, material, localTransform, next, pickable, userData, children);
+        return new MeshNode3D(id, mesh, material, localTransform, next, pickable, userData, children, skin);
     }
 
     /// Returns a copy with updated pickability.
     public MeshNode3D withPickable(boolean next) {
-        return new MeshNode3D(id, mesh, material, localTransform, visible, next, userData, children);
+        return new MeshNode3D(id, mesh, material, localTransform, visible, next, userData, children, skin);
+    }
+
+    /// Returns a copy with updated child nodes.
+    public MeshNode3D withChildren(List<Object3D> next) {
+        return new MeshNode3D(id, mesh, material, localTransform, visible, pickable, userData, next, skin);
+    }
+
+    /// Returns a copy with an updated optional {@link SkinnedMesh3D} payload.
+    public MeshNode3D withSkin(@Nullable SkinnedMesh3D next) {
+        return new MeshNode3D(id, mesh, material, localTransform, visible, pickable, userData, children, next);
     }
 
     /// Fluent builder producing immutable {@link MeshNode3D} instances.
@@ -75,6 +99,8 @@ public record MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3
         private boolean pickable = true;
         /// Optional payload.
         private @Nullable Object userData;
+        /// Optional skinning payload.
+        private @Nullable SkinnedMesh3D skin;
         /// Accumulated child nodes.
         private final List<Object3D> children = new ArrayList<>();
 
@@ -109,6 +135,12 @@ public record MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3
             return this;
         }
 
+        /// Attaches or clears an optional linear-blend skinning payload.
+        public Builder skin(@Nullable SkinnedMesh3D value) {
+            this.skin = value;
+            return this;
+        }
+
         /// Appends a single child node.
         public Builder child(Object3D node) {
             this.children.add(Objects.requireNonNull(node));
@@ -125,7 +157,7 @@ public record MeshNode3D(String id, Mesh3D mesh, Material3D material, Transform3
 
         /// Builds the immutable {@link MeshNode3D}.
         public MeshNode3D build() {
-            return new MeshNode3D(id, mesh, material, transform, visible, pickable, userData, children);
+            return new MeshNode3D(id, mesh, material, transform, visible, pickable, userData, children, skin);
         }
     }
 }

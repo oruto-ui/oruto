@@ -2,12 +2,15 @@
 module org.glavo.oruto.scene3d {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;
+    requires transitive org.glavo.oruto.image;
     requires transitive org.glavo.oruto.spi;
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.core;
     requires transitive org.glavo.oruto.render.gpu;
 
     exports org.glavo.oruto.scene3d;
+    exports org.glavo.oruto.scene3d.animation;
+    exports org.glavo.oruto.scene3d.gltf;
     exports org.glavo.oruto.scene3d.math;
     exports org.glavo.oruto.scene3d.mesh;
 }

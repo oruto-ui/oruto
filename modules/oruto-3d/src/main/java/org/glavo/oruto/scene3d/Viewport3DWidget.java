@@ -2,8 +2,11 @@ package org.glavo.oruto.scene3d;
 
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
@@ -33,6 +36,7 @@ import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.ImageSampling;
+import org.glavo.oruto.scene3d.animation.AnimationMixer3D;
 import org.glavo.oruto.scene3d.math.Ray;
 import org.glavo.oruto.spi.external.External3DProducer;
 import org.glavo.oruto.spi.external.ExternalPixelFrame;
@@ -63,6 +67,8 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB).build();
     /// Maximum pointer movement in logical pixels considered a click rather than a drag.
     private static final float CLICK_THRESHOLD_DP = 4f;
+    /// Upper bound on per-tick delta time (seconds) to prevent large jumps after pauses or hitches.
+    private static final float MAX_ANIMATION_DT_SECONDS = 0.1f;
 
     /// External surface mailbox owned for the active mount cycle (recreated on remount after close).
     private ExternalSurfaceChannel channel = new ExternalSurfaceChannel();
@@ -101,11 +107,29 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
     private @Nullable Consumer<@Nullable PickHit3D> pickListener;
     /// Optional listener notified whenever interactive input or reset mutates the orbit camera.
     private @Nullable Runnable cameraChangeListener;
+    /// Optional keyframe animation mixer driving hierarchical scene graph poses and skinning.
+    private @Nullable AnimationMixer3D animationMixer;
+    /// Optional callback invoked after commit when an animation tick advances the scene.
+    private @Nullable Runnable onAnimationFrame;
+    /// Single on-demand frame ticker active strictly while animated, visible, and motion is enabled.
+    private final AnimationTicker animationTicker = new AnimationTicker();
+    /// Whether {@link #animationTicker} has been registered on the current mount scope.
+    private boolean animationTickerRegistered;
+    /// Listener installed on {@link #animationMixer} to react immediately to play/pause/stop calls.
+    private final Runnable mixerStateListener = this::onMixerStateChanged;
 
     /// Revision counter bumped whenever camera orbit/pan/zoom/reset mutates internal state.
     private long cameraVersion;
+    /// Revision counter bumped whenever animation state advances or changes.
+    private long animationVersion;
     /// Last scene snapshot evaluated by {@link #watchPaint} or {@link #paintOverlay}.
     private @Nullable Scene3D currentScene;
+    /// Cached base scene corresponding to {@link #cachedAnimatedScene}.
+    private @Nullable Scene3D cachedAnimatedBase;
+    /// Cached mixer-evaluated scene reused while neither base scene nor animation version changed.
+    private @Nullable Scene3D cachedAnimatedScene;
+    /// Animation version stored in {@link #cachedAnimatedScene}.
+    private long cachedAnimationVersion = -1L;
     /// True when {@link #watchPaint} already evaluated {@link #sceneBuilder} for the upcoming paint.
     private boolean watchedSceneReady;
     /// Last submitted scene reference for change detection.
@@ -258,6 +282,82 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
         return this;
     }
 
+    /// Attaches or clears an {@link AnimationMixer3D} driving scene-graph animation with zero idle cost.
+    public Viewport3DWidget animationMixer(@Nullable AnimationMixer3D mixer) {
+        return animationMixer(mixer, null);
+    }
+
+    /// Attaches or clears an {@link AnimationMixer3D} with an optional post-commit frame notification callback.
+    public Viewport3DWidget animationMixer(@Nullable AnimationMixer3D mixer, @Nullable Runnable onFrameEvaluated) {
+        checkMutation();
+        @Nullable AnimationMixer3D previous = this.animationMixer;
+        if (previous != null && previous != mixer) {
+            previous.setStateChangeListener(null);
+        }
+        this.animationMixer = mixer;
+        this.onAnimationFrame = onFrameEvaluated;
+        this.cachedAnimatedBase = null;
+        this.cachedAnimatedScene = null;
+        this.cachedAnimationVersion = -1L;
+        this.animationVersion++;
+        this.animationTicker.resetClock();
+        if (isMounted()) {
+            if (mixer != null) {
+                mixer.setStateChangeListener(mixerStateListener);
+                ensureAnimationTickerRegistered();
+                if (shouldAnimate()) {
+                    runtime().notifyTickerActive();
+                }
+            }
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Returns the attached {@link AnimationMixer3D}, or {@code null} when static.
+    public @Nullable AnimationMixer3D animationMixer() {
+        return animationMixer;
+    }
+
+    /// Reports whether the animation {@link FrameTicker} is actively requesting frames.
+    public boolean isAnimationTickerActive() {
+        return animationTickerRegistered && isMounted() && animationTicker.isActive();
+    }
+
+    /// Returns whether this viewport should currently run animation frame ticks.
+    private boolean shouldAnimate() {
+        @Nullable AnimationMixer3D mixer = animationMixer;
+        return isMounted()
+                && isSubtreeActive()
+                && animationsEnabled()
+                && mixer != null
+                && mixer.hasActiveAnimations();
+    }
+
+    /// Registers {@link #animationTicker} once per mount cycle against {@link #mountScope()}.
+    private void ensureAnimationTickerRegistered() {
+        if (!animationTickerRegistered && isMounted()) {
+            animationTickerRegistered = true;
+            runtime().addTicker(mountScope(), animationTicker);
+        }
+    }
+
+    /// Reconciles ticker wakeups when the attached mixer changes playback state externally.
+    private void onMixerStateChanged() {
+        animationVersion++;
+        watchedSceneReady = false;
+        cachedAnimatedBase = null;
+        cachedAnimatedScene = null;
+        if (!isMounted()) return;
+        if (shouldAnimate()) {
+            ensureAnimationTickerRegistered();
+            runtime().notifyTickerActive();
+        } else {
+            animationTicker.resetClock();
+        }
+        markDirty(DirtyDomain.PAINT);
+    }
+
     /// Resets the attached orbit controller, if present, and requests a repaint.
     public void resetView() {
         clicks.reset();
@@ -330,11 +430,45 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
                 watchedSceneReady = true;
             });
         }
+        @Nullable AnimationMixer3D mixer = animationMixer;
+        if (mixer != null) {
+            mixer.setStateChangeListener(mixerStateListener);
+            ensureAnimationTickerRegistered();
+        }
+    }
+
+    /// Resumes animation ticker scheduling when returning from {@code ActivityMode.HIDDEN}.
+    @Override
+    protected void onActivate(EffectScope activeScope) {
+        super.onActivate(activeScope);
+        animationTicker.resetClock();
+        if (animationMixer != null) {
+            ensureAnimationTickerRegistered();
+            if (shouldAnimate()) {
+                runtime().notifyTickerActive();
+            }
+        }
+    }
+
+    /// Clears the previous tick timestamp when hibernating so resuming does not spike {@code deltaSeconds}.
+    @Override
+    protected void onDeactivate() {
+        animationTicker.resetClock();
+        super.onDeactivate();
     }
 
     /// Unregisters the external surface channel before closing it so render-thread retirement stays race-free.
     @Override
     protected void onUnmount() {
+        @Nullable AnimationMixer3D mixer = animationMixer;
+        if (mixer != null) {
+            mixer.setStateChangeListener(null);
+        }
+        animationTickerRegistered = false;
+        animationTicker.resetClock();
+        cachedAnimatedBase = null;
+        cachedAnimatedScene = null;
+        cachedAnimationVersion = -1L;
         releaseOrbitLock();
         clicks.reset();
         if (dragPointer >= 0) {
@@ -414,20 +548,37 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
         return channel.viewRevision();
     }
 
-    /// Evaluates the latest scene while avoiding duplicate {@link #sceneBuilder} calls in the same frame.
+    /// Evaluates the latest scene while avoiding duplicate {@link #sceneBuilder} calls in the same frame,
+    /// applying {@link #animationMixer} poses without mutating the source scene graph.
     private Scene3D evaluateScene() {
+        Scene3D base;
         if (watchedSceneReady && currentScene != null) {
             watchedSceneReady = false;
-            return currentScene;
-        }
-        if (sceneSignal != null) {
-            currentScene = sceneSignal.peek();
+            base = currentScene;
+        } else if (sceneSignal != null) {
+            base = sceneSignal.peek();
         } else if (orbitController != null && sceneBuilder != null) {
-            currentScene = sceneBuilder.apply(orbitController.camera());
+            base = sceneBuilder.apply(orbitController.camera());
         } else {
-            currentScene = Objects.requireNonNull(staticScene);
+            base = Objects.requireNonNull(staticScene);
         }
-        return currentScene;
+        @Nullable AnimationMixer3D mixer = animationMixer;
+        if (mixer != null && base.root() != null) {
+            if (base == cachedAnimatedBase
+                    && animationVersion == cachedAnimationVersion
+                    && cachedAnimatedScene != null) {
+                currentScene = cachedAnimatedScene;
+                return cachedAnimatedScene;
+            }
+            Scene3D evaluated = base.withRoot(mixer.evaluate(Objects.requireNonNull(base.root())));
+            cachedAnimatedBase = base;
+            cachedAnimationVersion = animationVersion;
+            cachedAnimatedScene = evaluated;
+            currentScene = evaluated;
+            return evaluated;
+        }
+        currentScene = base;
+        return base;
     }
 
     /// Rasterizes {@code scene} through the software Z-buffer into an immutable {@link ExternalPixelFrame}.
@@ -717,5 +868,60 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
         lockedSession = null;
         // The session releases the platform lock before disposing the widget tree.
         if (session != null && !session.runtime().isClosed()) session.setPointerLocked(false);
+    }
+
+    /// On-demand frame ticker advancing {@link #animationMixer} strictly while playing, visible, and motion-enabled.
+    @NotNullByDefault
+    private final class AnimationTicker implements FrameTicker {
+        /// Previous monotonic frame timestamp in nanoseconds, or {@link Long#MIN_VALUE} when reset.
+        private long lastFrameNanos = Long.MIN_VALUE;
+
+        /// Clears the stored timestamp so the next activation starts cleanly with zero delta spike.
+        void resetClock() {
+            lastFrameNanos = Long.MIN_VALUE;
+        }
+
+        /// Reports whether the animation mixer requires another frame.
+        @Override
+        public boolean isActive() {
+            return shouldAnimate();
+        }
+
+        /// Advances the animation mixer by clamped {@code deltaSeconds} and invalidates paint if state changed.
+        @Override
+        public void tick(long frameTimeNanos) {
+            @Nullable AnimationMixer3D mixer = animationMixer;
+            if (mixer == null || !shouldAnimate()) {
+                resetClock();
+                return;
+            }
+            float dtSeconds;
+            if (lastFrameNanos == Long.MIN_VALUE) {
+                dtSeconds = 0f;
+            } else {
+                long elapsedNanos = Math.max(0L, frameTimeNanos - lastFrameNanos);
+                dtSeconds = Math.clamp((float) (elapsedNanos * 1e-9), 0f, MAX_ANIMATION_DT_SECONDS);
+            }
+            lastFrameNanos = frameTimeNanos;
+
+            boolean changed = mixer.update(dtSeconds);
+            if (changed) {
+                animationVersion++;
+                watchedSceneReady = false;
+                runtime().invalidateTickerOwner(Viewport3DWidget.this, DirtyDomain.PAINT);
+                @Nullable Runnable callback = onAnimationFrame;
+                if (callback != null) {
+                    MountGuard guard = mountGuard();
+                    runtime().scheduleAfterCommit(() -> {
+                        if (guard.isAlive()) {
+                            callback.run();
+                        }
+                    });
+                }
+            }
+            if (!mixer.hasActiveAnimations()) {
+                resetClock();
+            }
+        }
     }
 }
