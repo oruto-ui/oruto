@@ -5,6 +5,7 @@ import org.glavo.oruto.spi.gpu.GPUCullMode;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Paint-ordered triangle chains for independent 64 × 64 pixel color and depth regions.
 @NotNullByDefault
@@ -56,7 +57,8 @@ final class SoftwareTriangleBins {
     }
 
     /// Bins projected faces in reverse order. False requests the streaming fallback.
-    boolean build(Mesh3D mesh, float[] vertices, int stride, int instances, GPUCullMode cull, int w, int h) {
+    boolean build(Mesh3D mesh, int @Nullable [] indexOverride, float[] vertices, int stride,
+                  int instances, GPUCullMode cull, int w, int h) {
         width = w;
         height = h;
         pitch = Math.ceilDiv(w, SIZE);
@@ -69,18 +71,22 @@ final class SoftwareTriangleBins {
         count = 0;
         used = 0;
         for (int j = instances - 1; j >= 0; j--) {
-            if (!prepend(mesh, vertices, stride, j, cull)) return false;
+            if (!prepend(mesh, indexOverride, vertices, stride, j, cull)) return false;
         }
         return count >= 8;
     }
 
     /// Prepends one projected instance in reverse triangle order.
-    private boolean prepend(Mesh3D mesh, float[] vertices, int stride, int instance, GPUCullMode cull) {
+    private boolean prepend(Mesh3D mesh, int @Nullable [] indexOverride, float[] vertices, int stride,
+                            int instance, GPUCullMode cull) {
         int base = instance * mesh.vertexCount();
-        int offset = instance * mesh.indexCount();
-        for (int i = mesh.indexCount() - 3; i >= 0; i -= 3) {
-            int a = (base + mesh.indexAt(i)) * stride, b = (base + mesh.indexAt(i + 1)) * stride;
-            int c = (base + mesh.indexAt(i + 2)) * stride;
+        int idxCount = mesh.indexCount();
+        int offset = instance * idxCount;
+        for (int i = idxCount - 3; i >= 0; i -= 3) {
+            int i0 = indexOverride != null ? indexOverride[i] : mesh.indexAt(i);
+            int i1 = indexOverride != null ? indexOverride[i + 1] : mesh.indexAt(i + 1);
+            int i2 = indexOverride != null ? indexOverride[i + 2] : mesh.indexAt(i + 2);
+            int a = (base + i0) * stride, b = (base + i1) * stride, c = (base + i2) * stride;
             float x0 = vertices[a], x1 = vertices[b], x2 = vertices[c];
             float y0 = vertices[a + 1], y1 = vertices[b + 1], y2 = vertices[c + 1];
             double area = visibleArea(x0, y0, x1, y1, x2, y2, cull);

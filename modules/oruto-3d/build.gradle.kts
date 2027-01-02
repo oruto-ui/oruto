@@ -7,6 +7,7 @@ dependencies {
     api(project(":oruto-spi"))
     api(project(":oruto-scene"))
     api(project(":oruto-core"))
+    api(project(":oruto-render-gpu"))
     testImplementation(project(":oruto-print"))
     testImplementation(project(":oruto-test"))
 }

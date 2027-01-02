@@ -4,15 +4,19 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
+import org.glavo.oruto.scene3d.mesh.Mesh3D;
 import org.glavo.oruto.spi.gpu.GPUDepthState;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
-import java.util.List;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 
 /// Reusable visibility and shading data for one immutable scene and viewport aspect.
+///
+/// Flattens both legacy {@link Scene3D#nodes()} and hierarchical {@link Scene3D#root()} via {@link Scene3DFlattener}.
+/// Opaque {@link InstancedMeshNode3D} entries remain batched as one draw slot; translucent instanced entries are
+/// expanded per visible instance so they depth-sort accurately against all other translucent draws.
 @NotNullByDefault
 final class SoftwareDrawList {
     /// The renderer does not own the meshes, textures or user data of a previous frame.
@@ -23,11 +27,15 @@ final class SoftwareDrawList {
     private @Nullable Camera3D preparedCamera;
     /// Light rig for the cached shading constants.
     private @Nullable LightRig3D preparedLights;
+    /// Reusable scene flattener.
+    private final Scene3DFlattener flattener = new Scene3DFlattener();
     /// Combined projection and view for the cached camera and aspect.
-    private Mat4 viewProjection = Mat4.IDENTITY;
+    Mat4 viewProjection = Mat4.IDENTITY;
+    /// World-space camera eye position matching {@link #viewProjection}.
+    Vec3 cameraPosition = Vec3.UNIT_Z;
     /// Changes when a new immutable scene or camera projection is prepared.
     long revision;
-    /// Number of visible node indices.
+    /// Number of visible ordered draw slots.
     int count;
     /// Packed premultiplied sRGB clear color.
     int clear;
@@ -37,16 +45,38 @@ final class SoftwareDrawList {
     float keyR, keyG, keyB, ambient;
     /// Directions used by two-sided shading and specular lighting.
     Vec3 view = Vec3.UNIT_Z, half = Vec3.UNIT_Z, light = Vec3.UNIT_Z;
-    /// Immutable input colors for tint reuse without retaining materials or textures.
-    private @Nullable Color[] baseColors = new Color[16];
-    /// Linear base color indexed by scene node.
+
+    /// Per-slot mesh geometry.
+    @Nullable Mesh3D[] meshes = new Mesh3D[16];
+    /// Per-slot material.
+    @Nullable Material3D[] materials = new Material3D[16];
+    /// Per-slot world transform.
+    @Nullable Mat4[] models = new Mat4[16];
+    /// Per-slot optional instance buffer (set only for opaque batched {@link InstancedMeshNode3D} draws).
+    @Nullable InstanceBuffer3D[] instanceBuffers = new InstanceBuffer3D[16];
+    /// Linear tint color indexed by draw slot.
     @Nullable Color[] tints = new Color[16];
     /// Opaque indices at the front and depth-sorted translucent indices at the back.
     long[] order = new long[16];
-    /// Row-major clip transforms with 16 coefficients per scene node.
+    /// Row-major clip transforms with 16 coefficients per draw slot.
     float[] transforms = new float[16 * 16];
-    /// Conservative normalized depth intervals for reorderable opaque nodes.
+    /// Conservative normalized depth intervals for reorderable opaque slots.
     private float[] near = new float[16], far = new float[16];
+
+    /// Ensures all parallel slot arrays hold at least {@code required} elements.
+    private void ensureCapacity(int required) {
+        if (order.length >= required) return;
+        int next = Math.max(order.length * 2, required);
+        meshes = Arrays.copyOf(meshes, next);
+        materials = Arrays.copyOf(materials, next);
+        models = Arrays.copyOf(models, next);
+        instanceBuffers = Arrays.copyOf(instanceBuffers, next);
+        tints = Arrays.copyOf(tints, next);
+        order = Arrays.copyOf(order, next);
+        transforms = Arrays.copyOf(transforms, Math.multiplyExact(next, 16));
+        near = Arrays.copyOf(near, next);
+        far = Arrays.copyOf(far, next);
+    }
 
     /// Rebuilds only when the scene snapshot or projection changes.
     void prepare(Scene3D scene, float aspect) {
@@ -59,56 +89,107 @@ final class SoftwareDrawList {
         Mat4 vp = sameCamera && preparedAspect == aspect ? viewProjection : camera.viewProjectionMatrix(aspect);
         Vec3 camPos = camera.position();
 
-        @Unmodifiable List<Node3D> nodes = scene.nodes();
-        int opaque = 0, translucent = nodes.size();
-        if (order.length < nodes.size()) {
-            order = new long[nodes.size()];
-            transforms = new float[Math.multiplyExact(nodes.size(), 16)];
-            baseColors = new Color[nodes.size()];
-            tints = new Color[nodes.size()];
-            near = new float[nodes.size()];
-            far = new float[nodes.size()];
-        }
-        for (int i = 0; i < nodes.size(); i++) {
-            Node3D node = nodes.get(i);
-            if (!node.visible() || node.mesh().indexCount() == 0) continue;
-            transform(i, vp, node.transform());
-            if (outside(node.mesh().bounds(), i)) continue;
-            Color base = node.material().baseColor();
-            if (baseColors[i] != base) {
-                tints[i] = base.toLinearSRGB();
-                baseColors[i] = base;
-            }
-            if (node.material().transparent()) {
-                float distance = distanceSquared(node, camPos);
-                // Nonnegative float bits sort by distance. The original index breaks ties stably.
-                order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | i;
+        int flatCount = flattener.flatten(scene, vp);
+        // Count total slots needed (expanding only translucent instanced nodes for accurate blending order).
+        int totalSlots = 0;
+        for (int i = 0; i < flatCount; i++) {
+            Scene3DFlattener.FlattenedDraw d = flattener.drawAt(i);
+            @Nullable InstanceBuffer3D inst = d.instances();
+            if (inst != null && d.material().transparent()) {
+                totalSlots += inst.instanceCount();
             } else {
-                int at = opaque;
-                if (GPUDepthState.READ_WRITE_LESS.equals(node.material().depthState())) {
-                    // A bounded insertion window avoids quadratic sorting on large node lists.
-                    int start = Math.max(0, opaque - 64);
-                    while (at > start && far[i] + 1e-5f < near[(int) order[at - 1]]) {
-                        order[at] = order[at - 1];
-                        at--;
-                    }
-                } else {
-                    // Disabled testing, overlays and custom comparisons are ordering barriers.
-                    near[i] = Float.NEGATIVE_INFINITY;
-                }
-                order[at] = i;
-                opaque++;
+                totalSlots++;
             }
         }
-        Arrays.sort(order, translucent, nodes.size());
-        System.arraycopy(order, translucent, order, opaque, nodes.size() - translucent);
-        count = opaque + nodes.size() - translucent;
+        ensureCapacity(totalSlots);
+
+        int slot = 0;
+        int opaque = 0;
+        int translucent = totalSlots;
+        for (int i = 0; i < flatCount; i++) {
+            Scene3DFlattener.FlattenedDraw d = flattener.drawAt(i);
+            Mesh3D mesh = d.mesh();
+            Material3D mat = d.material();
+            Mat4 baseWorld = d.worldTransform();
+            Color matLin = mat.baseColor().toLinearSRGB();
+            @Nullable InstanceBuffer3D inst = d.instances();
+
+            if (inst != null && mat.transparent()) {
+                int instCount = inst.instanceCount();
+                AABB meshBounds = mesh.bounds();
+                for (int k = 0; k < instCount; k++) {
+                    Mat4 instWorld = baseWorld.multiply(inst.matrixAt(k));
+                    transform(slot, vp, instWorld);
+                    if (outside(meshBounds, slot)) continue;
+                    Color tint = inst.hasColors()
+                            ? Color.linearSRGB(
+                                    matLin.c0() * inst.colorFloat(k, 0),
+                                    matLin.c1() * inst.colorFloat(k, 1),
+                                    matLin.c2() * inst.colorFloat(k, 2),
+                                    matLin.alpha() * inst.colorFloat(k, 3))
+                            : matLin;
+                    meshes[slot] = mesh;
+                    materials[slot] = mat;
+                    models[slot] = instWorld;
+                    instanceBuffers[slot] = null;
+                    tints[slot] = tint;
+                    float distance = distanceSquared(instWorld, meshBounds, camPos);
+                    order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | slot;
+                    slot++;
+                }
+            } else {
+                AABB cullBounds = d.localBounds();
+                transform(slot, vp, baseWorld);
+                if (outside(cullBounds, slot)) continue;
+                meshes[slot] = mesh;
+                materials[slot] = mat;
+                models[slot] = baseWorld;
+                instanceBuffers[slot] = inst;
+                tints[slot] = matLin;
+                if (mat.transparent()) {
+                    float distance = distanceSquared(baseWorld, cullBounds, camPos);
+                    // Nonnegative float bits sort by distance. The slot index breaks ties stably.
+                    order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | slot;
+                } else {
+                    int at = opaque;
+                    if (inst == null && GPUDepthState.READ_WRITE_LESS.equals(mat.depthState())) {
+                        // A bounded insertion window avoids quadratic sorting on large node lists.
+                        int start = Math.max(0, opaque - 64);
+                        while (at > start && far[slot] + 1e-5f < near[(int) order[at - 1]]) {
+                            order[at] = order[at - 1];
+                            at--;
+                        }
+                    } else {
+                        // Disabled testing, overlays, custom comparisons, and batched instanced nodes are barriers.
+                        near[slot] = Float.NEGATIVE_INFINITY;
+                    }
+                    order[at] = slot;
+                    opaque++;
+                }
+                slot++;
+            }
+        }
+
+        int translucentCount = totalSlots - translucent;
+        Arrays.sort(order, translucent, totalSlots);
+        System.arraycopy(order, translucent, order, opaque, translucentCount);
+        count = opaque + translucentCount;
 
         if (!sameCamera || preparedLights != scene.lights()) prepareLighting(camera, scene.lights());
         viewProjection = vp;
+        cameraPosition = camPos;
         preparedCamera = camera;
         preparedAspect = aspect;
         prepared = new WeakReference<>(scene);
+        flattener.clear();
+    }
+
+    /// Releases references to the previous frame's assets while retaining array capacity.
+    void releaseSlotReferences(int previousCount) {
+        Arrays.fill(meshes, 0, Math.min(previousCount, meshes.length), null);
+        Arrays.fill(materials, 0, Math.min(previousCount, materials.length), null);
+        Arrays.fill(models, 0, Math.min(previousCount, models.length), null);
+        Arrays.fill(instanceBuffers, 0, Math.min(previousCount, instanceBuffers.length), null);
     }
 
     /// The lighting half vector depends on the view direction, independently of viewport aspect.
@@ -159,8 +240,11 @@ final class SoftwareDrawList {
 
     /// Matches world-box center sorting without constructing intermediate boxes for affine transforms.
     static float distanceSquared(Node3D node, Vec3 eye) {
-        var m = node.transform();
-        var b = node.mesh().bounds();
+        return distanceSquared(node.transform(), node.mesh().bounds(), eye);
+    }
+
+    /// Matches world-box center sorting for arbitrary transform + local bounding box pairs.
+    static float distanceSquared(Mat4 m, AABB b, Vec3 eye) {
         if (m.m30 == 0 && m.m31 == 0 && m.m32 == 0 && m.m33 == 1 && !b.isEmpty()) {
             float x = (bound(b, m.m00, m.m01, m.m02, m.m03, false)
                     + bound(b, m.m00, m.m01, m.m02, m.m03, true)) * 0.5f - eye.x();
@@ -171,7 +255,7 @@ final class SoftwareDrawList {
             float d = x * x + y * y + z * z;
             if (Float.isFinite(d)) return d;
         }
-        return node.worldBounds().center().sub(eye).lengthSquared();
+        return b.transformed(m).center().sub(eye).lengthSquared();
     }
 
     /// Rejects a local-space box wholly outside the canonical clip volume without allocating.
@@ -239,5 +323,20 @@ final class SoftwareDrawList {
         float high = Math.max(0, bound(box, a, b, c, d, true) + slack);
         near[i] = Math.max(near[i], 1 - high / minW);
         far[i] = Math.min(far[i], 1 - low / maxW);
+    }
+
+    /// Non-null mesh accessor for slot {@code i}.
+    Mesh3D meshAt(int i) {
+        return Objects.requireNonNull(meshes[i]);
+    }
+
+    /// Non-null material accessor for slot {@code i}.
+    Material3D materialAt(int i) {
+        return Objects.requireNonNull(materials[i]);
+    }
+
+    /// Non-null model matrix accessor for slot {@code i}.
+    Mat4 modelAt(int i) {
+        return Objects.requireNonNull(models[i]);
     }
 }

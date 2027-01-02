@@ -16,6 +16,11 @@ import static org.glavo.oruto.shader.ui.UIExpressions.*;
 /// Single-source hardware Z-buffered 3D mesh shaders sharing a fixed 64-byte vertex layout
 /// ({@code 4 x vec4}) and 256-byte std140 uniform block ({@code 16 x vec4}).
 ///
+/// Instanced variants ({@link #VS_LIT_INSTANCED} and {@link #VS_UNLIT_INSTANCED}) add a second
+/// 80-byte per-instance vertex stream ({@code 5 x vec4} at locations 4..8: four row-major world
+/// matrix rows plus a linear RGBA tint) while pairing directly with {@link #FS_LIT} and
+/// {@link #FS_UNLIT}. For instanced draws, {@code mvp0..mvp3} holds the view-projection matrix.
+///
 /// Vertex positions output canonical clip-space depth {@code z_ndc in [0, 1]} with Y-up coordinates;
 /// {@code GLSLEmitter} automatically flips Y and remaps {@code z_gl = 2*z - w} for OpenGL / GLES3 / WebGL2.
 /// Fragment outputs are premultiplied linear RGBA.
@@ -29,6 +34,10 @@ public final class Oruto3DShaders {
     public static final String VS_UNLIT = "vs_mesh3d_unlit";
     /// Entry-point name for the unlit fragment shader.
     public static final String FS_UNLIT = "fs_mesh3d_unlit";
+    /// Entry-point name for the instanced lit vertex shader (pairs with {@link #FS_LIT}).
+    public static final String VS_LIT_INSTANCED = "vs_mesh3d_lit_instanced";
+    /// Entry-point name for the instanced unlit vertex shader (pairs with {@link #FS_UNLIT}).
+    public static final String VS_UNLIT_INSTANCED = "vs_mesh3d_unlit_instanced";
 
     /// Static shader library.
     private Oruto3DShaders() {}
@@ -39,13 +48,13 @@ public final class Oruto3DShaders {
     /// All targets compiled once on demand.
     public static ShaderBundle compileBundle() { return Compiled.BUNDLE; }
 
-    /// Combined HLSL SM 5.0 translation unit containing all 4 entry points.
+    /// Combined HLSL SM 5.0 translation unit containing all 6 entry points.
     public static String hlslSource() { return Compiled.HLSL; }
 
-    /// Combined Metal 2.1 translation unit containing all 4 entry points.
+    /// Combined Metal 2.1 translation unit containing all 6 entry points.
     public static String mslSource() { return Compiled.MSL; }
 
-    /// Combined WebGPU WGSL translation unit containing all 4 entry points.
+    /// Combined WebGPU WGSL translation unit containing all 6 entry points.
     public static String wgslSource() { return Compiled.WGSL; }
 
     /// Standalone Vulkan 1.1 SPIR-V module for the requested entry point.
@@ -75,10 +84,10 @@ public final class Oruto3DShaders {
         static final ShaderModule MODULE = build();
     }
 
-    /// Lazy thread-safe compilation for all 6 shader targets.
+    /// Lazy thread-safe compilation for all 7 shader targets.
     @NotNullByDefault
     private static final class Compiled {
-        /// Compiled bundle across SPIR-V, HLSL, MSL, WGSL, GLSL 330, and ESSL 300.
+        /// Compiled bundle across SPIR-V, DXBC, HLSL, MSL, WGSL, GLSL 330, and ESSL 300.
         static final ShaderBundle BUNDLE = ShaderBundle.compile("Oruto3D", module());
         /// Shared HLSL source.
         static final String HLSL = new String(BUNDLE.payload(VS_LIT, ShaderTarget.HLSL_SM_5_0), StandardCharsets.UTF_8);
@@ -119,11 +128,23 @@ public final class Oruto3DShaders {
     /// Albedo sampler at set 0, binding 2, HLSL register s0.
     private static final SamplerBinding ALBEDO_SAMPLER = new SamplerBinding("albedoSampler", 0, 2, 0);
 
-    // --- Vertex inputs (64 bytes, 4 x vec4) ---
+    // --- Vertex inputs: slot 0 per-vertex (64 bytes, 4 x vec4) ---
     private static final StageInput IN_POS = new StageInput("position", VEC4, null, 0, "POSITION", 0, false, false);
     private static final StageInput IN_NORMAL = new StageInput("normal", VEC4, null, 1, "NORMAL", 0, false, false);
     private static final StageInput IN_UV = new StageInput("uv", VEC4, null, 2, "TEXCOORD", 0, false, false);
     private static final StageInput IN_COLOR = new StageInput("color", VEC4, null, 3, "COLOR", 0, false, false);
+
+    // --- Vertex inputs: slot 1 per-instance (80 bytes, 5 x vec4) ---
+    private static final StageInput IN_INST_ROW0 = new StageInput("instRow0", VEC4, null, 4, "TEXCOORD", 4, false, true);
+    private static final StageInput IN_INST_ROW1 = new StageInput("instRow1", VEC4, null, 5, "TEXCOORD", 5, false, true);
+    private static final StageInput IN_INST_ROW2 = new StageInput("instRow2", VEC4, null, 6, "TEXCOORD", 6, false, true);
+    private static final StageInput IN_INST_ROW3 = new StageInput("instRow3", VEC4, null, 7, "TEXCOORD", 7, false, true);
+    private static final StageInput IN_INST_TINT = new StageInput("instTint", VEC4, null, 8, "COLOR", 1, false, true);
+
+    /// Combined input list for instanced vertex entry points (locations 0..3 per-vertex, 4..8 per-instance).
+    private static final List<StageInput> INSTANCED_INPUTS = List.of(
+            IN_POS, IN_NORMAL, IN_UV, IN_COLOR,
+            IN_INST_ROW0, IN_INST_ROW1, IN_INST_ROW2, IN_INST_ROW3, IN_INST_TINT);
 
     // --- Stage outputs ---
     private static final StageOutput OUT_CLIP = new StageOutput("clipPos", VEC4, POSITION, 0, "SV_Position", 0, false, false);
@@ -302,6 +323,102 @@ public final class Oruto3DShaders {
                 List.of(IN_FRAG_POS, UNLIT_IN_UV, UNLIT_IN_COLOR), List.of(OUT_FRAG), body);
     }
 
+    /// Computes the 3D cross product {@code a x b} using swizzle multiply-subtract.
+    private static Expr cross(Expr a, Expr b) {
+        return sub(mul(sw(a, "yzx"), sw(b, "zxy")), mul(sw(a, "zxy"), sw(b, "yzx")));
+    }
+
+    /// Builds {@value #VS_LIT_INSTANCED}, pairing 1:1 with {@link #FS_LIT}.
+    ///
+    /// Transforms local position by the per-instance world matrix ({@code instRow0..instRow3}) and
+    /// then by the view-projection matrix packed in {@code mvp0..mvp3}. Transforms normals by the
+    /// sign-corrected 3x3 cofactor matrix so uniform, non-uniform, and mirrored scales light accurately
+    /// without extra per-instance attributes or divisions.
+    private static ShaderFunction vsLitInstanced() {
+        var pos = new Expr.StageInputRef(IN_POS);
+        var nrm = new Expr.StageInputRef(IN_NORMAL);
+        var uv = new Expr.StageInputRef(IN_UV);
+        var col = new Expr.StageInputRef(IN_COLOR);
+        var row0 = new Expr.StageInputRef(IN_INST_ROW0);
+        var row1 = new Expr.StageInputRef(IN_INST_ROW1);
+        var row2 = new Expr.StageInputRef(IN_INST_ROW2);
+        var row3 = new Expr.StageInputRef(IN_INST_ROW3);
+        var tint = new Expr.StageInputRef(IN_INST_TINT);
+
+        var p = new Expr.VarRef("p", VEC4);
+        var wp = new Expr.VarRef("wp", VEC4);
+        var r0 = new Expr.VarRef("r0", VEC3);
+        var r1 = new Expr.VarRef("r1", VEC3);
+        var r2 = new Expr.VarRef("r2", VEC3);
+        var c0 = new Expr.VarRef("c0", VEC3);
+        var c1 = new Expr.VarRef("c1", VEC3);
+        var c2 = new Expr.VarRef("c2", VEC3);
+        var detSign = new Expr.VarRef("detSign", FLOAT);
+        var wn = new Expr.VarRef("wn", VEC3);
+        var camPos = new Expr.VarRef("camPos", VEC3);
+        var vd = new Expr.VarRef("vd", VEC3);
+
+        var body = List.<Stmt>of(
+                new Stmt.VarDecl("p", VEC4, v4(x(pos), y(pos), z(pos), f(1f))),
+                new Stmt.VarDecl("wp", VEC4, mulRows4(row0, row1, row2, row3, p)),
+                new Stmt.StageOutputWrite(OUT_CLIP, mulRows4(uf(MVP0), uf(MVP1), uf(MVP2), uf(MVP3), wp)),
+                new Stmt.StageOutputWrite(LIT_OUT_WORLD_POS, wp),
+                new Stmt.VarDecl("r0", VEC3, rgb(row0)),
+                new Stmt.VarDecl("r1", VEC3, rgb(row1)),
+                new Stmt.VarDecl("r2", VEC3, rgb(row2)),
+                new Stmt.VarDecl("c0", VEC3, cross(r1, r2)),
+                new Stmt.VarDecl("c1", VEC3, cross(r2, r0)),
+                new Stmt.VarDecl("c2", VEC3, cross(r0, r1)),
+                // Flip the cofactor normal when the instance matrix mirrors handedness (det < 0).
+                new Stmt.VarDecl("detSign", FLOAT, choose(lt(dot(r0, c0), f(0f)), f(-1f), f(1f))),
+                new Stmt.VarDecl("wn", VEC3,
+                        safeNorm(mul(v3(dot(c0, rgb(nrm)), dot(c1, rgb(nrm)), dot(c2, rgb(nrm))), detSign))),
+                new Stmt.StageOutputWrite(LIT_OUT_WORLD_NORMAL, v4(x(wn), y(wn), z(wn), f(0f))),
+                new Stmt.StageOutputWrite(LIT_OUT_UV, uv),
+                new Stmt.StageOutputWrite(LIT_OUT_COLOR, mul(col, tint)),
+                // Use explicit world camera position packed in normalMat0..2.w when provided;
+                // otherwise fall back to normalMat * (-mvp3.xyz) matching vs_mesh3d_lit.
+                new Stmt.VarDecl("camPos", VEC3, v3(w(uf(NORMAL0)), w(uf(NORMAL1)), w(uf(NORMAL2)))),
+                new Stmt.VarDecl("vd", VEC3, v3(f(0f), f(0f), f(1f))),
+                new Stmt.If(gt(dot(camPos, camPos), f(1e-12f)),
+                        List.of(set(vd, safeNorm(sub(camPos, rgb(wp))))),
+                        List.of(set(vd, safeNorm(mulRows3(uf(NORMAL0), uf(NORMAL1), uf(NORMAL2), neg(rgb(uf(MVP3)))))))),
+                new Stmt.StageOutputWrite(LIT_OUT_VIEW_DIR, v4(x(vd), y(vd), z(vd), f(0f))));
+        return new ShaderFunction(VS_LIT_INSTANCED, VERTEX, List.of(), null,
+                INSTANCED_INPUTS,
+                List.of(OUT_CLIP, LIT_OUT_WORLD_POS, LIT_OUT_WORLD_NORMAL, LIT_OUT_UV, LIT_OUT_COLOR, LIT_OUT_VIEW_DIR),
+                body);
+    }
+
+    /// Builds {@value #VS_UNLIT_INSTANCED}, pairing 1:1 with {@link #FS_UNLIT}.
+    ///
+    /// Transforms local position by the per-instance world matrix ({@code instRow0..instRow3}) and
+    /// then by the view-projection matrix packed in {@code mvp0..mvp3}, multiplying linear RGBA
+    /// vertex color by {@code instTint}.
+    private static ShaderFunction vsUnlitInstanced() {
+        var pos = new Expr.StageInputRef(IN_POS);
+        var uv = new Expr.StageInputRef(IN_UV);
+        var col = new Expr.StageInputRef(IN_COLOR);
+        var row0 = new Expr.StageInputRef(IN_INST_ROW0);
+        var row1 = new Expr.StageInputRef(IN_INST_ROW1);
+        var row2 = new Expr.StageInputRef(IN_INST_ROW2);
+        var row3 = new Expr.StageInputRef(IN_INST_ROW3);
+        var tint = new Expr.StageInputRef(IN_INST_TINT);
+
+        var p = new Expr.VarRef("p", VEC4);
+        var wp = new Expr.VarRef("wp", VEC4);
+        var body = List.<Stmt>of(
+                new Stmt.VarDecl("p", VEC4, v4(x(pos), y(pos), z(pos), f(1f))),
+                new Stmt.VarDecl("wp", VEC4, mulRows4(row0, row1, row2, row3, p)),
+                new Stmt.StageOutputWrite(OUT_CLIP, mulRows4(uf(MVP0), uf(MVP1), uf(MVP2), uf(MVP3), wp)),
+                new Stmt.StageOutputWrite(UNLIT_OUT_UV, uv),
+                new Stmt.StageOutputWrite(UNLIT_OUT_COLOR, mul(col, tint)));
+        return new ShaderFunction(VS_UNLIT_INSTANCED, VERTEX, List.of(), null,
+                INSTANCED_INPUTS,
+                List.of(OUT_CLIP, UNLIT_OUT_UV, UNLIT_OUT_COLOR),
+                body);
+    }
+
     /// Component-wise {@code >} helper missing from {@link UIExpressions}.
     private static Expr gt(Expr a, Expr b) {
         return new Expr.Binary(BinaryOp.GT, a, b);
@@ -313,7 +430,8 @@ public final class Oruto3DShaders {
                 List.of(UNIFORMS),
                 List.of(ALBEDO_TEX),
                 List.of(ALBEDO_SAMPLER),
-                List.of(safeNormHelper(), vsLit(), fsLit(), vsUnlit(), fsUnlit()));
+                List.of(safeNormHelper(), vsLit(), fsLit(), vsUnlit(), fsUnlit(),
+                        vsLitInstanced(), vsUnlitInstanced()));
         ShaderValidator.validate(module);
         return module;
     }

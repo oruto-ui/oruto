@@ -21,6 +21,7 @@ import org.glavo.oruto.print.PDFImageData;
 import org.glavo.oruto.print.PDFPixelFormat;
 import org.glavo.oruto.print.PDFResources;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.scene3d.InstancedMeshNode3D;
 import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.Software3DRasterizer;
 import org.glavo.oruto.scene3d.math.Vec3;
@@ -172,8 +173,16 @@ final class Charts37CTest {
             chart.viewTop();
             app.commit();
             Scene3D s = chart.viewport().currentScene();
-            long scatterNodes = s.nodes().stream().filter(n -> n.id().equals("Clusters")).count();
-            assertEquals(1, scatterNodes, "All scatter points must batch into a single Node3d");
+            assertEquals(0, s.nodes().stream().filter(n -> n.id().equals("Clusters")).count(),
+                    "Scatter trace must not emit flat Node3D entries");
+            var root = requireNonNull(s.root(), "Scatter trace must emit a hierarchical root group");
+            var instancedNodes = root.children().stream()
+                    .filter(InstancedMeshNode3D.class::isInstance)
+                    .map(InstancedMeshNode3D.class::cast)
+                    .filter(n -> n.id().equals("Clusters"))
+                    .toList();
+            assertEquals(1, instancedNodes.size(), "All scatter points must emit a single InstancedMeshNode3D");
+            assertEquals(count, instancedNodes.getFirst().instances().instanceCount());
 
             var space = model.computeSpace(Set.of("hidden-trace"));
             Vec3 targetWorld = space.dataToWorld(0.0, 0.0, 5.0);

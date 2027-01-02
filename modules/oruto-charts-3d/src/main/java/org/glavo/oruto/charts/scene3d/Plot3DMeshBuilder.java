@@ -6,8 +6,12 @@ import org.glavo.oruto.charts.data.DoubleColumn;
 import org.glavo.oruto.charts.scale.AxisTick;
 import org.glavo.oruto.charts.scale.ColorScale;
 import org.glavo.oruto.scene3d.Camera3D;
+import org.glavo.oruto.scene3d.Group3D;
+import org.glavo.oruto.scene3d.InstanceBuffer3D;
+import org.glavo.oruto.scene3d.InstancedMeshNode3D;
 import org.glavo.oruto.scene3d.Material3D;
 import org.glavo.oruto.scene3d.Node3D;
+import org.glavo.oruto.scene3d.Object3D;
 import org.glavo.oruto.scene3d.PickHit3D;
 import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.math.Mat4;
@@ -27,8 +31,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Internal pure-Java builder turning a {@link Plot3DModel} into cached {@link Node3D} geometry,
-/// adaptive camera-facing back walls, color bar specs, and $O(1)$ ray-pick decoders.
+/// Internal pure-Java builder turning a {@link Plot3DModel} into cached {@link Node3D} and
+/// {@link InstancedMeshNode3D} geometry, adaptive camera-facing back walls, color bar specs,
+/// and $O(1)$ ray-pick decoders.
 @NotNullByDefault
 final class Plot3DMeshBuilder {
     /// Cached reusable geometry for one {@code (Plot3DModel, hiddenIds)} snapshot.
@@ -36,15 +41,18 @@ final class Plot3DMeshBuilder {
     static final class CompiledPlot {
         private final Plot3DSpace space;
         private final List<Node3D> traceNodes;
+        private final @Nullable Group3D instancedRoot;
         private final Map<String, ScatterMeta> scatterMeta;
         private final Map<String, Trace3D> traceById;
         private final @Nullable ColorBarSpec colorBar;
         private final Map<WallKey, List<Node3D>> wallCache = new ConcurrentHashMap<>();
 
-        CompiledPlot(Plot3DSpace space, List<Node3D> traceNodes, Map<String, ScatterMeta> scatterMeta,
-                     Map<String, Trace3D> traceById, @Nullable ColorBarSpec colorBar) {
+        CompiledPlot(Plot3DSpace space, List<Node3D> traceNodes, @Nullable Group3D instancedRoot,
+                     Map<String, ScatterMeta> scatterMeta, Map<String, Trace3D> traceById,
+                     @Nullable ColorBarSpec colorBar) {
             this.space = space;
             this.traceNodes = traceNodes;
+            this.instancedRoot = instancedRoot;
             this.scatterMeta = scatterMeta;
             this.traceById = traceById;
             this.colorBar = colorBar;
@@ -52,6 +60,7 @@ final class Plot3DMeshBuilder {
 
         Plot3DSpace space() { return space; }
         List<Node3D> traceNodes() { return traceNodes; }
+        @Nullable Group3D instancedRoot() { return instancedRoot; }
         Map<String, ScatterMeta> scatterMeta() { return scatterMeta; }
         Map<String, Trace3D> traceById() { return traceById; }
         @Nullable ColorBarSpec colorBar() { return colorBar; }
@@ -82,17 +91,18 @@ final class Plot3DMeshBuilder {
     @NotNullByDefault
     record ColorBarSpec(ColorScale scale, double min, double max, String title) {}
 
-    /// Parallel pick-correlation metadata for a batched {@link Scatter3DTrace}.
+    /// Parallel pick-correlation metadata for an instanced {@link Scatter3DTrace}.
     @NotNullByDefault
-    record ScatterMeta(Scatter3DTrace trace, int trianglesPerMarker, int[] markerToPointIndex, Color color) {}
+    record ScatterMeta(Scatter3DTrace trace, int[] instanceToPointIndex, Color color) {}
 
     /// Compiled static utility class.
     private Plot3DMeshBuilder() {}
 
-    /// Builds all trace meshes, normals, wireframe overlays, floor projections, and pick maps.
+    /// Builds all trace meshes, instanced scatter groups, normals, wireframe overlays, floor projections, and pick maps.
     static CompiledPlot compile(Plot3DModel model, Set<String> hiddenIds) {
         Plot3DSpace space = model.computeSpace(hiddenIds);
         var nodes = new ArrayList<Node3D>();
+        var instancedChildren = new ArrayList<Object3D>();
         var scatterMeta = new HashMap<String, ScatterMeta>();
         var traceById = new HashMap<String, Trace3D>();
         @Nullable ColorBarSpec colorBar = null;
@@ -115,7 +125,7 @@ final class Plot3DMeshBuilder {
                 case Scatter3DTrace sc -> {
                     BuiltScatter bs = buildScatter(sc, space, fallbackColor);
                     if (bs != null) {
-                        nodes.add(bs.node());
+                        instancedChildren.add(bs.node());
                         scatterMeta.put(sc.id(), bs.meta());
                     }
                     if (colorBar == null && sc.showColorBar() && sc.colorColumn() != null) {
@@ -142,7 +152,11 @@ final class Plot3DMeshBuilder {
                 case Mesh3DTrace m -> nodes.add(Node3D.of(m.id(), m.mesh(), m.material(), Mat4.IDENTITY));
             }
         }
-        return new CompiledPlot(space, List.copyOf(nodes), Map.copyOf(scatterMeta), Map.copyOf(traceById), colorBar);
+        @Nullable Group3D instancedRoot = instancedChildren.isEmpty()
+                ? null
+                : Group3D.of("__scatter-root", instancedChildren);
+        return new CompiledPlot(space, List.copyOf(nodes), instancedRoot,
+                Map.copyOf(scatterMeta), Map.copyOf(traceById), colorBar);
     }
 
     /// Assembles a complete {@link Scene3D} reusing cached adaptive back-wall planes per camera octant.
@@ -154,7 +168,7 @@ final class Plot3DMeshBuilder {
             all.addAll(compiled.cachedWalls(model, camera.position(), wallFill, gridColor, spineColor, locale));
         }
         all.addAll(compiled.traceNodes());
-        return new Scene3D(camera, model.lights(), background, all);
+        return new Scene3D(camera, model.lights(), background, all, compiled.instancedRoot());
     }
 
     /// Resolves a {@link PickHit3D} into user-facing {@link Hover3DInfo}.
@@ -162,9 +176,9 @@ final class Plot3DMeshBuilder {
         String id = hit.node().id();
         @Nullable ScatterMeta sm = compiled.scatterMeta().get(id);
         if (sm != null) {
-            int markerIdx = hit.triangleIndex() / sm.trianglesPerMarker();
-            if (markerIdx >= 0 && markerIdx < sm.markerToPointIndex().length) {
-                int pt = sm.markerToPointIndex()[markerIdx];
+            int instanceIdx = hit.instanceIndex();
+            if (instanceIdx >= 0 && instanceIdx < sm.instanceToPointIndex().length) {
+                int pt = sm.instanceToPointIndex()[instanceIdx];
                 Scatter3DTrace sc = sm.trace();
                 @Nullable CategoryColumn labels = sc.labels();
                 @Nullable String lbl = labels != null && pt < labels.size() ? labels.label(pt) : null;
@@ -318,11 +332,11 @@ final class Plot3DMeshBuilder {
         return out;
     }
 
-    /// Batched scatter marker pair.
+    /// Instanced scatter marker pair.
     @NotNullByDefault
-    private record BuiltScatter(Node3D node, ScatterMeta meta) {}
+    private record BuiltScatter(InstancedMeshNode3D node, ScatterMeta meta) {}
 
-    /// Packs all finite scatter points into a single batched {@link Mesh3D}.
+    /// Packs all finite scatter points into a single {@link InstancedMeshNode3D} sharing one unit marker mesh.
     private static @Nullable BuiltScatter buildScatter(Scatter3DTrace sc, Plot3DSpace space, Color fallback) {
         int n = sc.pointCount();
         int finite = 0;
@@ -332,11 +346,8 @@ final class Plot3DMeshBuilder {
         if (finite == 0) return null;
 
         Mesh3D template = finite <= 400
-                ? Primitives3D.uvSphere(1f, 10, 6)
-                : Primitives3D.uvSphere(1f, 4, 2); // Octahedron-like low-poly sphere for dense clouds.
-        int tVerts = template.vertexCount();
-        int tIdx = template.indexCount();
-        int trisPerMarker = tIdx / 3;
+                ? Primitives3D.uvSphere(1f, 10, 6, Color.WHITE)
+                : Primitives3D.uvSphere(1f, 4, 2, Color.WHITE); // Octahedron-like low-poly sphere for dense clouds.
 
         @Nullable DoubleColumn sizes = sc.sizeColumn();
         boolean hasValidSizes = sizes != null && Double.isFinite(sizes.min()) && Double.isFinite(sizes.max());
@@ -349,9 +360,8 @@ final class Plot3DMeshBuilder {
         Color baseUniform = sc.color() != null ? sc.color() : fallback;
         float opacity = sc.opacity();
 
-        float[] verts = new float[finite * tVerts * Mesh3D.FLOATS_PER_VERTEX];
-        int[] indices = new int[finite * tIdx];
-        int[] markerToPoint = new int[finite];
+        InstanceBuffer3D.Builder instances = InstanceBuffer3D.builder(finite);
+        int[] instanceToPoint = new int[finite];
 
         int m = 0;
         for (int i = 0; i < n; i++) {
@@ -366,46 +376,29 @@ final class Plot3DMeshBuilder {
                     ? sc.colorScale().sample((colors.get(i) - cLo) / cSpan)
                     : baseUniform;
             Color lin = ptColor.toLinearSRGB();
-            float lr = lin.c0(), lg = lin.c1(), lb = lin.c2(), la = lin.alpha() * opacity;
-
-            int vBase = m * tVerts;
-            for (int v = 0; v < tVerts; v++) {
-                int so = v * Mesh3D.FLOATS_PER_VERTEX;
-                int doff = (vBase + v) * Mesh3D.FLOATS_PER_VERTEX;
-                verts[doff] = template.vertexFloat(so) * radius + center.x();
-                verts[doff + 1] = template.vertexFloat(so + 1) * radius + center.y();
-                verts[doff + 2] = template.vertexFloat(so + 2) * radius + center.z();
-                verts[doff + 3] = 1f;
-                verts[doff + 4] = template.vertexFloat(so + 4);
-                verts[doff + 5] = template.vertexFloat(so + 5);
-                verts[doff + 6] = template.vertexFloat(so + 6);
-                verts[doff + 7] = 0f;
-                verts[doff + 8] = template.vertexFloat(so + 8);
-                verts[doff + 9] = template.vertexFloat(so + 9);
-                verts[doff + 10] = 0f;
-                verts[doff + 11] = 0f;
-                verts[doff + 12] = lr;
-                verts[doff + 13] = lg;
-                verts[doff + 14] = lb;
-                verts[doff + 15] = la;
-            }
-            int iBase = m * tIdx;
-            for (int k = 0; k < tIdx; k++) {
-                indices[iBase + k] = vBase + template.indexAt(k);
-            }
-            markerToPoint[m] = i;
+            Color tinted = opacity < 1f
+                    ? Color.linearSRGB(lin.c0(), lin.c1(), lin.c2(), lin.alpha() * opacity)
+                    : lin;
+            Mat4 instanceMatrix = new Mat4(
+                    radius, 0f, 0f, center.x(),
+                    0f, radius, 0f, center.y(),
+                    0f, 0f, radius, center.z(),
+                    0f, 0f, 0f, 1f);
+            instances.add(instanceMatrix, tinted);
+            instanceToPoint[m] = i;
             m++;
         }
 
-        Mesh3D mesh = Mesh3D.ofRaw(verts, indices, GPUTopology.TRIANGLES);
         var mat = Material3D.builder()
                 .lit(true)
                 .specularStrength(0.45f)
                 .shininess(36f)
                 .transparent(opacity < 0.999f)
                 .build();
-        return new BuiltScatter(Node3D.of(sc.id(), mesh, mat, Mat4.IDENTITY),
-                new ScatterMeta(sc, trisPerMarker, markerToPoint, baseUniform));
+        InstancedMeshNode3D node = InstancedMeshNode3D.builder(sc.id(), template, mat, instances.build())
+                .userData(sc)
+                .build();
+        return new BuiltScatter(node, new ScatterMeta(sc, instanceToPoint, baseUniform));
     }
 
     /// Builds a 3D trajectory line mesh breaking cleanly across {@code NaN} entries.

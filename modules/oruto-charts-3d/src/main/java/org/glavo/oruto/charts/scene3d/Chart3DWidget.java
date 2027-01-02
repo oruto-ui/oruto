@@ -388,7 +388,7 @@ public final class Chart3DWidget extends ContainerWidget implements OverlayPaint
         Plot3DMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.peek());
         Camera3D cam = cameraController.camera();
         Ray ray = cam.screenToRay(px / w, py / h, w / h);
-        var pickScene = new Scene3D(cam, model.lights(), Color.TRANSPARENT, cp.traceNodes());
+        var pickScene = new Scene3D(cam, model.lights(), Color.TRANSPARENT, cp.traceNodes(), cp.instancedRoot());
         @Nullable PickHit3D hit = pickScene.pick(ray);
         @Nullable Hover3DInfo info = hit == null ? null : Plot3DMeshBuilder.decodePick(cp, hit, model);
         setHover(info);

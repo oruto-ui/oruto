@@ -3,6 +3,7 @@ package org.glavo.oruto.gpu.d3d11.tests;
 import org.glavo.oruto.shader.bundle.ShaderBundle;
 import org.glavo.oruto.shader.bundle.ShaderTarget;
 import org.glavo.oruto.shader.ir.ShaderStage;
+import org.glavo.oruto.shader.ir.ShaderType;
 import org.glavo.oruto.shader.ui.Oruto3DShaders;
 import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.win32.abi.Win32Libraries;
@@ -40,6 +41,37 @@ final class DXBCOracleTest {
         return List.of(OrutoUIShaders.compileBundle(), Oruto3DShaders.compileBundle());
     }
 
+    /// Expected SM 5.0 profile prefix for each shader stage.
+    private static String shaderProfile(ShaderStage stage) {
+        return switch (stage) {
+            case VERTEX -> "vs_5_0";
+            case FRAGMENT -> "ps_5_0";
+            case COMPUTE -> "cs_5_0";
+        };
+    }
+
+    /// `ID3D11Device` vtable slot for creating a shader of the given stage.
+    private static int createShaderMethodIndex(ShaderStage stage) {
+        return switch (stage) {
+            case VERTEX -> 12;
+            case FRAGMENT -> 15;
+            case COMPUTE -> 18;
+        };
+    }
+
+    /// Maps a vertex attribute shader type to its corresponding `DXGI_FORMAT` value.
+    private static int dxgiFormat(ShaderType type) {
+        return switch (type) {
+            case FLOAT -> 41; // DXGI_FORMAT_R32_FLOAT
+            case VEC2 -> 16;  // DXGI_FORMAT_R32G32_FLOAT
+            case VEC3 -> 6;   // DXGI_FORMAT_R32G32B32_FLOAT
+            case VEC4 -> 2;   // DXGI_FORMAT_R32G32B32A32_FLOAT
+            case UINT -> 42;  // DXGI_FORMAT_R32_UINT
+            case IVEC4 -> 3;  // DXGI_FORMAT_R32G32B32A32_UINT
+            default -> throw new IllegalArgumentException("Unsupported vertex attribute type: " + type);
+        };
+    }
+
     /// The system disassembler must recognize the advertised shader profile for every entry.
     @Test void disassemble() throws Throwable {
         try (var arena = Arena.ofConfined()) {
@@ -58,7 +90,7 @@ final class DXBCOracleTest {
                         var pointer = (MemorySegment) method(blob, 3, ADDRESS, ADDRESS).invokeExact(blob);
                         long length = (long) method(blob, 4, JAVA_LONG, ADDRESS).invokeExact(blob);
                         String assembly = pointer.reinterpret(length).getString(0);
-                        assertTrue(assembly.contains(entry.stage() == ShaderStage.VERTEX ? "vs_5_0" : "ps_5_0"), entry.name());
+                        assertTrue(assembly.contains(shaderProfile(entry.stage())), entry.name());
                         assertTrue(assembly.contains("ret"), entry.name());
                     } finally {
                         release(blob);
@@ -66,7 +98,10 @@ final class DXBCOracleTest {
                     count++;
                 }
             }
-            assertEquals(26, count);
+            int expected = OrutoUIShaders.compileBundle().entries().size()
+                    + Oruto3DShaders.compileBundle().entries().size();
+            assertEquals(expected, count);
+            assertTrue(count >= 28);
         }
     }
 
@@ -85,26 +120,38 @@ final class DXBCOracleTest {
             try {
                 for (var bundle : libraries()) {
                     for (var entry : bundle.entries().values()) {
-                        boolean vertex = entry.stage() == ShaderStage.VERTEX;
                         var bytes = arena.allocateFrom(JAVA_BYTE, bundle.payload(entry.name(), ShaderTarget.DXBC_5_0));
-                        var shader = method(device, vertex ? 12 : 15, JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS);
+                        var shader = method(device, createShaderMethodIndex(entry.stage()),
+                                JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS);
                         int status = (int) shader.invokeExact(device, bytes, bytes.byteSize(), NULL, out);
                         assertEquals(0, status, entry.name());
                         release(out.get(ADDRESS, 0));
-                        if (vertex) {
-                            var elements = arena.allocate(4 * 32, 8);
-                            assertEquals(4, entry.vertexInputs().size());
-                            for (var attribute : entry.vertexInputs()) {
-                                long at = attribute.location() * 32L;
+                        if (entry.stage() == ShaderStage.VERTEX && !entry.vertexInputs().isEmpty()) {
+                            var inputs = entry.vertexInputs();
+                            var elements = arena.allocate(inputs.size() * 32L, 8);
+                            int vertexOffset = 0;
+                            int instanceOffset = 0;
+                            for (int i = 0; i < inputs.size(); i++) {
+                                var attribute = inputs.get(i);
+                                boolean perInstance = attribute.perInstance();
+                                int offset = perInstance ? instanceOffset : vertexOffset;
+                                int sizeBytes = attribute.type().componentCount() * 4;
+                                if (perInstance) {
+                                    instanceOffset += sizeBytes;
+                                } else {
+                                    vertexOffset += sizeBytes;
+                                }
+                                long at = i * 32L;
                                 elements.set(ADDRESS, at, arena.allocateFrom(attribute.semanticName()));
                                 elements.set(JAVA_INT, at + 8, attribute.semanticIndex());
-                                elements.set(JAVA_INT, at + 12, 2); // DXGI_FORMAT_R32G32B32A32_FLOAT
-                                elements.set(JAVA_INT, at + 20, attribute.offsetBytes());
-                                elements.set(JAVA_INT, at + 24, attribute.perInstance() ? 1 : 0);
-                                elements.set(JAVA_INT, at + 28, attribute.perInstance() ? 1 : 0);
+                                elements.set(JAVA_INT, at + 12, dxgiFormat(attribute.type()));
+                                elements.set(JAVA_INT, at + 16, perInstance ? 1 : 0);
+                                elements.set(JAVA_INT, at + 20, offset);
+                                elements.set(JAVA_INT, at + 24, perInstance ? 1 : 0);
+                                elements.set(JAVA_INT, at + 28, perInstance ? 1 : 0);
                             }
                             var layout = method(device, 11, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS);
-                            status = (int) layout.invokeExact(device, elements, 4, bytes, bytes.byteSize(), out);
+                            status = (int) layout.invokeExact(device, elements, inputs.size(), bytes, bytes.byteSize(), out);
                             assertEquals(0, status, entry.name());
                             release(out.get(ADDRESS, 0));
                         }

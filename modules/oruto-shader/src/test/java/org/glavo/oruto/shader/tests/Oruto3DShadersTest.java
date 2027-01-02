@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Validates single-source 3D shader IR and verifies compilation across all 6 backend targets.
+/// Validates single-source 3D shader IR and verifies compilation across all 7 backend targets.
 @NotNullByDefault
 final class Oruto3DShadersTest {
-    /// Verifies IR validation, uniform block layout, and all 6 emitter targets including SPIR-V verification.
+    /// Verifies IR validation, uniform block layout, and all 7 emitter targets including SPIR-V verification.
     @Test void validatesAndCompilesAllTargets() {
         var module = Oruto3DShaders.module();
         ShaderValidator.validate(module);
@@ -24,8 +24,9 @@ final class Oruto3DShadersTest {
         ShaderBundle bundle = Oruto3DShaders.compileBundle();
         var entries = List.of(
                 Oruto3DShaders.VS_LIT, Oruto3DShaders.FS_LIT,
-                Oruto3DShaders.VS_UNLIT, Oruto3DShaders.FS_UNLIT);
-        assertEquals(4, bundle.entries().size());
+                Oruto3DShaders.VS_UNLIT, Oruto3DShaders.FS_UNLIT,
+                Oruto3DShaders.VS_LIT_INSTANCED, Oruto3DShaders.VS_UNLIT_INSTANCED);
+        assertEquals(6, bundle.entries().size());
 
         String hlsl = Oruto3DShaders.hlslSource();
         String msl = Oruto3DShaders.mslSource();

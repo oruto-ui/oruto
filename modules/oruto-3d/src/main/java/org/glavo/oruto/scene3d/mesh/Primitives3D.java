@@ -2,9 +2,15 @@ package org.glavo.oruto.scene3d.mesh;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene3d.Texture3D;
+import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.spi.gpu.GPUFilterMode;
 import org.glavo.oruto.spi.gpu.GPUTopology;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Procedural 3D primitive mesh generators using counter-clockwise ({@code CCW}) outward-facing winding.
@@ -262,6 +268,186 @@ public final class Primitives3D {
         int z0 = b.vertex(Vec3.ZERO, Vec3.UNIT_Y, 0f, 0f, blue);
         int z1 = b.vertex(new Vec3(0f, 0f, length), Vec3.UNIT_Y, 1f, 0f, blue);
         b.line(z0, z1);
+        return b.build();
+    }
+
+    /// Creates a centered Y-axis cone with optional bottom cap.
+    public static Mesh3D cone(float radius, float height, int radialSegments, boolean capped) {
+        return cone(radius, height, radialSegments, capped, Color.WHITE);
+    }
+
+    /// Creates a centered Y-axis cone with the specified vertex color.
+    public static Mesh3D cone(float radius, float height, int radialSegments, boolean capped, Color color) {
+        return cylinder(0f, radius, height, radialSegments, capped, color);
+    }
+
+    /// Creates a centered geodesic icosphere by subdividing a regular icosahedron.
+    public static Mesh3D icosphere(float radius, int subdivisions) {
+        return icosphere(radius, subdivisions, Color.WHITE);
+    }
+
+    /// Creates a centered geodesic icosphere with the specified vertex color.
+    ///
+    /// {@code subdivisions} is clamped to {@code [0, 6]} ({@code 20 * 4^subdivisions} triangles).
+    public static Mesh3D icosphere(float radius, int subdivisions, Color color) {
+        int levels = Math.clamp(subdivisions, 0, 6);
+        float t = (float) ((1.0 + Math.sqrt(5.0)) * 0.5);
+        List<Vec3> dirs = new ArrayList<>(12);
+        dirs.add(new Vec3(-1f, t, 0f).normalized());
+        dirs.add(new Vec3(1f, t, 0f).normalized());
+        dirs.add(new Vec3(-1f, -t, 0f).normalized());
+        dirs.add(new Vec3(1f, -t, 0f).normalized());
+        dirs.add(new Vec3(0f, -1f, t).normalized());
+        dirs.add(new Vec3(0f, 1f, t).normalized());
+        dirs.add(new Vec3(0f, -1f, -t).normalized());
+        dirs.add(new Vec3(0f, 1f, -t).normalized());
+        dirs.add(new Vec3(t, 0f, -1f).normalized());
+        dirs.add(new Vec3(t, 0f, 1f).normalized());
+        dirs.add(new Vec3(-t, 0f, -1f).normalized());
+        dirs.add(new Vec3(-t, 0f, 1f).normalized());
+
+        int[] tris = {
+                0, 11, 5,   0, 5, 1,    0, 1, 7,    0, 7, 10,   0, 10, 11,
+                1, 5, 9,    5, 11, 4,   11, 10, 2,  10, 7, 6,   7, 1, 8,
+                3, 9, 4,    3, 4, 2,    3, 2, 6,    3, 6, 8,    3, 8, 9,
+                4, 9, 5,    2, 4, 11,   6, 2, 10,   8, 6, 7,    9, 8, 1
+        };
+
+        for (int s = 0; s < levels; s++) {
+            Map<Long, Integer> midpointCache = new HashMap<>();
+            int[] next = new int[tris.length * 4];
+            int out = 0;
+            for (int i = 0; i < tris.length; i += 3) {
+                int a = tris[i];
+                int b = tris[i + 1];
+                int c = tris[i + 2];
+                int ab = midpointIndex(a, b, dirs, midpointCache);
+                int bc = midpointIndex(b, c, dirs, midpointCache);
+                int ca = midpointIndex(c, a, dirs, midpointCache);
+                next[out++] = a;  next[out++] = ab; next[out++] = ca;
+                next[out++] = b;  next[out++] = bc; next[out++] = ab;
+                next[out++] = c;  next[out++] = ca; next[out++] = bc;
+                next[out++] = ab; next[out++] = bc; next[out++] = ca;
+            }
+            tris = next;
+        }
+
+        var builder = Mesh3D.builder(GPUTopology.TRIANGLES);
+        for (int i = 0; i < dirs.size(); i++) {
+            Vec3 n = dirs.get(i);
+            float u = (float) (0.5 + Math.atan2(n.z(), n.x()) / (Math.PI * 2.0));
+            float v = (float) (0.5 - Math.asin(Math.clamp(n.y(), -1f, 1f)) / Math.PI);
+            builder.vertex(n.scale(radius), n, u, v, color);
+        }
+        for (int i = 0; i < tris.length; i += 3) {
+            builder.triangle(tris[i], tris[i + 1], tris[i + 2]);
+        }
+        return builder.build();
+    }
+
+    /// Returns a cached normalized midpoint vertex index between unit directions {@code a} and {@code b}.
+    private static int midpointIndex(int a, int b, List<Vec3> dirs, Map<Long, Integer> cache) {
+        int lo = Math.min(a, b);
+        int hi = Math.max(a, b);
+        long key = ((long) lo << 32) | (hi & 0xFFFF_FFFFL);
+        Integer existing = cache.get(key);
+        if (existing != null) return existing;
+        Vec3 mid = dirs.get(a).add(dirs.get(b)).normalized();
+        int idx = dirs.size();
+        dirs.add(mid);
+        cache.put(key, idx);
+        return idx;
+    }
+
+    /// Creates a centered Y-axis capsule (hemisphere caps plus cylindrical body).
+    public static Mesh3D capsule(float radius, float cylinderHeight, int radialSegments, int capRings) {
+        return capsule(radius, cylinderHeight, radialSegments, capRings, Color.WHITE);
+    }
+
+    /// Creates a centered Y-axis capsule with the specified vertex color.
+    public static Mesh3D capsule(float radius, float cylinderHeight, int radialSegments, int capRings, Color color) {
+        int seg = Math.max(3, radialSegments);
+        int rings = Math.max(1, capRings);
+        float halfH = Math.max(0f, cylinderHeight) * 0.5f;
+        float totalHeight = Math.max(1e-5f, 2f * halfH + 2f * radius);
+        var b = Mesh3D.builder(GPUTopology.TRIANGLES);
+
+        // Top hemisphere (from +Y pole down to +halfH equator).
+        int totalRows = rings * 2 + 2;
+        for (int r = 0; r <= rings; r++) {
+            double phi = (double) r / rings * (Math.PI * 0.5);
+            float sinPhi = (float) Math.sin(phi);
+            float cosPhi = (float) Math.cos(phi);
+            float y = halfH + radius * cosPhi;
+            float v = (halfH + radius - y) / totalHeight;
+            appendCapsuleRing(b, seg, radius, sinPhi, cosPhi, y, v, color);
+        }
+        // Bottom hemisphere (from -halfH equator down to -Y pole).
+        for (int r = 0; r <= rings; r++) {
+            double phi = (Math.PI * 0.5) + (double) r / rings * (Math.PI * 0.5);
+            float sinPhi = (float) Math.sin(phi);
+            float cosPhi = (float) Math.cos(phi);
+            float y = -halfH + radius * cosPhi;
+            float v = (halfH + radius - y) / totalHeight;
+            appendCapsuleRing(b, seg, radius, sinPhi, cosPhi, y, v, color);
+        }
+
+        int stride = seg + 1;
+        for (int row = 0; row < totalRows - 1; row++) {
+            for (int i = 0; i < seg; i++) {
+                int i0 = row * stride + i;
+                int i1 = i0 + 1;
+                int i2 = i0 + stride;
+                int i3 = i2 + 1;
+                if (row > 0) b.triangle(i0, i1, i2);
+                if (row < totalRows - 2) b.triangle(i1, i3, i2);
+            }
+        }
+        return b.build();
+    }
+
+    /// Appends one horizontal latitude ring for {@link #capsule(float, float, int, int, Color)}.
+    private static void appendCapsuleRing(Mesh3D.Builder b, int seg, float radius,
+                                          float sinPhi, float cosPhi, float y, float v, Color color) {
+        for (int i = 0; i <= seg; i++) {
+            double u = (double) i / seg;
+            double theta = u * Math.PI * 2.0;
+            float nx = sinPhi * (float) Math.cos(theta);
+            float nz = sinPhi * (float) Math.sin(theta);
+            Vec3 n = new Vec3(nx, cosPhi, nz).normalized();
+            Vec3 pos = new Vec3(nx * radius, y, nz * radius);
+            b.vertex(pos, n, (float) u, v, color);
+        }
+    }
+
+    /// Creates a 12-edge wireframe box for {@code bounds} using {@link GPUTopology#LINES}.
+    public static Mesh3D boundingBoxWireframe(AABB bounds) {
+        return boundingBoxWireframe(bounds, Color.WHITE);
+    }
+
+    /// Creates a 12-edge wireframe box for {@code bounds} with the specified line color.
+    /// Returns an empty {@link GPUTopology#LINES} mesh when {@code bounds} is empty.
+    public static Mesh3D boundingBoxWireframe(AABB bounds, Color color) {
+        Objects.requireNonNull(bounds);
+        Objects.requireNonNull(color);
+        var b = Mesh3D.builder(GPUTopology.LINES);
+        if (bounds.isEmpty()) return b.build();
+        Vec3 lo = bounds.min();
+        Vec3 hi = bounds.max();
+        int c000 = b.vertex(new Vec3(lo.x(), lo.y(), lo.z()), Vec3.UNIT_Y, 0f, 0f, color);
+        int c100 = b.vertex(new Vec3(hi.x(), lo.y(), lo.z()), Vec3.UNIT_Y, 1f, 0f, color);
+        int c010 = b.vertex(new Vec3(lo.x(), hi.y(), lo.z()), Vec3.UNIT_Y, 0f, 1f, color);
+        int c110 = b.vertex(new Vec3(hi.x(), hi.y(), lo.z()), Vec3.UNIT_Y, 1f, 1f, color);
+        int c001 = b.vertex(new Vec3(lo.x(), lo.y(), hi.z()), Vec3.UNIT_Y, 0f, 0f, color);
+        int c101 = b.vertex(new Vec3(hi.x(), lo.y(), hi.z()), Vec3.UNIT_Y, 1f, 0f, color);
+        int c011 = b.vertex(new Vec3(lo.x(), hi.y(), hi.z()), Vec3.UNIT_Y, 0f, 1f, color);
+        int c111 = b.vertex(new Vec3(hi.x(), hi.y(), hi.z()), Vec3.UNIT_Y, 1f, 1f, color);
+        // Bottom face
+        b.line(c000, c100).line(c100, c101).line(c101, c001).line(c001, c000);
+        // Top face
+        b.line(c010, c110).line(c110, c111).line(c111, c011).line(c011, c010);
+        // Vertical edges
+        b.line(c000, c010).line(c100, c110).line(c101, c111).line(c001, c011);
         return b.build();
     }
 

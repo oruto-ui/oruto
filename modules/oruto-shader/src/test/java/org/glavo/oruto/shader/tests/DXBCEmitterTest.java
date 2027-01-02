@@ -33,7 +33,7 @@ final class DXBCEmitterTest {
                 count++;
             }
         }
-        assertEquals(28, count);
+        assertEquals(30, count);
     }
 
     /// Indexes the first operand of each opcode independently of the verifier.

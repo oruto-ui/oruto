@@ -4,6 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.mesh.Mesh3D;
+import org.glavo.oruto.scene3d.mesh.MeshSortState;
 import org.glavo.oruto.spi.gpu.GPUCompareOp;
 import org.glavo.oruto.spi.gpu.GPUDepthState;
 import org.glavo.oruto.spi.gpu.GPUFilterMode;
@@ -55,6 +56,14 @@ public final class Software3DRasterizer {
     private final MemorySegment nrmSeg = MemorySegment.ofArray(nrmBuf);
     /// Reusable Liang-Barsky interval {@code [t0, t1]} for line clipping.
     private final float[] clipT = new float[2];
+    /// Reusable camera-relative back-to-front index sorter for translucent triangle meshes.
+    private final MeshSortState sortState = new MeshSortState();
+    /// Active sorted index override during a translucent draw, or {@code null} to read {@code mesh.indexAt}.
+    private int @Nullable [] activeIndexOverride;
+    /// Reusable 4x4 clip transform scratch array for opaque batched {@link InstancedMeshNode3D} draws.
+    private final float[] instMvp = new float[16];
+    /// Sort state revision paired with {@link #projectedIndex}.
+    private long projectedSortRevision = -1L;
 
     /// Bounded workers for one projected draw.
     private final RasterWorkers workers;
@@ -117,37 +126,156 @@ public final class Software3DRasterizer {
         Arrays.fill(zBuffer, 0, count, 1.0f);
         boolean parallel = workers.parallelism() > 1 && count >= 65536;
         for (int i = 0; i < draws.count;) {
-            var node = scene.nodes().get((int) draws.order[i]);
-            int instances = parallel ? batchSize(scene, i, node) : 1;
-            drawNodes(scene, i, instances, node, width, height, parallel);
+            int slot = (int) draws.order[i];
+            Mesh3D mesh = draws.meshAt(slot);
+            Material3D mat = draws.materialAt(slot);
+            @Nullable InstanceBuffer3D inst = draws.instanceBuffers[slot];
+            if (inst != null) {
+                Color tint = Objects.requireNonNull(draws.tints[slot]);
+                projectedIndex = -1;
+                activeIndexOverride = null;
+                drawInstancedOpaque(mesh, mat, draws.modelAt(slot), tint, inst, width, height);
+                i++;
+                continue;
+            }
+            int instances = parallel ? batchSize(i, mesh, mat) : 1;
+            drawNodes(i, instances, mesh, mat, width, height, parallel);
             i += instances;
         }
     }
 
-    /// Counts consecutive instances that can share a mesh, material and tile pass.
-    private int batchSize(Scene3D scene, int start, Node3D first) {
-        Mesh3D mesh = first.mesh();
+    /// Counts consecutive non-instanced opaque slots that can share a mesh, material and tile pass.
+    private int batchSize(int start, Mesh3D mesh, Material3D firstMat) {
         int indices = mesh.indexCount();
-        if (draws.count - start < 8 || mesh.topology() != GPUTopology.TRIANGLES
+        if (firstMat.transparent() || draws.count - start < 8 || mesh.topology() != GPUTopology.TRIANGLES
                 || indices > 1024 || indices < mesh.vertexCount()) return 1;
         int limit = Math.min(draws.count - start, INSTANCE_INDEX_LIMIT / indices);
         int n = 1;
         while (n < limit) {
-            var next = scene.nodes().get((int) draws.order[start + n]);
-            if (next.mesh() != mesh || next.material() != first.material()) break;
+            int nextSlot = (int) draws.order[start + n];
+            if (draws.instanceBuffers[nextSlot] != null
+                    || draws.meshAt(nextSlot) != mesh
+                    || draws.materialAt(nextSlot) != firstMat) break;
             n++;
         }
         return n >= 8 ? n : 1;
     }
 
-    /// Transforms one node or an ordered run of instances sharing a mesh and material.
-    private void drawNodes(Scene3D scene, int start, int instances, Node3D node, int width, int height,
+    /// Renders an opaque {@link InstancedMeshNode3D} batch with per-instance world matrices and linear color tints.
+    private void drawInstancedOpaque(Mesh3D mesh, Material3D mat, Mat4 baseWorld, Color matTint,
+                                     InstanceBuffer3D inst, int width, int height) {
+        int instCount = inst.instanceCount();
+        int idxCount = mesh.indexCount();
+        int vCount = mesh.vertexCount();
+        boolean normals = mat.lit();
+        boolean isLines = mesh.topology() == GPUTopology.LINES;
+        Mat4 vp = draws.viewProjection;
+        float mr = matTint.c0(), mg = matTint.c1(), mb = matTint.c2(), ma = matTint.alpha();
+        boolean hasColors = inst.hasColors();
+        boolean indexed = !isLines && vCount <= 262144 && idxCount >= vCount;
+        if (indexed && vertices.length < vCount * CLIP_STRIDE) {
+            vertices = new float[vCount * CLIP_STRIDE];
+        }
+
+        for (int k = 0; k < instCount; k++) {
+            Mat4 instWorld = baseWorld.multiply(inst.matrixAt(k));
+            if (SoftwareDrawList.isOutsideFrustum(vp, instWorld, mesh.bounds())) continue;
+            writeClipProduct(vp, instWorld, instMvp);
+            float tr = hasColors ? mr * inst.colorFloat(k, 0) : mr;
+            float tg = hasColors ? mg * inst.colorFloat(k, 1) : mg;
+            float tb = hasColors ? mb * inst.colorFloat(k, 2) : mb;
+            float ta = hasColors ? ma * inst.colorFloat(k, 3) : ma;
+
+            if (isLines) {
+                for (int i = 0; i < idxCount; i += 2) {
+                    loadVertex(instMvp, mesh, mesh.indexAt(i), 0, false, tr, tg, tb, ta, polyA, 0);
+                    loadVertex(instMvp, mesh, mesh.indexAt(i + 1), 0, false, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+                    drawClippedLine(mat, width, height);
+                }
+                continue;
+            }
+            if (normals) {
+                instWorld.writeNormalRows(nrmSeg, 0L);
+            }
+            if (indexed) {
+                boolean allFront = true;
+                for (int i = 0; i < vCount; i++) {
+                    int p = i * CLIP_STRIDE;
+                    loadVertex(instMvp, mesh, i, 0, normals, tr, tg, tb, ta, vertices, p);
+                    allFront &= inFront(vertices, p);
+                }
+                if (allFront) {
+                    project(vertices, vCount, width, height);
+                    for (int i = 0; i < idxCount; i += 3) {
+                        rasterTriangle(vertices, mesh.indexAt(i) * CLIP_STRIDE,
+                                mesh.indexAt(i + 1) * CLIP_STRIDE, mesh.indexAt(i + 2) * CLIP_STRIDE,
+                                width, height, mat);
+                    }
+                    continue;
+                }
+            }
+            for (int i = 0; i < idxCount; i += 3) {
+                for (int j = 0; j < 3; j++) {
+                    int id = mesh.indexAt(i + j);
+                    if (indexed) {
+                        System.arraycopy(vertices, id * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
+                    } else {
+                        loadVertex(instMvp, mesh, id, 0, normals, tr, tg, tb, ta, polyA, j * CLIP_STRIDE);
+                    }
+                }
+                boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
+                if (a && b && c) {
+                    project(polyA, 3, width, height);
+                    rasterTriangle(polyA, 0, CLIP_STRIDE, 2 * CLIP_STRIDE, width, height, mat);
+                    continue;
+                }
+                if (!a && !b && !c) continue;
+                int clipped = clipNearPlane(3, polyA, polyB);
+                if (clipped < 3) continue;
+                project(polyB, clipped, width, height);
+                for (int t = 1; t + 1 < clipped; t++) {
+                    rasterTriangle(polyB, 0, t * CLIP_STRIDE, (t + 1) * CLIP_STRIDE, width, height, mat);
+                }
+            }
+        }
+    }
+
+    /// Writes the product {@code vp * model} into {@code out[0..15]}.
+    private static void writeClipProduct(Mat4 vp, Mat4 model, float[] out) {
+        out[0] = vp.m00 * model.m00 + vp.m01 * model.m10 + vp.m02 * model.m20 + vp.m03 * model.m30;
+        out[1] = vp.m00 * model.m01 + vp.m01 * model.m11 + vp.m02 * model.m21 + vp.m03 * model.m31;
+        out[2] = vp.m00 * model.m02 + vp.m01 * model.m12 + vp.m02 * model.m22 + vp.m03 * model.m32;
+        out[3] = vp.m00 * model.m03 + vp.m01 * model.m13 + vp.m02 * model.m23 + vp.m03 * model.m33;
+        out[4] = vp.m10 * model.m00 + vp.m11 * model.m10 + vp.m12 * model.m20 + vp.m13 * model.m30;
+        out[5] = vp.m10 * model.m01 + vp.m11 * model.m11 + vp.m12 * model.m21 + vp.m13 * model.m31;
+        out[6] = vp.m10 * model.m02 + vp.m11 * model.m12 + vp.m12 * model.m22 + vp.m13 * model.m32;
+        out[7] = vp.m10 * model.m03 + vp.m11 * model.m13 + vp.m12 * model.m23 + vp.m13 * model.m33;
+        out[8] = vp.m20 * model.m00 + vp.m21 * model.m10 + vp.m22 * model.m20 + vp.m23 * model.m30;
+        out[9] = vp.m20 * model.m01 + vp.m21 * model.m11 + vp.m22 * model.m21 + vp.m23 * model.m31;
+        out[10] = vp.m20 * model.m02 + vp.m21 * model.m12 + vp.m22 * model.m22 + vp.m23 * model.m32;
+        out[11] = vp.m20 * model.m03 + vp.m21 * model.m13 + vp.m22 * model.m23 + vp.m23 * model.m33;
+        out[12] = vp.m30 * model.m00 + vp.m31 * model.m10 + vp.m32 * model.m20 + vp.m33 * model.m30;
+        out[13] = vp.m30 * model.m01 + vp.m31 * model.m11 + vp.m32 * model.m21 + vp.m33 * model.m31;
+        out[14] = vp.m30 * model.m02 + vp.m31 * model.m12 + vp.m32 * model.m22 + vp.m33 * model.m32;
+        out[15] = vp.m30 * model.m03 + vp.m31 * model.m13 + vp.m32 * model.m23 + vp.m33 * model.m33;
+    }
+
+    /// Transforms one draw slot or an ordered run of opaque slots sharing a mesh and material.
+    private void drawNodes(int start, int instances, Mesh3D mesh, Material3D mat, int width, int height,
                            boolean parallel) {
         int index = (int) draws.order[start];
-        Mesh3D mesh = node.mesh();
         int idxCount = mesh.indexCount();
-        Material3D mat = node.material();
+        boolean sortTranslucent = mat.transparent() && mesh.topology() == GPUTopology.TRIANGLES;
+        if (sortTranslucent) {
+            sortState.sortIfNeeded(mesh, draws.modelAt(index), draws.cameraPosition);
+            activeIndexOverride = sortState.sortedIndices();
+        } else {
+            activeIndexOverride = null;
+        }
+        long sortRev = sortTranslucent ? sortState.revision() : -1L;
+
         if (index == projectedIndex && projectedRevision == draws.revision
+                && projectedSortRevision == sortRev
                 && projectedWidth == width && projectedHeight == height) {
             drawProjected(mesh, mat, instances, width, height);
             return;
@@ -160,8 +288,8 @@ public final class Software3DRasterizer {
             for (int i = 0; i < idxCount; i += 2) {
                 int i0 = mesh.indexAt(i);
                 int i1 = mesh.indexAt(i + 1);
-                loadVertex(mesh, i0, matrix, false, tr, tg, tb, ta, polyA, 0);
-                loadVertex(mesh, i1, matrix, false, tr, tg, tb, ta, polyA, CLIP_STRIDE);
+                loadVertex(draws.transforms, mesh, i0, matrix, false, tr, tg, tb, ta, polyA, 0);
+                loadVertex(draws.transforms, mesh, i1, matrix, false, tr, tg, tb, ta, polyA, CLIP_STRIDE);
                 drawClippedLine(mat, width, height);
             }
             return;
@@ -178,26 +306,28 @@ public final class Software3DRasterizer {
             boolean visible = true;
             for (int j = 0; j < instances; j++) {
                 int id = (int) draws.order[start + j];
-                if (normals) scene.nodes().get(id).transform().writeNormalRows(nrmSeg, 0L);
+                if (normals) draws.modelAt(id).writeNormalRows(nrmSeg, 0L);
                 int base = j * count;
                 for (int i = 0; i < count; i++) {
                     int p = (base + i) * CLIP_STRIDE;
-                    loadVertex(mesh, i, id * 16, normals, tr, tg, tb, ta, vertices, p);
+                    loadVertex(draws.transforms, mesh, i, id * 16, normals, tr, tg, tb, ta, vertices, p);
                     visible &= inFront(vertices, p);
                 }
             }
             if (visible) {
                 project(vertices, total, width, height);
-                tiled = parallel && tiles.build(mesh, vertices, CLIP_STRIDE, instances, mat.cullMode(), width, height);
+                tiled = parallel && tiles.build(mesh, activeIndexOverride, vertices, CLIP_STRIDE,
+                        instances, mat.cullMode(), width, height);
                 projectedIndex = index;
                 projectedRevision = draws.revision;
+                projectedSortRevision = sortRev;
                 projectedWidth = width;
                 projectedHeight = height;
                 drawProjected(mesh, mat, instances, width, height);
                 return;
             }
         } else if (normals) {
-            node.transform().writeNormalRows(nrmSeg, 0L);
+            draws.modelAt(index).writeNormalRows(nrmSeg, 0L);
         }
         for (int j = 0; j < instances; j++) {
             drawClipped(mesh, mat, width, height, indexed, j * count, (int) draws.order[start + j], tint);
@@ -207,12 +337,13 @@ public final class Software3DRasterizer {
     /// Streams one mesh through near clipping from transformed vertices or directly from its source.
     private void drawClipped(Mesh3D mesh, Material3D mat, int width, int height, boolean indexed, int base,
                              int index, Color tint) {
+        int @Nullable [] override = activeIndexOverride;
         for (int i = 0; i < mesh.indexCount(); i += 3) {
             for (int j = 0; j < 3; j++) {
-                int id = mesh.indexAt(i + j);
+                int id = override != null ? override[i + j] : mesh.indexAt(i + j);
                 if (indexed) System.arraycopy(vertices, (base + id) * CLIP_STRIDE, polyA, j * CLIP_STRIDE, CLIP_STRIDE);
-                else loadVertex(mesh, id, index * 16, mat.lit(), tint.c0(), tint.c1(), tint.c2(), tint.alpha(),
-                        polyA, j * CLIP_STRIDE);
+                else loadVertex(draws.transforms, mesh, id, index * 16, mat.lit(),
+                        tint.c0(), tint.c1(), tint.c2(), tint.alpha(), polyA, j * CLIP_STRIDE);
             }
             boolean a = inFront(polyA, 0), b = inFront(polyA, CLIP_STRIDE), c = inFront(polyA, 2 * CLIP_STRIDE);
             if (a && b && c) {
@@ -255,11 +386,15 @@ public final class Software3DRasterizer {
             }
             return;
         }
+        int @Nullable [] override = activeIndexOverride;
         for (int j = 0; j < instances; j++) {
             int base = j * mesh.vertexCount();
             for (int i = 0; i < mesh.indexCount(); i += 3) {
-                rasterTriangle(vertices, (base + mesh.indexAt(i)) * CLIP_STRIDE,
-                        (base + mesh.indexAt(i + 1)) * CLIP_STRIDE, (base + mesh.indexAt(i + 2)) * CLIP_STRIDE,
+                int i0 = override != null ? override[i] : mesh.indexAt(i);
+                int i1 = override != null ? override[i + 1] : mesh.indexAt(i + 1);
+                int i2 = override != null ? override[i + 2] : mesh.indexAt(i + 2);
+                rasterTriangle(vertices, (base + i0) * CLIP_STRIDE,
+                        (base + i1) * CLIP_STRIDE, (base + i2) * CLIP_STRIDE,
                         width, height, mat);
             }
         }
@@ -269,6 +404,7 @@ public final class Software3DRasterizer {
     private void paintTiles(int lane) {
         Mesh3D mesh = Objects.requireNonNull(tileMesh);
         Material3D mat = Objects.requireNonNull(tileMaterial);
+        int @Nullable [] override = activeIndexOverride;
         int size = SoftwareTriangleBins.SIZE;
         for (int j; (j = tiles.cursor.getAndIncrement()) < tiles.count;) {
             int tile = tiles.active[j];
@@ -281,17 +417,19 @@ public final class Software3DRasterizer {
                     base = (i / mesh.indexCount()) * mesh.vertexCount();
                     i %= mesh.indexCount();
                 }
-                rasterRegion(vertices, (base + mesh.indexAt(i)) * CLIP_STRIDE,
-                        (base + mesh.indexAt(i + 1)) * CLIP_STRIDE, (base + mesh.indexAt(i + 2)) * CLIP_STRIDE,
+                int i0 = override != null ? override[i] : mesh.indexAt(i);
+                int i1 = override != null ? override[i + 1] : mesh.indexAt(i + 1);
+                int i2 = override != null ? override[i + 2] : mesh.indexAt(i + 2);
+                rasterRegion(vertices, (base + i0) * CLIP_STRIDE,
+                        (base + i1) * CLIP_STRIDE, (base + i2) * CLIP_STRIDE,
                         tiles.width, mat, x, y, right, bottom);
             }
         }
     }
 
     /// Loads one canonical mesh vertex transformed to clip space into {@code dst} at {@code off}.
-    private void loadVertex(Mesh3D mesh, int index, int matrix, boolean normals,
+    private void loadVertex(float[] t, Mesh3D mesh, int index, int matrix, boolean normals,
                             float tr, float tg, float tb, float ta, float[] dst, int off) {
-        float[] t = draws.transforms;
         int vo = index * Mesh3D.FLOATS_PER_VERTEX;
         float px = mesh.vertexFloat(vo);
         float py = mesh.vertexFloat(vo + 1);

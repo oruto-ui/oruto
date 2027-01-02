@@ -5,6 +5,7 @@ module org.glavo.oruto.scene3d {
     requires transitive org.glavo.oruto.spi;
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.core;
+    requires transitive org.glavo.oruto.render.gpu;
 
     exports org.glavo.oruto.scene3d;
     exports org.glavo.oruto.scene3d.math;

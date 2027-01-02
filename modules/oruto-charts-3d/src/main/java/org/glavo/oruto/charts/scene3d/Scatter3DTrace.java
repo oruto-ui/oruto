@@ -8,7 +8,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// 3D scatter point cloud and bubble trace batched into a single Z-buffered {@code Mesh3D} draw call.
+/// 3D scatter point cloud and bubble trace rendered as a single instanced {@code InstancedMeshNode3D} draw call.
 @NotNullByDefault
 public final class Scatter3DTrace implements Trace3D {
     /// Stable trace identifier.
