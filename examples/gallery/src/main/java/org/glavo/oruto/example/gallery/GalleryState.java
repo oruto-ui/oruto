@@ -266,6 +266,13 @@ final class GalleryState {
     final Signal<java.time.LocalTime> m3SelectedTime = Signal.of(java.time.LocalTime.of(9, 30));
     /// Whether the Material 3 modal side sheet is open.
     final BooleanSignal m3ModalSideSheetOpen = Signal.ofBoolean(false);
+    /// Whether the Material 3 full-screen dialog showcase is open.
+    final BooleanSignal m3FullScreenDialogOpen = Signal.ofBoolean(false);
+    /// Whether the Material 3 full-screen dialog adapts below `600dp`.
+    final BooleanSignal m3AdaptiveFullScreen = Signal.ofBoolean(false);
+    /// Live FIFO snackbar controller backing the Slice 201 `M3SnackbarHost` demo.
+    final org.glavo.oruto.theme.material3.component.M3SnackbarController m3SnackbarController =
+            new org.glavo.oruto.theme.material3.component.M3SnackbarController();
 
     /// Active Material 3 seed color when not following the OS accent.
     final Signal<Color> m3Seed = Signal.of(Material3Theme.DEFAULT_SEED);

@@ -17,6 +17,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
+import org.glavo.oruto.widgets.TabStyle;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -54,8 +55,9 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
         var item = c.items().get(index);
         boolean disabled = item.disabled() || c.isEffectivelyDisabled();
         boolean selected = c.selectedKey().equals(item.key());
+        Color activeInk = c.tabStyle() == TabStyle.SECONDARY ? colors.onSurface() : colors.primary();
         return disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
-                : selected ? colors.primary() : colors.onSurfaceVariant();
+                : selected ? activeInk : colors.onSurfaceVariant();
     }
 
     /// Reserves `24dp` for MD3 tab close buttons.
@@ -64,7 +66,7 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
         return 24f;
     }
 
-    /// Measures tabs at MD3 `64dp` when icons are stacked above labels, or `48dp` for text-only tabs.
+    /// Measures PRIMARY tabs at `64dp` with icons (`48dp` text-only) and SECONDARY tabs at `48dp` always.
     @Override
     public LayoutMetrics measure(TabsWidget.Bar<K> c, LayoutContext cx, BoxConstraints limits) {
         captions.clear();
@@ -74,7 +76,7 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
             if (item.icon() != null) hasIcon = true;
             captions.add(label(c, item.label(), role));
         }
-        float targetH = hasIcon ? 64f : 48f;
+        float targetH = c.tabStyle() == TabStyle.SECONDARY ? 48f : (hasIcon ? 64f : 48f);
         var mode = cx.writingMode();
         float block = Math.clamp(targetH, limits.minBlock(mode), limits.maxBlock(mode));
         return super.measure(c, cx, BoxConstraints.fromLogical(mode,
@@ -98,6 +100,7 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
         }
 
         var view = track(c, box);
+        boolean secondary = c.tabStyle() == TabStyle.SECONDARY;
         for (int i = 0; i < c.items().size(); i++) {
             var item = c.items().get(i);
             var tab = segment(c, box, i);
@@ -110,8 +113,9 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
             boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE);
             boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
             boolean engaged = hovered || focused || pressed;
+            var activeInk = secondary ? colors.onSurface() : colors.primary();
             var ink = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
-                    : selected ? colors.primary()
+                    : selected ? activeInk
                     : engaged ? colors.onSurface() : colors.onSurfaceVariant();
             @Nullable var shaped = i < captions.size() ? captions.get(i) : measuredLabel(i);
             int index = i;
@@ -120,13 +124,15 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
                     clip.fillRect(tab, Brush.solid(M3StateLayer.overlayColor(colors.primary(), M3StateLayer.DRAG_ALPHA)));
                 } else if (!disabled) {
                     feedback.paint(c, clip, box, RoundedRect.of(tab, CornerRadii.ZERO),
-                            selected ? colors.primary() : colors.onSurface(), colors.primary(),
+                            selected ? activeInk : colors.onSurface(), colors.primary(),
                             hovered, focused, pressed, false, part);
                 }
                 if (c.headerWidget(index) == null) {
                     float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 24f : 0f));
                     var body = slot(c, tab, 0f, span, thickness(c, tab));
-                    if (!c.isVerticalWriting() && item.icon() != null && body.height() >= 60f) {
+                    if (secondary) {
+                        content(c, clip, body, shaped, item.icon(), null, 20f, 8f, ICON_STROKE, ink);
+                    } else if (!c.isVerticalWriting() && item.icon() != null && body.height() >= 60f) {
                         var iconRect = new Rect(body.centerX() - 12f, body.y() + 10f, 24f, 24f);
                         VectorIcons.paint(clip, item.icon(), iconRect, ink, 1.8f);
                         var textRect = new Rect(body.x(), body.y() + 38f, body.width(), Math.max(0f, body.height() - 42f));
@@ -145,21 +151,41 @@ final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
                 }
             });
             if (selected) {
-                float contentSpan = advance(c, shaped, item.label());
-                var bar = indicator(c, tab, contentSpan);
-                var radii = c.isVerticalWriting()
-                        ? (c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
-                            ? new CornerRadii(0f, 3f, 3f, 0f) : new CornerRadii(3f, 0f, 0f, 3f))
-                        : new CornerRadii(3f, 3f, 0f, 0f);
-                canvas.withClip(view, layer -> layer.fillRoundedRect(RoundedRect.of(bar, radii),
-                        Brush.solid(disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
-                                : colors.primary())));
+                if (secondary) {
+                    var bar = secondaryIndicator(c, tab);
+                    canvas.withClip(view, layer -> layer.fillRoundedRect(RoundedRect.of(bar, CornerRadii.ZERO),
+                            Brush.solid(disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                                    : colors.primary())));
+                } else {
+                    float contentSpan = advance(c, shaped, item.label());
+                    var bar = indicator(c, tab, contentSpan);
+                    var radii = c.isVerticalWriting()
+                            ? (c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                                ? new CornerRadii(0f, 3f, 3f, 0f) : new CornerRadii(3f, 0f, 0f, 3f))
+                            : new CornerRadii(3f, 3f, 0f, 0f);
+                    canvas.withClip(view, layer -> layer.fillRoundedRect(RoundedRect.of(bar, radii),
+                            Brush.solid(disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                                    : colors.primary())));
+                }
             }
             innerFocusRing(c, canvas, visible, 0f, part, tokens);
         }
         if (c.draggedIndex() >= 0) {
             paintDragIndicator(c, canvas, box);
         }
+    }
+
+    /// Places the flat `2dp` full-segment-width MD3 secondary active indicator along the tab's block-end edge.
+    private Rect secondaryIndicator(TabsWidget.Bar<K> c, Rect tab) {
+        var spec = tokens(c).motion().defaultSpatial();
+        float center = feedback.spring("center").animateTo(c, c.isVerticalWriting() ? tab.centerY() : tab.centerX(), spec);
+        float tabSpan = c.isVerticalWriting() ? tab.height() : tab.width();
+        float extent = Math.max(0f, feedback.spring("extent").animateTo(c, tabSpan, spec));
+        if (!c.isVerticalWriting()) {
+            return new Rect(center - extent / 2f, tab.maxY() - 2f, extent, 2f);
+        }
+        boolean reverse = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
+        return new Rect(reverse ? tab.x() : tab.maxX() - 2f, center - extent / 2f, 2f, extent);
     }
 
     /// Places the `3dp`-tall MD3 active indicator pill centered along the tab's block-end edge.

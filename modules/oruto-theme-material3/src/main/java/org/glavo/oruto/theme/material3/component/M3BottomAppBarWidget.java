@@ -126,6 +126,20 @@ public final class M3BottomAppBarWidget extends ContainerWidget implements Under
         markDirty(DirtyDomain.PAINT);
     }
 
+    /// Computes the recommended {@link M3SnackbarHost#M3_SNACKBAR_BOTTOM_INSET} clearance above this bottom app bar.
+    public static float snackbarBottomInset(Environment env, boolean hasFab) {
+        float safeBottom = Math.max(0f, env.get(Environment.SAFE_INSETS).height());
+        return HEIGHT + safeBottom + (hasFab ? 56f + 16f : 0f) + 16f;
+    }
+
+    /// Exposes automatic bottom snackbar inset clearance for descendants hosted alongside this bar.
+    @Override
+    public Environment childEnvironment() {
+        return super.childEnvironment().with(
+                M3SnackbarHost.M3_SNACKBAR_BOTTOM_INSET,
+                snackbarBottomInset(environment(), fab != null));
+    }
+
     @Override
     protected void onMount() {
         super.onMount();

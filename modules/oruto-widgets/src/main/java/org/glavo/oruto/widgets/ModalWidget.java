@@ -48,7 +48,7 @@ public final class ModalWidget extends Component {
     /// Accessible name.
     private String title = "";
     /// Presentation and dismissal options.
-    private boolean framed = true, backdrop = true, escape = true, blocking = true;
+    private boolean framed = true, backdrop = true, escape = true, blocking = true, fullScreen;
     /// Card limits.
     private float width = Float.POSITIVE_INFINITY, height = Float.POSITIVE_INFINITY;
     /// Fractional top anchor for launchers, or negative for centering.
@@ -106,6 +106,16 @@ public final class ModalWidget extends Component {
     public ModalWidget dismissOnEscape(boolean value) { checkMutation(); escape = value; return this; }
     /// Overrides the inherited scrim.
     public ModalWidget scrimColor(@Nullable Color value) { checkBeforeMount(); scrim = value; return this; }
+    /// Presents the modal content edge-to-edge across the entire viewport without card margins or scrim.
+    public ModalWidget fullScreen(boolean value) {
+        checkBeforeMount();
+        fullScreen = value;
+        if (value) {
+            framed = false;
+            backdrop = false;
+        }
+        return this;
+    }
     /// Supplies a close guard.
     public ModalWidget onCloseRequest(BooleanSupplier value) { checkMutation(); allowClose = value; return this; }
     /// Reports whether the active close guard currently allows dismissal.
@@ -263,7 +273,13 @@ public final class ModalWidget extends Component {
             float h = finiteH ? rawH : limits.minHeight();
             var child = children().getFirst();
             float x, y;
-            if (edge == null) {
+            if (fullScreen) {
+                var size = cx.layout(child, BoxConstraints.tightFor(w, h), false);
+                if (!finiteW) w = Math.max(w, size.width());
+                if (!finiteH) h = Math.max(h, size.height());
+                x = 0f;
+                y = 0f;
+            } else if (edge == null) {
                 float maxChildW = finiteW ? Math.min(width, Math.max(0, w - 32)) : width;
                 float maxChildH = finiteH ? Math.min(height, Math.max(0, h - 32)) : height;
                 var size = cx.layout(child, new BoxConstraints(0, maxChildW, 0, maxChildH), false);

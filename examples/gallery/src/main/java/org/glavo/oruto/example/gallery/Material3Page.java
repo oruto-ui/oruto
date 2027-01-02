@@ -69,8 +69,12 @@ import org.glavo.oruto.theme.material3.component.M3Fab;
 import org.glavo.oruto.theme.material3.component.M3FabMenu;
 import org.glavo.oruto.theme.material3.component.M3FabMenuItem;
 import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3ListDetailScaffold;
 import org.glavo.oruto.theme.material3.component.M3LoadingIndicator;
+import org.glavo.oruto.theme.material3.component.M3NavigationBar;
+import org.glavo.oruto.theme.material3.component.M3NavigationBarItemLayout;
 import org.glavo.oruto.theme.material3.component.M3NavigationItem;
+import org.glavo.oruto.theme.material3.component.M3NavigationRail;
 import org.glavo.oruto.theme.material3.component.M3SearchBar;
 import org.glavo.oruto.theme.material3.component.M3SearchSuggestion;
 import org.glavo.oruto.theme.material3.component.M3SearchView;
@@ -79,8 +83,13 @@ import org.glavo.oruto.theme.material3.component.M3SegmentedList;
 import org.glavo.oruto.theme.material3.component.M3SideSheet;
 import org.glavo.oruto.theme.material3.component.M3SideSheetController;
 import org.glavo.oruto.theme.material3.component.M3Snackbar;
+import org.glavo.oruto.theme.material3.component.M3SnackbarDuration;
+import org.glavo.oruto.theme.material3.component.M3SnackbarHost;
+import org.glavo.oruto.theme.material3.component.M3SnackbarRequest;
+import org.glavo.oruto.theme.material3.component.M3SnackbarResult;
 import org.glavo.oruto.theme.material3.component.M3SplitButton;
 import org.glavo.oruto.theme.material3.component.M3SplitButtonVariant;
+import org.glavo.oruto.theme.material3.component.M3SupportingPaneScaffold;
 import org.glavo.oruto.theme.material3.component.M3TextField;
 import org.glavo.oruto.theme.material3.component.M3TextFieldVariant;
 import org.glavo.oruto.widgets.TimeFormat;
@@ -100,6 +109,7 @@ import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.DateRange;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.InspectorCompactPresentation;
 import org.glavo.oruto.widgets.ListItem;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.PullToRefresh;
@@ -112,6 +122,9 @@ import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.Slider;
 import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.TabItem;
+import org.glavo.oruto.widgets.TabStyle;
+import org.glavo.oruto.widgets.Tabs;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.Tone;
@@ -226,6 +239,8 @@ final class Material3Page {
                 expressiveButtonsSlidersProgressCard(state),
                 inputsMenusSegmentedPullCard(state),
                 searchAndPickersCard(state), chromeTooltipsSheetsCard(state), carouselShowcaseCard(state),
+                navigationTabsAndDialogsCard(state),
+                canonicalAdaptiveScaffoldsCard(state),
                 signatureComponentsCard(state), adaptivePreviewCard(state), colorRolesCard(state));
     }
 
@@ -762,6 +777,164 @@ final class Material3Page {
                 title(state, "Library", Material3TypeScale::titleLarge), cards, list, actions));
     }
 
+    /// Showcases Secondary Tabs, Expanded Navigation Rail, Horizontal Navigation Bar, Full-Screen Dialog, and Snackbar Host queue.
+    private static WidgetSpec navigationTabsAndDialogsCard(GalleryState state) {
+        var tabStyle = Signal.of(TabStyle.SECONDARY);
+        var tabSelected = Signal.of("overview");
+        var tabStyleSwitch = SegmentedControl.controlled(List.of(
+                SegmentOption.of(TabStyle.PRIMARY, "Primary Tabs"),
+                SegmentOption.of(TabStyle.SECONDARY, "Secondary Tabs")),
+                tabStyle, tabStyle::set).size(ControlSize.S);
+        var tabsDemo = Switch.of(tabStyle, style -> Tabs.controlled(List.of(
+                TabItem.of("overview", "Overview",
+                        Box.of(GalleryComponents.text(state.theme, "Overview panel content.", 13f, 400, true))
+                                .padding(12f, 12f)).withIcon(StandardIcon.INFO),
+                TabItem.of("files", "Files",
+                        Box.of(GalleryComponents.text(state.theme, "Files panel content.", 13f, 400, true))
+                                .padding(12f, 12f)).withIcon(StandardIcon.CLOCK),
+                TabItem.of("settings", "Settings",
+                        Box.of(GalleryComponents.text(state.theme, "Settings panel content.", 13f, 400, true))
+                                .padding(12f, 12f)).withIcon(StandardIcon.SETTINGS)),
+                tabSelected, tabSelected::set).tabStyle(style));
+
+        var railExpanded = Signal.ofBoolean(false);
+        var railSelected = Signal.of("inbox");
+        var railItems = List.of(
+                M3NavigationItem.section("Mail"),
+                M3NavigationItem.of("inbox", "Inbox", Icon.of(StandardIcon.INFO).size(20f), "4"),
+                M3NavigationItem.of("sent", "Sent", Icon.of(StandardIcon.CHECK).size(20f)),
+                M3NavigationItem.section("Library"),
+                M3NavigationItem.of("saved", "Saved", Icon.of(StandardIcon.STAR).size(20f)));
+        var rail = M3NavigationRail.controlled(railItems, railSelected, railSelected::set)
+                .expanded(railExpanded)
+                .showExpandToggle(true)
+                .onToggleExpanded(() -> railExpanded.set(!railExpanded.peek()))
+                .header(M3ExtendedFab.of(Icon.of(StandardIcon.PLUS), "Compose", railExpanded,
+                        () -> state.m3SnackbarController.show("New draft created")))
+                .showDivider(true);
+        var railPreview = Box.of(Flex.inline(
+                rail,
+                Flex.grow(1f, Box.of(GalleryComponents.boundText(state.theme,
+                        () -> "Rail " + (railExpanded.get() ? "expanded" : "collapsed") + " · " + railSelected.get(),
+                        13f, 500, false)).padding(16f, 16f)))
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH))
+                .height(290f).clipContent(true).cornerRadius(12f);
+
+        var barLayout = Signal.of(M3NavigationBarItemLayout.HORIZONTAL);
+        var barSelected = Signal.of("home");
+        var barLayoutSwitch = SegmentedControl.controlled(List.of(
+                SegmentOption.of(M3NavigationBarItemLayout.VERTICAL, "Vertical"),
+                SegmentOption.of(M3NavigationBarItemLayout.HORIZONTAL, "Horizontal"),
+                SegmentOption.of(M3NavigationBarItemLayout.AUTO_RESPONSIVE, "Auto (600dp)")),
+                barLayout, barLayout::set).size(ControlSize.S);
+        var barItems = List.of(
+                M3NavigationItem.of("home", "Home", Icon.of(StandardIcon.INFO).size(20f)),
+                M3NavigationItem.of("explore", "Explore", Icon.of(StandardIcon.SEARCH).size(20f), "2"),
+                M3NavigationItem.of("saved", "Saved", Icon.of(StandardIcon.STAR).size(20f)));
+        var barPreview = Switch.of(barLayout, layout -> Box.of(
+                M3NavigationBar.controlled(barItems, barSelected, barSelected::set).itemLayout(layout))
+                .clipContent(true).cornerRadius(12f));
+
+        var lastSnackResult = Signal.of("Idle");
+        var snackControls = row().gap(8f).children(
+                ActionButton.of("Queue Short", () -> state.m3SnackbarController
+                        .show("Saved draft to workspace")
+                        .thenAccept(r -> lastSnackResult.set("Short: " + r))),
+                ActionButton.of("Queue Action", () -> state.m3SnackbarController
+                        .show(M3SnackbarRequest.of("Item archived", "Undo")
+                                .dismissible(true)
+                                .duration(M3SnackbarDuration.LONG))
+                        .thenAccept(r -> lastSnackResult.set("Action: " + r))),
+                ActionButton.of("Replace Now", () -> state.m3SnackbarController
+                        .show(M3SnackbarRequest.of("Replaced active snackbar")
+                                .replaceCurrent(true))
+                        .thenAccept(r -> lastSnackResult.set("Replace: " + r)))
+                        .controlStyle(ControlStyle.OUTLINE),
+                ActionButton.of("Clear Queue", state.m3SnackbarController::clearQueue)
+                        .controlStyle(ControlStyle.QUIET),
+                GalleryComponents.boundText(state.theme, () -> "Last: " + lastSnackResult.get(), 12f, 400, true));
+
+        var dialogControls = row().gap(8f).children(
+                ActionButton.of("Open Full-Screen Dialog", () -> state.m3FullScreenDialogOpen.set(true))
+                        .variant(ControlVariant.ACCENT),
+                ToggleSwitch.controlled("Adaptive (<600dp)", state.m3AdaptiveFullScreen,
+                        state.m3AdaptiveFullScreen::set));
+
+        return GalleryComponents.surfaceCard(column().gap(12f).children(
+                title(state, "Secondary tabs, expanded rail, horizontal bar, dialog & snackbar queue",
+                        Material3TypeScale::titleLarge),
+                tabStyleSwitch,
+                Box.of(tabsDemo).height(96f).clipContent(true).cornerRadius(12f),
+                railPreview,
+                barLayoutSwitch,
+                barPreview,
+                dialogControls,
+                snackControls));
+    }
+
+    /// Showcases M3ListDetailScaffold and M3SupportingPaneScaffold canonical adaptive layouts.
+    private static WidgetSpec canonicalAdaptiveScaffoldsCard(GalleryState state) {
+        var ldWidth = Signal.of(900f);
+        var ldSelection = Signal.<@Nullable String>of("doc-1");
+        var ldResizable = Signal.ofBoolean(true);
+        var ldControls = row().gap(8f).children(
+                SegmentedControl.controlled(List.of(
+                        SegmentOption.of(420f, "Compact (420)"),
+                        SegmentOption.of(900f, "Expanded (900)")),
+                        ldWidth, ldWidth::set).size(ControlSize.S),
+                ToggleSwitch.controlled("Resizable", ldResizable, ldResizable::set));
+        var ldItems = List.of("doc-1", "doc-2", "doc-3");
+        var ldDemo = Switch.of(Signal.computed(() -> ldWidth.get() + (ldResizable.get() ? 0.5f : 0f)), key -> {
+            float w = ldWidth.peek();
+            boolean res = ldResizable.peek();
+            var scaffold = M3ListDetailScaffold.ofSelection(
+                    ldSelection, ldSelection::set,
+                    () -> Flex.block(ldItems.stream().<WidgetSpec>map(id -> M3ListItem.of("Document " + id)
+                            .supporting("Preview summary")
+                            .selected(Signal.computedBoolean(() -> id.equals(ldSelection.get())))
+                            .onClick(() -> ldSelection.set(id))).toList())
+                            .gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH),
+                    id -> Box.of(column().gap(8f).children(
+                            title(state, "Detail: " + id, Material3TypeScale::titleMedium),
+                            GalleryComponents.text(state.theme, "State survives breakpoint switches.", 13f, 400, true),
+                            ActionButton.of("Back to list", () -> ldSelection.set(null))
+                                    .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)))
+                            .padding(16f, 16f),
+                    () -> Box.of(GalleryComponents.text(state.theme, "Select a document.", 13f, 400, true))
+                            .padding(16f, 16f))
+                    .resizable(res);
+            return Box.of(ScrollView.vertical(Box.of(scaffold).size(w, 220f)))
+                    .size(w, 220f).clipContent(true).cornerRadius(12f);
+        });
+
+        var spOpen = Signal.ofBoolean(true);
+        var spPresentation = Signal.of(InspectorCompactPresentation.DRAWER);
+        var spControls = row().gap(8f).children(
+                ActionButton.of("Toggle Supporting Pane", () -> spOpen.set(!spOpen.peek()))
+                        .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE),
+                SegmentedControl.controlled(List.of(
+                        SegmentOption.of(InspectorCompactPresentation.DRAWER, "Side Sheet"),
+                        SegmentOption.of(InspectorCompactPresentation.BOTTOM_SHEET, "Bottom Sheet")),
+                        spPresentation, spPresentation::set).size(ControlSize.S));
+        var spDemo = Switch.of(spPresentation, pres -> Box.of(
+                M3SupportingPaneScaffold.controlled(spOpen, spOpen::set,
+                        () -> Box.of(GalleryComponents.text(state.theme, "Main canvas content", 13f, 500, false))
+                                .padding(16f, 16f),
+                        () -> Box.of(GalleryComponents.text(state.theme, "Supporting pane metadata", 13f, 400, true))
+                                .padding(16f, 16f))
+                        .compactPresentation(pres)
+                        .resizable(true)
+                        .title("Supporting Details"))
+                .height(180f).clipContent(true).cornerRadius(12f));
+
+        return GalleryComponents.surfaceCard(column().gap(12f).children(
+                title(state, "Adaptive canonical scaffolds", Material3TypeScale::titleLarge),
+                ldControls,
+                ldDemo,
+                spControls,
+                spDemo));
+    }
+
     /// Modal date/time pickers and modal side sheet mounted at the window root for full-viewport scrims.
     static WidgetSpec overlays(GalleryState state) {
         var notice = state.m3SnackbarMessage;
@@ -787,7 +960,24 @@ final class Material3Page {
                 M3SideSheet.modal("Modal side sheet", state.m3ModalSideSheetOpen, state.m3ModalSideSheetOpen::set,
                         Box.of(GalleryComponents.text(state.theme,
                                 "Modal side sheet content with scrim & Escape.", 13f, 400, true))
-                                .padding(16f, 16f)));
+                                .padding(16f, 16f)),
+                Switch.of(Signal.computed(() -> state.m3AdaptiveFullScreen.get()), adaptive ->
+                        M3Dialog.controlledFullScreen(
+                                state.m3FullScreenDialogOpen,
+                                () -> state.m3FullScreenDialogOpen.set(false),
+                                "New Event",
+                                Box.of(column().gap(12f).children(
+                                        M3TextField.of(M3TextFieldVariant.OUTLINED, "Event title"),
+                                        M3TextField.multiline(M3TextFieldVariant.FILLED, "Notes", 3, 6),
+                                        GalleryComponents.text(state.theme,
+                                                "Full-screen dialog with SafeArea insets, scrollable body, and Save action.",
+                                                13f, 400, true)))
+                                        .padding(16f, 16f))
+                                .fullScreen(!adaptive)
+                                .adaptiveFullScreen(adaptive)
+                                .saveLabel("Save")
+                                .onConfirm(() -> state.m3SnackbarController.show("Event saved"))),
+                M3SnackbarHost.of(state.m3SnackbarController));
     }
 
     /// Confirmation mounted at the window root.

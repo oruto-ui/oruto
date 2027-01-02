@@ -129,6 +129,8 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
     private Consumer<K> listener;
     /// Keyboard activation policy.
     TabActivationMode mode = TabActivationMode.AUTOMATIC;
+    /// Visual tab bar hierarchy style.
+    TabStyle tabStyle = TabStyle.PRIMARY;
     /// Stable header retained across page replacements.
     final Bar<K> bar;
     /// Retains a stable parent across remounts.
@@ -295,6 +297,23 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         checkMutation();
         this.mode = Objects.requireNonNull(mode);
         return this;
+    }
+
+    /// Configures the visual tab bar hierarchy style (defaults to {@link TabStyle#PRIMARY}).
+    public TabsWidget<K> tabStyle(TabStyle style) {
+        checkMutation();
+        TabStyle next = Objects.requireNonNull(style, "style");
+        if (tabStyle != next) {
+            tabStyle = next;
+            bar.markDirty(DirtyDomain.LAYOUT);
+            bar.markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Returns the configured tab bar visual hierarchy style.
+    public TabStyle tabStyle() {
+        return tabStyle;
     }
 
     /// Replaces the selection callback.
@@ -534,6 +553,8 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         public PartId part(int index) { return ids.get(index); }
         /// Key of the currently selected page.
         public K selectedKey() { return owner.selectedKey(); }
+        /// Visual hierarchy style configured on the owning tabs widget.
+        public TabStyle tabStyle() { return owner.tabStyle(); }
         /// Stable target for a tab's close button when closable.
         public PartId closePart(int index) { return closes.get(index); }
         /// Whether the pointer is over the tab or its close button.

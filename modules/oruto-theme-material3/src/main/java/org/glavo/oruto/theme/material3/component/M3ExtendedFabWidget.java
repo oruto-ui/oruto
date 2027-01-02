@@ -44,8 +44,21 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
 
     /// Reads a clamped sample for label opacity and layout subscription.
     private float expansion() {
-        return Math.clamp(extension.bind(this, expanded.get() ? 1f : 0f,
+        ReadableBooleanSignal source = boundExpanded != null ? boundExpanded : expanded;
+        return Math.clamp(extension.bind(this, source.get() ? 1f : 0f,
                 Material3Tokens.from(environment()).motion().defaultSpatial()), 0f, 1f);
+    }
+
+    /// Overrides the expansion signal so a hosting navigation rail can synchronize this FAB.
+    void bindExpanded(@Nullable ReadableBooleanSignal signal) {
+        boundExpanded = signal;
+        markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Returns the effective expansion signal controlling this extended FAB.
+    public ReadableBooleanSignal expandedSignal() {
+        return boundExpanded != null ? boundExpanded : expanded;
     }
 
     /// Resolves label opacity (`1f` when no icon is present so the label never hides).
@@ -59,6 +72,8 @@ public final class M3ExtendedFabWidget extends Component implements OverlayPaint
     private final TextWidget labelWidget;
     /// Controlled expansion state.
     private final ReadableBooleanSignal expanded;
+    /// Optional external override signal bound automatically by {@link M3NavigationRailWidget}.
+    private @Nullable ReadableBooleanSignal boundExpanded;
     /// Color tone role.
     private M3FabColorTone tone = M3FabColorTone.PRIMARY_CONTAINER;
     /// Shadow elevation behavior.
