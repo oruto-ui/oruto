@@ -94,6 +94,8 @@ public final class TimePickerWidget extends Component implements FocusEditable {
     private String placeholder = "--:--";
     /// Trigger control density.
     private ControlSize size = ControlSize.M;
+    /// Selector column presentation mode (`COLUMNS` or `WHEEL`).
+    private TimePickerDisplayMode displayMode = TimePickerDisplayMode.COLUMNS;
     /// Optional validation error state.
     private org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid = Signal.ofBoolean(false);
     /// Live trigger control when in popup mode.
@@ -184,6 +186,18 @@ public final class TimePickerWidget extends Component implements FocusEditable {
         checkBeforeMount();
         size = Objects.requireNonNull(value, "value");
         return this;
+    }
+
+    /// Selects compact columns or inertial {@link WheelPickerWidget} drum columns.
+    public TimePickerWidget displayMode(TimePickerDisplayMode mode) {
+        checkBeforeMount();
+        displayMode = Objects.requireNonNull(mode, "mode");
+        return this;
+    }
+
+    /// Returns the configured selector display mode.
+    public TimePickerDisplayMode displayMode() {
+        return displayMode;
     }
 
     /// Binds a reactive validation error state onto the trigger.
@@ -349,66 +363,70 @@ public final class TimePickerWidget extends Component implements FocusEditable {
         ReadableSignal<LocalTime> shown = inline ? source : draft;
 
         var cols = new ArrayList<Widget>(4);
-        if (is12h) {
-            var hourLabels = new ArrayList<String>(12);
-            for (int h = 1; h <= 12; h++) hourLabels.add(String.format(Locale.ROOT, "%02d", h));
-            cols.add(new TimeWheelColumn("Hour", hourLabels, true,
-                    () -> {
-                        int h = shown.get().getHour() % 12;
-                        return h == 0 ? 11 : h - 1;
-                    },
-                    idx -> {
-                        LocalTime cur = shown.peek();
-                        boolean pm = cur.getHour() >= 12;
-                        int h12 = (idx + 1) % 12;
-                        updateDraft(cur.withHour(pm ? h12 + 12 : h12));
-                    }));
+        if (displayMode == TimePickerDisplayMode.WHEEL) {
+            addWheelPickerColumns(cols, shown, is12h);
         } else {
-            var hourLabels = new ArrayList<String>(24);
-            for (int h = 0; h < 24; h++) hourLabels.add(String.format(Locale.ROOT, "%02d", h));
-            cols.add(new TimeWheelColumn("Hour", hourLabels, true,
-                    () -> shown.get().getHour(),
-                    idx -> updateDraft(shown.peek().withHour(idx))));
-        }
+            if (is12h) {
+                var hourLabels = new ArrayList<String>(12);
+                for (int h = 1; h <= 12; h++) hourLabels.add(String.format(Locale.ROOT, "%02d", h));
+                cols.add(new TimeWheelColumn("Hour", hourLabels, true,
+                        () -> {
+                            int h = shown.get().getHour() % 12;
+                            return h == 0 ? 11 : h - 1;
+                        },
+                        idx -> {
+                            LocalTime cur = shown.peek();
+                            boolean pm = cur.getHour() >= 12;
+                            int h12 = (idx + 1) % 12;
+                            updateDraft(cur.withHour(pm ? h12 + 12 : h12));
+                        }));
+            } else {
+                var hourLabels = new ArrayList<String>(24);
+                for (int h = 0; h < 24; h++) hourLabels.add(String.format(Locale.ROOT, "%02d", h));
+                cols.add(new TimeWheelColumn("Hour", hourLabels, true,
+                        () -> shown.get().getHour(),
+                        idx -> updateDraft(shown.peek().withHour(idx))));
+            }
 
-        var minuteLabels = new ArrayList<String>();
-        var minuteValues = new ArrayList<Integer>();
-        for (int m = 0; m < 60; m += minuteStep) {
-            minuteLabels.add(String.format(Locale.ROOT, "%02d", m));
-            minuteValues.add(m);
-        }
-        cols.add(new TimeWheelColumn("Minute", minuteLabels, true,
-                () -> {
-                    int m = shown.get().getMinute();
-                    int best = 0;
-                    int bestDist = Integer.MAX_VALUE;
-                    for (int i = 0; i < minuteValues.size(); i++) {
-                        int dist = Math.abs(minuteValues.get(i) - m);
-                        if (dist < bestDist) {
-                            bestDist = dist;
-                            best = i;
+            var minuteLabels = new ArrayList<String>();
+            var minuteValues = new ArrayList<Integer>();
+            for (int m = 0; m < 60; m += minuteStep) {
+                minuteLabels.add(String.format(Locale.ROOT, "%02d", m));
+                minuteValues.add(m);
+            }
+            cols.add(new TimeWheelColumn("Minute", minuteLabels, true,
+                    () -> {
+                        int m = shown.get().getMinute();
+                        int best = 0;
+                        int bestDist = Integer.MAX_VALUE;
+                        for (int i = 0; i < minuteValues.size(); i++) {
+                            int dist = Math.abs(minuteValues.get(i) - m);
+                            if (dist < bestDist) {
+                                bestDist = dist;
+                                best = i;
+                            }
                         }
-                    }
-                    return best;
-                },
-                idx -> updateDraft(shown.peek().withMinute(minuteValues.get(idx)))));
+                        return best;
+                    },
+                    idx -> updateDraft(shown.peek().withMinute(minuteValues.get(idx)))));
 
-        if (showSeconds) {
-            var secLabels = new ArrayList<String>(60);
-            for (int s = 0; s < 60; s++) secLabels.add(String.format(Locale.ROOT, "%02d", s));
-            cols.add(new TimeWheelColumn("Second", secLabels, true,
-                    () -> shown.get().getSecond(),
-                    idx -> updateDraft(shown.peek().withSecond(idx))));
-        }
+            if (showSeconds) {
+                var secLabels = new ArrayList<String>(60);
+                for (int s = 0; s < 60; s++) secLabels.add(String.format(Locale.ROOT, "%02d", s));
+                cols.add(new TimeWheelColumn("Second", secLabels, true,
+                        () -> shown.get().getSecond(),
+                        idx -> updateDraft(shown.peek().withSecond(idx))));
+            }
 
-        if (is12h) {
-            cols.add(new TimeWheelColumn("Period", List.of("AM", "PM"), false,
-                    () -> shown.get().getHour() >= 12 ? 1 : 0,
-                    idx -> {
-                        LocalTime cur = shown.peek();
-                        int base = cur.getHour() % 12;
-                        updateDraft(cur.withHour(idx == 1 ? base + 12 : base));
-                    }));
+            if (is12h) {
+                cols.add(new TimeWheelColumn("Period", List.of("AM", "PM"), false,
+                        () -> shown.get().getHour() >= 12 ? 1 : 0,
+                        idx -> {
+                            LocalTime cur = shown.peek();
+                            int base = cur.getHour() % 12;
+                            updateDraft(cur.withHour(idx == 1 ? base + 12 : base));
+                        }));
+            }
         }
 
         var wheelRow = RowWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER)
@@ -431,6 +449,74 @@ public final class TimePickerWidget extends Component implements FocusEditable {
                 .children(cancelBtn, confirmBtn);
         return ColumnWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(wheelRow, DividerWidget.horizontal(), actions);
+    }
+
+    /// Composes zero-allocation {@link WheelPickerWidget#range} columns for {@link TimePickerDisplayMode#WHEEL}.
+    private void addWheelPickerColumns(List<Widget> cols, ReadableSignal<LocalTime> shown, boolean is12h) {
+        if (is12h) {
+            var hourSignal = new org.glavo.oruto.base.reactive.ReadableIntSignal() {
+                @Override public int get() { int h = shown.get().getHour() % 12; return h == 0 ? 12 : h; }
+                @Override public int peek() { int h = shown.peek().getHour() % 12; return h == 0 ? 12 : h; }
+            };
+            cols.add(WheelPickerWidget.range(1, 12, hourSignal,
+                            val -> {
+                                LocalTime cur = shown.peek();
+                                boolean pm = cur.getHour() >= 12;
+                                int h12 = val % 12;
+                                updateDraft(cur.withHour(pm ? h12 + 12 : h12));
+                            },
+                            v -> String.format(Locale.ROOT, "%02d", v))
+                    .visibleCount(3).wrapAround(true).minWidth(56f).size(size)
+                    .defaultAccessibleName("Hour"));
+        } else {
+            var hourSignal = new org.glavo.oruto.base.reactive.ReadableIntSignal() {
+                @Override public int get() { return shown.get().getHour(); }
+                @Override public int peek() { return shown.peek().getHour(); }
+            };
+            cols.add(WheelPickerWidget.range(0, 23, hourSignal,
+                            val -> updateDraft(shown.peek().withHour(val)),
+                            v -> String.format(Locale.ROOT, "%02d", v))
+                    .visibleCount(3).wrapAround(true).minWidth(56f).size(size)
+                    .defaultAccessibleName("Hour"));
+        }
+
+        int maxMinuteStepIdx = (59 / minuteStep);
+        var minSignal = new org.glavo.oruto.base.reactive.ReadableIntSignal() {
+            @Override public int get() { return Math.clamp(Math.round((float) shown.get().getMinute() / minuteStep), 0, maxMinuteStepIdx); }
+            @Override public int peek() { return Math.clamp(Math.round((float) shown.peek().getMinute() / minuteStep), 0, maxMinuteStepIdx); }
+        };
+        cols.add(WheelPickerWidget.range(0, maxMinuteStepIdx, minSignal,
+                        idx -> updateDraft(shown.peek().withMinute(idx * minuteStep)),
+                        idx -> String.format(Locale.ROOT, "%02d", idx * minuteStep))
+                .visibleCount(3).wrapAround(true).minWidth(56f).size(size)
+                .defaultAccessibleName("Minute"));
+
+        if (showSeconds) {
+            var secSignal = new org.glavo.oruto.base.reactive.ReadableIntSignal() {
+                @Override public int get() { return shown.get().getSecond(); }
+                @Override public int peek() { return shown.peek().getSecond(); }
+            };
+            cols.add(WheelPickerWidget.range(0, 59, secSignal,
+                            val -> updateDraft(shown.peek().withSecond(val)),
+                            v -> String.format(Locale.ROOT, "%02d", v))
+                    .visibleCount(3).wrapAround(true).minWidth(56f).size(size)
+                    .defaultAccessibleName("Second"));
+        }
+
+        if (is12h) {
+            var periodSignal = new org.glavo.oruto.base.reactive.ReadableIntSignal() {
+                @Override public int get() { return shown.get().getHour() >= 12 ? 1 : 0; }
+                @Override public int peek() { return shown.peek().getHour() >= 12 ? 1 : 0; }
+            };
+            cols.add(WheelPickerWidget.controlled(List.of("AM", "PM"), s -> s, periodSignal,
+                            idx -> {
+                                LocalTime cur = shown.peek();
+                                int base = cur.getHour() % 12;
+                                updateDraft(cur.withHour(idx == 1 ? base + 12 : base));
+                            })
+                    .visibleCount(3).wrapAround(false).minWidth(56f).size(size)
+                    .defaultAccessibleName("Period"));
+        }
     }
 
     /// Skinnable compact trigger button displaying the formatted time and clock glyph.

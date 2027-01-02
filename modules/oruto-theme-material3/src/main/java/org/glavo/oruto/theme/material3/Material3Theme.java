@@ -44,6 +44,7 @@ import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.TimePickerWidget;
 import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
+import org.glavo.oruto.widgets.WheelPickerWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
@@ -70,7 +71,7 @@ public final class Material3Theme {
             12f, 14f, 16f, 22f,
             4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
 
-    /// Shared control skin registry containing all 29 Material Design 3 control skins.
+    /// Shared control skin registry containing all 31 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
             .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
             .with(HyperlinkButtonWidget.class, M3HyperlinkButtonSkin::new)
@@ -101,7 +102,8 @@ public final class Material3Theme {
             .with(TimePickerWidget.Trigger.class, M3TimePickerTriggerSkin::new)
             .with(RatingWidget.class, M3RatingSkin::new)
             .with(PipsPagerWidget.class, M3PipsPagerSkin::new)
-            .with(org.glavo.oruto.widgets.PinInputWidget.class, M3PinInputSkin::new);
+            .with(org.glavo.oruto.widgets.PinInputWidget.class, M3PinInputSkin::new)
+            .withRaw(WheelPickerWidget.class, M3WheelPickerSkin::new);
 
     /// Factories only.
     private Material3Theme() {}

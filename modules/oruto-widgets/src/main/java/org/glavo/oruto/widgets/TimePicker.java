@@ -25,6 +25,7 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
     private final boolean inline;
     private final String placeholder;
     private final ControlSize size;
+    private final TimePickerDisplayMode displayMode;
     private final @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid;
 
     private TimePicker(
@@ -40,6 +41,7 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
             boolean inline,
             String placeholder,
             ControlSize size,
+            TimePickerDisplayMode displayMode,
             @Nullable org.glavo.oruto.base.reactive.ReadableBooleanSignal invalid
     ) {
         super(modifiers);
@@ -54,68 +56,77 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
         this.inline = inline;
         this.placeholder = placeholder;
         this.size = size;
+        this.displayMode = displayMode;
         this.invalid = invalid;
     }
 
     /// Creates an uncontrolled time picker initialized to {@code initial}.
     public static TimePicker of(LocalTime initial) {
         return new TimePicker(WidgetModifiers.EMPTY, Objects.requireNonNull(initial, "initial"),
-                null, null, TimeFormat.LOCALE_DEFAULT, 1, false, null, null, false, "--:--", ControlSize.M, null);
+                null, null, TimeFormat.LOCALE_DEFAULT, 1, false, null, null, false, "--:--",
+                ControlSize.M, TimePickerDisplayMode.COLUMNS, null);
     }
 
     /// Creates a controlled time picker bound to {@code value}.
     public static TimePicker controlled(ReadableSignal<LocalTime> value, Consumer<LocalTime> onChange) {
         return new TimePicker(WidgetModifiers.EMPTY, null,
                 Objects.requireNonNull(value, "value"), Objects.requireNonNull(onChange, "onChange"),
-                TimeFormat.LOCALE_DEFAULT, 1, false, null, null, false, "--:--", ControlSize.M, null);
+                TimeFormat.LOCALE_DEFAULT, 1, false, null, null, false, "--:--",
+                ControlSize.M, TimePickerDisplayMode.COLUMNS, null);
     }
 
     @Override
     protected TimePicker withModifiers(WidgetModifiers next) {
         return new TimePicker(next, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                minTime, maxTime, inline, placeholder, size, invalid);
+                minTime, maxTime, inline, placeholder, size, displayMode, invalid);
     }
 
     /// Returns a copy selecting the clock display format.
     public TimePicker format(TimeFormat value) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, Objects.requireNonNull(value, "value"),
-                minuteStep, showSeconds, minTime, maxTime, inline, placeholder, size, invalid);
+                minuteStep, showSeconds, minTime, maxTime, inline, placeholder, size, displayMode, invalid);
     }
 
     /// Returns a copy setting minute increment (`1..30`).
     public TimePicker minuteStep(int step) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, step, showSeconds,
-                minTime, maxTime, inline, placeholder, size, invalid);
+                minTime, maxTime, inline, placeholder, size, displayMode, invalid);
     }
 
     /// Returns a copy showing or hiding the seconds column.
     public TimePicker showSeconds(boolean value) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, value,
-                minTime, maxTime, inline, placeholder, size, invalid);
+                minTime, maxTime, inline, placeholder, size, displayMode, invalid);
     }
 
     /// Returns a copy setting optional inclusive bounds.
     public TimePicker range(@Nullable LocalTime min, @Nullable LocalTime max) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                min, max, inline, placeholder, size, invalid);
+                min, max, inline, placeholder, size, displayMode, invalid);
     }
 
     /// Returns a copy rendering inline columns instead of a popup trigger.
     public TimePicker inline(boolean value) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                minTime, maxTime, value, placeholder, size, invalid);
+                minTime, maxTime, value, placeholder, size, displayMode, invalid);
     }
 
     /// Returns a copy setting the trigger placeholder.
     public TimePicker placeholder(String value) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                minTime, maxTime, inline, Objects.requireNonNull(value, "value"), size, invalid);
+                minTime, maxTime, inline, Objects.requireNonNull(value, "value"), size, displayMode, invalid);
     }
 
     /// Returns a copy setting trigger density size.
     public TimePicker size(ControlSize value) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                minTime, maxTime, inline, placeholder, Objects.requireNonNull(value, "value"), invalid);
+                minTime, maxTime, inline, placeholder, Objects.requireNonNull(value, "value"), displayMode, invalid);
+    }
+
+    /// Returns a copy selecting compact columns or inertial {@link WheelPickerWidget} drum columns.
+    public TimePicker displayMode(TimePickerDisplayMode mode) {
+        return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
+                minTime, maxTime, inline, placeholder, size, Objects.requireNonNull(mode, "mode"), invalid);
     }
 
     /// Returns a copy binding a reactive validation error flag.
@@ -130,13 +141,13 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
     /// Returns a copy binding invalid validation chrome to an unboxed primitive boolean signal.
     public TimePicker invalid(org.glavo.oruto.base.reactive.ReadableBooleanSignal value) {
         return new TimePicker(modifiers, initial, valueSignal, onChange, format, minuteStep, showSeconds,
-                minTime, maxTime, inline, placeholder, size, Objects.requireNonNull(value, "value"));
+                minTime, maxTime, inline, placeholder, size, displayMode, Objects.requireNonNull(value, "value"));
     }
 
     /// Returns a copy attaching an external value listener.
     public TimePicker onChange(Consumer<LocalTime> listener) {
         return new TimePicker(modifiers, initial, valueSignal, Objects.requireNonNull(listener, "listener"),
-                format, minuteStep, showSeconds, minTime, maxTime, inline, placeholder, size, invalid);
+                format, minuteStep, showSeconds, minTime, maxTime, inline, placeholder, size, displayMode, invalid);
     }
 
     @Override
@@ -150,7 +161,8 @@ public final class TimePicker extends AbstractWidgetSpec<TimePicker> {
                 .range(minTime, maxTime)
                 .inline(inline)
                 .placeholder(placeholder)
-                .size(size);
+                .size(size)
+                .displayMode(displayMode);
         if (invalid != null) widget.invalid(invalid);
         if (onChange != null && valueSignal == null) widget.onChange(onChange);
         return widget;

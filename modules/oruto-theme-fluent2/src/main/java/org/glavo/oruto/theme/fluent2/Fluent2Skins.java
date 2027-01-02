@@ -30,9 +30,10 @@ import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.TimePickerWidget;
 import org.glavo.oruto.widgets.ToggleButtonWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
+import org.glavo.oruto.widgets.WheelPickerWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Immutable registry wiring all 28 lookless Microsoft Fluent 2 control skins.
+/// Immutable registry wiring all 30 lookless Microsoft Fluent 2 control skins.
 @NotNullByDefault
 final class Fluent2Skins {
     /// Shared skin registry across all Fluent 2 theme presets.
@@ -65,7 +66,8 @@ final class Fluent2Skins {
             .with(TimePickerWidget.Trigger.class, Fluent2TimePickerSkin::new)
             .with(RatingWidget.class, Fluent2RatingSkin::new)
             .with(PipsPagerWidget.class, Fluent2PipsPagerSkin::new)
-            .with(PinInputWidget.class, Fluent2PinInputSkin::new);
+            .with(PinInputWidget.class, Fluent2PinInputSkin::new)
+            .withRaw(WheelPickerWidget.class, Fluent2WheelPickerSkin::new);
 
     /// Static registry holder only.
     private Fluent2Skins() {}

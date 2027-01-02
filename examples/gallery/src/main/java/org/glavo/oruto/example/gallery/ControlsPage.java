@@ -184,7 +184,8 @@ final class ControlsPage {
                                                 .gap(16f),
                                         feedbackCard(state),
                                         workspace(m),
-                                        matrixAndOSKCard(state))
+                                        matrixAndOSKCard(state),
+                                        WheelAndTilePreview.card(state))
                                         .gap(14f)
                                         .crossAxisAlignment(CrossAxisAlignment.STRETCH))
                                 .paddingBlock(12f)),
